@@ -16,7 +16,7 @@ import type { StatModifier } from '../types';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
   canReceiveDivineIntervention,
-  getDivineInterventionRecovery,
+  getDivineInterventionHealing,
   getWarBloodSacrificeShield,
   reviveAndHealUnit,
   cleanseNegativeEffects,
@@ -292,14 +292,11 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
       if (!canReceiveDivineIntervention(a)) continue;
       cleanseNegativeEffects(a, true);
       const { maxHp } = computeUnitStats(a, state, catalog);
-      const { healing, count } = getDivineInterventionRecovery(state, a, maxHp, catalog);
-      if (count > 0) {
-        const res = reviveAndHealUnit(state, a, healing + count * maxHp, catalog);
-        ctx.reviveMap[a.id] = res;
+      const healing = getDivineInterventionHealing(state, a, maxHp, catalog);
+      if (healing > 0) {
+        const res = reviveAndHealUnit(state, a, healing, catalog);
+        if (res.revivedCount > 0) ctx.reviveMap[a.id] = res;
         ctx.healMap[a.id] = res.healedHp;
-      } else if (healing > 0) {
-        a.currentHp += healing;
-        ctx.healMap[a.id] = healing;
       }
       ctx.affectedUnitIds.push(a.id);
     }
@@ -331,11 +328,12 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     const totalDrained = Math.max(0, beforeHp - remainingHp());
     const selfHeal = Math.round(totalDrained * 0.5);
     if (selfHeal > 0 && unit.status === 'alive' && !unit.abilities.magicImmune && (!isImmuneToLivingHeal(unit) || isUndeadUnit(unit))) {
-      const before = unit.currentHp;
-      unit.currentHp = Math.min(casterStats.maxHp, unit.currentHp + selfHeal);
-      ctx.healMap[unit.id] = Math.max(0, unit.currentHp - before);
+      const recovery = reviveAndHealUnit(state, unit, selfHeal, catalog);
+      ctx.healMap[unit.id] = recovery.healedHp;
+      if (recovery.revivedCount > 0) ctx.reviveMap[unit.id] = recovery;
     }
-    state.actionLog.push(`☠ ${unit.name} 施放「冥樱吸魂」，掠夺 ${totalDrained} 点生机并转化回复自身 ${ctx.healMap[unit.id] ?? 0} HP！`);
+    const revived = ctx.reviveMap[unit.id]?.revivedCount ?? 0;
+    state.actionLog.push(`☠ ${unit.name} 施放「冥樱吸魂」，吸取 ${totalDrained} 点生机，回复 ${ctx.healMap[unit.id] ?? 0} 点生命${revived ? `，补回 ${revived} 名${unit.name}` : ''}。`);
   } else if (eff === 'unholy_song') {
     for (const e of enemies) {
       if (e.abilities.magicImmune || e.alignment !== 'life' || isTargetResistingHostileSpell(state, unit, e, catalog)) {

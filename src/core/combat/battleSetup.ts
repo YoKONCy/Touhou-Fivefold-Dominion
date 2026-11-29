@@ -118,6 +118,7 @@ function createCreatureUnit(
     status: 'alive',
     count,
     maxCount: count,
+    roundStartCounts: { previous: count, current: count },
     currentHp: def.baseStats.maxHp,
     baseStats: {
       attack: def.baseStats.attack,

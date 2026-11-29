@@ -781,31 +781,39 @@ describe('净域、神降与泥沼的战斗规则', () => {
     expect(archers.statusEffects.songOfPeaceRounds).toBe(0);
   });
 
-  it('神降按四个兵阶为幸存兵队补兵，尊重尸骸与初始兵力上限，整队阵亡后无法复活', () => {
+  it('神降按阶补回十、四、二、一名且首兵六成血，已消耗的尸骸、全灭兵队和红莲魔龙无法补员', () => {
     const map = buildShrineNightBattleMap();
     flattenAllMapTiles(map.tiles, 1);
     const ids = ['kedama', 'shrine_komainu', 'prayer_maiden', 'hakurei_seraph'];
     const { state } = createBattleState({
       mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
       leftSlots: [{ kind: 'hero', defId: 'hero_reimu', col: 3, row: 3 },
-        ...ids.map((defId, i) => ({ kind: 'creature' as const, defId, count: 25, col: 5 + i * 3, row: 7 }))],
+        ...ids.map((defId, i) => ({ kind: 'creature' as const, defId, count: 25, col: 5 + i * 3, row: 7 })),
+        { kind: 'creature', defId: 'crimson_star_dragon', count: 5, col: 4, row: 12 }],
       rightSlots: [{ kind: 'creature', defId: 'ofuda_archer', count: 100, col: 20, row: 12 }],
       controllers: { left: 'human', right: 'human' }, seed: 102,
     }, catalog);
-    const [caster, ...stacks] = Object.values(state.units).filter((u) => u.side === 'left');
+    const allies = Object.values(state.units).filter((u) => u.side === 'left');
+    const caster = allies.find((u) => u.kind === 'hero')!;
+    const stacks = ids.map((id) => allies.find((u) => u.defId === id)!);
+    const dragon = allies.find((u) => u.defId === 'crimson_star_dragon')!;
+    dragon.count = dragon.currentHp = 1;
     for (const u of stacks) u.count = u.currentHp = 1;
     const first = stacks[0];
     caster.currentHp = 20;
     const cast = () => castSpellAsUnit(state, caster, { spellId: 'life_divine_intervention' });
     const maxHp = computeUnitStats(caster, state, catalog).maxHp;
-    expect(cast().ok).toBe(true);
+    const firstCast = cast();
+    expect(firstCast.ok).toBe(true);
+    expect(firstCast.events.find((e) => e.type === 'SPELL_CAST')?.affectedUnitIds).not.toContain(dragon.id);
+    expect(dragon).toMatchObject({ count: 1, currentHp: 1 });
     expect(caster.currentHp).toBe(20 + Math.round(maxHp * 0.7));
-    expect(stacks.map((u) => u.count)).toEqual([13, 7, 4, 2]);
+    expect(stacks.map((u) => u.count)).toEqual([11, 5, 3, 2]);
     for (const u of stacks) {
       expect(u.status).toBe('alive');
-      expect(u.currentHp).toBe(computeUnitStats(u, state, catalog).maxHp);
+      expect(u.currentHp).toBe(Math.round(computeUnitStats(u, state, catalog).maxHp * 0.6));
     }
-    first.statusEffects.consumedCorpseHp = 10 * first.currentHp;
+    first.statusEffects.consumedCorpseHp = 10 * computeUnitStats(first, state, catalog).maxHp;
     stacks[1].count = 24;
     const wiped = stacks[3];
     applyDamageToUnit(state, wiped, 99999, catalog, []);
@@ -818,6 +826,28 @@ describe('净域、神降与泥沼的战斗规则', () => {
     expect(caster.currentHp).toBe(maxHp);
     expect(first.count).toBe(15);
     expect(stacks[1].count).toBe(25);
+  });
+
+  it('神降能补回上一轮和本轮的减员，连续施法也无法追回上上轮的折损', () => {
+    const { state, eirin, dog } = battle();
+    const hp = computeUnitStats(dog, state, catalog).maxHp;
+    applyDamageToUnit(state, dog, (dog.count - 4) * hp, catalog, []);
+    nextRound(state);
+    applyDamageToUnit(state, dog, 2 * hp, catalog, []);
+    nextRound(state);
+    applyDamageToUnit(state, dog, hp, catalog, []);
+    expect(dog.count).toBe(1);
+
+    const cast = () => castSpellAsUnit(state, eirin, { spellId: 'life_divine_intervention' }, { ensureKnown: true });
+    const result = cast();
+    expect(result.ok, result.error).toBe(true);
+    const frontHp = Math.round(hp * 0.6);
+    expect(result.events.find((e) => e.type === 'SPELL_CAST')?.reviveMap?.[dog.id]).toEqual({
+      revivedCount: 3, healedHp: 2 * hp + frontHp,
+    });
+    expect(dog).toMatchObject({ count: 4, currentHp: frontHp });
+    expect(cast().ok).toBe(true);
+    expect(dog).toMatchObject({ count: 4, currentHp: hp });
   });
 
   it('绘制弯折泥沼只扣一次灵力，超长、断线、重复、越界和障碍路径均不部分铺设', () => {

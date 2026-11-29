@@ -246,7 +246,15 @@ export function advanceTurn(
     }
 
     const units = Object.values(state.units);
-    for (const { statusEffects } of units) {
+    for (const unit of units) {
+      // 先记录全场兵力，让轮初毒伤等效果造成的减员计入新一轮。
+      if (unit.kind === 'creature') {
+        unit.roundStartCounts = {
+          previous: unit.roundStartCounts?.current ?? (state.round === 2 ? unit.maxCount : unit.count),
+          current: unit.count,
+        };
+      }
+      const { statusEffects } = unit;
       if (statusEffects.bellBond && --statusEffects.bellBond.rounds <= 0) delete statusEffects.bellBond;
       if (statusEffects.manaOverload && --statusEffects.manaOverload.rounds <= 0) delete statusEffects.manaOverload;
       if (statusEffects.grazeEmber && --statusEffects.grazeEmber.rounds <= 0) delete statusEffects.grazeEmber;

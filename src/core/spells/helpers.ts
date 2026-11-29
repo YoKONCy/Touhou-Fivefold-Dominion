@@ -68,14 +68,18 @@ export function canReceiveDivineIntervention(target: BattleUnit): boolean {
     !target.abilities.magicImmune && !isImmuneToLivingHeal(target);
 }
 
-/** 神降按兵阶复活整名士兵，仅使用未被消耗的尸骸。 */
-export function getDivineInterventionRecovery(state: BattleState, target: BattleUnit, maxHp: number, catalog: CombatContentCatalog) {
+/** 神降实际增加的总生命，包含补员后首兵的残余生命。 */
+export function getDivineInterventionHealing(state: BattleState, target: BattleUnit, maxHp: number, catalog: CombatContentCatalog): number {
   const missing = Math.max(0, maxHp - target.currentHp);
-  if (target.kind === 'hero') return { healing: Math.min(missing, Math.round(maxHp * 0.7)), count: 0 };
+  if (target.kind === 'hero') return Math.min(missing, Math.round(maxHp * 0.7));
+  const previousCount = target.roundStartCounts?.previous ?? (state.round === 1 ? target.maxCount : target.count);
   const tier = catalog.creatures[target.defId]?.tier;
-  const limit = tier ? [12, 6, 3, 1][tier - 1] : 0;
-  const count = Math.min(limit, Math.floor(getAvailableCorpseHp(state, target, catalog) / maxHp));
-  return { healing: missing, count };
+  const limit = tier ? [10, 4, 2, 1][tier - 1] : 0;
+  const available = Math.floor(getAvailableCorpseHp(state, target, catalog) / maxHp);
+  const count = Math.min(limit, previousCount - target.count, available);
+  if (count <= 0) return missing;
+  const frontHp = Math.max(1, Math.round(maxHp * 0.6));
+  return count * maxHp + frontHp - target.currentHp;
 }
 
 export function getBanishMultiplier(target: BattleUnit): number {
@@ -513,9 +517,11 @@ export function computeDualTrackSpellPower(opts: {
   catalog: CombatContentCatalog;
 }): number {
   if (opts.caster.kind === 'creature') {
-    const perUnit = getCreaturePerUnitSpellFactor(opts.caster, opts.casterSpellPower, opts.catalog);
-    const bonus = opts.spellId ? opts.catalog.creatures[opts.caster.defId]?.specificSpellBonusPct?.[opts.spellId] ?? 0 : 0;
-    return opts.baseValue * perUnit * Math.max(1, opts.caster.count) * opts.traitMult * (1 + bonus);
+    const creature = opts.catalog.creatures[opts.caster.defId];
+    const fixedBase = opts.spellId ? creature?.spellBaseDamagePerUnit?.[opts.spellId] : undefined;
+    const perUnitPower = fixedBase ?? (opts.baseValue * getCreaturePerUnitSpellFactor(opts.caster, opts.casterSpellPower, opts.catalog));
+    const bonus = opts.spellId ? creature?.specificSpellBonusPct?.[opts.spellId] ?? 0 : 0;
+    return perUnitPower * Math.max(1, opts.caster.count) * opts.traitMult * (1 + bonus);
   }
   const heroLevelMult = 1 + Math.max(0, (opts.caster.level ?? 1) - 1) * 0.1;
   const baseWithHeroStats = opts.baseValue * heroLevelMult + opts.casterSpellPower * opts.heroSpWeight;
@@ -886,6 +892,7 @@ export function spawnSummonedStack(
     1,
     Math.min(def.baseStats.maxHp, Math.round(opts.initialCurrentHp ?? def.baseStats.maxHp)),
   );
+  const initialCount = Math.max(1, count);
   const unit: BattleUnit = {
     id,
     defId: def.id,
@@ -897,8 +904,9 @@ export function spawnSummonedStack(
     footprint: def.footprint ?? '1x1',
     facing: side === 'left' ? 'right' : 'left',
     status: 'alive',
-    count: Math.max(1, count),
-    maxCount: Math.max(1, count),
+    count: initialCount,
+    maxCount: initialCount,
+    roundStartCounts: { previous: initialCount, current: initialCount },
     currentHp: clampedInitialHp,
     baseStats: {
       attack: def.baseStats.attack,

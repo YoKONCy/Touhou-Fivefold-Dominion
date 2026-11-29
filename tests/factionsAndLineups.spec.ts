@@ -1016,8 +1016,8 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(TOUHOU_CATALOG.creatures.koakuma_imp.abilities.manaLeech).toBe(true);
     expect(TOUHOU_CATALOG.creatures.koakuma_imp.abilities.spellcaster).toBe(true);
     expect(TOUHOU_CATALOG.creatures.koakuma_imp.abilities.darkNature).toBe(true);
-    expect(TOUHOU_CATALOG.creatures.koakuma_imp.baseStats.maxMana).toBe(6);
-    expect(TOUHOU_CATALOG.creatures.koakuma_imp.knownSpellIds).toEqual(['death_curse']);
+    expect(TOUHOU_CATALOG.creatures.koakuma_imp.baseStats).toMatchObject({ attack: 12, maxMana: 10 });
+    expect(TOUHOU_CATALOG.creatures.koakuma_imp.knownSpellIds).toEqual(['death_curse', 'death_cancellation', 'death_disrupting_ray']);
 
     expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.undead).toBe(true);
     expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.insubstantial).toBe(true);
@@ -1139,15 +1139,24 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(iceDemon.count).toBe(cntBeforeIce);
     expect(iceDemon.currentHp).toBe(hpBeforeIce);
 
-    // 3c. 小恶魔消耗 2 MP 施放「厄祟诅咒」（6 MP → 4 MP）
+    // 小恶魔使用自身的 10 点灵力，依次消咒、降防和施加诅咒。
     imp.pos = offsetToAxial(12, 10);
-    state.activeUnitId = imp.id;
-    const curseRes = dispatchCombatCommand(
-      state,
-      { type: 'CAST_SPELL', unitId: imp.id, spellId: 'death_curse', targetUnitId: enemyKedama.id },
-      TOUHOU_CATALOG,
-    );
-    expect(curseRes.ok, curseRes.error).toBe(true);
+    const castImpSpell = (spellId: string) => {
+      state.activeUnitId = imp.id;
+      const result = dispatchCombatCommand(state, {
+        type: 'CAST_SPELL', unitId: imp.id, spellId, targetUnitId: enemyKedama.id,
+      }, TOUHOU_CATALOG);
+      expect(result.ok, result.error).toBe(true);
+    };
+    expect(imp.mana).toBe(10);
+    enemyKedama.statusEffects.bless = true;
+    castImpSpell('death_cancellation');
+    expect(enemyKedama.statusEffects.bless).toBe(false);
+    expect(imp.mana).toBe(8);
+    castImpSpell('death_disrupting_ray');
+    expect(enemyKedama.modifiers).toContainEqual(expect.objectContaining({ stat: 'defense', mode: 'percent', value: -0.2 }));
+    expect(imp.mana).toBe(6);
+    castImpSpell('death_curse');
     expect(imp.mana).toBe(4);
     expect(enemyKedama.statusEffects.curse).toBe(true);
 

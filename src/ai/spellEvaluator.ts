@@ -49,7 +49,7 @@ import {
 import { getPoisonTickDamage } from '@core/combat/damage';
 import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
-import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionRecovery, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
+import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionHealing, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
 import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
 import {
   computeAnimateAllyPlan,
@@ -650,9 +650,9 @@ function evaluateSelfOrMassSpell(
       if (!canReceiveDivineIntervention(a)) continue;
       const ap = intel.getProfile(a.id);
       const maxHp = ap?.stats.maxHp ?? computeUnitStats(a, state, catalog).maxHp;
-      const { healing, count } = getDivineInterventionRecovery(state, a, maxHp, catalog);
+      const healing = getDivineInterventionHealing(state, a, maxHp, catalog);
       const heroBoost = a.kind === 'hero' ? 1.35 : 0.95;
-      restoreValue += (healing + count * maxHp) * (ap?.valuePerHp ?? 1) * heroBoost + (ap?.negativeDebuffScore ?? 0) * 0.95;
+      restoreValue += healing * (ap?.valuePerHp ?? 1) * heroBoost + (ap?.negativeDebuffScore ?? 0) * 0.95;
     }
     return restoreValue >= 130 ? restoreValue * 1.1 * personality.healCleanseBias : 0;
   }
@@ -847,7 +847,7 @@ function evaluateSelfOrMassSpell(
       totalDmg += Math.min(ep.totalHp, Math.max(0, net - shield));
       val += scoreDamageOnEnemy(state, ep, net, intel);
     }
-    const selfMissing = Math.max(0, intel.activeProfile.stats.maxHp - unit.currentHp);
+    const selfMissing = Math.max(0, unit.maxCount * intel.activeProfile.stats.maxHp - intel.activeProfile.totalHp);
     const selfHeal = Math.min(selfMissing, Math.round(totalDmg * 0.5));
     return (val + selfHeal * 1.15) * personality.debuffNecroBias;
   }

@@ -171,6 +171,8 @@ export function buildSpellTooltipPayload(
   const lines = [copy.effect];
   if (opts.caster?.kind === 'creature') {
     const creature = (opts.catalog ?? TOUHOU_CATALOG).creatures[opts.caster.defId];
+    const baseDamage = creature?.spellBaseDamagePerUnit?.[spell.id];
+    if (baseDamage !== undefined) lines.push(`每名存活的${creature.name}提供 ${baseDamage} 点基础伤害。`);
     const bonus = creature?.specificSpellBonusPct?.[spell.id];
     if (bonus) lines.push(`${creature.name}施放此术的威力 +${Math.round(bonus * 100)}%。`);
   }

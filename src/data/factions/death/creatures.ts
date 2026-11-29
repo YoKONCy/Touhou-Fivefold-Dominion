@@ -38,7 +38,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     accentColor: '#f5e49c',
   },
 
-  /** 死亡 T1-B（对标 H4 Imp）：小恶魔 · 飞行 + 魔力吸取 + 施法(诅咒 6MP) + 暗系 */
+  /** 死亡 T1-B（对标 H4 Imp）：小恶魔，擅长飞行、魔力吸取与死亡系施法。 */
   koakuma_imp: {
     id: 'koakuma_imp',
     name: '小恶魔',
@@ -46,9 +46,9 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 't1_b',
     footprint: '1x1',
-    description: '幽冥公馆 1 阶死亡系红魔馆暗系使魔：灵巧「飞行」且每回合行动前自动触发「魔力吸取」窃取敌方施法者灵力供给友军，自带 6 MP 可施放「厄祟诅咒」。',
+    description: '幽冥公馆 1 阶暗系使魔，能够「飞行」，行动前以「魔力吸取」窃取敌方施法者的灵力供给友军。自带 10 MP，可施放「厄祟缠身」「蚀灵消咒」和「腐骨阴线」。',
     baseStats: {
-      attack: 13,
+      attack: 12,
       defense: 9,
       minDamage: 2,
       maxDamage: 4,
@@ -62,7 +62,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
       magicResistance: 0.05,
       grazeChance: 0.05,
       spellPower: 2,
-      maxMana: 6,
+      maxMana: 10,
     },
     abilities: {
       flying: true,
@@ -70,7 +70,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
       spellcaster: true,
       darkNature: true,
     },
-    knownSpellIds: ['death_curse'],
+    knownSpellIds: ['death_curse', 'death_cancellation', 'death_disrupting_ray'],
     voxelBlueprintId: 'creature_koakuma_imp',
     themeColor: '#e04f6b',
     accentColor: '#ffd4e0',
@@ -251,7 +251,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     accentColor: '#b56bff',
   },
 
-  /** 死亡 T4-B（对标 H4 Devil）：深渊隙间恶魔 · 1×2 全图瞬移 + 抗生结界 + 召唤深渊冰魔 + 暗系 */
+  /** 死亡 T4-B（对标 H4 Devil）：深渊隙间恶魔，擅长瞬移、召唤冰魔和吸魂补员。 */
   abyss_gap_devil: {
     id: 'abyss_gap_devil',
     name: '深渊隙间恶魔',
@@ -259,7 +259,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'b',
     footprint: '1x2',
-    description: '幽冥公馆 4 阶死亡系深渊暗系魔王：1×2 高挑魔姬，拥有无视距离限制的「深渊瞬移」一步直达全图任意空位，自带「抗生结界」（克生命系）与 8 MP「深渊冰魔召唤」！',
+    description: '幽冥公馆 4 阶暗系魔王，身形 1×2，能以「深渊瞬移」直达全图空位，自带「抗生结界」。拥有 8 MP，可召唤深渊冰魔，或施放「冥樱吸魂」。每只存活的魔王对每支活体敌军造成 48 点基础伤害，吸取的生机可补回本队减员。',
     baseStats: {
       attack: 27,
       defense: 25,
@@ -283,7 +283,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
       spellcaster: true,
       darkNature: true,
     },
-    knownSpellIds: ['death_summon_ice_demon'],
+    knownSpellIds: ['death_summon_ice_demon', 'death_life_drain'],
+    spellBaseDamagePerUnit: { death_life_drain: 48 },
     voxelBlueprintId: 'creature_abyss_gap_devil',
     themeColor: '#b8255f',
     accentColor: '#ffd466',

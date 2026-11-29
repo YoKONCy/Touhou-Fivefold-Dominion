@@ -490,7 +490,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(castAsReimu({ spellId: 'life_guardian_angel', targetUnitId: kedama.id }).ok).toBe(true);
     expect(kedama.statusEffects.guardianAngelLives).toBe(1);
 
-    // 4b. 八百万神降（Divine Intervention）：英雄回复最大生命值的七成，首兵回满、按阶补兵并净化负面状态。
+    // 八百万神降按最大生命的七成治疗英雄，为兵队按阶补员并净化负面状态。
     const reimuMaxHp = computeUnitStats(reimu, state, TOUHOU_CATALOG).maxHp;
     const bladeMaxHp = computeUnitStats(blade, state, TOUHOU_CATALOG).maxHp;
     reimu.currentHp = 20;
@@ -502,8 +502,8 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(divine.ok).toBe(true);
     // 本次施法恰可推进下一轮，英雄的自然回复与神降即时治疗分别结算。
     expect(divine.events.find((e) => e.type === 'SPELL_CAST')?.healMap?.[reimu.id]).toBe(Math.min(reimuMaxHp - 20, Math.round(reimuMaxHp * 0.7)));
-    expect(blade.currentHp).toBe(bladeMaxHp);
-    expect(blade.count).toBe(10); // 三阶退魔剑士复活三名。
+    expect(blade.currentHp).toBe(Math.round(bladeMaxHp * 0.6));
+    expect(blade.count).toBe(9); // 三阶退魔剑士补回两名。
     expect(blade.statusEffects.poisonPower ?? 0).toBe(0);
     expect(blade.statusEffects.curse).toBe(false);
     const prevLives = kedama.statusEffects.guardianAngelLives!;

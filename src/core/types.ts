@@ -674,6 +674,8 @@ export interface CreatureDefinition {
   abilities: UnitAbilities;
   /** 可选：施法兵种天生掌握的术式 ID 列表 */
   knownSpellIds?: string[];
+  /** 指定法术每名存活士兵提供的固定基础伤害。 */
+  spellBaseDamagePerUnit?: Record<string, number>;
   /** 按法术编号配置的兵种威力加成，0.1 表示提升 10%。 */
   specificSpellBonusPct?: Record<string, number>;
   /** H4 阵营科技线标记（t1_a / t1_b / a / b / neutral） */
@@ -703,6 +705,8 @@ export interface BattleUnit {
   count: number;
   maxCount: number;
   currentHp: number;
+  /** 兵队在上一轮和本轮开始时的存活数，入场时均取初始兵力。 */
+  roundStartCounts?: { previous: number; current: number };
   /** 基础属性快照 */
   baseStats: {
     attack: number;

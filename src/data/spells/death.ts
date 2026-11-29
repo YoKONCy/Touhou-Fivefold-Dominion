@@ -59,7 +59,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
     id: 'death_life_drain', name: '冥樱吸魂', spellCardPrefix: '樱符', enName: 'Life Drain',
     alignment: 'death', level: 4, manaCost: 8, targetType: 'self', range: 0, ignoreLos: true,
     damageBase: 20, vfxKey: 'death_curse', specialEffect: 'life_drain',
-    description: '死亡 4 级。对全场活体敌军造成伤害，满血时造成基础伤害，施法时生命越低，附加伤害越高，线性增长至 10% 血量时的 50% 上限。将敌军实际损失生命的 50% 转化为自身治疗。',
+    description: '死亡 4 级。对全场活体敌军造成伤害，施法者满血时造成基础伤害，生命越低伤害越高，在 10% 生命时达到额外 50% 的上限。吸取敌军实际损失生命的 50% 治疗自身。魔王按首兵血量计算增伤，治疗溢出首兵后可补回本队减员。',
   },
   death_mire: {
     id: 'death_mire', name: '三途泥沼', spellCardPrefix: '途符', enName: 'Mire',

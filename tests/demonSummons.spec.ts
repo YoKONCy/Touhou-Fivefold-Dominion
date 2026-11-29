@@ -130,4 +130,38 @@ describe('双修恶魔召唤', () => {
     expect(Object.values(state.units).filter((unit) => unit.defId === ice.defId)).toHaveLength(1);
     expect(ice.count).toBeGreaterThan(initialCount);
   });
+
+  it.each([
+    { count: 2, frontHp: 215, damage: 96, healedHp: 96, finalCount: 3, finalHp: 96 },
+    { count: 5, frontHp: 21, damage: 360, healedHp: 194, finalCount: 5, finalHp: 215 },
+  ])('魔王吸魂按 $count 只、首兵 $frontHp 生命结算伤害和补员', (scenario) => {
+    const map = buildShrineNightBattleMap();
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [{ kind: 'creature', defId: 'abyss_gap_devil', count: 5, col: 4, row: 8 }],
+      rightSlots: [
+        { kind: 'creature', defId: 'kedama', count: 100, col: 18, row: 8 },
+        { kind: 'creature', defId: 'ofuda_archer', count: 100, col: 18, row: 10 },
+      ],
+      controllers: { left: 'human', right: 'human' }, seed: 159,
+    }, TOUHOU_CATALOG);
+    const devil = Object.values(state.units).find((u) => u.side === 'left')!;
+    const enemies = Object.values(state.units).filter((u) => u.side === 'right');
+    for (const enemy of enemies) {
+      enemy.baseStats.magicResistance = 0;
+      enemy.baseStats.grazeChance = 0;
+    }
+    devil.count = scenario.count;
+    devil.currentHp = scenario.frontHp;
+    state.activeUnitId = devil.id;
+    const result = dispatchCombatCommand(state, {
+      type: 'CAST_SPELL', unitId: devil.id, spellId: 'death_life_drain',
+    }, TOUHOU_CATALOG);
+    expect(result.ok, result.error).toBe(true);
+    const cast = result.events.find((e) => e.type === 'SPELL_CAST');
+    for (const enemy of enemies) expect(cast?.damageMap?.[enemy.id]?.damage).toBe(scenario.damage);
+    expect(cast?.healMap?.[devil.id]).toBe(scenario.healedHp);
+    expect(cast?.reviveMap?.[devil.id]?.revivedCount ?? 0).toBe(scenario.finalCount - scenario.count);
+    expect(devil).toMatchObject({ mana: 0, count: scenario.finalCount, currentHp: scenario.finalHp });
+  });
 });
