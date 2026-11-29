@@ -51,10 +51,10 @@ import {
 } from '@ui/semanticFormat';
 
 describe('PixelFX 视觉特效、手绘法术图标、远程弹道与安全守卫', () => {
-  it('全部 151 个法术应具备一对一专属 24×24 手绘像素图标且像素哈希 100% 零重复撞脸', () => {
+  it('全部 161 个法术应具备一对一专属 24×24 手绘像素图标且像素哈希 100% 零重复撞脸', () => {
     const allRegisteredIds = Object.keys(TOUHOU_CATALOG.spells);
-    expect(allRegisteredIds).toHaveLength(151);
-    expect(ALL_SPELL_ICON_IDS).toHaveLength(151);
+    expect(allRegisteredIds).toHaveLength(161);
+    expect(ALL_SPELL_ICON_IDS).toHaveLength(161);
 
     const hashToSpellId = new Map<string, string>();
     const collisions: Array<[string, string]> = [];
@@ -75,13 +75,13 @@ describe('PixelFX 视觉特效、手绘法术图标、远程弹道与安全守�
     }
 
     expect(collisions, `检测到重复撞脸法术图标: ${JSON.stringify(collisions)}`).toEqual([]);
-    expect(hashToSpellId.size).toBe(151);
+    expect(hashToSpellId.size).toBe(161);
   });
 
-  it('全部 151 个法术应具备专属 pixelfx 多阶段特效编排、极低主特效复用率且模块与调色板引用合法', () => {
+  it('全部 161 个法术应具备专属 pixelfx 多阶段特效编排、极低主特效复用率且模块与调色板引用合法', () => {
     const allRegisteredIds = Object.keys(TOUHOU_CATALOG.spells);
-    expect(allRegisteredIds).toHaveLength(151);
-    expect(ALL_SPELL_VFX_IDS).toHaveLength(151);
+    expect(allRegisteredIds).toHaveLength(161);
+    expect(ALL_SPELL_VFX_IDS).toHaveLength(161);
 
     const moduleKeys = new Set(Object.keys(PIXELFX_MODULES));
     const paletteKeys = new Set(Object.keys(TOUHOU_PALETTES));
@@ -124,14 +124,14 @@ describe('PixelFX 视觉特效、手绘法术图标、远程弹道与安全守�
       }
     }
 
-    // 严格的特效去重验收指标：151 术中至少使用 140 种不同主爆炸特效、单特效最大复用 <= 2 次、起手特效种类 >= 70
+    // 严格的特效去重验收指标：161 术中至少使用 140 种不同主爆炸特效、单特效最大复用 <= 2 次、起手特效种类 >= 70
     const maxImpactReuse = Math.max(...impactCounts.values());
     expect(impactCounts.size).toBeGreaterThanOrEqual(140);
     expect(maxImpactReuse).toBeLessThanOrEqual(2);
     expect(casterKeys.size).toBeGreaterThanOrEqual(70);
   });
 
-  it('全量 168 个特效模块与 151 法术编排应零脏矩形黑底、零天象单体错配、零静默替身崩溃且光柱顶缘平滑羽化', () => {
+  it('全量 168 个特效模块与 161 法术编排应零脏矩形黑底、零天象单体错配、零静默替身崩溃且光柱顶缘平滑羽化', () => {
     // 1. 严禁 151 法术把 10 大全屏天象误放入单体 casterFx / impactFx / secondaryFx / perTargetFx 槽位！
     for (const [spellId, choreo] of Object.entries(SPELL_VFX_CATALOG)) {
       for (const slotKey of ['casterFx', 'impactFx', 'secondaryFx', 'perTargetFx'] as const) {
@@ -364,10 +364,10 @@ describe('PixelFX 视觉特效、手绘法术图标、远程弹道与安全守�
 });
 
 describe('HUD 元数据文案规范、阵营命名与语义着色分词器', () => {
-  it('全 151 法术与专属符卡 Hover 应严格遵循「简介 + 客观效果 + 可选斜体彩蛋」三段式且零冗余括号', () => {
+  it('全 161 法术与专属符卡 Hover 应严格遵循「简介 + 客观效果 + 可选斜体彩蛋」三段式且零冗余括号', () => {
     const bracketRe = /[()（）]/;
     const allSpells = Object.values(TOUHOU_CATALOG.spells);
-    expect(allSpells).toHaveLength(151);
+    expect(allSpells).toHaveLength(161);
 
     let flavorCount = 0;
     for (const sp of allSpells) {

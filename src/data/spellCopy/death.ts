@@ -11,7 +11,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_farewell: {
     summary: '为一支友军兵队敲响丧钟。',
-    effect: '持续 5 轮。若被敌军全灭，以施法时 30% 的兵力（向上取整）向击杀者作一次跨距离物理还击。护命或重生成功时保留谢幕。',
+    effect: '持续 5 轮。若被敌军全灭，以施法时 30% 向上取整的兵力向击杀者作一次跨距离物理还击。护命或重生成功时保留谢幕。',
   },
   death_cancellation: {
     summary: '以冥雾侵蚀附魔的消咒术。',

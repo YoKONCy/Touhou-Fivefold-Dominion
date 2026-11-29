@@ -13,8 +13,8 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   },
   nature_summon_cerberus: {
     casterFx: 'spawn_portal', casterPalette: 'hell_inferno',
-    impactFx: 'feather_burst', impactPalette: 'black_void',
-    secondaryFx: 'fire_ring', secondaryPalette: 'hell_inferno',
+    impactFx: 'shadow_flames', impactPalette: 'hell_inferno',
+    secondaryFx: 'feather_burst', secondaryPalette: 'black_void',
     sound: 'move_fly_whoosh', shake: 3,
   },
   nature_summon_ice_demon: DEATH_SPELL_VFX_CATALOG.death_summon_ice_demon,
