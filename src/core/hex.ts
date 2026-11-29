@@ -112,6 +112,21 @@ export function getHexNeighbors(coord: HexCoord): HexCoord[] {
   return HEX_DIRECTIONS.map((d) => ({ q: coord.q + d.q, r: coord.r + d.r }));
 }
 
+/** 从正东起逆时针走完一圈，相邻下标对应相邻地格。 */
+export function getHexRing(center: HexCoord, radius: number): HexCoord[] {
+  const ring: HexCoord[] = [];
+  for (const [i, corner] of HEX_DIRECTIONS.entries()) {
+    const step = HEX_DIRECTIONS[(i + 2) % 6];
+    for (let j = 0; j < radius; j++) {
+      ring.push({
+        q: center.q + radius * corner.q + j * step.q,
+        r: center.r + radius * corner.r + j * step.r,
+      });
+    }
+  }
+  return ring;
+}
+
 /** 获取指定半径内的全部六边形（含中心） */
 export function getHexRange(center: HexCoord, radius: number): HexCoord[] {
   const results: HexCoord[] = [];

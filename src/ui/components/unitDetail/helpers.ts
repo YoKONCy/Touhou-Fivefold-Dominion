@@ -45,7 +45,7 @@ import {
   type HudTooltipMiniBadge,
   type HudTooltipPayload,
 } from '@ui/hudMetadata';
-import { getUnitHeaderCreatureTags, SPELL_POLARITY_META } from '@ui/semanticFormat';
+import { formatUnitRange, getUnitHeaderCreatureTags, SPELL_POLARITY_META } from '@ui/semanticFormat';
 
 const TIER_ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V'];
 const TIER_CN = ['零', '一', '二', '三', '四', '五'];
@@ -507,7 +507,7 @@ export function buildStatRows(
       'range',
       'range',
       '远程射程',
-      unit.abilities.ranged && !unit.abilities.noRanged ? `${stats.range}` : '—',
+      formatUnitRange(unit, stats.range, '—'),
       '#94c0ed',
       ['range'],
       unit.abilities.noRanged ? ['远程禁手：无法射击'] : !unit.abilities.ranged ? ['近战单位，无远程攻击'] : [],

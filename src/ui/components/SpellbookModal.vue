@@ -504,7 +504,7 @@ function confirmTouchInspector(): void {
                 </div>
                 <div class="font-num mt-0.5 text-[9.5px] tracking-wider text-[#9ec4ed]">
                   法强 SP {{ heroComputedStats?.spellPower ?? hero.baseStats.spellPower }}
-                  <span v-if="store.battleState.battleSpellFlags?.manaFlareActive" class="ml-1 text-[#ffe082]">· 灵脉沸腾-2MP</span>
+                  <span v-if="hero && store.battleState.battleSpellFlags?.manaFlareSides?.[hero.side]" class="ml-1 text-[#ffe082]">· 灵脉沸腾-2MP</span>
                 </div>
 
                 <!-- 五系魔法造诣条（点按在触控端弹出造诣详情笺） -->

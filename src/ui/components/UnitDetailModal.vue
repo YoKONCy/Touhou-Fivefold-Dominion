@@ -2,13 +2,13 @@
 /**
  * 双轨典藏单位详情居中大 HUD（幽夜蒔絵 × 博麗木刻 × HoMM4 雕版数表）
  * - 兵种大窗（方案 A）：动态立绘 + 落款朱印横匾 + 20 格法术专属图标状态矩阵(2×10) + 2×7 铭文数表 + 七宝烧特技槽
- * - 英雄档案（方案 B）：动态立绘 + 十字星阵神器纸娃娃 + 2×7 铭文数表 + 20 格独立状态矩阵 +
+ * - 英雄档案（方案 B）：动态立绘 + 配装缩略图与详情页 + 2×7 铭文数表 + 20 格独立状态矩阵 +
  *   战斗场景外自由切换「全部 37 种进阶组合职业」+ 完整「9 主技能 × 3 子技能 = 36 技能树」与沙盒实时调点器！
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
 import { MAX_UNIT_BUFF_SLOTS } from '@core/statusCap';
-import type { ArtifactDef, PrimarySkillId, SecondarySkillId, SkillRank } from '@core/types';
+import type { PrimarySkillId, SecondarySkillId, SkillRank } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getVoxelPortraitFrames, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
@@ -27,6 +27,7 @@ import {
 import { getUnitHeaderCreatureTags } from '@ui/semanticFormat';
 import HeroClassHeader from './unitDetail/HeroClassHeader.vue';
 import HeroEquipmentSection from './unitDetail/HeroEquipmentSection.vue';
+import HeroEquipmentPage from './unitDetail/HeroEquipmentPage.vue';
 import HeroLoadoutBar from './unitDetail/HeroLoadoutBar.vue';
 import HeroSkillTreeSection from './unitDetail/HeroSkillTreeSection.vue';
 import UnitStatLedger from './unitDetail/UnitStatLedger.vue';
@@ -39,7 +40,6 @@ import {
   buildHeroSpellSummaryTooltip,
   buildPortraitTooltip,
   buildStatRows,
-  type HeroEquipmentSlotItem,
 } from './unitDetail/helpers';
 
 const store = useBattleStore();
@@ -160,14 +160,13 @@ const equipSlots = computed(() => {
   return unit.value && unit.value.kind === 'hero' ? buildHeroEquipmentSlots(unit.value) : [];
 });
 
-/** 按部位索引 5 格神器纸娃娃（用于十字星阵人偶排布） */
-const equipSlotMap = computed(() => {
-  const map: Partial<Record<ArtifactDef['slot'], HeroEquipmentSlotItem>> = {};
-  for (const s of equipSlots.value) {
-    map[s.slot] = s;
+const dossierElement = ref<HTMLElement | null>(null);
+watch(() => store.detailModal?.page, (page, previous) => {
+  forceHideTip();
+  if (page === 'overview' && previous === 'equipment') {
+    dossierElement.value?.querySelector<HTMLButtonElement>('[data-equipment-preview]')?.focus({ preventScroll: true });
   }
-  return map;
-});
+}, { flush: 'post' });
 
 /** 英雄完整 9 大主技能 × 3 子技能树（共 36 项）视图模型 */
 const heroSkillTrees = computed(() => {
@@ -259,8 +258,8 @@ function handleReturnToPrep(): void {
       v-if="store.detailModal && unit && stats"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/68 px-2 py-1.5"
       :style="!isCompactLandscape ? { paddingRight: `${Math.min(sidebarWidthPx, 128)}px` } : undefined"
-      @click="closeModal()"
-      @contextmenu.prevent.stop="closeModal()"
+      @click="store.backFromUnitDetail()"
+      @contextmenu.prevent.stop="store.backFromUnitDetail()"
       @mousemove="moveTip"
     >
       <!-- ==================== 方案 A：极简典藏兵种雕版大窗（升级 20 格法术图标状态矩阵！） ==================== -->
@@ -437,6 +436,8 @@ function handleReturnToPrep(): void {
       <!-- ==================== 方案 B：高密度专属英雄指挥官档案（Hero Dossier） ==================== -->
       <section
         v-else
+        v-show="store.detailModal.page === 'overview'"
+        ref="dossierElement"
         class="urushi-frame relative flex max-h-[94dvh] w-[886px] max-w-[97vw] flex-col overflow-hidden text-xs select-none"
         :class="isTinyHeight ? 'p-2.5' : 'p-4'"
         @click.stop="tipPinned && forceHideTip()"
@@ -462,19 +463,18 @@ function handleReturnToPrep(): void {
           @tap-tip="tapTip"
         />
 
-        <!-- 主体双栏：左「指挥官肖像与十字神器阵图」 / 右「属性数表 + 20 格状态槽 + 36 技能树」 -->
+        <!-- 左栏显示肖像与配装缩略图，右栏显示属性、状态与技能树。 -->
         <div
           class="touch-scroll relative z-10 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[620px]:grid-cols-[188px_1fr] lg:grid-cols-[224px_1fr]"
           :class="isTinyHeight ? 'mt-2 gap-2' : 'mt-3 gap-3'"
         >
-          <!-- 左栏：立绘 + 四维条 + 十字星阵 5 格神器纸娃娃 -->
           <HeroEquipmentSection
             :unit="unit"
             :stats="stats"
             :portrait-url="portraitUrl"
             :portrait-tooltip="portraitTooltip"
-            :artifact-sets="store.detailModalArtifactSets"
-            :equip-slot-map="equipSlotMap"
+            :equip-slots="equipSlots"
+            @open-equipment="store.openHeroEquipment()"
             @show-tip="showTip"
             @hide-tip="hideTip"
             @tap-tip="tapTip"
@@ -576,6 +576,15 @@ function handleReturnToPrep(): void {
           </div>
         </div>
       </section>
+
+      <HeroEquipmentPage
+        v-if="unit.kind === 'hero' && store.detailModal.page === 'equipment'"
+        :key="unit.id"
+        :unit="unit"
+        :slots="equipSlots"
+        :artifact-sets="store.detailModalArtifactSets"
+        @back="store.backFromUnitDetail()"
+      />
 
       <HudHoverTooltip
         :payload="hoverTip"

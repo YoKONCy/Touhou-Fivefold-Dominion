@@ -142,8 +142,8 @@ export function computeHoverSpellContext(params: {
     const outOfRange = effRange > 0 && distance > effRange;
     const losBlocked = !spell.ignoreLos && !checkSpellLineOfSight(st, act, [hex]).canCast;
     if (spell.specialEffect === 'hell_windmill') {
-      const clockwise = previewWindmill(st, act, hex, 'clockwise', TOUHOU_CATALOG).length;
-      const counterclockwise = previewWindmill(st, act, hex, 'counterclockwise', TOUHOU_CATALOG).length;
+      const clockwise = previewWindmill(st, hex, 'clockwise', spell.aoeRadius ?? 1).length;
+      const counterclockwise = previewWindmill(st, hex, 'counterclockwise', spell.aoeRadius ?? 1).length;
       const canCast = !outOfRange && (clockwise > 0 || counterclockwise > 0);
       const reason = outOfRange ? '超出射程' : '周围没有可转动的单位';
       return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast,
@@ -174,7 +174,7 @@ export function computeHoverSpellContext(params: {
       canCast,
       reason,
       shortLabel,
-      forecastDetail: spell.specialEffect === 'starfall' ? '标记中心及周围三圈，施法者下次行动开始时落星，波及敌我。' : splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : undefined,
+      forecastDetail: spell.specialEffect === 'starfall' ? `标记中心及周围 ${spell.aoeRadius} 圈，施法者下次行动开始时落星，波及敌我。` : splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : undefined,
       trajectory: traj,
     };
   }

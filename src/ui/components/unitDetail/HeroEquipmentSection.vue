@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
-/**
- * 英雄左栏：指挥官立绘神镜、四维能量标尺与十字星阵 5 格神器纸娃娃
- *
- * 包含立绘光环、重伤倒地标牌、HP/MP/P 点/符卡充能读数、组合神器套装共鸣徽章与 5 部位装备槽。
- */
-import type { ArtifactDef, ArtifactSetDef, BattleUnit, ComputedUnitStats } from '@core/types';
+/** 英雄肖像、战斗资源与配装缩略图。 */
+import type { BattleUnit, ComputedUnitStats } from '@core/types';
 import { hasCustomAvatar } from '@renderer/voxelSprites';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 import type { HudTooltipPayload } from '@ui/hudMetadata';
-import { SPELL_POLARITY_META } from '@ui/semanticFormat';
 import type { HeroEquipmentSlotItem } from './helpers';
 
 const props = defineProps<{
@@ -23,13 +18,11 @@ const props = defineProps<{
   portraitUrl: string;
   /** 立绘悬停提示载荷 */
   portraitTooltip: HudTooltipPayload | null;
-  /** 当前已激活的组合神器套装列表 */
-  artifactSets: ArtifactSetDef[];
-  /** 按部位索引的 5 格神器装备槽映射 */
-  equipSlotMap: Partial<Record<ArtifactDef['slot'], HeroEquipmentSlotItem>>;
+  equipSlots: HeroEquipmentSlotItem[];
 }>();
 
 const emit = defineEmits<{
+  openEquipment: [];
   showTip: [payload: HudTooltipPayload, event: MouseEvent];
   hideTip: [];
   tapTip: [payload: HudTooltipPayload, event: MouseEvent];
@@ -132,121 +125,26 @@ const { isTinyHeight } = useViewportInput();
 
     <OrnamentalFrame variant="divider" />
 
-    <!-- 十字星阵 5 格神器纸娃娃 -->
-    <div>
-      <div class="mb-1.5 flex items-center justify-between">
-        <span class="font-display text-[10.5px] text-[#cabba2]">神器阵位</span>
+    <button
+      type="button"
+      data-equipment-preview
+      class="group w-full cursor-pointer border border-[#99763a]/50 bg-[#17121a] p-2 text-left hover:border-[#d5b576] focus-visible:outline-[#e5ca8d]"
+      :aria-label="`查看${unit.name}的详细配装`"
+      @click.stop="emit('openEquipment')"
+    >
+      <span class="mb-2 flex items-center justify-between gap-1">
+        <span class="font-display text-xs text-[#efd6a2]">英雄配装</span>
+        <span class="text-[10px] text-[#c2ab85]">查看详情 ›</span>
+      </span>
+      <span aria-hidden="true" class="grid grid-cols-7 gap-1">
         <span
-          v-for="setDef in props.artifactSets"
-          :key="setDef.id"
-          class="font-display cursor-help border border-[#72c4d9]/60 bg-[#142d38] px-1.5 py-0.5 text-[9px] text-[#a6f0ff]"
-          @mouseenter="
-            emit(
-              'showTip',
-              {
-                title: `套装共鸣 · ${setDef.name}`,
-                tag: '组合套装激活',
-                accent: '#9cf2ff',
-                badges: [
-                  {
-                    label: '套装共鸣',
-                    icon: SPELL_POLARITY_META.buff.icon,
-                    color: '#a6f0ff',
-                    bg: 'rgba(18, 42, 54, 0.92)',
-                    border: '#5fa8c4',
-                  },
-                ],
-                lines: [setDef.description],
-              },
-              $event,
-            )
-          "
-          @mouseleave="emit('hideTip')"
-          @click.stop="
-            emit(
-              'tapTip',
-              {
-                title: `套装共鸣 · ${setDef.name}`,
-                tag: '组合套装激活',
-                accent: '#9cf2ff',
-                badges: [
-                  {
-                    label: '套装共鸣',
-                    icon: SPELL_POLARITY_META.buff.icon,
-                    color: '#a6f0ff',
-                    bg: 'rgba(18, 42, 54, 0.92)',
-                    border: '#5fa8c4',
-                  },
-                ],
-                lines: [setDef.description],
-              },
-              $event,
-            )
-          "
+          v-for="s in equipSlots" :key="s.slot"
+          class="flex aspect-square items-center justify-center border"
+          :class="s.artifact ? 'border-[#b49657] bg-[#3b2c24]' : 'border-[#524537] bg-[#100e12]'"
         >
-          共鸣生效
+          <PixelBadgeIcon :name="s.icon" size-class="h-3.5 w-3.5" :class="{ 'opacity-30': !s.artifact }" />
         </span>
-      </div>
-
-      <div class="relative mx-auto flex h-[112px] w-[144px] flex-col items-center justify-between py-0.5">
-        <svg viewBox="0 0 156 126" class="pointer-events-none absolute inset-0 h-full w-full" fill="none">
-          <line x1="78" y1="20" x2="78" y2="106" stroke="#99763a" stroke-opacity="0.55" stroke-width="1" />
-          <line x1="26" y1="63" x2="130" y2="63" stroke="#99763a" stroke-opacity="0.55" stroke-width="1" />
-          <path d="M78 26L116 63L78 100L40 63Z" stroke="#cfa75b" stroke-opacity="0.22" stroke-width="0.8" />
-        </svg>
-
-        <div
-          v-if="props.equipSlotMap.head"
-          class="enamel-crest relative z-10 flex h-8.5 w-8.5 cursor-help items-center justify-center border transition hover:scale-105"
-          :class="
-            props.equipSlotMap.head.artifact
-              ? 'border-[#cfa75b] bg-[#2a1f28]'
-              : 'border-[#99763a]/28 bg-[#0f0c12] opacity-40'
-          "
-          @mouseenter="emit('showTip', props.equipSlotMap.head.tooltip, $event)"
-          @mouseleave="emit('hideTip')"
-          @click.stop="emit('tapTip', props.equipSlotMap.head.tooltip, $event)"
-        >
-          <PixelBadgeIcon :name="props.equipSlotMap.head.icon" size-class="h-4.5 w-4.5" />
-        </div>
-
-        <div class="relative z-10 flex w-full items-center justify-between px-2">
-          <div
-            v-for="slotKey in (['weapon', 'armor', 'accessory'] as const)"
-            :key="slotKey"
-            class="enamel-crest flex h-8.5 w-8.5 cursor-help items-center justify-center border transition hover:scale-105"
-            :class="
-              props.equipSlotMap[slotKey]?.artifact
-                ? 'border-[#cfa75b] bg-[#2a1f28]'
-                : 'border-[#99763a]/28 bg-[#0f0c12] opacity-40'
-            "
-            @mouseenter="props.equipSlotMap[slotKey] && emit('showTip', props.equipSlotMap[slotKey]!.tooltip, $event)"
-            @mouseleave="emit('hideTip')"
-            @click.stop="props.equipSlotMap[slotKey] && emit('tapTip', props.equipSlotMap[slotKey]!.tooltip, $event)"
-          >
-            <PixelBadgeIcon
-              v-if="props.equipSlotMap[slotKey]"
-              :name="props.equipSlotMap[slotKey]!.icon"
-              size-class="h-4.5 w-4.5"
-            />
-          </div>
-        </div>
-
-        <div
-          v-if="props.equipSlotMap.ring"
-          class="enamel-crest relative z-10 flex h-8.5 w-8.5 cursor-help items-center justify-center border transition hover:scale-105"
-          :class="
-            props.equipSlotMap.ring.artifact
-              ? 'border-[#cfa75b] bg-[#2a1f28]'
-              : 'border-[#99763a]/28 bg-[#0f0c12] opacity-40'
-          "
-          @mouseenter="emit('showTip', props.equipSlotMap.ring.tooltip, $event)"
-          @mouseleave="emit('hideTip')"
-          @click.stop="emit('tapTip', props.equipSlotMap.ring.tooltip, $event)"
-        >
-          <PixelBadgeIcon :name="props.equipSlotMap.ring.icon" size-class="h-4.5 w-4.5" />
-        </div>
-      </div>
-    </div>
+      </span>
+    </button>
   </div>
 </template>

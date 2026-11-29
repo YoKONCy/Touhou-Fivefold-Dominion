@@ -4,12 +4,12 @@
 
 import { ALIGNMENT_META } from '@core/alignment';
 import { HERO_TRAIT_REGISTRY } from '@core/traits';
-import type { ArtifactDef, BattleUnit } from '@core/types';
+import { resolveHeroEquipment, type EquipmentPosition } from '@core/equipment';
+import type { BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
-import { SPELL_POLARITY_META } from '@ui/semanticFormat';
 import { SPEC_BADGE_UTILITY } from './specialties';
 import { statKeyLabel } from './spellsAndStats';
-import type { HudIconBadge, HudTooltipMiniBadge, HudTooltipPayload } from './types';
+import type { HudIconBadge } from './types';
 
 /** 构造英雄固有特质徽章列表 */
 export function buildHeroTraitBadges(unit: BattleUnit): HudIconBadge[] {
@@ -38,77 +38,44 @@ export function buildHeroTraitBadges(unit: BattleUnit): HudIconBadge[] {
     }));
 }
 
-/** 英雄纸娃娃 5 大装备槽位快照 */
-export function buildHeroEquipmentSlots(unit: BattleUnit): Array<{
-  slot: ArtifactDef['slot'];
-  slotName: string;
-  icon: string;
-  artifact: ArtifactDef | null;
-  tooltip: HudTooltipPayload;
-}> {
-  const slotDefs: Array<{ slot: ArtifactDef['slot']; slotName: string; icon: string }> = [
-    { slot: 'weapon', slotName: '主手', icon: 'art_weapon' },
-    { slot: 'head', slotName: '头冠', icon: 'art_head' },
-    { slot: 'armor', slotName: '护甲', icon: 'art_armor' },
-    { slot: 'accessory', slotName: '饰品', icon: 'art_accessory' },
-    { slot: 'ring', slotName: '指环', icon: 'art_ring' },
-  ];
+const SLOT_META = {
+  head: ['头部', 'art_head', '衣装'],
+  neck: ['颈部', 'art_neck', '衣装'],
+  shoulders: ['肩部', 'art_cloak', '衣装'],
+  armor: ['胸甲', 'art_armor', '衣装'],
+  feet: ['足部', 'art_boots', '衣装'],
+  weapon: ['右手', 'art_weapon', '武器'],
+  offhand: ['左手', 'art_shield', '武器'],
+  ranged: ['远程武器', 'ranged', '武器'],
+  ring1: ['指环一', 'art_ring', '指环'],
+  ring2: ['指环二', 'art_ring', '指环'],
+  pocket1: ['杂物一', 'art_accessory', '随身杂物'],
+  pocket2: ['杂物二', 'art_accessory', '随身杂物'],
+  pocket3: ['杂物三', 'art_accessory', '随身杂物'],
+  pocket4: ['杂物四', 'art_accessory', '随身杂物'],
+} as const satisfies Record<EquipmentPosition, readonly [string, string, string]>;
 
-  const equipped = unit.equippedArtifactIds
-    .map((id) => TOUHOU_CATALOG.artifacts[id])
-    .filter(Boolean);
+const ARTIFACT_ICONS: Record<string, string> = {
+  hakurei_gohei: 'art_gohei', yin_yang_orb_charm: 'art_yinyang',
+  mini_hakkero: 'art_hakkero', witch_star_hat: 'art_head',
+  eirin_celestial_bow: 'ranged', hourai_apothecary_vial: 'art_medicine_case',
+  gungnir_spear: 'art_spear', scarlet_tea_cup: 'art_teacup',
+  oni_shackle_chains: 'art_chains', hoshiguma_dish: 'art_dish',
+  kasen_dragon_arm_bandage: 'art_bandage', kasen_celestial_sake_gourd: 'art_gourd',
+};
 
-  return slotDefs.map((s) => {
-    const art = equipped.find((a) => a.slot === s.slot) ?? null;
-    if (!art) {
-      return {
-        ...s,
-        artifact: null,
-        tooltip: {
-          title: `${s.slotName}装备槽`,
-          tag: '未装备',
-          accent: '#9aa6c4',
-          lines: ['当前未佩戴该部位神器。'],
-        },
-      };
-    }
-    const modLines = art.modifiers.map((m) => {
-      const val =
-        m.mode === 'percent'
-          ? `${m.value >= 0 ? '+' : ''}${Math.round(m.value * 100)}%`
-          : `${m.value >= 0 ? '+' : ''}${m.value}`;
-      return `• ${statKeyLabel(m.stat)} ${val}`;
-    });
-    const badges: HudTooltipMiniBadge[] = [
-      {
-        label: `${s.slotName}神器`,
-        icon: s.icon,
-        color: '#f5df9e',
-        bg: 'rgba(46, 34, 16, 0.92)',
-        border: '#a8843c',
-      },
-    ];
-    if (art.setId) {
-      badges.push({
-        label: '套装部件',
-        icon: SPELL_POLARITY_META.buff.icon,
-        color: '#a6f0ff',
-        bg: 'rgba(18, 42, 54, 0.92)',
-        border: '#5fa8c4',
-      });
-    }
-    return {
-      ...s,
-      artifact: art,
-      tooltip: {
-        title: art.name,
-        subtitle: art.setId ? `隶属套装 · ${TOUHOU_CATALOG.artifactSets[art.setId]?.name ?? ''}` : `${s.slotName}装备`,
-        tag: s.slotName,
-        accent: '#ffe28a',
-        badges,
-        summary: art.description,
-        lines: modLines,
-      },
-    };
+/** 缩略图与详细配装按相同顺序显示各个实际占位。 */
+export function buildHeroEquipmentSlots(unit: BattleUnit) {
+  const { bySlot } = resolveHeroEquipment(unit.equippedArtifactIds, TOUHOU_CATALOG.artifacts);
+  return (Object.keys(SLOT_META) as EquipmentPosition[]).map((slot) => {
+    const [slotName, slotIcon, group] = SLOT_META[slot];
+    const artifact = bySlot[slot];
+    const icon = (artifact && ARTIFACT_ICONS[artifact.id]) ?? slotIcon;
+    const modifiers = artifact?.modifiers.map(({ stat, mode, value }) => {
+      const rate = mode === 'percent' || stat === 'magicResistance' || stat === 'grazeChance';
+      const amount = rate ? `${Math.round(value * 100)}%` : String(value);
+      return `${statKeyLabel(stat)} ${value >= 0 ? '+' : ''}${amount}`;
+    }) ?? [];
+    return { slot, slotName, icon, group, artifact, modifiers };
   });
 }

@@ -202,7 +202,7 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   chaos_starfall: {
     casterFx: 'void_orb', casterPalette: 'calamity_rose',
     travel: 'starfall', impactFx: 'plasma_explosion', impactPalette: 'hell_inferno',
-    sound: 'spell_aoe', shake: 8.5, hitStop: 0.055, light: 1.65,
+    sound: 'spell_starfall_impact', shake: 8.5, hitStop: 0.055, light: 1.65,
   },
   chaos_disintegrate: {
     casterFx: 'void_orb', casterPalette: 'black_void',

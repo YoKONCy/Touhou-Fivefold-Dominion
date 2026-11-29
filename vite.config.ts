@@ -2,11 +2,12 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath, URL } from 'node:url';
+import { staticAssetCache } from './scripts/staticAssetCache';
 
 // Vite 与 Vitest 统一构建配置（生产环境自动适配 GitHub Pages 子路径）
-export default defineConfig(({ command }) => ({
-  base: process.env.VITE_BASE_PATH ?? (command === 'build' ? '/Touhou-Fivefold-Dominion/' : '/'),
-  plugins: [vue(), tailwindcss()],
+export default defineConfig(({ command, isPreview }) => ({
+  base: process.env.VITE_BASE_PATH ?? (command === 'build' || isPreview ? '/Touhou-Fivefold-Dominion/' : '/'),
+  plugins: [vue(), tailwindcss(), staticAssetCache()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

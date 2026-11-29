@@ -18,7 +18,7 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
       attack: 9,
       defense: 11,
       minDamage: 3,
-      maxDamage: 4,
+      maxDamage: 5,
       maxHp: 18,
       speed: 7,
       initiative: 9,

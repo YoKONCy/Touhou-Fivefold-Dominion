@@ -1009,8 +1009,24 @@ export const useBattleStore = defineStore('battle', () => {
   function openUnitDetail(unitId: string, clientPos: { x: number; y: number }): void {
     touchPreviewHex.value = null;
     manualApproachHex.value = null;
-    detailModal.value = { unitId, x: clientPos.x, y: clientPos.y };
+    detailModal.value = { unitId, x: clientPos.x, y: clientPos.y, page: 'overview' };
     soundEngine.play('ui_panel_open');
+  }
+
+  function openHeroEquipment(): void {
+    if (detailModal.value && detailModalUnit.value?.kind === 'hero') {
+      detailModal.value.page = 'equipment';
+      soundEngine.play('ui_panel_open');
+    }
+  }
+
+  function backFromUnitDetail(): void {
+    if (detailModal.value?.page === 'equipment') {
+      detailModal.value.page = 'overview';
+      soundEngine.play('ui_panel_close');
+    } else {
+      closeUnitDetail();
+    }
   }
 
   function closeUnitDetail(): void {
@@ -1139,7 +1155,7 @@ export const useBattleStore = defineStore('battle', () => {
     stageRef?.syncState(fresh.state);
     refreshStageOverlay();
     if (keepHeroId && fresh.state.units[keepHeroId]) {
-      detailModal.value = { unitId: keepHeroId, x: 400, y: 240 };
+      detailModal.value = { unitId: keepHeroId, x: 400, y: 240, page: 'overview' };
     }
     soundEngine.play('ui_round_bell');
     showToast('已进入战前整备：可自由切换进阶职业与调整 36 技能树，关闭档案即开战！');
@@ -2099,6 +2115,8 @@ export const useBattleStore = defineStore('battle', () => {
     cycleMeleeApproach,
     cancelTouchPreview,
     openUnitDetail,
+    openHeroEquipment,
+    backFromUnitDetail,
     closeUnitDetail,
     adjustHeroPrimarySkill,
     adjustHeroSecondarySkill,

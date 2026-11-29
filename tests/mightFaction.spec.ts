@@ -408,7 +408,7 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
     }
   });
 
-  it('命符「战争血祭」按敌方上轮物理伤害的 35% 生成受血量或现员限制的护盾，并刷新两轮行动力和士气', () => {
+  it('命符「战争血祭」按双方上轮物理伤害总和的 35% 生成受血量或现员限制的护盾，并刷新两轮行动力和士气', () => {
     const tiles = createFlatTiles();
     const { state } = createBattleState(
       {
@@ -431,7 +431,7 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
     marisa.knownSpellIds.push('chaos_war_blood_sacrifice');
     const priestBase = computeUnitStats(priest, state, TOUHOU_CATALOG);
 
-    // 第 1 回合无上回合敌方物理伤：不可施放
+    // 第一回合双方都没有上一轮的物理伤害记录，不能施放。
     state.activeUnitId = priest.id;
     const r1Res = dispatchCombatCommand(
       state,
@@ -442,7 +442,7 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
     expect(computeUnitStats(priest, state, TOUHOU_CATALOG).morale).toBe(priestBase.morale);
 
     // 四名红祭司最多获得 240 点盾，本次按实际伤害只生成 140 点。
-    state.physicalDamageTakenLastRound = { left: 0, right: 400 };
+    state.physicalDamageTakenLastRound = { left: 140, right: 260 };
     const r2Res = dispatchCombatCommand(
       state,
       { type: 'CAST_SPELL', unitId: priest.id, spellId: 'chaos_war_blood_sacrifice' },
@@ -457,7 +457,7 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
     priest.count = 3;
     for (const mod of priest.modifiers.filter((m) => m.spellId === 'chaos_war_blood_sacrifice')) mod.remainingRounds = 1;
     priest.statusEffects.bloodSacrificeShieldRounds = 1;
-    state.physicalDamageTakenLastRound = { left: 0, right: 1000 };
+    state.physicalDamageTakenLastRound = { left: 1000, right: 0 };
     state.activeUnitId = priest.id;
     priest.hasActedThisRound = false;
     const r3Res = dispatchCombatCommand(

@@ -626,11 +626,14 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(castAsReimu({ spellId: 'chaos_cat_reflexes', targetUnitId: blade.id }).ok).toBe(true);
     expect(blade.abilities.doubleStrike).toBe(true);
 
-    // 6. 魔力涌动（Mana Flare）：全场施法耗蓝降低 2 点（最低 1）
+    // 灵脉沸腾只降低己方施法消耗，最低为 1 点。
     const chainDef = TOUHOU_CATALOG.spells.chaos_chain_lightning;
     const costBefore = getEffectiveSpellManaCost(state, reimu, chainDef);
+    const enemyCostBefore = getEffectiveSpellManaCost(state, broom, chainDef);
+    expect(TOUHOU_CATALOG.spells.chaos_mana_flare.level).toBe(4);
     expect(castAsReimu({ spellId: 'chaos_mana_flare' }).ok).toBe(true);
     expect(getEffectiveSpellManaCost(state, reimu, chainDef)).toBe(Math.max(1, costBefore - 2));
+    expect(getEffectiveSpellManaCost(state, broom, chainDef)).toBe(enemyCostBefore);
 
     // 7. 连锁闪电（Chain Lightning）应连续弹射到相邻敌军，且天生黑龙依然免疫末日审判！
     reimu.pos = offsetToAxial(11, 9);
@@ -641,7 +644,12 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(broom.count).toBeLessThan(broomBefore);
     reimu.currentHp = computeUnitStats(reimu, state, TOUHOU_CATALOG).maxHp;
     const dragonHpBeforeArma = dragon.currentHp;
-    expect(castAsReimu({ spellId: 'chaos_armageddon' }).ok).toBe(true);
+    const armageddon = castAsReimu({ spellId: 'chaos_armageddon' });
+    expect(armageddon.ok).toBe(true);
+    const impact = armageddon.events.find((e) => e.type === 'SPELL_CAST');
+    expect(impact?.affectedUnitIds).not.toContain(reimu.id);
+    expect(impact?.damageMap?.[reimu.id]).toBeUndefined();
+    expect(impact?.damageMap?.[blade.id]?.damage).toBeGreaterThan(0);
     expect(dragon.currentHp).toBe(dragonHpBeforeArma);
 
     // 8. 召唤凤凰（Summon Phoenix）真实生成飞行凤凰堆叠

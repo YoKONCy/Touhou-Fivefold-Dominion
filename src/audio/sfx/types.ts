@@ -52,6 +52,7 @@ export type SpellSoundId =
   | 'spell_star_bolt'
   | 'spell_aoe'
   | 'spell_starfall_descent'
+  | 'spell_starfall_impact'
   | 'spell_ice'
   | 'spell_lightning'
   | 'potion_drink'

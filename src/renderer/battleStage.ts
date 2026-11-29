@@ -184,6 +184,7 @@ export class BattleStage {
       unitNodes: this.unitNodes,
       unitLayer: this.unitLayer,
       projectileLayer: this.projectileLayer,
+      floatingLayer: this.floatingLayer,
       fxBridge: this.fxBridge,
       callbacks: this.callbacks,
       getCurrentState: () => this.currentState,

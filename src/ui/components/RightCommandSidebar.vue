@@ -21,6 +21,7 @@ import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getSpellIconDataUrl } from '@renderer/spellIcons';
 import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
+import { formatUnitRange } from '@ui/semanticFormat';
 import HudHoverTooltip from '@ui/components/HudHoverTooltip.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
@@ -1118,7 +1119,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
               class="font-num text-[11.5px] font-bold"
               :class="displayUnit.abilities.ranged && !displayUnit.abilities.noRanged ? 'text-[#a3d4ff]' : 'text-[#6c6054]'"
             >
-              {{ displayUnit.abilities.ranged && !displayUnit.abilities.noRanged ? displayStats.range : '近战' }}
+              {{ formatUnitRange(displayUnit, displayStats.range, '近战') }}
             </div>
           </div>
           <div class="brass-ledger-cell py-1">

@@ -60,9 +60,14 @@ export function chooseTacticalAiCommand(
   }
 
   // 2. 在同一把效用标尺上横评：专属符卡 / 全 150 战斗法术 / 直接攻击 / 战术等待
+  const attackAction = evaluateBestAttackAction(state, unit, intel, catalog);
+  if (intel.starfall?.mustLeave) {
+    // 能从安全落点顺势打击就出手，否则先完整撤离落星范围。
+    if (attackAction && attackAction.score > 0) return attackAction.command;
+    return evaluateBestMoveOrDefend(state, unit, intel, catalog);
+  }
   const spellCardAction = evaluateSpellCardAction(state, unit, intel, catalog);
   const spellAction = evaluateBestSpellAction(state, unit, intel, catalog);
-  const attackAction = evaluateBestAttackAction(state, unit, intel, catalog);
   const waitAction = evaluateTacticalWait(
     state,
     unit,

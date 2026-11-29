@@ -144,7 +144,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
       spellcaster: true,
       darkNature: true,
     },
-    knownSpellIds: ['death_curse', 'chaos_star_bolt', 'chaos_misfortune', 'death_sorrow', 'death_animate_dead'],
+    knownSpellIds: ['death_curse', 'chaos_star_bolt', 'chaos_misfortune', 'death_sorrow', 'death_raise_skeletons'],
     voxelBlueprintId: 'creature_grimoire',
     themeColor: '#a86bf5',
     accentColor: '#f6c945',

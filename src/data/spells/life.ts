@@ -192,7 +192,7 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'life_divine_intervention', name: '八百万神降', spellCardPrefix: '神迹', enName: 'Divine Intervention',
     alignment: 'life', level: 5, manaCost: 12, targetType: 'self', range: 0, ignoreLos: true,
     vfxKey: 'holy_heal', specialEffect: 'divine_intervention',
-    description: '生命 5 级终极神迹：神灵降世庇佑全军，净化活体友军的负面状态与毒疫。英雄回复自身最大生命值的 70%，最多回到满血。兵队补满首兵生命，一至四阶每队分别复活至多 12、6、3、1 名阵亡士兵。',
+    description: '生命 5 级终极神迹。净化仍在场的活体友军的负面状态与毒疫。英雄回复自身最大生命值的 70%，最多回到满血。至少还有一名士兵存活的兵队补满首兵生命，一至四阶每队分别补回至多 12、6、3、1 名阵亡士兵。',
   },
   life_guardian_angel: {
     id: 'life_guardian_angel', name: '御神护命', spellCardPrefix: '神使', enName: 'Guardian Angel',

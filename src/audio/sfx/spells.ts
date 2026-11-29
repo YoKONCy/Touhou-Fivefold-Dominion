@@ -288,6 +288,24 @@ export const SPELL_SFX_CATALOG: Record<SpellSoundId, SoundRecipe> = {
     },
   },
 
+  spell_starfall_impact: {
+    bus: 'sfx', cooldownMs: 100, defaultGain: 0.76, reverbSend: 0.25,
+    render: (env, p) => {
+      const out = createVoiceInput(env, { pan: p.pan, gain: p.gain, reverbSend: 0.25, hallSend: 0.38 });
+      scheduleTaikoDrum(env, out, p.now, { size: 'odaiko', peak: 0.98, pitchScale: 0.76 * p.pitchScale });
+      scheduleNoiseBurst(env, out, p.now, {
+        color: 'brown', filterType: 'lowpass', freqStart: 2000, freqEnd: 95, q: 0.8,
+        attack: 0.005, duration: 0.64, peak: 0.78,
+      });
+      // 飞石落地时响起三个错开的短裂响，与爆心的低频轰鸣分层。
+      for (const [delay, pan, rate] of [[0.46, -0.38, 1.6], [0.57, 0.42, 1.25], [0.69, -0.12, 1.85]]) {
+        scheduleBufferHit(env.ctx, out, env.bank.fireCrackle, p.now, {
+          delay, pan, duration: 0.12, playbackRate: rate * p.pitchScale, peak: 0.42,
+        });
+      }
+    },
+  },
+
   spell_aoe: {
     bus: 'sfx',
     cooldownMs: 110,

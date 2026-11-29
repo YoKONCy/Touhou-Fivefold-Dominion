@@ -6,7 +6,6 @@
  */
 
 import {
-  allocateHpPoolToStack,
   canPlaceFootprintAt,
   checkSpellLineOfSight,
   evaluateIllusionSpell,
@@ -52,6 +51,13 @@ import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
 import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionRecovery, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
 import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
+import {
+  computeAnimateAllyPlan,
+  computeEnemyCorpseConversionPlan,
+  computeRaiseUndeadPlan,
+  computeSummonCreaturePlan,
+  createSpellCastPowerContext,
+} from '@core/spells/summonForecast';
 import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
 import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { canReachDirectSpellTarget, canUseRiftMirror, getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
@@ -619,10 +625,9 @@ function evaluateSelfOrMassSpell(
   }
 
   if (eff === 'mana_flare') {
-    if (state.battleSpellFlags?.manaFlareActive || state.round > 2) return 0;
+    if (state.battleSpellFlags?.manaFlareSides?.[unit.side] || state.round > 2) return 0;
     const allyMana = allies.reduce((s, a) => s + (a.mana ?? 0), 0);
-    const enemyMana = enemies.reduce((s, e) => s + (e.mana ?? 0), 0);
-    if (allyMana < enemyMana + 12) return 0;
+    if (allyMana < 12) return 0;
     return 115 * personality.buffBias;
   }
 
@@ -639,8 +644,8 @@ function evaluateSelfOrMassSpell(
 
   if (eff === 'divine_intervention') {
     let restoreValue = 0;
-    for (const a of Object.values(state.units)) {
-      if (a.side !== unit.side || !canReceiveDivineIntervention(state, a, catalog)) continue;
+    for (const a of allies) {
+      if (!canReceiveDivineIntervention(a)) continue;
       const ap = intel.getProfile(a.id);
       const maxHp = ap?.stats.maxHp ?? computeUnitStats(a, state, catalog).maxHp;
       const { healing, count } = getDivineInterventionRecovery(state, a, maxHp, catalog);
@@ -885,6 +890,7 @@ function evaluateSelfOrMassSpell(
       enemyVal += scoreDamageOnEnemy(state, ep, estimateNetSpellDamage(e, ep, spell, raw), intel);
     }
     for (const a of allies) {
+      if (a.id === unit.id) continue;
       const ap = intel.getProfile(a.id);
       if (!ap) continue;
       const net = estimateNetSpellDamage(a, ap, spell, raw);
@@ -1016,7 +1022,7 @@ function evaluateHexAoeSpell(
     for (const h of getUnitOccupiedHexes(e)) {
       candidateMap.set(hexKey(h), h);
       if (profile.enableMasterSpellCombos || eff === 'fire_ring' || eff === 'hell_windmill') {
-        for (const nb of getHexNeighbors(h)) {
+        for (const nb of eff === 'hell_windmill' ? getHexRange(h, radius) : getHexNeighbors(h)) {
           const nk = hexKey(nb);
           if (state.tiles[nk]) candidateMap.set(nk, nb);
         }
@@ -1040,9 +1046,10 @@ function evaluateHexAoeSpell(
     for (const center of candidateMap.values()) {
       if (effRange > 0 && hexDistance(unit.pos, center) > effRange) continue;
       for (const rotation of ['clockwise', 'counterclockwise'] as const) {
-        const moves = previewWindmill(state, unit, center, rotation, catalog);
+        const moves = previewWindmill(state, center, rotation, radius);
         if (!moves.length) continue;
         const after = new Map(moves.map((m) => [m.unit.id, m.to]));
+        if (intel.starfall && !intel.starfall.allows(after.get(unit.id) ?? unit.pos)) continue;
         let score = 0;
         for (const shooter of shooters) {
           const change = Number(pinned(shooter, after)) - before.get(shooter.id)!;
@@ -1175,23 +1182,15 @@ function evaluateSummonSpell(
   const tmpl = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
   if (!tmpl) return null;
 
-  const sp = intel.activeProfile.stats.spellPower;
-  const budgetHp = calcEstimatedPower(
-    unit,
-    spell,
-    spell.level <= 1 ? 36 : spell.level <= 2 ? 52 : spell.level <= 3 ? 84 : spell.level === 4 ? 132 : 190,
-    spell.level <= 2 ? 2.4 : spell.level === 3 ? 3.5 : spell.level === 4 ? 5.0 : 6.8,
-    sp,
-    catalog,
-  );
-  const allocated = allocateHpPoolToStack(budgetHp, tmpl.baseStats.maxHp);
-  if (allocated.count <= 0) return null;
+  const { calcPower } = createSpellCastPowerContext(state, unit, spell, catalog);
+  const { count } = computeSummonCreaturePlan(spell, tmpl, calcPower);
+  const summonedHp = count * tmpl.baseStats.maxHp;
+  const summonDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * count;
 
   // 若己方场上已有同种存活召唤单位且在射程内，直接叠加强化该堆叠（无需再找空地）
   const existingSummon = findStackableSummonUnit(state, unit.side, tmpl.id, 'summoned');
   if (existingSummon && (effRange <= 0 || getUnitMinDistance(unit, existingSummon) <= effRange)) {
-    const summonDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * allocated.count;
-    const baseValue = budgetHp * 0.78 + summonDps * 1.2 + 24;
+    const baseValue = summonedHp * 0.78 + summonDps * 1.2 + 24;
     return { anchor: existingSummon.pos, score: baseValue * intel.personality.summonBias };
   }
 
@@ -1249,8 +1248,7 @@ function evaluateSummonSpell(
   }
 
   if (!bestAnchor) return null;
-  const summonDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * allocated.count;
-  const baseValue = budgetHp * 0.75 + summonDps * 1.15 + Math.max(0, bestPosBonus);
+  const baseValue = summonedHp * 0.75 + summonDps * 1.15 + Math.max(0, bestPosBonus);
   return { anchor: bestAnchor, score: baseValue * intel.personality.summonBias };
 }
 
@@ -1265,7 +1263,8 @@ function evaluateNecromancySpell(
   catalog: CombatContentCatalog,
 ): { targetId: string; score: number } | null {
   if (state.battleSpellFlags?.necromancyWardActive) return null;
-  const sp = intel.activeProfile.stats.spellPower;
+  const { calcPower } = createSpellCastPowerContext(state, unit, spell, catalog);
+  const raiseTemplate = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
 
   let bestTargetId: string | null = null;
   let bestScore = 0;
@@ -1284,58 +1283,21 @@ function evaluateNecromancySpell(
         score += scoreDamageOnEnemy(state, profile, estimateNetSpellDamage(enemy, profile, spell, plan.damage), intel);
       }
     } else if (isAllyRevive) {
-      const cStats = computeUnitStats(cand, state, catalog);
-      const curTotal = cand.status === 'dead' ? 0 : (cand.count - 1) * cStats.maxHp + cand.currentHp;
-      const maxRecoverable = Math.max(
-        curTotal,
-        cand.maxCount * cStats.maxHp - (cand.statusEffects?.consumedCorpseHp ?? 0),
-      );
-      const missing = Math.max(0, maxRecoverable - curTotal);
-      const budget = calcEstimatedPower(
-        unit,
-        spell,
-        spell.reviveBase ?? 55,
-        eff === 'death_call' ? 2.4 : 1.5,
-        sp,
-        catalog,
-      );
-      const restored = Math.min(missing, budget);
+      const { proj } = computeAnimateAllyPlan(state, cand, eff, spell, calcPower, catalog);
+      const restored = proj.healedHp;
       const tier = catalog.creatures[cand.defId]?.tier ?? 2;
       const reviveDeadBonus = cand.status === 'dead' ? 45 + tier * 20 : 15;
       score = restored * (0.95 + tier * 0.16) + reviveDeadBonus;
     } else {
-      const templateId =
-        eff === 'raise_undead'
-          ? spell.summonTemplateId
-          : eff === 'death_call'
-            ? 'wraith_spirit'
-            : 'corpse_husk';
-      const tmpl = templateId ? catalog.creatures[templateId] : undefined;
-      if (!tmpl) continue;
       const availHp = getAvailableCorpseHp(state, cand, catalog);
       if (availHp <= 0) continue;
-      const budgetHp =
-        eff === 'raise_undead'
-          ? calcEstimatedPower(
-              unit,
-              spell,
-              spell.level <= 1 ? 32 : spell.level <= 3 ? 48 : 68,
-              spell.level <= 1 ? 2.0 : spell.level <= 3 ? 2.8 : 3.8,
-              sp,
-              catalog,
-            )
-          : calcEstimatedPower(
-              unit,
-              spell,
-              eff === 'death_call' ? 62 : 40,
-              eff === 'death_call' ? 3.2 : 2.2,
-              sp,
-              catalog,
-            );
-      const pool = Math.floor(Math.min(availHp, budgetHp));
+      const plan = eff === 'raise_undead'
+        ? raiseTemplate && computeRaiseUndeadPlan(spell, availHp, raiseTemplate, calcPower)
+        : computeEnemyCorpseConversionPlan(eff, availHp, catalog, calcPower);
+      if (!plan) continue;
+      const { template: tmpl, effectiveHpPool: pool, allocated } = plan;
       // 避免拿昂贵高阶招魂去榨极碎的边角残骸
       if (pool < Math.min(24, tmpl.baseStats.maxHp * 0.45)) continue;
-      const allocated = allocateHpPoolToStack(pool, tmpl.baseStats.maxHp);
       if (allocated.count <= 0) continue;
       const raisedDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * allocated.count;
       score = pool * 0.85 + raisedDps * 1.15 + tmpl.tier * 18;

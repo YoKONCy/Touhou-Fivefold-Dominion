@@ -172,9 +172,20 @@ export function computeSummonCreaturePlan(
   template: CreatureDefinition,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
 ) {
-  const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25);
+  const schoolFactor = spell.alignment === 'nature' ? 0.92 : 1;
+  const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25) * schoolFactor;
   const count = Math.max(1, Math.round(budgetHp / Math.max(10, template.baseStats.maxHp)));
   return { budgetHp, count };
+}
+
+/** 计算死亡招魂在残骸充足时可唤起的生命上限。 */
+export function getRaiseUndeadBudget(
+  spell: SpellDef,
+  calcPower: (baseValue: number, heroSpWeight: number) => number,
+) {
+  if (spell.level <= 1) return calcPower(36, 2.0);
+  if (spell.level <= 3) return calcPower(48, 2.8);
+  return calcPower(68, 3.8) * (spell.id === 'death_raise_vampires' ? 0.95 : 1);
 }
 
 /** 计算死亡招魂（骷髅/幽魂/血族）的预算、可用生命池与拆分结果 */
@@ -184,18 +195,19 @@ export function computeRaiseUndeadPlan(
   template: CreatureDefinition,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
 ) {
-  const budgetHp =
-    spell.level <= 1
-      ? calcPower(32, 2.0)
-      : spell.level <= 3
-        ? calcPower(48, 2.8)
-        : calcPower(68, 3.8);
+  const budgetHp = getRaiseUndeadBudget(spell, calcPower);
   const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));
   const allocated = allocateHpPoolToStack(effectiveHpPool, template.baseStats.maxHp);
-  return { budgetHp, effectiveHpPool, allocated };
+  return { template, budgetHp, effectiveHpPool, allocated };
 }
 
-/** 计算「操纵死尸 / 黄泉呼唤」友军原地复生的可恢复生命与预期结果 */
+/** 原地复生的生命上限，供结算与无目标施法预览共用。 */
+function getAllyRevivalBudget(eff: string, spell: SpellDef, calcPower: (base: number, weight: number) => number) {
+  const weight = eff === 'death_call' ? 2.4 : 1.8;
+  return Math.max(1, Math.round(calcPower(spell.reviveBase ?? 55, weight)));
+}
+
+/** 计算「反魂起尸 / 黄泉呼唤」友军原地复生的可恢复生命与预期结果 */
 export function computeAnimateAllyPlan(
   state: BattleState,
   tUnit: BattleUnit,
@@ -211,8 +223,7 @@ export function computeAnimateAllyPlan(
     tUnit.maxCount * unitMaxHp - (tUnit.statusEffects?.consumedCorpseHp ?? 0),
   );
   const recoverableMissing = Math.max(0, maxRecoverableTotal - curTotal);
-  const spWeight = eff === 'death_call' ? 2.4 : 1.5;
-  const rawBudget = Math.max(1, Math.round(calcPower(spell.reviveBase ?? 55, spWeight)));
+  const rawBudget = getAllyRevivalBudget(eff, spell, calcPower);
   const revBudget = Math.min(recoverableMissing, rawBudget);
   const proj =
     recoverableMissing > 0
@@ -240,9 +251,10 @@ export function computeEnemyCorpseConversionPlan(
   catalog: CombatContentCatalog,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
 ) {
+  // TODO: 僵尸兵种实装后，将「反魂起尸」的敌方残骸产物从尸壳换为僵尸。
   const template = eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.corpse_husk;
   if (!template) return null;
-  const budgetHp = eff === 'death_call' ? calcPower(62, 3.2) : calcPower(40, 2.2);
+  const budgetHp = eff === 'death_call' ? calcPower(62, 3.2) : calcPower(52.8, 2.64);
   const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));
   const allocated = allocateHpPoolToStack(effectiveHpPool, template.baseStats.maxHp);
   return { template, budgetHp, effectiveHpPool, allocated };
@@ -479,13 +491,7 @@ function forecastNecromancy(
   if (eff === 'raise_undead') {
     const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
     if (!template) return null;
-    const capBudget = Math.floor(
-      spell.level <= 1
-        ? calcPower(32, 2.0)
-        : spell.level <= 3
-          ? calcPower(48, 2.8)
-          : calcPower(68, 3.8),
-    );
+    const capBudget = Math.floor(getRaiseUndeadBudget(spell, calcPower));
     const capAlloc = allocateHpPoolToStack(capBudget, template.baseStats.maxHp);
     const existing = findStackableSummonUnit(state, caster.side, template.id, 'raised');
 
@@ -538,13 +544,11 @@ function forecastNecromancy(
   }
 
   // Animate Dead / Death Call 无指定目标总览
-  const spWeight = eff === 'death_call' ? 2.4 : 1.5;
-  const allyBudgetCap = Math.max(1, Math.round(calcPower(spell.reviveBase ?? 55, spWeight)));
-  const enemyTemplate = eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.corpse_husk;
-  const enemyBudgetCap = Math.floor(eff === 'death_call' ? calcPower(62, 3.2) : calcPower(40, 2.2));
-  const enemyCapAlloc = enemyTemplate
-    ? allocateHpPoolToStack(enemyBudgetCap, enemyTemplate.baseStats.maxHp)
-    : { count: 0, currentHp: 0 };
+  const allyBudgetCap = getAllyRevivalBudget(eff, spell, calcPower);
+  const enemyPlan = computeEnemyCorpseConversionPlan(eff, Infinity, catalog, calcPower);
+  const enemyTemplate = enemyPlan?.template;
+  const enemyBudgetCap = enemyPlan?.effectiveHpPool ?? 0;
+  const enemyCapAlloc = enemyPlan?.allocated ?? { count: 0, currentHp: 0 };
 
   const samples: Array<{ label: string; inRange: boolean; score: number }> = [];
   for (const u of Object.values(state.units)) {

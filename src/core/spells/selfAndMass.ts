@@ -105,9 +105,9 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     if (unit.abilities.magicImmune) {
       return { ok: false, error: '全魔法免疫状态下无法施放命符「战争血祭」', events: [] };
     }
-    const { enemyDamage, cap, shield } = getWarBloodSacrificeShield(state, unit);
-    if (enemyDamage <= 0) {
-      return { ok: false, error: '上一回合敌方未承受物理伤害，尚无法发动命符「战争血祭」', events: [] };
+    const { totalDamage, cap, shield } = getWarBloodSacrificeShield(state, unit);
+    if (totalDamage <= 0) {
+      return { ok: false, error: '上一回合双方均未承受物理伤害，尚无法发动命符「战争血祭」', events: [] };
     }
     unit.statusEffects.bloodSacrificeShieldHp = shield;
     unit.statusEffects.shieldCapacity = getUnitShield(unit).hp;
@@ -123,13 +123,13 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     const bonusText = moraleImmune ? '行动力 +5' : '行动力 +5、士气 +5';
     ctx.noteText = `战争血祭 护盾+${shield}，${bonusText}`;
     state.actionLog.push(
-      `🩸 ${unit.name} 发动命符「战争血祭」，将上回合敌方所受 ${enemyDamage} 点物理伤害的 35% 转化为 ${shield} 点护盾（上限 ${cap}，持续 3 回合）。${bonusText}，持续 ${spell.buffDuration} 回合。`,
+      `🩸 ${unit.name} 发动命符「战争血祭」，上回合双方共承受 ${totalDamage} 点物理伤害，按 35% 获得 ${shield} 点护盾（上限 ${cap}，持续 3 回合）。${bonusText}，持续 ${spell.buffDuration} 回合。`,
     );
   } else if (eff === 'mana_flare') {
-    state.battleSpellFlags.manaFlareActive = true;
-    ctx.affectedUnitIds.push(unit.id);
+    (state.battleSpellFlags.manaFlareSides ??= {})[unit.side] = true;
+    ctx.affectedUnitIds.push(...allies.map((ally) => ally.id));
     ctx.noteText = '灵脉沸腾 -2MP!';
-    state.actionLog.push(`⚡ ${unit.name} 发动「灵脉沸腾」，全场敌我一切法术灵力消耗永久 -2！`);
+    state.actionLog.push(`⚡ ${unit.name} 发动「灵脉沸腾」，己方施法者本场法术灵力消耗减少 2 点！`);
   } else if (eff === 'necromancy_ward') {
     state.battleSpellFlags.necromancyWardActive = true;
     ctx.affectedUnitIds.push(unit.id);
@@ -279,13 +279,13 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     ctx.noteText = '巫女祈祷+25%!';
     state.actionLog.push(`✝ ${unit.name} 献上「巫女祈祷」，己方全体生命系部队生命与伤害 +25%！`);
   } else if (eff === 'divine_intervention') {
-    for (const a of Object.values(state.units)) {
-      if (a.side !== unit.side || !canReceiveDivineIntervention(state, a, catalog)) continue;
+    for (const a of allies) {
+      if (!canReceiveDivineIntervention(a)) continue;
       cleanseNegativeEffects(a, true);
       const { maxHp } = computeUnitStats(a, state, catalog);
       const { healing, count } = getDivineInterventionRecovery(state, a, maxHp, catalog);
       if (count > 0) {
-        const res = reviveAndHealUnit(state, a, healing + count * maxHp, catalog, true);
+        const res = reviveAndHealUnit(state, a, healing + count * maxHp, catalog);
         ctx.reviveMap[a.id] = res;
         ctx.healMap[a.id] = res.healedHp;
       } else if (healing > 0) {
@@ -295,7 +295,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
       ctx.affectedUnitIds.push(a.id);
     }
     ctx.noteText = '八百万神降!';
-    state.actionLog.push(`✨ ${unit.name} 发动终极神迹「八百万神降」，治愈英雄与伤兵、复活阵亡士兵，并净化负面状态与毒疫！`);
+    state.actionLog.push(`✨ ${unit.name} 发动「八百万神降」，治愈在场友军，为幸存兵队补回阵亡士兵，并净化负面状态与毒疫！`);
   } else if (eff === 'holy_shout') {
     for (const e of enemies) {
       const isUnholy = isUndeadUnit(e) || e.alignment === 'death' || e.abilities.darkNature;
@@ -361,11 +361,12 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     state.actionLog.push(`⚡ ${unit.name} 释放「星尘迸裂」，灼烧近身 ${ctx.affectedUnitIds.length} 支敌军！`);
   } else if (eff === 'armageddon') {
     for (const u of allAlive) {
+      if (u.id === unit.id) continue;
       ctx.affectedUnitIds.push(u.id);
       const raw = calcPower(spell.damageBase ?? 52, 0.6);
       ctx.damageMap[u.id] = computeAndApplySpellDamage(state, unit, u, spell, raw, catalog, events, deps, 0.45);
     }
-    state.actionLog.push(`☄ ${unit.name} 发动终极禁咒「星陨终末」！焚世陨星无差别席卷全战场 ${ctx.affectedUnitIds.length} 支单位！`);
+    state.actionLog.push(`☄ ${unit.name} 发动「星陨终末」，焚世陨星席卷施法者以外的 ${ctx.affectedUnitIds.length} 支单位！`);
   } else if (spell.massScope) {
     const pool =
       spell.massScope === 'all_allies' ? allies : spell.massScope === 'all_enemies' ? enemies : allAlive;

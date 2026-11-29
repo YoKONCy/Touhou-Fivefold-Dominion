@@ -187,6 +187,7 @@ export interface StageAnimationContext {
   unitNodes: Map<string, UnitVisualNode>;
   unitLayer: PIXI.Container;
   projectileLayer: PIXI.Container;
+  floatingLayer: PIXI.Container;
   fxBridge: PixelFxStageBridge;
   callbacks: BattleStageCallbacks;
   getCurrentState: () => BattleState | null;

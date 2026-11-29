@@ -11,6 +11,9 @@
  * - 100% 兼容无头 Node / Vitest 环境（无 AudioContext 时安全降级记录，零报错）
  */
 
+import pressureUrl from '../../public/assets/audio/battle_bgm.mp3?url';
+import quantizedPressureUrl from '../../public/assets/audio/battle_bgm_quantized_pressure.mp3?url';
+import battleOneUrl from '../../public/assets/audio/battle_bgm_battle_1.mp3?url';
 import {
   buildPhysicalSoundBank,
   createBrownNoiseBuffer,
@@ -69,10 +72,6 @@ export interface BgmPlaybackState {
 
 const STORAGE_KEY = 'touhou_h4_audio_settings_v1';
 
-const AUDIO_BASE_URL =
-  (typeof import.meta !== 'undefined' && (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL) ||
-  '/';
-
 /** 战阵背景音乐默认顺序播放列表（播毕自动顺延至下一首并循环） */
 export const DEFAULT_BGM_PLAYLIST: readonly BgmTrack[] = [
   {
@@ -80,21 +79,21 @@ export const DEFAULT_BGM_PLAYLIST: readonly BgmTrack[] = [
     title: 'Pixelized Pressure',
     artist: 'yokoncy',
     durationText: '03:32',
-    url: `${AUDIO_BASE_URL}assets/audio/battle_bgm.mp3`,
+    url: pressureUrl,
   },
   {
     id: 'quantized_pressure',
     title: 'Quantized Pressure',
     artist: 'yokoncy',
     durationText: '03:12',
-    url: `${AUDIO_BASE_URL}assets/audio/battle_bgm_quantized_pressure.mp3`,
+    url: quantizedPressureUrl,
   },
   {
     id: 'battle_1_yokoncy',
     title: 'Battle I',
     artist: 'yokoncy · Paul Romero 等原曲',
     durationText: '03:14',
-    url: `${AUDIO_BASE_URL}assets/audio/battle_bgm_battle_1.mp3`,
+    url: battleOneUrl,
   },
 ];
 

@@ -161,7 +161,7 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
     if (command.rotation !== 'clockwise' && command.rotation !== 'counterclockwise') {
       return { ok: false, error: '请选择地狱风车的转向', events: [] };
     }
-    const moves = previewWindmill(state, unit, center, command.rotation, catalog);
+    const moves = previewWindmill(state, center, command.rotation, radius);
     if (!moves.length) return { ok: false, error: '这个方向没有可移动的单位', events: [] };
     for (const { unit: moved, to } of moves) {
       moved.pos = { ...to };
@@ -169,8 +169,8 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
       ctx.displacedUnits.push({ unitId: moved.id, to: { ...to } });
     }
     const direction = command.rotation === 'clockwise' ? '顺时针' : '逆时针';
-    ctx.noteText = direction + '转动一格';
-    state.actionLog.push(`${unit.name}施放「地狱风车」，${moves.length} 支部队${direction}转动一格。`);
+    ctx.noteText = direction + '转动';
+    state.actionLog.push(`${unit.name}施放「地狱风车」，${moves.length} 支部队沿各自的环${direction}转动。`);
     return null;
   }
   if (eff === 'starfall') {

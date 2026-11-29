@@ -369,10 +369,14 @@ export function evaluateBestAttackAction(
   catalog: CombatContentCatalog,
 ): ScoredAiCommand | null {
   const { profile, enemies } = intel;
+  const safeAttack = (pos: HexCoord) => !intel.starfall || intel.starfall.allows(
+    intel.starfall.attackReturn ?? (unit.abilities.strikeAndReturn ? unit.pos : pos),
+  );
   const seedSalt = state.round * 733 + state.commandSeq * 53 + unit.pos.q * 19 + unit.pos.r * 11;
 
   let best: ScoredAiCommand | null = null;
   const consider = (enemyId: string, preview: AttackPreview, rawScore: number) => {
+    if (!safeAttack(preview.moveTo ?? unit.pos)) return;
     const moveTag = preview.moveTo ? `${preview.moveTo.q},${preview.moveTo.r}` : 'stay';
     const tag = `atk:${enemyId}:${preview.isRanged ? 'r' : moveTag}`;
     const score = rawScore * deterministicScoreJitter(seedSalt, tag, profile.noiseRatio);
@@ -407,7 +411,7 @@ export function evaluateBestAttackAction(
   };
 
   // 0. 掷山大力鬼「飞石轰击」2 环完全 AOE 智能瞄点（支持超射程瞄准敌人附近空地以避开友军或一石多鸟！）
-  if (unit.abilities.areaRanged && intel.activeProfile.isActiveRanged) {
+  if (unit.abilities.areaRanged && intel.activeProfile.isActiveRanged && safeAttack(unit.pos)) {
     const candInfo = new Map<string, { hex: HexCoord; enemyNear: number; allyNear: number }>();
     const touchCand = (hex: HexCoord, isEnemy: boolean) => {
       const k = hexKey(hex);
@@ -523,7 +527,7 @@ export function evaluateBestAttackAction(
     if (!ep || enemy.statusEffects?.sanctuary) continue;
 
     // 1. 远程攻击优先检查（区域飞石轰击已由上方 ATTACK_HEX 完整寻优覆盖）
-    if (intel.activeProfile.isActiveRanged && !unit.abilities.areaRanged) {
+    if (intel.activeProfile.isActiveRanged && !unit.abilities.areaRanged && safeAttack(unit.pos)) {
       const rangedPreview = previewAttack(state, unit.id, enemy.id, catalog);
       if (rangedPreview.valid && rangedPreview.isRanged) {
         const sc = scoreAttackPreview(state, unit, enemy, ep, rangedPreview, intel, catalog);
@@ -547,7 +551,7 @@ export function evaluateBestAttackAction(
     for (const dh of defHexes) {
       for (const cand of getHexRange(dh, ringRadius)) {
         const ck = hexKey(cand);
-        if (checkedKeys.has(ck) || !reachableCosts.has(ck)) continue;
+        if (checkedKeys.has(ck) || !reachableCosts.has(ck) || !safeAttack(cand)) continue;
         checkedKeys.add(ck);
         const foot = getFootprintHexes(cand, unit.footprint);
         const d = minHexSetDistance(foot, defHexes);

@@ -56,19 +56,16 @@ export function getLifeDrainMultiplier(currentHp: number, maxHp: number): number
 }
 
 export function getWarBloodSacrificeShield(state: BattleState, caster: BattleUnit) {
-  const enemySide = caster.side === 'left' ? 'right' : 'left';
-  const enemyDamage = state.physicalDamageTakenLastRound?.[enemySide] ?? 0;
+  const lastRound = state.physicalDamageTakenLastRound;
+  const totalDamage = (lastRound?.left ?? 0) + (lastRound?.right ?? 0);
   const cap = caster.kind === 'hero' ? Math.floor(caster.currentHp * 3.5) : caster.count * 60;
-  const shield = enemyDamage > 0 ? Math.min(cap, Math.max(1, Math.round(enemyDamage * 0.35))) : 0;
-  return { enemyDamage, cap, shield };
+  const shield = totalDamage > 0 ? Math.min(cap, Math.max(1, Math.round(totalDamage * 0.35))) : 0;
+  return { totalDamage, cap, shield };
 }
 
-export function canReceiveDivineIntervention(state: BattleState, target: BattleUnit, catalog: CombatContentCatalog): boolean {
-  if (target.abilities.magicImmune || isImmuneToLivingHeal(target)) return false;
-  if (target.status === 'alive') return true;
-  return target.kind === 'creature' && target.status === 'dead' &&
-    getAvailableCorpseHp(state, target, catalog) >= computeUnitStats(target, state, catalog).maxHp &&
-    canPlaceFootprintAt(state, target.pos, target.footprint, target.id, target.abilities.flying);
+export function canReceiveDivineIntervention(target: BattleUnit): boolean {
+  return target.status === 'alive' && target.count > 0 &&
+    !target.abilities.magicImmune && !isImmuneToLivingHeal(target);
 }
 
 /** 神降按兵阶复活整名士兵，仅使用未被消耗的尸骸。 */
@@ -78,7 +75,7 @@ export function getDivineInterventionRecovery(state: BattleState, target: Battle
   const tier = catalog.creatures[target.defId]?.tier;
   const limit = tier ? [12, 6, 3, 1][tier - 1] : 0;
   const count = Math.min(limit, Math.floor(getAvailableCorpseHp(state, target, catalog) / maxHp));
-  return { healing: target.status === 'alive' ? missing : 0, count };
+  return { healing: missing, count };
 }
 
 export function getBanishMultiplier(target: BattleUnit): number {
@@ -411,7 +408,7 @@ export function evaluateIllusionSpell(
     catalog,
   });
 
-  const illusionHpPool = Math.floor(budgetHp);
+  const illusionHpPool = Math.floor(budgetHp * 0.95);
   const minViableHp = Math.max(1, Math.ceil(targetDef.baseStats.maxHp * 0.25));
   if (illusionHpPool < minViableHp) {
     return {
@@ -470,7 +467,7 @@ export function getEffectiveSpellManaCost(
       cost = Math.max(1, cost + activeCls.passive.manaCostDelta);
     }
   }
-  if (state.battleSpellFlags?.manaFlareActive) {
+  if (state.battleSpellFlags?.manaFlareSides?.[caster.side]) {
     cost = Math.max(1, cost - 2);
   }
   if (caster.statusEffects?.powerDrain || caster.statusEffects?.magicLeechCasterId) {

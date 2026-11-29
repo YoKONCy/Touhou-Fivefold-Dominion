@@ -3,6 +3,7 @@
  */
 
 import { computeArmyAlignmentMorale } from './alignment';
+import { getEquippedSets, resolveHeroEquipment } from './equipment';
 import { isImmuneToMorale, isUndeadUnit } from './creatureTypes';
 import { getFootprintHexes, minHexSetDistance } from './hex';
 import {
@@ -69,21 +70,7 @@ export function resolveActiveArtifactSets(
   artifacts: Record<string, ArtifactDef>,
   sets: Record<string, ArtifactSetDef>,
 ): ArtifactSetDef[] {
-  const countBySet = new Map<string, number>();
-  for (const artId of equippedIds) {
-    const def = artifacts[artId];
-    if (!def?.setId) continue;
-    countBySet.set(def.setId, (countBySet.get(def.setId) ?? 0) + 1);
-  }
-
-  const active: ArtifactSetDef[] = [];
-  for (const [setId, count] of countBySet.entries()) {
-    const setDef = sets[setId];
-    if (setDef && count >= setDef.requiredCount) {
-      active.push(setDef);
-    }
-  }
-  return active;
+  return getEquippedSets(resolveHeroEquipment(equippedIds, artifacts).equipped, sets);
 }
 
 /** 影遁潜行深潜安全距离：周围 6 格内无存活敌军时效果翻倍 */
@@ -510,18 +497,13 @@ export function collectUnitModifiers(
     }
 
     // 5. 装备单件与组合神器套装加成
-    for (const artId of unit.equippedArtifactIds) {
-      const art = registry.artifacts[artId];
-      if (!art) continue;
+    const { equipped } = resolveHeroEquipment(unit.equippedArtifactIds, registry.artifacts);
+    for (const [index, art] of equipped.entries()) {
       art.modifiers.forEach((m, idx) => {
-        list.push({ ...m, id: `art:${artId}:${idx}`, remainingRounds: null });
+        list.push({ ...m, id: `art:${art.id}:${index}:${idx}`, remainingRounds: null });
       });
     }
-    const activeSets = resolveActiveArtifactSets(
-      unit.equippedArtifactIds,
-      registry.artifacts,
-      registry.artifactSets,
-    );
+    const activeSets = getEquippedSets(equipped, registry.artifactSets);
     for (const setDef of activeSets) {
       setDef.modifiers.forEach((m, idx) => {
         list.push({ ...m, id: `set:${setDef.id}:${idx}`, remainingRounds: null });
@@ -622,7 +604,7 @@ export function collectUnitModifiers(
 }
 
 /**
- * 极速计算单位的实时有效魔法抗性（零堆分配，不触发全场单位扫描与阵营士气计算，供施法高频校验使用）
+ * 单独计算实时魔法抗性，供施法判定使用，无需扫描全场单位或计算阵营士气。
  */
 export function getUnitEffectiveMagicResistance(
   unit: BattleUnit,
@@ -661,16 +643,15 @@ export function getUnitEffectiveMagicResistance(
         }
       }
     }
-    for (const artId of unit.equippedArtifactIds) {
-      const art = registry.artifacts[artId];
-      if (!art) continue;
+    const { equipped } = resolveHeroEquipment(unit.equippedArtifactIds, registry.artifacts);
+    for (const art of equipped) {
       for (const m of art.modifiers) {
         if (m.stat === 'magicResistance') {
           total += m.mode === 'percent' ? unit.baseStats.magicResistance * m.value : m.value;
         }
       }
     }
-    for (const setDef of resolveActiveArtifactSets(unit.equippedArtifactIds, registry.artifacts, registry.artifactSets)) {
+    for (const setDef of getEquippedSets(equipped, registry.artifactSets)) {
       for (const m of setDef.modifiers) {
         if (m.stat === 'magicResistance') {
           total += m.mode === 'percent' ? unit.baseStats.magicResistance * m.value : m.value;

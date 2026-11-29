@@ -255,7 +255,7 @@ export function evaluateBestMoveOrDefend(
   const rawCandidates: Array<{ pos: HexCoord; score: number }> = [];
   for (const key of reachable.costs.keys()) {
     const tile = state.tiles[key];
-    if (!tile) continue;
+    if (!tile || (intel.starfall && !intel.starfall.allows(tile))) continue;
     if (tile.q === unit.pos.q && tile.r === unit.pos.r) continue;
     rawCandidates.push({ pos: { q: tile.q, r: tile.r }, score: scoreTile(tile) });
   }
@@ -275,8 +275,11 @@ export function evaluateBestMoveOrDefend(
     bestMove = topSlice[0];
   }
   // 若原地已经比任何移动都更安全/更有优势（如后排英雄已稳坐安全高台），则直接 WAIT 或 DEFEND 绝不乱跑！
-  if (!bestMove || stayScore >= bestMove.score + (isBacklineHero || isRangedRole ? 4 : 18)) {
-    if (!unit.hasWaitedThisRound && intel.anyEnemyPendingThisRound) {
+  const canDefend = !intel.starfall?.attackReturn || intel.starfall.allows(intel.starfall.attackReturn);
+  const canWait = !unit.hasWaitedThisRound && (intel.anyEnemyPendingThisRound || !canDefend);
+  const canStay = !intel.starfall?.mustLeave && (canDefend || canWait);
+  if (!bestMove || (canStay && stayScore >= bestMove.score + (isBacklineHero || isRangedRole ? 4 : 18))) {
+    if (canWait) {
       return { type: 'WAIT', unitId: unit.id };
     }
     return { type: 'DEFEND', unitId: unit.id };

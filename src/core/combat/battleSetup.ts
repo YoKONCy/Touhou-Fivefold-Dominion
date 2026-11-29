@@ -200,7 +200,7 @@ export function createBattleState(
     controllers: { ...options.controllers },
     activeFieldAura: null,
     battleSpellFlags: {
-      manaFlareActive: false,
+      manaFlareSides: {},
       necromancyWardActive: false,
       quicksandHexKeys: [],
     },

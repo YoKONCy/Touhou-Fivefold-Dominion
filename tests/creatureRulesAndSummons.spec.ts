@@ -32,6 +32,7 @@ import {
 } from '@core/creatureTypes';
 import { hexKey, offsetToAxial } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
+import { computeRaiseUndeadPlan, computeSummonCreaturePlan } from '@core/spells/summonForecast';
 import { resolveUnitSummonKind } from '@core/types';
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
 import { buildShrineNightBattleMap } from '@data/definitions';
@@ -502,6 +503,26 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
 });
 
 describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', () => {
+  it('自然召唤生命预算下调 8%，血族招魂预算下调 5% 后仍受剩余尸骸限制', () => {
+    const { spells, creatures } = TOUHOU_CATALOG;
+    const calcPower = () => 1000;
+    const summon = (id: string) => {
+      const spell = spells[id];
+      return computeSummonCreaturePlan(spell, creatures[spell.summonTemplateId!], calcPower);
+    };
+    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(1380);
+    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(1380);
+    expect(summon('death_summon_ice_demon').budgetHp).toBeCloseTo(1500);
+    const raise = (id: string, corpseHp: number) => {
+      const spell = spells[id];
+      return computeRaiseUndeadPlan(spell, corpseHp, creatures[spell.summonTemplateId!], calcPower).effectiveHpPool;
+    };
+    expect(raise('death_raise_vampires', 2000)).toBe(950);
+    expect(raise('death_raise_vampires', 300)).toBe(300);
+    expect(raise('death_raise_ghost', 2000)).toBe(1000);
+    expect(raise('death_raise_skeletons', 2000)).toBe(1000);
+  });
+
   it('死亡系全部召唤/招魂术式均生成正式死亡阵营兵种并忠实结算残兵与残骸池', () => {
     // 1. 图鉴中已彻底移除旧冒牌招魂模板，全部死亡招魂术指向幽冥公馆正式死亡兵种
     expect(TOUHOU_CATALOG.creatures.raise_skeleton).toBeUndefined();
@@ -660,9 +681,9 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(genieVsHusk.ok, genieVsHusk.error).toBe(true);
     const huskClone = Object.values(state.units).find((u) => u.isIllusion && u.defId === 'corpse_husk')!;
     expect(huskClone).toBeDefined();
-    // 1 只幻月妖预算 = floor(36 * 0.59 * 1) = 21 HP -> 16 满血 + 5/16 残兵（count = 2, currentHp = 5）
+    // 一只幻月妖生成 20 点幻象生命，折合一只满血尸壳与一只剩 4 点生命的尸壳。
     expect(huskClone.count).toBe(2);
-    expect(huskClone.currentHp).toBe(5);
+    expect(huskClone.currentHp).toBe(4);
 
     // 3. 5 级八意永琳用 2 级「蜃楼幻影」无法复制 4 阶非想天则（需 ≥ 3.0× 支配力），
     //    4 级「月镜分身」的门槛为 1.8 倍，可按施法者预算生成幻象。

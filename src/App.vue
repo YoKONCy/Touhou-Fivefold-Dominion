@@ -29,7 +29,7 @@ function handleContextMenu(e: MouseEvent): void {
 
 function handleKeyDown(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
-    if (store.detailModal) store.closeUnitDetail();
+    if (store.detailModal) store.backFromUnitDetail();
     else if (store.selectedSpellId || store.declaringSpellCard) store.clearTargeting();
     else if (store.activeDrawer !== 'none') store.closeDrawer();
     return;

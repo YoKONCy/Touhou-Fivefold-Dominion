@@ -43,6 +43,7 @@ export interface SpellCardBannerState {
 
 export interface UnitDetailModalState {
   unitId: string;
+  page: 'overview' | 'equipment';
   x: number;
   y: number;
 }

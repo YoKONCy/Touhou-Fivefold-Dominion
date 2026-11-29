@@ -4,6 +4,7 @@
 
 import type { Alignment } from '@core/alignment';
 import {
+  canPlaceFootprintAt,
   getEffectiveSpellManaCost,
   getUnitOccupiedHexes,
   getUnitReachableMap,
@@ -77,6 +78,8 @@ export interface UnitThreatProfile {
 
 /** 当前回合的全局战场情报汇总 */
 export interface BattlefieldIntel {
+  /** 行动单位可达到的最低落星风险，包含友方落印和整个占地。 */
+  starfall?: { mustLeave: boolean; allows: (anchor: HexCoord) => boolean; attackReturn?: HexCoord };
   profile: AiDifficultyProfile;
   personality: FactionPersonality;
   activeUnit: BattleUnit;
@@ -495,14 +498,46 @@ export function buildBattlefieldIntel(
   const allEnemiesWakeCCed =
     enemies.length > 0 && enemies.every((e) => Boolean(unitProfiles.get(e.id)?.isWakeOnDamageCC));
 
-  const starfalls = allAlive.flatMap((u) => u.pendingStarfall ? [u.pendingStarfall] : []);
+  const starfalls = allAlive.flatMap((u) => {
+    if (!u.pendingStarfall) return [];
+    const actingThisRound = state.turnQueue.includes(u.id) || state.waitQueue.includes(u.id);
+    return [{ ...u.pendingStarfall, urgency: actingThisRound ? 2 : 1 }];
+  });
+  const starfallRisk = (foot: HexCoord[], planEscape = false) => {
+    let risk = 0;
+    for (const mark of starfalls) {
+      const distance = minHexSetDistance(foot, [mark.center]);
+      if (distance > mark.radius) continue;
+      risk += mark.power * mark.urgency;
+      // 施法者本轮已经行动时，慢速部队若一步出不了圈，先朝边缘走。
+      if (planEscape && mark.urgency === 1) risk += (mark.radius - distance) / (mark.radius + 1);
+    }
+    return risk;
+  };
+  let starfall: BattlefieldIntel['starfall'];
+  if (starfalls.length && !activeUnit.abilities.magicImmune && unitProfiles.get(activeUnit.id)!.stats.magicResistance < 1) {
+    const riskAt = (anchor: HexCoord) => starfallRisk(getFootprintHexes(anchor, activeUnit.footprint), true);
+    const current = riskAt(activeUnit.pos);
+    let lowest = current;
+    if (current > 0) {
+      for (const key of getActiveReachable().costs.keys()) {
+        const tile = state.tiles[key];
+        if (!tile) continue;
+        lowest = Math.min(lowest, riskAt(tile));
+        if (lowest === 0) break;
+      }
+    }
+    const anchor = activeUnit.statusEffects.yesterdayAnchor?.pos;
+    starfall = {
+      mustLeave: lowest < current,
+      allows: (pos) => riskAt(pos) <= lowest,
+      attackReturn: anchor && canPlaceFootprintAt(state, anchor, activeUnit.footprint, activeUnit.id, activeUnit.abilities.flying) ? anchor : undefined,
+    };
+  }
   const getFootprintDanger = (anchor: HexCoord, footprint: FootprintSize): number => {
     if (!profile.enableThreatMap || (!enemyThreatZones.length && !starfalls.length)) return 0;
     const foot = getFootprintHexes(anchor, footprint);
-    let totalDanger = 0;
-    for (const mark of starfalls) {
-      if (minHexSetDistance(foot, [mark.center]) <= mark.radius) totalDanger += mark.power;
-    }
+    let totalDanger = starfallRisk(foot);
     for (const z of enemyThreatZones) {
       if (minHexSetDistance(foot, z.hexes) <= z.threatRadius) {
         totalDanger += z.meleeThreat;
@@ -512,6 +547,7 @@ export function buildBattlefieldIntel(
   };
 
   return {
+    starfall,
     profile,
     personality,
     activeUnit,

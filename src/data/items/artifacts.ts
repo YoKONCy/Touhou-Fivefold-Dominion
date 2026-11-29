@@ -20,7 +20,7 @@ export const ARTIFACTS: Record<string, ArtifactDef> = {
   yin_yang_orb_charm: {
     id: 'yin_yang_orb_charm',
     name: '迷你阴阳玉护符',
-    slot: 'accessory',
+    slot: 'neck',
     setId: 'hakurei_regalia',
     description: '蕴含结界之力的灵玉，提升擦弹率与防御。',
     modifiers: [
@@ -53,7 +53,7 @@ export const ARTIFACTS: Record<string, ArtifactDef> = {
   eirin_celestial_bow: {
     id: 'eirin_celestial_bow',
     name: '天弓「天文密葬」',
-    slot: 'weapon',
+    slot: 'ranged',
     setId: 'eirin_lunar_regalia',
     description: '八意永琳御用的月都星轨长弓，提升攻击、法术强度与远程射程。',
     modifiers: [
@@ -101,7 +101,7 @@ export const ARTIFACTS: Record<string, ArtifactDef> = {
   oni_shackle_chains: {
     id: 'oni_shackle_chains',
     name: '鬼王玄铁锁链',
-    slot: 'weapon',
+    slot: 'twoHands',
     setId: 'yuugi_oni_regalia',
     description: '缠绕于星熊勇仪双腕的沉重旧都玄铁锁链，极大强化近战与投掷打击威势。',
     modifiers: [

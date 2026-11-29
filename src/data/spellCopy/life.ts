@@ -132,7 +132,7 @@ export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   life_divine_intervention: {
     summary: '请动八百万神明降世的终极神迹。',
-    effect: '净化全军活体友军的负面状态与毒疫。英雄回复自身最大生命值的 70%，最多回到满血。兵队补满首兵生命，并按一至四阶分别复活至多 12、6、3、1 名阵亡士兵。',
+    effect: '净化仍在场的活体友军的负面状态与毒疫。英雄回复自身最大生命值的 70%，最多回到满血。至少还有一名士兵存活的兵队补满首兵生命，并按一至四阶分别补回至多 12、6、3、1 名阵亡士兵。',
     flavor: '“赛钱箱里偶尔多出一枚铜板时，神明也会格外慷慨。”',
   },
   life_guardian_angel: {

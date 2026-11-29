@@ -41,7 +41,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   death_animate_dead: {
     id: 'death_animate_dead', name: '反魂起尸', spellCardPrefix: '返魂', enName: 'Animate Dead',
     alignment: 'death', level: 2, manaCost: 3, targetType: 'corpse_unit', range: 18, ignoreLos: true,
-    reviveBase: 55, vfxKey: 'soul_rise', specialEffect: 'animate_dead',
+    reviveBase: 72, vfxKey: 'soul_rise', specialEffect: 'animate_dead',
     description: '死亡 2 级：按法强预算复生战损或阵亡友军（对机械、元素、幻象无效）；作用于敌方活体残骸时按剩余生命转化为己方「尸壳」（不可从机械、亡灵、元素、幻象尸体中招魂）。',
   },
   death_fatigue: {

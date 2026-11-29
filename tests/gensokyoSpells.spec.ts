@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chooseTacticalAiCommand } from '@ai/tacticalAi';
 import { createBattleState, dispatchCombatCommand, getAvailableCorpseHp, getUnitOccupiedHexes } from '@core/combatEngine';
 import { applyDamageToUnit } from '@core/combat/damage';
 import { getUnitShield } from '@core/combat/shields';
@@ -46,10 +47,83 @@ function nextRound(state: BattleState) {
 describe('灭世天罚与吸收护盾', () => {
   const spell = catalog.spells.chaos_starfall;
 
+  it.each(['casual', 'standard', 'master'] as const)('%s 档射手整队避开敌我双方的落星，再由施法者实际引爆', (difficulty) => {
+    const { state, archers, eirin, fur } = battle();
+    archers.footprint = '2x1';
+    archers.abilities.noMelee = true;
+    archers.baseStats.speed = 8;
+    const center = { q: archers.pos.q + 5, r: archers.pos.r };
+    const other = { q: archers.pos.q - 2, r: archers.pos.r };
+    eirin.pos = { q: archers.pos.q - 6, r: archers.pos.r };
+    const radius = spell.aoeRadius!;
+    eirin.pendingStarfall = { center, radius, power: 300 };
+    fur.pendingStarfall = { center: other, radius, power: 220 };
+    expect(hexDistance(center, archers.pos)).toBe(radius + 1);
+    expect(getUnitOccupiedHexes(archers).some((h) => hexDistance(center, h) === radius)).toBe(true);
+    state.activeUnitId = archers.id;
+    state.turnQueue = [eirin.id, fur.id];
+    eirin.hasActedThisRound = false;
+    const rng = { ...state.rng };
+    const cmd = chooseTacticalAiCommand(state, catalog, { difficulty });
+    expect(state.rng).toEqual(rng);
+    expect(cmd?.type).toBe('MOVE');
+    const result = dispatchCombatCommand(state, cmd!, catalog);
+    expect(result.ok, result.error).toBe(true);
+    expect(getUnitOccupiedHexes(archers).every((h) => hexDistance(center, h) > radius && hexDistance(other, h) > radius)).toBe(true);
+    const impact = result.events.find((e) => e.type === 'SPELL_CAST' && e.phase === 'impact');
+    expect(impact).toBeDefined();
+    if (impact?.type === 'SPELL_CAST') expect(impact.affectedUnitIds).not.toContain(archers.id);
+  });
+
+  it('施法者本轮已行动，慢速射手无法一步出圈时先向边缘移动', () => {
+    const { state, archers, eirin, fur } = battle();
+    const center = { ...archers.pos };
+    archers.baseStats.speed = 1;
+    archers.abilities.noMelee = true;
+    eirin.pos = { q: center.q - 4, r: center.r };
+    eirin.pendingStarfall = { center, radius: 3, power: 300 };
+    eirin.hasActedThisRound = true;
+    state.activeUnitId = archers.id;
+    state.turnQueue = [fur.id];
+    const cmd = chooseTacticalAiCommand(state, catalog);
+    expect(cmd?.type).toBe('MOVE');
+    expect(dispatchCombatCommand(state, cmd!, catalog).ok).toBe(true);
+    expect(hexDistance(center, archers.pos)).toBe(1);
+  });
+
+  it('圈外近战部队不会为了追击走进落点', () => {
+    const { state, fur, eirin, remilia, maiden, dog } = battle();
+    const center = { q: fur.pos.q - 4, r: fur.pos.r };
+    eirin.pos = center;
+    remilia.pos = { q: center.q - 1, r: center.r };
+    maiden.pos = { q: center.q, r: center.r - 1 };
+    dog.pos = { q: center.q - 2, r: center.r };
+    eirin.pendingStarfall = { center, radius: 3, power: 300 };
+    state.activeUnitId = fur.id;
+    state.turnQueue = [eirin.id];
+    const cmd = chooseTacticalAiCommand(state, catalog, { difficulty: 'casual' });
+    expect(dispatchCombatCommand(state, cmd!, catalog).ok).toBe(true);
+    expect(getUnitOccupiedHexes(fur).every((h) => hexDistance(center, h) > 3)).toBe(true);
+  });
+
+  it('无法移动与完全魔免的射手仍能在预警区开火', () => {
+    for (const immune of [false, true]) {
+      const { state, archers, eirin } = battle();
+      eirin.pos = { q: archers.pos.q - 4, r: archers.pos.r };
+      eirin.pendingStarfall = { center: { ...archers.pos }, radius: 3, power: 300 };
+      state.activeUnitId = archers.id;
+      archers.abilities.magicImmune = immune;
+      if (!immune) archers.statusEffects.boundRounds = 2;
+      const cmd = chooseTacticalAiCommand(state, catalog, { difficulty: 'casual' });
+      expect(cmd?.type).toBe('ATTACK');
+      expect(dispatchCombatCommand(state, cmd!, catalog).ok).toBe(true);
+    }
+  });
+
   it('可在 22 格落印，越界不扣费，施法威力略高于星穹湮灭', () => {
     const { state, eirin, archers } = battle();
     expect(catalog.heroes.hero_marisa.knownSpellIds).toContain(spell.id);
-    expect(spell).toMatchObject({ level: 5, alignment: 'chaos', spellCardPrefix: '终符', aoeRadius: 3 });
+    expect(spell).toMatchObject({ level: 5, alignment: 'chaos', spellCardPrefix: '终符', aoeRadius: 4 });
     const atDistance = (distance: number) => Object.values(state.tiles).find((tile) => hexDistance(eirin.pos, tile) === distance)!;
     const cast = (distance: number) => castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: atDistance(distance) }, { ensureKnown: true, mana: 20 });
     expect(atDistance(23)).toBeDefined();
@@ -84,9 +158,9 @@ describe('灭世天罚与吸收护盾', () => {
     eirin.statusEffects.stunnedRounds = 1;
     expect(startCasterTurn().some((e) => e.type === 'UNIT_SKIPPED_TURN' && e.unitId === eirin.id)).toBe(true);
     expect(eirin.pendingStarfall?.center).toEqual(center);
-    archers.pos = { q: center.q + 4, r: center.r };
+    archers.pos = { q: center.q + 5, r: center.r };
     dog.footprint = '2x1';
-    dog.pos = { q: center.q - 4, r: center.r };
+    dog.pos = { q: center.q - 5, r: center.r };
     maiden.pos = { ...center };
     fur.pos = { q: center.q + 1, r: center.r };
     const events = startCasterTurn();
@@ -170,19 +244,41 @@ describe('混沌新法术、禁忌之书与极限火花', () => {
     }
   });
 
-  it('风车受阻时保留整个堵塞队列，部分成功可转动，完全受阻不耗灵力', () => {
-    const { state, eirin, archers, dog, fur } = battle();
+  it('风车可从远处越过障碍转动两圈，魔免与满魔抗单位沿各自的环移动', () => {
+    const { state, eirin, archers, fur } = battle();
+    const center = offsetToAxial(21, 9);
+    eirin.pos = offsetToAxial(1, 9);
+    expect(hexDistance(eirin.pos, center)).toBe(20);
+    const cell = (q: number, r: number) => ({ q: center.q + q, r: center.r + r });
+    archers.pos = cell(2, 0);
+    archers.abilities.magicImmune = true;
+    fur.pos = cell(1, 0);
+    fur.baseStats.magicResistance = 1;
+    for (const pos of [offsetToAxial(12, 9), cell(1, 1)]) {
+      Object.assign(state.tiles[hexKey(pos)], { terrain: 'wall', blocksGround: true, losObstruction: 'full' });
+    }
+    const cast = (rotation: 'clockwise' | 'counterclockwise') => castSpellAsUnit(state, eirin,
+      { spellId: 'chaos_hell_windmill', targetHex: center, rotation }, { ensureKnown: true });
+    expect(cast('clockwise').ok).toBe(true);
+    expect([archers.pos, fur.pos]).toEqual([cell(0, 2), cell(0, 1)]);
+    expect(cast('counterclockwise').ok).toBe(true);
+    expect([archers.pos, fur.pos]).toEqual([cell(2, 0), cell(1, 0)]);
+  });
+
+  it('风车受固定单位阻挡时保留堵塞队列，完全受阻不耗灵力', () => {
+    const { state, eirin, archers, dog, fur, maiden } = battle();
     const center = offsetToAxial(13, 8);
     const ring = getHexNeighbors(center);
     eirin.pos = center;
     archers.pos = ring[0];
     dog.pos = ring[1];
     fur.pos = ring[4];
-    state.tiles[hexKey(ring[5])].terrain = 'wall';
+    maiden.pos = ring[5];
+    maiden.statusEffects.sanctuary = true;
     const cast = () => castSpellAsUnit(state, eirin, { spellId: 'chaos_hell_windmill', targetHex: center, rotation: 'clockwise' }, { ensureKnown: true, mana: 10 });
     expect(cast().ok).toBe(true);
     expect([archers.pos, dog.pos, fur.pos, eirin.pos]).toEqual([ring[0], ring[1], ring[3], center]);
-    fur.abilities.magicImmune = true;
+    fur.statusEffects.sanctuary = true;
     expect(cast().ok).toBe(false);
     expect(eirin.mana).toBe(10);
   });
@@ -332,7 +428,7 @@ describe('混沌新法术、禁忌之书与极限火花', () => {
   it('禁忌之书拥有五道术式和 28 灵力，新混沌法术可由魔理沙使用', () => {
     const book = catalog.creatures.grimoire_familiar;
     expect(book.baseStats.maxMana).toBe(28);
-    expect(book.knownSpellIds).toEqual(expect.arrayContaining(['death_curse', 'chaos_star_bolt', 'chaos_misfortune', 'death_sorrow', 'death_animate_dead']));
+    expect(book.knownSpellIds).toEqual(['death_curse', 'chaos_star_bolt', 'chaos_misfortune', 'death_sorrow', 'death_raise_skeletons']);
     for (const id of ['chaos_hell_windmill', 'chaos_mana_overload', 'chaos_graze_ember']) {
       expect(catalog.heroes.hero_marisa.knownSpellIds).toContain(id);
       expect(catalog.spells[id].alignment).toBe('chaos');
@@ -577,7 +673,7 @@ describe('净域、神降与泥沼的战斗规则', () => {
     expect(archers.statusEffects.songOfPeaceRounds).toBe(0);
   });
 
-  it('神降按四个兵阶逐队满血补兵，支持整队阵亡并尊重尸骸消耗与初始兵力', () => {
+  it('神降按四个兵阶为幸存兵队补兵，尊重尸骸与初始兵力上限，整队阵亡后无法复活', () => {
     const map = buildShrineNightBattleMap();
     flattenAllMapTiles(map.tiles, 1);
     const ids = ['kedama', 'shrine_komainu', 'prayer_maiden', 'hakurei_seraph'];
@@ -591,21 +687,26 @@ describe('净域、神降与泥沼的战斗规则', () => {
     const [caster, ...stacks] = Object.values(state.units).filter((u) => u.side === 'left');
     for (const u of stacks) u.count = u.currentHp = 1;
     const first = stacks[0];
-    first.count = first.currentHp = 0;
-    first.status = 'dead';
     caster.currentHp = 20;
     const cast = () => castSpellAsUnit(state, caster, { spellId: 'life_divine_intervention' });
     const maxHp = computeUnitStats(caster, state, catalog).maxHp;
     expect(cast().ok).toBe(true);
     expect(caster.currentHp).toBe(20 + Math.round(maxHp * 0.7));
-    expect(stacks.map((u) => u.count)).toEqual([12, 7, 4, 2]);
+    expect(stacks.map((u) => u.count)).toEqual([13, 7, 4, 2]);
     for (const u of stacks) {
       expect(u.status).toBe('alive');
       expect(u.currentHp).toBe(computeUnitStats(u, state, catalog).maxHp);
     }
     first.statusEffects.consumedCorpseHp = 10 * first.currentHp;
     stacks[1].count = 24;
-    expect(cast().ok).toBe(true);
+    const wiped = stacks[3];
+    applyDamageToUnit(state, wiped, 99999, catalog, []);
+    expect(wiped.status).toBe('dead');
+    expect(getAvailableCorpseHp(state, wiped, catalog)).toBeGreaterThan(0);
+    const result = cast();
+    expect(result.ok).toBe(true);
+    expect(wiped).toMatchObject({ status: 'dead', count: 0, currentHp: 0 });
+    expect(result.events.find((e) => e.type === 'SPELL_CAST')?.affectedUnitIds).not.toContain(wiped.id);
     expect(caster.currentHp).toBe(maxHp);
     expect(first.count).toBe(15);
     expect(stacks[1].count).toBe(25);

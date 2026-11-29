@@ -369,7 +369,7 @@ export interface AdvancedClassDef {
 export interface ArtifactDef {
   id: string;
   name: string;
-  slot: 'weapon' | 'armor' | 'head' | 'accessory' | 'ring';
+  slot: 'head' | 'neck' | 'shoulders' | 'armor' | 'feet' | 'weapon' | 'offhand' | 'ranged' | 'twoHands' | 'ring' | 'accessory';
   setId?: string;
   description: string;
   modifiers: Omit<StatModifier, 'id' | 'remainingRounds'>[];
@@ -813,7 +813,7 @@ export interface BattleState {
   balancePreset: 'classic_h4' | 'equilibris_tuned';
   /** 战场全局法术状态（魔力涌动 Mana Flare / 亡灵结界 Necromancy Ward / 流沙区 Quicksand） */
   battleSpellFlags: {
-    manaFlareActive: boolean;
+    manaFlareSides?: Partial<Record<SideId, boolean>>;
     necromancyWardActive: boolean;
     quicksandHexKeys: string[];
     riftMirrors?: Partial<Record<SideId, { pos: HexCoord; expiresRound: number }>>;

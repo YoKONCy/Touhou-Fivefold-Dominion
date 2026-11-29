@@ -708,7 +708,68 @@ defineProps<{
       <rect x="6" y="10" width="2" height="4" fill="#c48d46" />
     </template>
 
+    <!-- 英雄专属神器 -->
+    <template v-else-if="name === 'art_gohei'">
+      <path d="M3 1h2v14H3z" fill="#d4a574" />
+      <path d="M5 2h8v3h-2v3H9v3H7V7h2V5H5z" fill="#fff3de" />
+      <path d="M10 7h4v3h-2v3h-2z" fill="#dc6574" />
+    </template>
+    <template v-else-if="name === 'art_yinyang'">
+      <path d="M5 2h6v2h2v2h1v4h-1v2h-2v2H5v-2H3v-2H2V6h1V4h2z" fill="#f9edda" />
+      <path d="M8 2h3v2h2v2h1v4h-1v2h-2v2H7v-2h3V9H8V8H5V5h3z" fill="#c63d50" />
+      <path d="M7 4h2v2H7z" fill="#fff3e0" /><path d="M7 10h2v2H7z" fill="#ae3049" />
+    </template>
+    <template v-else-if="name === 'art_hakkero'">
+      <path d="M5 1h6l4 4v6l-4 4H5l-4-4V5z" fill="#d5a557" />
+      <path d="M5 3h6v2h2v6h-2v2H5v-2H3V5h2z" fill="#78503c" />
+      <path d="M6 5h4v1h1v4h-1v1H6v-1H5V6h1z" fill="#ffd96c" />
+    </template>
+    <template v-else-if="name === 'art_medicine_case'">
+      <path d="M2 5h12v8H2z" fill="#638e80" /><path d="M1 3h14v3H1z" fill="#bdd9bc" />
+      <path d="M7 6h2v2h2v2H9v2H7v-2H5V8h2z" fill="#f6e5c5" />
+    </template>
+    <template v-else-if="name === 'art_spear'">
+      <path d="M2 13l8-8 1 1-8 8z" fill="#dab782" />
+      <path d="M7 6l7-5-2 7-3 1z" fill="#eb5364" /><path d="M9 6l4-4-2 4z" fill="#ffd9cd" />
+    </template>
+    <template v-else-if="name === 'art_teacup'">
+      <path d="M2 4h9v2h3v4h-3v2H5v-1H3V9H2zm9 3v2h2V7z" fill="#f7ddbb" fill-rule="evenodd" />
+      <path d="M3 4h7v2H3z" fill="#a5444d" /><path d="M1 13h12v1H1z" fill="#d7ac69" />
+    </template>
+    <template v-else-if="name === 'art_chains'">
+      <path d="M1 3h5v2H3v3h3v2H1zm9 3h5v7h-5v-2h3V8h-3z" fill="#abb7ca" />
+      <path d="M5 6h3v2H5zm2 2h3v2H7zm2-1h3v2H9z" fill="#ddbb76" />
+    </template>
+    <template v-else-if="name === 'art_dish'">
+      <path d="M1 5h14v2h-2v2h-2v2H5V9H3V7H1z" fill="#c34d50" />
+      <path d="M1 4h14v2H1zm5 7h4v2h2v1H4v-1h2z" fill="#eed08c" />
+    </template>
+    <template v-else-if="name === 'art_bandage'">
+      <path d="M5 2h7v3h1v6h-2v3H4v-3H3V6h2z" fill="#d2ba9c" />
+      <path d="M5 4h6v2H5zm-1 4h8v2H4zm1 4h5v1H5z" fill="#fff0d5" />
+    </template>
+    <template v-else-if="name === 'art_gourd'">
+      <path d="M7 1h3v2h1v3H9v2h3v2h1v3h-2v2H5v-2H3v-3h1V8h3V6H5V3h2z" fill="#d8a456" />
+      <path d="M6 6h5v2H6zm4 1h3v2h-3z" fill="#d6645e" />
+    </template>
+
     <!-- 装备槽图标 -->
+    <template v-else-if="name === 'art_neck'">
+      <path d="M2 2h2v4h2v2h4V6h2V2h2v5h-2v2h-2v2H6V9H4V7H2z" fill="#e5c474" />
+      <path d="M6 10h4v3H9v2H7v-2H6z" fill="#8ce4d0" />
+    </template>
+    <template v-else-if="name === 'art_cloak'">
+      <path d="M5 2h6v3h2v5h1v4H2v-4h1V5h2z" fill="#9d709f" />
+      <path d="M6 3h4v2H9v6H7V5H6z" fill="#e8c698" />
+    </template>
+    <template v-else-if="name === 'art_boots'">
+      <path d="M3 2h6v7h2v2h3v3H3z" fill="#b6895f" />
+      <path d="M3 2h6v2H3zm0 10h11v2H3z" fill="#efcb88" />
+    </template>
+    <template v-else-if="name === 'art_shield'">
+      <path d="M2 2h12v7h-2v3h-2v2H6v-2H4V9H2z" fill="#e0bc79" />
+      <path d="M4 4h8v5h-2v2H8v2H7v-2H6V9H4z" fill="#667e98" />
+    </template>
     <template v-else-if="name === 'art_weapon'">
       <rect x="3" y="10" width="3" height="4" fill="#9c6838" />
       <rect x="5" y="7" width="3" height="4" fill="#f0c866" />

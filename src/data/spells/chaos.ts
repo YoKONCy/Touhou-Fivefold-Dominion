@@ -70,9 +70,9 @@ export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
   },
   chaos_mana_flare: {
     id: 'chaos_mana_flare', name: '灵脉沸腾', spellCardPrefix: '脉符', enName: 'Mana Flare',
-    alignment: 'chaos', level: 2, manaCost: 3, targetType: 'self', range: 0, ignoreLos: true,
+    alignment: 'chaos', level: 4, manaCost: 3, targetType: 'self', range: 0, ignoreLos: true,
     vfxKey: 'mana_burst', specialEffect: 'mana_flare',
-    description: '混沌 2 级全域：激荡全场地下灵脉，令敌我全体施法者的全部法术灵力消耗永久 -2（最低 1 点）！',
+    description: '混沌 4 级术式。激荡地下灵脉，本场战斗己方全体施法者的法术灵力消耗减少 2 点，最低为 1 点。',
   },
   chaos_misfortune: {
     id: 'chaos_misfortune', name: '厄运流转', spellCardPrefix: '厄符', enName: 'Misfortune',
@@ -172,13 +172,13 @@ export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
       { stat: 'speed', mode: 'flat', value: 5, sourceName: '战争血祭·战意', spellPolarity: 'positive' },
       { stat: 'morale', mode: 'flat', value: 5, sourceName: '战争血祭·战意', spellPolarity: 'positive' },
     ],
-    description: '将上一回合敌方全体所受物理伤害的 35% 转化为自身护盾，持续 3 回合。英雄的护盾上限为施法时当前生命值的 350%，兵队为每名存活士兵 60 点。自身另获 5 点行动力和 5 点士气，持续 2 回合。重施时重新计算护盾并刷新持续时间。',
+    description: '将上一回合敌我双方所受物理伤害总和的 35% 转化为自身护盾，持续 3 回合。英雄的护盾上限为施法时当前生命值的 350%，兵队为每名存活士兵 60 点。自身另获 5 点行动力和 5 点士气，持续 2 回合。重施时重新计算护盾并刷新持续时间。',
   },
   chaos_armageddon: {
     id: 'chaos_armageddon', name: '星陨终末', spellCardPrefix: '终末', enName: 'Armageddon',
     alignment: 'chaos', level: 5, manaCost: 12, targetType: 'self', range: 0, ignoreLos: true,
     damageBase: 52, isFireSpell: true, vfxKey: 'star_burst', specialEffect: 'armageddon',
-    description: '混沌 5 级终极禁咒：召降焚世星陨风暴席卷全场非魔免单位（敌我不分，配合黑龙全魔免经典绝技！）！',
+    description: '混沌 5 级终极禁咒。焚世星陨席卷全场，伤及施法者以外的所有非魔免单位，包括其他友军。',
   },
   chaos_chain_lightning: {
     id: 'chaos_chain_lightning', name: '五雷连锁', spellCardPrefix: '天雷', enName: 'Chain Lightning',

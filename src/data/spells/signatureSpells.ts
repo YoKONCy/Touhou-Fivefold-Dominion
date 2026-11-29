@@ -99,7 +99,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   chaos_hell_windmill: {
     id: 'chaos_hell_windmill', name: '地狱风车', spellCardPrefix: '轮符', alignment: 'chaos', level: 3, manaCost: 5,
-    targetType: 'hex_aoe', range: 16, ignoreLos: true, aoeRadius: 1, specialEffect: 'hell_windmill', vfxKey: 'star_burst',
+    targetType: 'hex_aoe', range: 0, ignoreLos: true, aoeRadius: 2, specialEffect: 'hell_windmill', vfxKey: 'star_burst',
     summary: CHAOS_SPELL_COPY.chaos_hell_windmill.summary, description: CHAOS_SPELL_COPY.chaos_hell_windmill.effect,
   },
   chaos_mana_overload: {
@@ -115,7 +115,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   chaos_starfall: {
     id: 'chaos_starfall', name: '灭世天罚', spellCardPrefix: '终符', enName: 'Doomfall',
     alignment: 'chaos', level: 5, manaCost: 12, targetType: 'hex_aoe', range: 22, fixedRange: true, ignoreLos: true,
-    aoeRadius: 3, damageBase: 94, damageSpellPowerFactor: 1.1, vfxKey: 'star_burst', specialEffect: 'starfall',
+    aoeRadius: 4, damageBase: 94, damageSpellPowerFactor: 1.1, vfxKey: 'star_burst', specialEffect: 'starfall',
     summary: CHAOS_SPELL_COPY.chaos_starfall.summary, description: CHAOS_SPELL_COPY.chaos_starfall.effect,
   },
   chaos_meteor_burst: {
