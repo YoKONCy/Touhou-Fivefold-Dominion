@@ -32,7 +32,7 @@ import {
 } from '@core/creatureTypes';
 import { hexKey, offsetToAxial } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
-import { computeRaiseUndeadPlan, computeSummonCreaturePlan } from '@core/spells/summonForecast';
+import { computeRaiseUndeadPlan, computeSummonCreaturePlan, createSpellCastPowerContext } from '@core/spells/summonForecast';
 import { resolveUnitSummonKind } from '@core/types';
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
 import { buildShrineNightBattleMap } from '@data/definitions';
@@ -503,21 +503,25 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
 });
 
 describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', () => {
-  it('自然召唤生命预算下调 8%，血族招魂预算下调 5% 后仍受剩余尸骸限制', () => {
+  it('自然和双修召唤共用生命系数，血族招魂受法术预算和剩余尸骸双重限制', () => {
     const { spells, creatures } = TOUHOU_CATALOG;
     const calcPower = () => 1000;
     const summon = (id: string) => {
       const spell = spells[id];
       return computeSummonCreaturePlan(spell, creatures[spell.summonTemplateId!], calcPower);
     };
-    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(1380);
-    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(1380);
+    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(1324.8);
+    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(1324.8);
+    expect(summon('nature_summon_venom_spawn').budgetHp).toBeCloseTo(1545.6);
+    for (const id of ['nature_summon_faerie_dragon', 'nature_summon_mantis', 'nature_summon_phoenix', 'nature_summon_devil']) {
+      expect(summon(id).budgetHp, id).toBeCloseTo(1501.44);
+    }
     expect(summon('death_summon_ice_demon').budgetHp).toBeCloseTo(1500);
     const raise = (id: string, corpseHp: number) => {
       const spell = spells[id];
       return computeRaiseUndeadPlan(spell, corpseHp, creatures[spell.summonTemplateId!], calcPower).effectiveHpPool;
     };
-    expect(raise('death_raise_vampires', 2000)).toBe(950);
+    expect(raise('death_raise_vampires', 2000)).toBe(921);
     expect(raise('death_raise_vampires', 300)).toBe(300);
     expect(raise('death_raise_ghost', 2000)).toBe(1000);
     expect(raise('death_raise_skeletons', 2000)).toBe(1000);
@@ -748,6 +752,9 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
       expect(evaluate()).toEqual(reference);
     }
     const forecast = previewSpellSummonForecast(state, caster, spell, TOUHOU_CATALOG, target);
+    const { calcPower } = createSpellCastPowerContext(state, caster, spell, TOUHOU_CATALOG);
+    const budget = spellId === 'order_phantom_image' ? calcPower(72, 3.8) : calcPower(36, 2.4);
+    expect(forecast?.hpPool).toBe(Math.floor(budget * 0.912));
     const cast = castSpellAsUnit(state, caster, { spellId, targetUnitId: target.id });
     expect(cast.ok, cast.error).toBe(true);
     const clone = Object.values(state.units).find((u) => u.defId === target.defId && u.isIllusion)!;

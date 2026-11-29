@@ -408,7 +408,8 @@ export function evaluateIllusionSpell(
     catalog,
   });
 
-  const illusionHpPool = Math.floor(budgetHp * 0.95);
+  const illusionFactor = caster.kind === 'hero' ? 0.912 : 0.95;
+  const illusionHpPool = Math.floor(budgetHp * illusionFactor);
   const minViableHp = Math.max(1, Math.ceil(targetDef.baseStats.maxHp * 0.25));
   if (illusionHpPool < minViableHp) {
     return {

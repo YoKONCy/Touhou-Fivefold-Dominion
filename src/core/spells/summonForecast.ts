@@ -172,7 +172,8 @@ export function computeSummonCreaturePlan(
   template: CreatureDefinition,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
 ) {
-  const schoolFactor = spell.alignment === 'nature' ? 0.92 : 1;
+  const natureFactor = 0.8832 * (template.tier === 4 ? 0.85 : 1);
+  const schoolFactor = spell.alignment === 'nature' ? natureFactor : 1;
   const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25) * schoolFactor;
   const count = Math.max(1, Math.round(budgetHp / Math.max(10, template.baseStats.maxHp)));
   return { budgetHp, count };
@@ -185,7 +186,7 @@ export function getRaiseUndeadBudget(
 ) {
   if (spell.level <= 1) return calcPower(36, 2.0);
   if (spell.level <= 3) return calcPower(48, 2.8);
-  return calcPower(68, 3.8) * (spell.id === 'death_raise_vampires' ? 0.95 : 1);
+  return calcPower(68, 3.8) * (spell.id === 'death_raise_vampires' ? 0.9215 : 1);
 }
 
 /** 计算死亡招魂（骷髅/幽魂/血族）的预算、可用生命池与拆分结果 */
