@@ -10,6 +10,8 @@ import {
   isUndeadUnit,
 } from '../creatureTypes';
 import { getUnitShield } from '../combat/shields';
+import { resolveSparks } from './sparks';
+import { clearPoison } from './poison';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
 import type { StatModifier } from '../types';
@@ -363,12 +365,9 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     }
     state.actionLog.push(`☣ ${unit.name} 散布禁术「黄泉瘴疫」，全场 ${ctx.affectedUnitIds.length} 支活体部队染疫流血！`);
   } else if (eff === 'sparks') {
-    for (const e of enemies) {
-      if (deps.getUnitMinDistance(unit, e) > 2) continue;
-      ctx.affectedUnitIds.push(e.id);
-      const raw = calcPower(spell.damageBase ?? 18, 0.45);
-      ctx.damageMap[e.id] = computeAndApplySpellDamage(state, unit, e, spell, raw, catalog, events, deps, 0.5);
-    }
+    const damageMap = resolveSparks(ctx, unit);
+    ctx.affectedUnitIds.push(...Object.keys(damageMap));
+    Object.assign(ctx.damageMap, damageMap);
     state.actionLog.push(`⚡ ${unit.name} 释放「星尘迸裂」，灼烧近身 ${ctx.affectedUnitIds.length} 支敌军！`);
   } else if (eff === 'armageddon') {
     for (const u of allAlive) {
@@ -398,7 +397,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
         const before = t.currentHp;
         t.currentHp = Math.min(tStats.maxHp, t.currentHp + amt);
         ctx.healMap[t.id] = Math.max(0, t.currentHp - before);
-        t.statusEffects.poisonPower = 0;
+        clearPoison(t.statusEffects);
         t.statusEffects.plaguePower = 0;
       }
       if (spell.buffModifiers && spell.buffDuration) {

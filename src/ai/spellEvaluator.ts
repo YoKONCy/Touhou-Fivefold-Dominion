@@ -5,6 +5,7 @@
  * 全部纳入与普攻可横向比较的统一效用标尺，并严格校验引擎目标合法性、魔抗、暗系易伤与误伤风险。
  */
 
+import { getActivePoison } from '@core/spells/poison';
 import {
   canPlaceFootprintAt,
   checkSpellLineOfSight,
@@ -931,7 +932,7 @@ function evaluateSelfOrMassSpell(
         if (spell.healBase && !isImmuneToLivingHeal(a)) {
           const healAmt = calcEstimatedPower(unit, spell, spell.healBase, 0.5, sp, catalog);
           const missing = Math.max(0, ap.stats.maxHp - a.currentHp);
-          const poisonBonus = (a.statusEffects?.poisonPower ?? 0) > 0 || (a.statusEffects?.plaguePower ?? 0) > 0 ? 40 : 0;
+          const poisonBonus = getActivePoison(a.statusEffects).power > 0 || (a.statusEffects?.plaguePower ?? 0) > 0 ? 40 : 0;
           val += Math.min(missing, healAmt) * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 0.9) + poisonBonus;
         }
         if (spell.buffModifiers?.length && !hasSpellModifier(a, spell.id)) {
@@ -1634,7 +1635,7 @@ function evaluateSingleUnitSpell(
     if (eff === 'poison') {
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 15, 0.4, sp, catalog);
       const net = estimateNetSpellDamage(target, tp, spell, raw);
-      const extraTick = estimateExtraPoisonTick(raw, target.statusEffects.poisonPower, tp.stats.magicResistance);
+      const extraTick = estimateExtraPoisonTick(raw, getActivePoison(target.statusEffects).power, tp.stats.magicResistance);
       return scoreDamageOnEnemy(state, tp, net + Math.round(1.5 * extraTick), intel) * personality.debuffNecroBias;
     }
     if (eff === 'banish') {
@@ -1884,7 +1885,7 @@ function evaluateSingleUnitSpell(
     const healPow = calcEstimatedPower(unit, spell, spell.healBase, 0.6, sp, catalog);
     const missing = Math.max(0, tp.stats.maxHp - target.currentHp);
     const poisonCleanse =
-      spell.id === 'life_heal' && ((target.statusEffects?.poisonPower ?? 0) > 0 || (target.statusEffects?.plaguePower ?? 0) > 0)
+      spell.id === 'life_heal' && (getActivePoison(target.statusEffects).power > 0 || (target.statusEffects?.plaguePower ?? 0) > 0)
         ? 45
         : 0;
     if (missing >= tp.stats.maxHp * 0.28 || poisonCleanse > 0) {

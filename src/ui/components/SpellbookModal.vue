@@ -45,6 +45,7 @@ const animFrameIdx = ref(0);
 let animTimer: number | null = null;
 
 const hoverTip = ref<HudTooltipPayload | null>(null);
+const tipAnchor = ref<HTMLElement | null>(null);
 const tipPos = ref({ x: 0, y: 0 });
 const tipPinned = ref(false);
 /** 触控端二段预览：首触展示内嵌术式/符卡详述条，再触或点击确认按钮施放 */
@@ -64,6 +65,7 @@ const SCHOOL_ORDER: Record<Alignment, number> = {
 
 function showTip(payload: HudTooltipPayload, e: MouseEvent): void {
   if (isTouchMode.value) return;
+  tipAnchor.value = e.currentTarget as HTMLElement;
   tipPinned.value = false;
   hoverTip.value = payload;
   tipPos.value = { x: e.clientX, y: e.clientY };
@@ -76,10 +78,12 @@ function moveTip(e: MouseEvent): void {
 
 function hideTip(): void {
   if (tipPinned.value) return;
+  tipAnchor.value = null;
   hoverTip.value = null;
 }
 
 function forceHideTip(): void {
+  tipAnchor.value = null;
   tipPinned.value = false;
   hoverTip.value = null;
 }
@@ -893,6 +897,7 @@ function confirmTouchInspector(): void {
 
       <HudHoverTooltip
         :payload="hoverTip"
+        :anchor="tipAnchor"
         :x="tipPos.x"
         :y="tipPos.y"
         :pinned="tipPinned"

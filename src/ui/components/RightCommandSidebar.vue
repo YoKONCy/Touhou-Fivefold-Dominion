@@ -218,7 +218,7 @@ const displayStatusBadges = computed(() => {
   return buildUnitStatusBadges(u, store.battleState).slice(0, 8);
 });
 
-const badgeTip = ref<{ id: string; x: number; y: number; pinned: boolean } | null>(null);
+const badgeTip = ref<{ id: string; x: number; y: number; pinned: boolean; anchor: HTMLElement } | null>(null);
 const badgePayload = computed(() => {
   if (!badgeTip.value) return null;
   const id = badgeTip.value.id;
@@ -233,8 +233,9 @@ function showBadgeTip(id: string, event: Event, pin = false): void {
     badgeTip.value = null;
     return;
   }
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  badgeTip.value = { id, x: rect.left, y: rect.top + rect.height / 2, pinned: pin };
+  const anchor = event.currentTarget as HTMLElement;
+  const rect = anchor.getBoundingClientRect();
+  badgeTip.value = { id, x: rect.left, y: rect.top + rect.height / 2, pinned: pin, anchor };
 }
 
 function hideBadgeTip(): void {
@@ -1242,6 +1243,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
       v-if="badgeTip && badgePayload"
       id="sidebar-badge-tip"
       :payload="badgePayload"
+      :anchor="badgeTip.anchor"
       :x="badgeTip.x"
       :y="badgeTip.y"
       :pinned="badgeTip.pinned"

@@ -324,8 +324,8 @@ export function performAttackResolution(
     resolveStoneGazeOnHit(state, striker, victim, strike, catalog, events, strikerCountOverride);
     applyHitStatusEffect(state, victim, strike.appliedStatus, striker);
 
-    if (striker.abilities.arcaneShot && strike.isRanged && victim.status === 'alive') {
-      applyArcaneShot(state, striker, victim, strike, catalog, events);
+    if (striker.abilities.arcaneShot && strike.isRanged) {
+      applyArcaneShot(state, striker, victim, strike, catalog, events, strikerCountOverride);
     }
     const strikerHeroCls =
       striker.kind === 'hero'

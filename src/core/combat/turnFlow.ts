@@ -2,6 +2,7 @@
  * 回合推进与新回合状态结算（控场跳过、狂暴、魔力吸取、持续状态衰减、毒疫与自愈回蓝）子模块
  */
 
+import { advanceTimedPoison, getActivePoison } from '../spells/poison';
 import { isImmuneToLivingHeal } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
 import { getFootprintHexes, hexEquals, minHexSetDistance, reconstructHexPath } from '../hex';
@@ -362,11 +363,12 @@ export function advanceTurn(
             state.actionLog.push(`💚 ${unit.name} 的「生生不息」回复了 ${gained} 点生命。`);
           }
         }
-        const poisonPart = getPoisonTickDamage(se.poisonPower ?? 0, stats.magicResistance);
+        const poison = getActivePoison(se);
+        const poisonPart = getPoisonTickDamage(poison.power, stats.magicResistance);
         const plaguePart = getPoisonTickDamage(se.plaguePower ?? 0, stats.magicResistance);
         const incoming = poisonPart + plaguePart;
         if (incoming > 0 && !unit.abilities.magicImmune && !se.sanctuary) {
-          const sourceId = poisonPart >= plaguePart ? se.poisonSourceId : se.plagueSourceId;
+          const sourceId = poisonPart >= plaguePart ? poison.sourceId : se.plagueSourceId;
           const { damage: dotDmg, kills: dotKills } = dealDamageToUnit(state, unit, incoming, catalog, events, true, 'magic', sourceId ? state.units[sourceId] : undefined);
           events.push({
             type: 'STATUS_DOT_TICK',
@@ -406,6 +408,7 @@ export function advanceTurn(
           unit.spellCardCharge = Math.min(100, (unit.spellCardCharge ?? 0) + 5);
         }
       }
+      advanceTimedPoison(se);
     }
 
     if (checkVictory(state, events)) return;

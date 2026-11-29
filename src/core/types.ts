@@ -205,6 +205,8 @@ export interface UnitStatusEffects {
   /** 毒伤与疫伤均记录魔抗减免前的威力，每轮按目标当前魔抗结算。 */
   poisonPower?: number;
   poisonSourceId?: string;
+  /** 咒弹的限时毒与普通剧毒独立到期，每轮只结算最强的一份。 */
+  arcanePoisons?: { power: number; sourceId: string; rounds: number }[];
   plaguePower?: number;
   plagueSourceId?: string;
   regenPerRound?: number;
@@ -891,7 +893,7 @@ export interface SecondaryHitReport {
   targetId: string;
   damage: number;
   kills: number;
-  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash' | 'arcane_shot';
+  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash' | 'arcane_shot' | 'sparks' | 'poison';
   blocked?: boolean;
 }
 

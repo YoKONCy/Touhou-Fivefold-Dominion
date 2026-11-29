@@ -3,7 +3,7 @@
  */
 
 import { getRangedSealLabel } from '@core/combat/actionRestrictions';
-import { ARCANE_HEX_DURATION_ROUNDS } from '@core/spells/arcaneHex';
+import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
 import type { BattleUnit } from '@core/types';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
 import type { HudIconBadge } from '../types';
@@ -331,7 +331,7 @@ const CREATURE_TACTIC_BADGES = [
   ['puppeteer', 'spell_heal', '丝线', '密偶连线', '全场友军人形获得 10 个百分点擦弹率，攻击、防御和移动力各加 2。大师攻击机械增伤 25%。'],
   ['puppetConversion', 'mechanical', '密偶化', '密偶化', '大师亲自击倒非元素、非幻象单位时，在倒下处生成己方武装人形。人形总生命取最后一击实际扣除生命的 66%，每位参战大师最多提供 2.7 只武装人形的生命预算。'],
   ['preventReturnFire', 'ranged', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
-  ['arcaneShot', 'spell_debuff', '咒弹', '秘法咒弹', `射击命中追加 25% 魔法伤害，并随机施加厄祟缠身、幽冥蚀力或厄运流转，持续 ${ARCANE_HEX_DURATION_ROUNDS} 轮。`],
+  ['arcaneShot', 'spell_debuff', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
   ['taiko', 'morale', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],
   ['chainHook', 'bindOnHit', '链钩', '赤链钩索', '6 格内主动射击命中后将目标拉到自身正后方，移动力减半至其下次行动结束。退路受阻时只造成射击伤害。'],
   ['oniThrow', 'cleaveAllAround', '摔投', '鬼王摔投', '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],

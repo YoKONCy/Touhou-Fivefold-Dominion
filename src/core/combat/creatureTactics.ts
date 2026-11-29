@@ -1,17 +1,25 @@
 import type { BattleState, BattleUnit, CombatEvent, SpellDef, StrikeReport } from '../types';
 import { getFootprintHexes, hexEquals, hexKey, minHexSetDistance, type HexCoord } from '../hex';
-import { ARCANE_HEXES, ARCANE_HEX_DURATION_ROUNDS, type ArcaneHex } from '../spells/arcaneHex';
+import { ARCANE_HEX_DURATION_ROUNDS, ARCANE_POISON_ROUNDS, ARCANE_SHOT_DAMAGE_MULTIPLIER, ARCANE_SHOT_EFFECTS, ARCANE_SHOT_POOL } from '../spells/arcaneHex';
+import { addTimedPoison } from '../spells/poison';
+import { resolveSparks } from '../spells/sparks';
+import { createSpellCastPowerContext } from '../spells/summonForecast';
+import { syncMidRoundMorale } from './turnQueue';
 import { nextRandom } from '../rng';
-import { enforceUnitStatusSlotCap, markStatusEffectOrder } from '../statusCap';
+import { computeUnitStats } from '../modifiers';
+import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
 import { computeAndApplySpellDamage, validateSpellUnitTarget } from '../spells/helpers';
 import { dealDamageToUnit, applyMagicDamageToUnit, clearBindingsFromSource, grantGrazeReward, handlePostKillRewards } from './damage';
 import { getThrowLandings, hookLanding } from './displacement';
 import { EMBER_LIFETIME_ROUNDS, recordEmber } from './emberTrail';
 import type { CombatContentCatalog } from './types';
 
-function abilityMagicDamage(state: BattleState, source: BattleUnit, target: BattleUnit, spell: SpellDef, power: number, catalog: CombatContentCatalog, events: CombatEvent[]) {
-  return computeAndApplySpellDamage(state, source, target, spell, power, catalog, events,
-    { applyDamageToUnit: applyMagicDamageToUnit, grantGrazeReward, handlePostKillRewards });
+function magicDamageDeps() {
+  return { applyDamageToUnit: applyMagicDamageToUnit, grantGrazeReward, handlePostKillRewards };
+}
+
+function abilityMagicDamage(state: BattleState, source: BattleUnit, target: BattleUnit, spell: SpellDef, power: number, catalog: CombatContentCatalog, events: CombatEvent[], grazeFactor = 0.7) {
+  return computeAndApplySpellDamage(state, source, target, spell, power, catalog, events, magicDamageDeps(), grazeFactor);
 }
 
 /** 沿实际路线逐格结算。每队火鼠对同一次移动仅灼伤一次，瞬移只检查落脚格。 */
@@ -66,20 +74,68 @@ export function moveThroughEmbers(
   clearBindingsFromSource(state, unit.id);
 }
 
-export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target: BattleUnit, strike: StrikeReport, catalog: CombatContentCatalog, events: CombatEvent[]) {
-  const damage = abilityMagicDamage(state, attacker, target, catalog.spells.chaos_magic_arrow, strike.damage * 0.25, catalog, events);
-  (strike.secondaryHits ??= []).push({ targetId: target.id, kind: 'arcane_shot', damage: damage.damage, kills: damage.kills });
-  if (target.status !== 'alive') return;
-  const choices = (Object.keys(ARCANE_HEXES) as ArcaneHex[])
-    .filter(effect => validateSpellUnitTarget(catalog.spells[ARCANE_HEXES[effect].spellId], attacker, target, state, catalog).ok);
-  if (!choices.length) return;
-  const effect = choices[Math.floor(nextRandom(state.rng) * choices.length)];
-  if (effect === 'curse') target.statusEffects.bless = false;
-  target.statusEffects.arcaneHex = effect;
-  target.statusEffects.arcaneHexExpiresRound = state.round + ARCANE_HEX_DURATION_ROUNDS;
-  markStatusEffectOrder(target, state, 'arcaneHex');
+export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target: BattleUnit, strike: StrikeReport, catalog: CombatContentCatalog, events: CombatEvent[], firingCount = attacker.count) {
+  const hits = strike.secondaryHits ??= [];
+  if (target.status === 'alive') {
+    const damage = abilityMagicDamage(state, attacker, target, catalog.spells.chaos_magic_arrow, strike.damage * 0.25, catalog, events);
+    hits.push({ targetId: target.id, kind: 'arcane_shot', damage: damage.damage, kills: damage.kills });
+  }
+  const effect = ARCANE_SHOT_POOL[Math.floor(nextRandom(state.rng) * ARCANE_SHOT_POOL.length)];
+  const spell = catalog.spells[ARCANE_SHOT_EFFECTS[effect].spellId];
+  if (effect !== 'sparks') {
+    const valid = validateSpellUnitTarget(spell, attacker, target, state, catalog);
+    if (!valid.ok) {
+      state.actionLog.push(`${attacker.name}的咒弹抽中「${spell.name}」，${valid.reason}。`);
+      return;
+    }
+  }
+  // 同时交锋时，施法威力按发射瞬间的兵力计算。
+  const firingUnit = firingCount === attacker.count ? attacker : { ...attacker, count: firingCount };
+  const se = target.statusEffects;
+  const previousMorale = effect === 'sorrow' ? computeUnitStats(target, state, catalog).morale : undefined;
+  let duration = ARCANE_HEX_DURATION_ROUNDS;
+  switch (effect) {
+    case 'sparks': {
+      const { calcPower } = createSpellCastPowerContext(state, firingUnit, spell, catalog, false);
+      const damageMap = resolveSparks({ state, unit: attacker, spell, catalog, events, deps: magicDamageDeps(), calcPower }, target, ARCANE_SHOT_DAMAGE_MULTIPLIER);
+      for (const [targetId, damage] of Object.entries(damageMap)) hits.push({ targetId, kind: 'sparks', ...damage });
+      state.actionLog.push(`${attacker.name}的咒弹在${target.name}处触发「${spell.name}」，波及 ${Object.keys(damageMap).length} 支敌军。`);
+      return;
+    }
+    case 'poison': {
+      const { calcPower } = createSpellCastPowerContext(state, firingUnit, spell, catalog, false);
+      const power = Math.max(1, Math.round(calcPower(spell.damageBase ?? 15, 0.4) * ARCANE_SHOT_DAMAGE_MULTIPLIER));
+      duration = ARCANE_POISON_ROUNDS;
+      addTimedPoison(se, power, attacker.id, duration);
+      markStatusEffectOrder(target, state, 'poisonPower');
+      const damage = abilityMagicDamage(state, attacker, target, spell, power, catalog, events, 0);
+      hits.push({ targetId: target.id, kind: 'poison', ...damage });
+      break;
+    }
+    case 'confusion':
+      duration = 1;
+      se.confusionRounds = Math.max(duration, se.confusionRounds ?? 0);
+      markStatusEffectOrder(target, state, 'confusionRounds');
+      break;
+    case 'ray':
+    case 'fatigue':
+    case 'sorrow':
+      for (const mod of spell.debuffModifiers!) {
+        upsertUnitModifier(target, state, { ...mod, id: `spell:${spell.id}:${state.commandSeq}:${mod.stat}`,
+          spellId: spell.id, remainingRounds: duration });
+      }
+      break;
+    default:
+      if (effect === 'curse') se.bless = false;
+      se.arcaneHex = effect;
+      se.arcaneHexExpiresRound = state.round + duration;
+      markStatusEffectOrder(target, state, 'arcaneHex');
+  }
   enforceUnitStatusSlotCap(target, undefined, state);
-  state.actionLog.push(`${target.name}受到「${ARCANE_HEXES[effect].name}」，持续 ${ARCANE_HEX_DURATION_ROUNDS} 轮。`);
+  if (previousMorale !== undefined && computeUnitStats(target, state, catalog).morale !== previousMorale) {
+    syncMidRoundMorale(state, [target.id], catalog, events);
+  }
+  state.actionLog.push(`${target.name}受到「${spell.name}」，持续 ${duration} 回合。`);
 }
 
 export function pullWithChain(state: BattleState, attacker: BattleUnit, target: BattleUnit, catalog: CombatContentCatalog, events: CombatEvent[]) {

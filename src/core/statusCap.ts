@@ -9,6 +9,7 @@
  *   同步清理对应的 `statusEffects` 旗标或 `unit.modifiers` 与临时赋予特技，绝不遗留幽灵数值！
  */
 
+import { clearPoison, getActivePoison } from './spells/poison';
 import { ARCANE_HEXES } from './spells/arcaneHex';
 import { untieBells } from './spells/bellBond';
 import type { BattleState, BattleUnit, StatModifier, UnitStatusEffects } from './types';
@@ -144,8 +145,8 @@ const STATUS_FLAG_DETECTORS: Array<{
   {
     key: 'poisonPower',
     label: '铃兰剧毒',
-    isActive: (se) => Boolean(se.poisonPower && se.poisonPower > 0),
-    clear: (u) => { u.statusEffects.poisonPower = 0; delete u.statusEffects.poisonSourceId; },
+    isActive: (se) => getActivePoison(se).power > 0,
+    clear: (u) => clearPoison(u.statusEffects),
   },
   {
     key: 'plaguePower',

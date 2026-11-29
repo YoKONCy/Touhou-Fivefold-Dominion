@@ -3,7 +3,7 @@
  * 雕版漆金鉴赏笺（Hover 统一悬浮详情浮窗）
  * 支持「双胶囊（阵营 + 极性/生物类型）+ 简介 + 语义着色客观效果 + 可选斜体小字彩蛋」排版，并自动防屏幕边缘裁切。
  */
-import { computed } from 'vue';
+import { computed, ref, watchPostEffect } from 'vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
 import RichSemanticText from '@ui/components/RichSemanticText.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
@@ -13,6 +13,7 @@ const props = withDefaults(
   defineProps<{
     id?: string;
     payload: HudTooltipPayload | null;
+    anchor?: HTMLElement | null;
     x: number;
     y: number;
     /** 触控点按钉住模式：启用关闭按钮与安全区居中防遮挡 */
@@ -27,37 +28,39 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const { viewportWidth, viewportHeight } = useViewportInput();
+const { viewportWidth } = useViewportInput();
+const panel = ref<HTMLElement | null>(null);
 
 const boxStyle = computed(() => {
   const vw = viewportWidth.value;
-  const vh = viewportHeight.value;
-  const w = Math.min(290, Math.max(210, vw - 20));
-  const p = props.payload;
-  const approxH = Math.min(
-    vh - 24,
-    98 +
-      (props.pinned ? 22 : 0) +
-      (p?.badges?.length ? 22 : 0) +
-      (p?.summary ? 28 : 0) +
-      (p?.lines.length ?? 0) * 22 +
-      (p?.flavor ? 32 : 0),
-  );
-  const maxX = Math.max(10, vw - w - 10);
-  const maxY = Math.max(10, vh - approxH - 10);
+  const width = Math.min(290, Math.max(0, vw - 20));
+  const preferRight = props.pinned ? props.x < vw * 0.45 : props.x + 16 + width <= vw - 10;
+  const left = preferRight ? props.x + 16 : props.x - width - 16;
+  return {
+    left: `${Math.max(10, Math.min(vw - width - 10, left))}px`,
+    width: `${width}px`,
+    '--tip-y': props.pinned ? `calc(${props.y}px - 35%)` : `${props.y - 14}px`,
+  };
+});
 
-  if (props.pinned) {
-    // 触控钉住态：自动避让点击处所在半屏，防止手指或触发按钮被遮挡
-    const preferRight = props.x < vw * 0.45;
-    const rawLeft = preferRight ? props.x + 18 : props.x - w - 18;
-    const left = Math.min(maxX, Math.max(10, rawLeft));
-    const top = Math.min(maxY, Math.max(10, props.y - approxH * 0.35));
-    return { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, width: `${Math.round(w)}px` };
+// 悬停时鼠标留在触发项上也能翻阅长文；到达边界后滚轮继续滚动原列表。
+watchPostEffect((onCleanup) => {
+  const el = panel.value;
+  const anchor = props.anchor;
+  if (!el || !anchor || props.pinned) return;
+  function scrollTip(event: WheelEvent) {
+    if (!el || event.defaultPrevented || !event.cancelable || event.ctrlKey || event.shiftKey || !event.deltaY ||
+        Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+    if (event.deltaY > 0 ? remaining <= 1 : el.scrollTop <= 0) return;
+    let delta = event.deltaY;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= parseFloat(getComputedStyle(el).lineHeight) || 16;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= el.clientHeight;
+    event.preventDefault();
+    el.scrollTop += delta;
   }
-
-  const left = props.x + 18 + w > vw ? Math.max(10, props.x - w - 14) : Math.min(maxX, props.x + 16);
-  const top = Math.min(maxY, Math.max(10, props.y - 14));
-  return { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, width: `${Math.round(w)}px` };
+  anchor.addEventListener('wheel', scrollTip, { passive: false });
+  onCleanup(() => anchor.removeEventListener('wheel', scrollTip));
 });
 
 const tagClass = computed(() => {
@@ -75,10 +78,12 @@ const tagClass = computed(() => {
   <Teleport to="body">
     <div
       v-if="payload"
+      :key="payload.title"
+      ref="panel"
       :id="id"
       :role="pinned ? 'region' : 'tooltip'"
       :aria-label="pinned ? payload.title : undefined"
-      class="urushi-slip touch-scroll fixed z-[80] max-h-[calc(100dvh-20px)] overflow-y-auto px-3.5 py-2.5 text-[11px]"
+      class="hud-tooltip urushi-slip touch-scroll fixed top-0 z-[80] overflow-y-auto px-3.5 py-2.5 text-[11px]"
       :class="pinned ? 'pointer-events-auto shadow-[0_18px_48px_rgba(0,0,0,0.92)]' : 'pointer-events-none'"
       :style="boxStyle"
       @click.stop
@@ -105,7 +110,7 @@ const tagClass = computed(() => {
             <RichSemanticText :text="payload.subtitle" :show-inline-icons="false" />
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1">
+        <div class="flex max-w-[50%] shrink-0 items-center gap-1">
           <span
             v-if="payload.tag"
             class="font-num border px-1.5 py-0.5 text-[9.5px] font-semibold"
@@ -129,7 +134,7 @@ const tagClass = computed(() => {
         <span
           v-for="(b, bIdx) in payload.badges"
           :key="bIdx"
-          class="font-display inline-flex items-center gap-1 border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none"
+          class="font-display inline-flex max-w-full items-center gap-1 border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none"
           :style="{ color: b.color, backgroundColor: b.bg, borderColor: b.border }"
         >
           <PixelBadgeIcon v-if="b.icon" :name="b.icon" size-class="h-3 w-3 shrink-0" />
@@ -166,3 +171,13 @@ const tagClass = computed(() => {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.hud-tooltip {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  max-height: calc(100dvh - 20px);
+  /* 位移中的 100% 是提示框实际排版后的高度，长段落换行后也能避开底边。 */
+  transform: translateY(clamp(10px, var(--tip-y), calc(100dvh - 10px - 100%)));
+}
+</style>

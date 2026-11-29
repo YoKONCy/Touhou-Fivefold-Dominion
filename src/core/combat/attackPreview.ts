@@ -259,8 +259,8 @@ export function previewAttack(
     : Boolean(defender.abilities.firstStrike);
   const notes = [...atkRange.notes];
   if (suppressReply) notes.push(useRanged ? '远程禁手（敌方无法回击）' : '操纵近战禁手（敌方无法反击）');
-  if (useRanged && attacker.abilities.arcaneShot && defStats.magicResistance < 1 && !defender.abilities.magicImmune) {
-    notes.push('秘法咒弹（物伤的 25% 作为魔法附伤，附加一项随机诅咒，持续 2 轮）');
+  if (useRanged && attacker.abilities.arcaneShot) {
+    notes.push('秘法咒弹（追加 25% 魔法伤害，九种效果等概率触发，星尘迸裂可波及目标周围 2 格内的敌军）');
   }
   if (useRanged && attacker.abilities.chainHook && rangedCheck.distance <= attacker.baseStats.range) {
     notes.push(hookLanding(state, attacker, defender) ? '赤链命中将拉至身后，移动力减半' : '链钩落点受阻');

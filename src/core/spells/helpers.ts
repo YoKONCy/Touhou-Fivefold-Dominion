@@ -2,6 +2,7 @@
  * 法术通用计算、目标合法性校验、残骸与幻象评估、驱散与召唤生成辅助模块
  */
 
+import { clearPoison, getActivePoison } from './poison';
 import type { Alignment } from '../alignment';
 import { getOccupiedHexKeys } from '../combat/spatial';
 import { untieBells } from './bellBond';
@@ -722,7 +723,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
     removed++;
   }
   if (includePoisonAndPlague) {
-    if (se.poisonPower) { se.poisonPower = 0; delete se.poisonSourceId; removed++; }
+    if (getActivePoison(se).power > 0) { clearPoison(se); removed++; }
     if (se.plaguePower) { se.plaguePower = 0; delete se.plagueSourceId; removed++; }
   }
   return removed;

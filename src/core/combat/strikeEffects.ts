@@ -2,6 +2,7 @@
  * 随机打击掷骰、命中控场与异常、烈焰反伤、周身全扫/三翼裂袭/贯穿吐息与击杀/擦弹奖励子模块
  */
 
+import { clearPoison } from '../spells/poison';
 import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale, isUndeadUnit } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
 import { computeUnitStats, getDamageRecipient, getUnitEffectiveMagicResistance } from '../modifiers';
@@ -302,7 +303,7 @@ export function applyBonusKills(
       target.statusEffects.confusionRounds = 0;
       target.statusEffects.boundRounds = 0;
       target.statusEffects.boundByUnitId = undefined;
-      target.statusEffects.poisonPower = 0;
+      clearPoison(target.statusEffects);
       target.statusEffects.plaguePower = 0;
       target.modifiers = target.modifiers.filter((m) => m.spellPolarity !== 'negative');
       events.push({ type: 'UNIT_REBORN', unitId: target.id, rebornCount });

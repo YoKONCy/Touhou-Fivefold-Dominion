@@ -3,6 +3,7 @@
  * 绝不在战斗主循环中写死具体角色判断，而是通过声明式钩子无缝介入 H4 结算管线。
  */
 
+import { getActivePoison } from './spells/poison';
 import type { BattleState, BattleUnit, StatModifier } from './types';
 
 export interface AttackHookContext {
@@ -175,7 +176,7 @@ export const HERO_TRAIT_REGISTRY: Record<string, HeroTraitDef> = {
           (se.songOfPeaceRounds ?? 0) > 0 ||
           (se.cowardiceRounds ?? 0) > 0 ||
           (se.berserkRounds ?? 0) > 0 ||
-          (se.poisonPower ?? 0) > 0 ||
+          getActivePoison(se).power > 0 ||
           (se.plaguePower ?? 0) > 0 ||
           se.curse ||
           se.powerDrain,
@@ -222,7 +223,7 @@ export const HERO_TRAIT_REGISTRY: Record<string, HeroTraitDef> = {
       const hasCurseOrDot = Boolean(
         hasNegMod ||
           se.curse ||
-          (se.poisonPower ?? 0) > 0 ||
+          getActivePoison(se).power > 0 ||
           (se.plaguePower ?? 0) > 0 ||
           (se.agedRounds ?? 0) > 0 ||
           (se.frozenRounds ?? 0) > 0,

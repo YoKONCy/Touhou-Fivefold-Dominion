@@ -2,6 +2,7 @@
  * 单位实时 Buff / Debuff、地形加成与结界光环状态徽章构造器
  */
 
+import { getActivePoison } from '@core/spells/poison';
 import { ARCANE_HEXES } from '@core/spells/arcaneHex';
 import { ALIGNMENT_META } from '@core/alignment';
 import { isUnitOnHighlandPlatform } from '@core/h4SpellExecutor';
@@ -178,8 +179,9 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
   if (se?.hypnotizedRounds && se.hypnotizedRounds > 0) {
     pushStatus('st_hypno', 'spell_curse', '傀儡', '梦符「迷梦傀儡」', `剩余 ${se.hypnotizedRounds} 回合`, ['已被敌方迷梦操控，暂时转为对方阵营作战。'], false, 'order_hypnotize', `${se.hypnotizedRounds}`);
   }
-  if (se?.poisonPower && se.poisonPower > 0) {
-    pushStatus('st_poison', 'spell_curse', '铃兰毒', '毒符「铃兰剧毒」', `-${getPoisonTickDamage(se.poisonPower, getUnitEffectiveMagicResistance(unit, state, TOUHOU_CATALOG))}/回`, ['每回合开始承受持续剧毒流血伤害。'], false, 'death_poison', '毒');
+  const poison = getActivePoison(se);
+  if (poison.power > 0) {
+    pushStatus('st_poison', 'spell_curse', '铃兰毒', '毒符「铃兰剧毒」', `-${getPoisonTickDamage(poison.power, getUnitEffectiveMagicResistance(unit, state, TOUHOU_CATALOG))}/回`, [poison.rounds ? `每轮开始受到毒伤，剩余 ${poison.rounds} 轮。` : '每轮开始受到毒伤，直至治愈。'], false, 'death_poison', '毒');
   }
   if (se?.plaguePower && se.plaguePower > 0) {
     pushStatus('st_plague', 'death_magic', '瘴疫', '瘴符「黄泉瘴疫」', `-${getPoisonTickDamage(se.plaguePower, getUnitEffectiveMagicResistance(unit, state, TOUHOU_CATALOG))}/回`, ['每回合开始承受持续黄泉瘴疫折损。'], false, 'death_plague', '疫');

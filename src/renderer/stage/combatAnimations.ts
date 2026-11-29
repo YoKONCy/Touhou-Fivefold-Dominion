@@ -524,6 +524,13 @@ export async function animateCombatExchange(
           );
         } else if (sub.kind === 'arcane_shot') {
           ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 36 * subNode.spriteScale, `秘法 -${sub.damage}`, '#ddbdff');
+        } else if (sub.kind === 'sparks' || sub.kind === 'poison') {
+          const sparks = sub.kind === 'sparks';
+          ctx.fxBridge.spawnEffect(sparks ? 'spark_burst_fan' : 'status_poisoned', subNode.baseX, subNode.baseY - 12, {
+            paletteKey: sparks ? 'marisa_starlight' : 'suzuran_venom',
+          });
+          ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 47 * subNode.spriteScale,
+            `${sparks ? '星尘迸裂' : '铃兰剧毒'} -${sub.damage}`, sparks ? '#ffe685' : '#a4ef87');
         } else if (sub.kind === 'soul_slash') {
           ctx.fxBridge.spawnEffect('sword_slash', subNode.baseX, subNode.baseY - 12, { paletteKey: 'shrine_gold' });
           ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 36 * subNode.spriteScale, `斩魂 -${sub.damage}`, '#ffe990');

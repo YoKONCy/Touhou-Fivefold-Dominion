@@ -2,6 +2,7 @@
  * 战场态势感知、单位角色威胁估值、英雄前顶判据与 1 回合危险热力图子模块
  */
 
+import { getActivePoison } from '@core/spells/poison';
 import type { Alignment } from '@core/alignment';
 import { isRangedSealed } from '@core/combat/actionRestrictions';
 import { getStarfallDamageFactor, getStarfallOuterRadius } from '@core/spells/starfall';
@@ -221,7 +222,8 @@ export function evaluateNegativeDebuffScore(unit: BattleUnit): number {
   if (se.confusionRounds && se.confusionRounds > 0) score += 52;
   if (se.cowardiceRounds && se.cowardiceRounds > 0) score += 42;
   if (se.curse) score += 34;
-  if (se.poisonPower && se.poisonPower > 0) score += 30 + Math.min(40, se.poisonPower * 0.7);
+  const poisonPower = getActivePoison(se).power;
+  if (poisonPower > 0) score += 30 + Math.min(40, poisonPower * 0.7);
   if (se.plaguePower && se.plaguePower > 0) score += 35 + Math.min(45, se.plaguePower * 0.8);
   if (se.agedRounds && se.agedRounds > 0) score += 55;
   if (se.boundRounds && se.boundRounds > 0) score += 62;

@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as rng from '@core/rng';
 import { createBattleState, dispatchCombatCommand, getUnitOccupiedHexes, getUnitReachableMap, previewAttack } from '@core/combatEngine';
 import { dealDamageToUnit } from '@core/combat/damage';
-import { previewSpellSummonForecast } from '@core/spells/summonForecast';
+import { createSpellCastPowerContext, previewSpellSummonForecast } from '@core/spells/summonForecast';
+import { getActivePoison } from '@core/spells/poison';
+import { cleanseNegativeEffects } from '@core/spells/helpers';
 import { getThrowLandings, recallLanding } from '@core/combat/displacement';
 import { advanceTurn } from '@core/combat/turnFlow';
 import { chooseTacticalAiCommand } from '@ai/tacticalAi';
@@ -14,6 +17,11 @@ import { flattenAllMapTiles } from './helpers/testUtils';
 
 type Slot = [string, number, number, number?];
 const at = offsetToAxial;
+function withRoll<T>(roll: number, action: () => T): T {
+  const random = vi.spyOn(rng, 'nextRandom').mockReturnValue(roll);
+  try { return action(); } finally { random.mockRestore(); }
+}
+
 function battle(left: Slot[], right: Slot[]) {
   const map = buildShrineNightBattleMap();
   flattenAllMapTiles(map.tiles, 0);
@@ -385,7 +393,7 @@ describe('混沌与力量第三兵种线', () => {
     const mage = get('arcane_hexer'), enemy = get('ofuda_archer');
     turn(mage);
     state.turnQueue = [enemy.id];
-    const hit = run({ type: 'ATTACK', unitId: mage.id, targetId: enemy.id }).events.find(e => e.type === 'COMBAT_EXCHANGE');
+    const hit = withRoll(0.15, () => run({ type: 'ATTACK', unitId: mage.id, targetId: enemy.id })).events.find(e => e.type === 'COMBAT_EXCHANGE');
     expect(hit).toMatchObject({ defenderStrike: null, attackerStrike: { secondaryHits: [{ kind: 'arcane_shot', targetId: enemy.id }] } });
     const debuff = enemy.statusEffects.arcaneHex;
     expect(debuff).toBeTruthy();
@@ -398,6 +406,78 @@ describe('混沌与力量第三兵种线', () => {
       expect(run({ type: 'DEFEND', unitId: state.activeUnitId! }).ok).toBe(true);
     }
     expect(enemy.statusEffects.arcaneHex).toBeUndefined();
+  });
+
+  it.each(['厄祟缠身', '幽冥蚀力', '厄运流转', '腐骨阴线', '迷乱魔雾', '星尘迸裂', '铃兰剧毒', '冥雾倦怠', '彼岸悲歌'].map((name, slot) => ({ name, slot })))(
+    '咒弹第 $slot 个等宽区间只抽中$name', ({ slot, name }) => {
+      for (const edge of [0.01, 0.99]) {
+        const { state, get, turn, run } = battle([['arcane_hexer', 4, 10]], [['ofuda_archer', 12, 10, 100]]);
+        const mage = get('arcane_hexer'), target = get('ofuda_archer');
+        turn(mage);
+        state.turnQueue = [target.id];
+        const result = withRoll((slot + edge) / 9, () => run({ type: 'ATTACK', unitId: mage.id, targetId: target.id }));
+        expect(result.ok).toBe(true);
+        expect(state.actionLog.some(line => line.includes(`「${name}」`))).toBe(true);
+        if (slot === 4) {
+          expect(result.events.filter(e => e.type === 'UNIT_SKIPPED_TURN' && e.reason === 'confusion')).toHaveLength(1);
+          expect(target.statusEffects.confusionRounds).toBe(0);
+        }
+        const modifierIds: Record<number, string> = { 3: 'death_disrupting_ray', 7: 'death_fatigue', 8: 'death_sorrow' };
+        const id = modifierIds[slot];
+        if (id) expect(target.modifiers.filter(m => m.spellId === id)).toMatchObject(
+          catalog.spells[id].debuffModifiers!.map(m => ({ stat: m.stat, value: m.value, remainingRounds: 3 })));
+      }
+    });
+
+  it.each([false, true])('星尘以受击者为中心，主目标被射杀为 %s 时仍在两格内按同兵力法术的 115% 各结算一次', lethal => {
+    const { state, get, turn, run } = battle([['arcane_hexer', 4, 10, 8], ['taiko_drummer', 12, 9]],
+      [['ofuda_archer', 12, 10, lethal ? 1 : 100], ['kedama', 14, 10, 100], ['prayer_maiden', 15, 10, 100]]);
+    const mage = get('arcane_hexer'), target = get('ofuda_archer'), near = get('kedama');
+    for (const unit of [target, near]) unit.baseStats = { ...unit.baseStats, magicResistance: 0, grazeChance: 0 };
+    if (lethal) target.currentHp = 1;
+    const spell = catalog.spells.chaos_sparks;
+    const expected = Math.round(createSpellCastPowerContext(state, mage, spell, catalog).calcPower(spell.damageBase!, 0.45) * 1.15);
+    turn(mage);
+    const result = withRoll(5.5 / 9, () => run({ type: 'ATTACK', unitId: mage.id, targetId: target.id }));
+    const exchange = result.events.find(e => e.type === 'COMBAT_EXCHANGE');
+    const hits = exchange?.attackerStrike?.secondaryHits?.filter(h => h.kind === 'sparks') ?? [];
+    expect(hits.map(h => h.targetId).sort()).toEqual((lethal ? [near.id] : [target.id, near.id]).sort());
+    expect(hits.every(h => h.damage === expected)).toBe(true);
+  });
+
+  it('铃兰剧毒按 115% 立即命中，再按当前魔抗跳五轮，随后恢复原有普通毒伤', () => {
+    const { state, get, turn, run } = battle([['arcane_hexer', 4, 10, 8]], [['ofuda_archer', 12, 10, 100]]);
+    const mage = get('arcane_hexer'), target = get('ofuda_archer');
+    target.baseStats = { ...target.baseStats, magicResistance: 0, grazeChance: 0 };
+    target.statusEffects.poisonPower = 4;
+    const spell = catalog.spells.death_poison;
+    const expected = Math.round(createSpellCastPowerContext(state, mage, spell, catalog).calcPower(spell.damageBase!, 0.4) * 1.15);
+    turn(mage);
+    state.turnQueue = [target.id];
+    const hit = withRoll(6.5 / 9, () => run({ type: 'ATTACK', unitId: mage.id, targetId: target.id })).events.find(e => e.type === 'COMBAT_EXCHANGE');
+    expect(hit?.attackerStrike?.secondaryHits).toContainEqual(expect.objectContaining({ kind: 'poison', targetId: target.id, damage: expected }));
+    const cleansed = structuredClone(target);
+    cleanseNegativeEffects(cleansed);
+    expect(getActivePoison(cleansed.statusEffects).power).toBe(0);
+    target.baseStats.magicResistance = 0.5;
+    for (let i = 0; i < 6; i++) {
+      const events: CombatEvent[] = [];
+      state.turnQueue = []; state.waitQueue = [];
+      advanceTurn(state, catalog, events);
+      expect(events.filter(e => e.type === 'STATUS_DOT_TICK' && e.unitId === target.id)).toMatchObject([
+        { damage: i < 5 ? Math.round(expected * 0.5) : 2 },
+      ]);
+    }
+  });
+
+  it('抽中铃兰剧毒遇到毒免时只保留固定附伤', () => {
+    const { state, get, turn, run } = battle([['arcane_hexer', 4, 10]], [['miasma_venom_youkai', 12, 10, 100]]);
+    const mage = get('arcane_hexer'), target = get('miasma_venom_youkai');
+    turn(mage);
+    const hit = withRoll(6.5 / 9, () => run({ type: 'ATTACK', unitId: mage.id, targetId: target.id })).events.find(e => e.type === 'COMBAT_EXCHANGE');
+    expect(hit?.attackerStrike?.secondaryHits).toMatchObject([{ kind: 'arcane_shot' }]);
+    expect(state.actionLog.some(line => line.includes('「铃兰剧毒」') && line.includes('毒免'))).toBe(true);
+    expect(getActivePoison(target.statusEffects).power).toBe(0);
   });
 
   it('鬼王可选择落点，投掷命中中心与周围敌我一次且豁免自身', () => {

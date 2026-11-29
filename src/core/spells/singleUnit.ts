@@ -17,6 +17,7 @@ import { getPoisonTickDamage } from '../combat/damage';
 import { recallLanding } from '../combat/displacement';
 import { moveThroughEmbers } from '../combat/creatureTactics';
 import { getFireBoltPower } from './summonForecast';
+import { clearPoison, getActivePoison } from './poison';
 import { getPuppetRepairHp } from './puppets';
 import { applyRedStarRam } from './redStarRam';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
@@ -370,7 +371,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     tUnit.statusEffects.poisonPower = Math.max(tUnit.statusEffects.poisonPower ?? 0, pDmg);
     touchStatusFlag(tUnit, 'poisonPower');
     ctx.damageMap[tUnit.id] = computeAndApplySpellDamage(state, unit, tUnit, spell, pDmg, catalog, events, deps, 0);
-    const tick = getPoisonTickDamage(tUnit.statusEffects.poisonPower, tStats.magicResistance);
+    const tick = getPoisonTickDamage(getActivePoison(tUnit.statusEffects).power, tStats.magicResistance);
     ctx.noteText = `铃兰毒 ${tick}/回!`;
     state.actionLog.push(`☠ ${unit.name} 对 ${tUnit.name} 施放「铃兰剧毒」，按目标当前魔抗每轮造成 ${tick} 点毒伤！`);
   } else if (eff === 'banish') {
@@ -471,7 +472,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
       tUnit.currentHp = Math.min(tStats.maxHp, tUnit.currentHp + healAmount);
       ctx.healMap[tUnit.id] = Math.max(0, tUnit.currentHp - before);
       if (spell.id === 'life_heal') {
-        tUnit.statusEffects.poisonPower = 0;
+        clearPoison(tUnit.statusEffects);
         tUnit.statusEffects.plaguePower = 0;
       }
       state.actionLog.push(`${unit.name} 施放「${spell.name}」，为 ${tUnit.name} 回复 ${ctx.healMap[tUnit.id]} 生命。`);

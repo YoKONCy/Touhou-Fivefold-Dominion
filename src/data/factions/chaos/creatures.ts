@@ -3,7 +3,7 @@
  */
 
 import type { CreatureDefinition } from '@core/types';
-import { ARCANE_HEX_DURATION_ROUNDS } from '@core/spells/arcaneHex';
+import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
 
 export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
   cinder_mouse: {
@@ -28,7 +28,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
   },
   arcane_hexer: {
     id: 'arcane_hexer', name: '秘法师', tier: 3, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
-    description: `可在移动力范围内瞬移。精准射击。主动射击封锁敌军本次远程回击。射击命中时追加本次物伤 25% 的魔法伤害，并从厄祟缠身、幽冥蚀力、厄运流转中随机附加一种适用效果，持续 ${ARCANE_HEX_DURATION_ROUNDS} 轮。`,
+    description: `可在移动力范围内瞬移。精准射击。主动射击封锁敌军本次远程回击。${ARCANE_SHOT_DESCRIPTION}`,
     baseStats: {
       attack: 18, defense: 15, minDamage: 18, maxDamage: 18, maxHp: 57,
       speed: 9, initiative: 10, range: 12, ammo: 8, morale: 1, luck: 1, magicResistance: 0.65, grazeChance: 0.08,

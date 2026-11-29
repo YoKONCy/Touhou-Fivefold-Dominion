@@ -3,6 +3,7 @@
  * 攻击预览已拆分至 attackPreview.ts，随机打击掷骰与命中特技已拆分至 strikeEffects.ts，并在此统一重导出。
  */
 
+import { clearPoison } from '../spells/poison';
 import {
   DARK_VS_LIVING_DAMAGE_MULT,
   isDarkBonusTarget,
@@ -695,7 +696,7 @@ function applyResolvedDamage(
       target.statusEffects.confusionRounds = 0;
       target.statusEffects.boundRounds = 0;
       target.statusEffects.boundByUnitId = undefined;
-      target.statusEffects.poisonPower = 0;
+      clearPoison(target.statusEffects);
       target.statusEffects.plaguePower = 0;
       target.statusEffects.agedRounds = 0;
       target.modifiers = target.modifiers.filter((m) => m.spellPolarity !== 'negative');
