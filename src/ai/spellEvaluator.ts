@@ -699,7 +699,10 @@ function evaluateSelfOrMassSpell(
   }
 
   if (eff === 'mass_slayer') {
-    const t4Enemies = enemies.filter((e) => (intel.getProfile(e.id)?.tierWeight ?? 1) >= 4);
+    // 屠龙魔刃仅对 4 阶兵种生效（英雄 defenderTier=0 不受加成）
+    const t4Enemies = enemies.filter(
+      (e) => e.kind === 'creature' && (intel.getProfile(e.id)?.tierWeight ?? 1) >= 4,
+    );
     if (t4Enemies.length === 0) return 0;
     const unbuffed = allies.filter((a) => !a.abilities.magicImmune && !a.statusEffects?.slayer);
     return unbuffed.reduce((s, a) => s + (intel.getProfile(a.id)?.expectedDps ?? 0) * 0.32, 0) * personality.buffBias;
@@ -1601,11 +1604,15 @@ function evaluateSingleUnitSpell(
     return net >= 48 ? net * 1.2 * personality.healCleanseBias : 0;
   }
   if (eff === 'guardian_angel') {
+    if (isImmuneToLivingHeal(target) || isImmuneToLivingEffects(target)) return 0;
     if ((target.statusEffects?.guardianAngelLives ?? 0) > 0) return 0;
     const danger = intel.getFootprintDanger(target.pos, target.footprint);
     const injured = target.count < target.maxCount || target.currentHp < tp.stats.maxHp * 0.72;
     if (!injured && danger < 45 && tp.tierWeight < 3) return 0;
-    return (85 + tp.threatScore * 0.45 + (injured ? 45 : 0)) * personality.healCleanseBias;
+    // 单次护命按当前剩余战力约 35% 估算救赎收益，防止低血残兵虚高评分
+    const rescueFactor = target.kind === 'creature' && target.count >= 2 ? 0.35 : 0.28;
+    const rescueBonus = Math.min(60, tp.threatScore * rescueFactor);
+    return (42 + rescueBonus + (danger >= 45 ? 25 : 0)) * personality.healCleanseBias;
   }
   if (eff === 'sanctuary') {
     if (target.statusEffects?.sanctuary) return 0;
@@ -1695,7 +1702,10 @@ function evaluateSingleUnitSpell(
   }
   if (eff === 'slayer') {
     if (target.statusEffects?.slayer) return 0;
-    const hasT4 = intel.enemies.some((e) => (intel.getProfile(e.id)?.tierWeight ?? 1) >= 4);
+    // 屠龙魔刃仅对 4 阶兵种有效，敌方仅有英雄时不应浪费回合施放
+    const hasT4 = intel.enemies.some(
+      (e) => e.kind === 'creature' && (intel.getProfile(e.id)?.tierWeight ?? 1) >= 4,
+    );
     return hasT4 ? tp.expectedDps * 0.42 * personality.buffBias : 0;
   }
   if (eff === 'terrain_walk') {

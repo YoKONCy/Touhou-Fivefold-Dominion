@@ -458,4 +458,72 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
       expect(state.phase, `自然${variant} vs ${opp} 对局未收敛`).toBe('finished');
     }
   });
+
+  it('翠岚灵境 C 阵应完整上阵茨木华扇与全部八大式神召唤物（左右两翼均零重叠合法落地且 AI 收敛）', () => {
+    const expectedSummonIds = [
+      'summon_leprechaun',
+      'summon_satyr',
+      'summon_air_elemental',
+      'summon_fire_elemental',
+      'summon_earth_elemental',
+      'summon_water_elemental',
+      'summon_waspwort',
+      'summon_mantis',
+    ];
+
+    for (const [leftFaction, rightFaction] of [
+      ['nature', 'might'],
+      ['life', 'nature'],
+    ] as const) {
+      const { state } = createReimuVsMarisaBattle({
+        mode: 'vs_ai',
+        leftFaction,
+        rightFaction,
+        lineupVariant: 'C',
+        seed: 20261230 + (leftFaction === 'nature' ? 1 : 2),
+      });
+
+      const occ = new Set<string>();
+      const units = Object.values(state.units);
+      // 自然方为「茨木华扇 + 8 大召唤物」共 9 支单位，非自然方沿用 B 阵 7 支单位，合计 16 支
+      expect(units).toHaveLength(16);
+
+      const natureSide = leftFaction === 'nature' ? 'left' : 'right';
+      const natureCreatures = units.filter((u) => u.side === natureSide && u.kind === 'creature');
+      expect(natureCreatures.map((u) => u.defId).sort()).toEqual([...expectedSummonIds].sort());
+
+      for (const u of units) {
+        for (const h of getUnitOccupiedHexes(u)) {
+          const k = hexKey(h);
+          const tile = state.tiles[k];
+          expect(tile, `${u.name} 占位 ${k} 越界`).toBeDefined();
+          if (!u.abilities.flying) {
+            expect(tile.blocksGround, `地面单位 ${u.name} 落在不可通行地块 ${k}`).toBe(false);
+          }
+          expect(occ.has(k), `${u.name} 占位重叠 ${k}`).toBe(false);
+          occ.add(k);
+        }
+      }
+    }
+
+    const { state: aiBattle } = createReimuVsMarisaBattle({
+      mode: 'vs_ai',
+      leftFaction: 'nature',
+      rightFaction: 'death',
+      lineupVariant: 'C',
+      seed: 20261239,
+    });
+    aiBattle.controllers.left = 'ai';
+    aiBattle.controllers.right = 'ai';
+    let steps = 0;
+    while (aiBattle.phase === 'active' && steps < 480) {
+      const cmd = chooseTacticalAiCommand(aiBattle, TOUHOU_CATALOG, { difficulty: 'master' });
+      expect(cmd, `自然C阵 第 ${steps} 步 AI 无可执行指令`).not.toBeNull();
+      if (!cmd) break;
+      const res = dispatchCombatCommand(aiBattle, cmd, TOUHOU_CATALOG);
+      expect(res.ok, `自然C阵 第 ${steps} 步 AI 失败：${res.error}`).toBe(true);
+      steps += 1;
+    }
+    expect(aiBattle.phase).toBe('finished');
+  });
 });

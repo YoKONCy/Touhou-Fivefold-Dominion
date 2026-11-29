@@ -19,7 +19,6 @@ import {
   cleanseNegativeEffects,
   cleansePositiveEffects,
   computeAndApplySpellDamage,
-  getCasterSchoolRank,
   grantTempAbility,
   isTargetResistingHostileSpell,
   reviveAndHealUnit,
@@ -140,14 +139,14 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     ctx.noteText = `生生不息 +${reg}/回!`;
     state.actionLog.push(`💚 ${unit.name} 为 ${tUnit.name} 施放「生生不息」，每回合自动恢复 ${reg} HP！`);
   } else if (eff === 'guardian_angel') {
-    const lives = Math.max(
-      2,
-      Math.floor(1 + getCasterSchoolRank(unit, 'life') * 0.6 + (unit.subSkills?.resurrection_skill ?? 0) * 0.35),
-    );
-    tUnit.statusEffects.guardianAngelLives = lives;
+    if (isTargetBlockedByLiving(tUnit) || isImmuneToLivingEffects(tUnit)) {
+      return { ok: false, error: '「御神护命」仅对活体生物生效（对机械/不死/元素/幻象无效）', events: [] };
+    }
+    // 每次施法固定赋予 1 次护命，绝不随技能阶数叠出多条命
+    tUnit.statusEffects.guardianAngelLives = 1;
     touchStatusFlag(tUnit, 'guardianAngelLives');
-    ctx.noteText = `御神护命×${lives}!`;
-    state.actionLog.push(`👼 ${unit.name} 为 ${tUnit.name} 降下「御神护命」，赋予 ${lives} 次免死复生护命！`);
+    ctx.noteText = '御神护命!';
+    state.actionLog.push(`👼 ${unit.name} 为 ${tUnit.name} 降下「御神护命」，赋予 1 次免死救赎护命！`);
   } else if (eff === 'sanctuary') {
     for (const a of Object.values(state.units)) {
       if (a.side === unit.side) a.statusEffects.sanctuary = false;

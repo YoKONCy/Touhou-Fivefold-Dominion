@@ -132,9 +132,9 @@ export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
     flavor: '“赛钱箱里偶尔多出一枚铜板时，神明也会格外慷慨。”',
   },
   life_guardian_angel: {
-    summary: '垂落天羽庇护的护命神术。',
-    effect: '赋予一名活体友军御神护命，濒临覆灭时自动触发救赎并重聚 35% 兵力。',
-    flavor: '“别急着退场，博丽的神使还没签收你的名字。”',
+    summary: '垂落天羽庇护的单次护命神术。',
+    effect: '赋予一名活体友军 1 次御神护命，濒临覆灭时自动触发神使救赎，按受击前约 35% 兵力重聚，仅剩单兵或英雄时以 35% 最大生命保底存活。',
+    flavor: '“别急着退场，博丽的神使只替你挡下这一劫。”',
   },
   life_sanctuary: {
     summary: '隔绝尘世纷争的常世净域。',

@@ -191,7 +191,17 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     }
   }
   if (se?.guardianAngelLives && se.guardianAngelLives > 0) {
-    pushStatus('st_gangel', 'resurrection', '护命', '神使「御神护命」', `余 ${se.guardianAngelLives} 次`, ['濒临全灭瞬间神使降临，抵消毁灭并重聚 35% 兵力。'], true, 'life_guardian_angel', `×${se.guardianAngelLives}`);
+    pushStatus(
+      'st_gangel',
+      'resurrection',
+      '护命',
+      '神使「御神护命」',
+      `余 ${se.guardianAngelLives} 次`,
+      ['濒临全灭瞬间神使降临，抵消毁灭并按受击前约 35% 兵力救赎，仅剩单兵或英雄时保留 35% 最大生命。'],
+      true,
+      'life_guardian_angel',
+      `×${se.guardianAngelLives}`,
+    );
   }
   if (se?.sanctuary) {
     pushStatus('st_sanctuary', 'spell_ward', '净域', '净域「常世净域」', '绝对无敌', ['隐入常世免疫一切攻击与法术，一旦移动、攻击或施法即解除。'], true, 'life_sanctuary', '绝');

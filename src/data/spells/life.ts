@@ -197,8 +197,8 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   life_guardian_angel: {
     id: 'life_guardian_angel', name: '御神护命', spellCardPrefix: '神使', enName: 'Guardian Angel',
     alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
-    vfxKey: 'holy_ward', specialEffect: 'guardian_angel',
-    description: '生命 5 级神术：降下多重御神护命光环，目标濒临覆灭时自动触发神使救赎重聚 35% 兵力！',
+    livingOnly: true, vfxKey: 'holy_ward', specialEffect: 'guardian_angel',
+    description: '生命 5 级神术：为活体友军降下 1 次御神护命，濒临覆灭时触发救赎并保留受击前约 35% 兵力，单兵或英雄以 35% 最大生命保底存活。',
   },
   life_sanctuary: {
     id: 'life_sanctuary', name: '常世净域', spellCardPrefix: '净域', enName: 'Sanctuary',

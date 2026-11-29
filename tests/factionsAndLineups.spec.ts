@@ -73,7 +73,13 @@ describe('博丽生命(8兵) vs 魔法使混沌(8兵) 7v7 双编队与全套 H4 
       if (variant === 'B') {
         state.controllers = { left: 'ai', right: 'ai' };
         runAiBattleToFinish(state, 320);
-        expect(state.phase).toBe('finished');
+        expect(
+          state.phase,
+          `[Life vs Chaos B] round=${state.round} alive=${Object.values(state.units)
+            .filter((u) => u.status === 'alive')
+            .map((u) => `${u.side}:${u.name}x${u.count}(hp${u.currentHp},mp${u.mana},pos${u.pos.q},${u.pos.r})`)
+            .join('|')} logs=${state.actionLog.slice(-10).join(' // ')}`,
+        ).toBe('finished');
       }
     }
 
@@ -744,7 +750,7 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
       });
       aiBattle.controllers.left = 'ai';
       let steps = 0;
-      while (aiBattle.phase === 'active' && steps < 260) {
+      while (aiBattle.phase === 'active' && steps < 360) {
         const cmd = chooseTacticalAiCommand(aiBattle, TOUHOU_CATALOG);
         if (!cmd) break;
         const r = dispatchCombatCommand(aiBattle, cmd, TOUHOU_CATALOG);

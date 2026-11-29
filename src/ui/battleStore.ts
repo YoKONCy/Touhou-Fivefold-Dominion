@@ -1877,7 +1877,15 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function switchLineupVariant(variant: LineupVariant): void {
-    if (lineupVariant.value === variant) return;
+    const alreadyActive =
+      lineupVariant.value === variant &&
+      (variant !== 'C' || leftFaction.value === 'nature' || rightFaction.value === 'nature');
+    if (alreadyActive) return;
+    // 自然专属「C 阵 · 八大召唤测试阵」：若当前左右均非自然阵营，一键将左翼切换为翠岚灵境方便直测
+    if (variant === 'C' && leftFaction.value !== 'nature' && rightFaction.value !== 'nature') {
+      restartBattle(undefined, undefined, 'C', 'nature', undefined);
+      return;
+    }
     restartBattle(undefined, undefined, variant);
   }
 

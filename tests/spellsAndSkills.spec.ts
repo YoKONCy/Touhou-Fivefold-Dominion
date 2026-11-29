@@ -440,9 +440,10 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(blade.statusEffects.martyrProtectedByUnitId).toBe(kedama.id);
     blade.statusEffects.martyrProtectedByUnitId = undefined;
 
-    // 4. 守护天使（Guardian Angel）：濒死免全灭重聚兵力
+    // 4. 御神护命（Guardian Angel）：固定 1 次护命，且单兵残兵保底 35% 生命、绝不按 maxCount 倒涨
+    const kedamaMaxHp = computeUnitStats(kedama, state, TOUHOU_CATALOG).maxHp;
     expect(castAsReimu({ spellId: 'life_guardian_angel', targetUnitId: kedama.id }).ok).toBe(true);
-    expect(kedama.statusEffects.guardianAngelLives).toBeGreaterThanOrEqual(1);
+    expect(kedama.statusEffects.guardianAngelLives).toBe(1);
 
     // 4b. 八百万神降（Divine Intervention）：还原原版 H4 规则——全军残血首兵/英雄回满 + 清祓全部负面与毒疫，绝不复活已阵亡兵力！
     const reimuMaxHp = computeUnitStats(reimu, state, TOUHOU_CATALOG).maxHp;
@@ -459,13 +460,16 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(blade.statusEffects.poisonPower ?? 0).toBe(0);
     expect(blade.statusEffects.curse).toBe(false);
     const prevLives = kedama.statusEffects.guardianAngelLives!;
+    expect(prevLives).toBe(1);
     kedama.count = 1;
     kedama.currentHp = 1;
-    // 用巨额法术直伤秒杀毛玉，验证守护天使救赎使其依然存活且救赎次数 -1！
+    // 用巨额法术直伤秒杀仅剩 1 只的毛玉，验证御神护命仅留存 1 只 35% 生命（绝不倒涨）且次数归 0！
     const nukeRes = castAsReimu({ spellId: 'chaos_armageddon' });
     expect(nukeRes.ok).toBe(true);
     expect(kedama.status).toBe('alive');
-    expect(kedama.statusEffects.guardianAngelLives).toBe(prevLives - 1);
+    expect(kedama.count).toBe(1);
+    expect(kedama.currentHp).toBe(Math.max(1, Math.round(kedamaMaxHp * 0.35)));
+    expect(kedama.statusEffects.guardianAngelLives).toBe(0);
 
     // 5. 圣域庇护（Sanctuary）：免疫攻击与法术
     expect(castAsReimu({ spellId: 'life_sanctuary', targetUnitId: blade.id }).ok).toBe(true);
@@ -1316,5 +1320,109 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
     castSpellAsUnit(state, reimu, { spellId: 'order_magic_fist', targetUnitId: soku.id });
     const dmg5 = sokuHpBefore5 - soku.currentHp;
     expect(dmg5).toBeGreaterThanOrEqual(Math.round(dmg0 * 1.9)); // 宗师魔力 +100% 翻倍跨系直伤！
+  });
+
+  it('御神护命严格限制为单次护命，且严控兵团救赎比例、单兵英雄保底血量与全类型活体校验', () => {
+    const map = buildShrineNightBattleMap();
+    const { state } = createBattleState(
+      {
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [
+          { kind: 'hero', defId: 'hero_reimu', count: 1, col: 4, row: 9 },
+          { kind: 'creature', defId: 'exorcist_blade', count: 40, col: 5, row: 8 },
+          { kind: 'creature', defId: 'kedama', count: 20, col: 5, row: 10 },
+          { kind: 'creature', defId: 'hourai_doll', count: 5, col: 3, row: 8 },
+          { kind: 'creature', defId: 'vengeful_spirit', count: 5, col: 4, row: 10 },
+        ],
+        rightSlots: [{ kind: 'hero', defId: 'hero_marisa', count: 1, col: 8, row: 9 }],
+        controllers: { left: 'human', right: 'human' },
+        seed: 709,
+      },
+      TOUHOU_CATALOG,
+    );
+    clearMapObstacles(state.tiles, { includePartialLos: true });
+
+    const reimu = Object.values(state.units).find((u) => u.defId === 'hero_reimu')!;
+    const blade = Object.values(state.units).find((u) => u.defId === 'exorcist_blade')!;
+    const kedama = Object.values(state.units).find((u) => u.defId === 'kedama')!;
+    const doll = Object.values(state.units).find((u) => u.defId === 'hourai_doll')!;
+    const spirit = Object.values(state.units).find((u) => u.defId === 'vengeful_spirit')!;
+    const marisa = Object.values(state.units).find((u) => u.defId === 'hero_marisa')!;
+
+    reimu.knownSpellIds = [...ALL_H4_SPELL_IDS];
+    reimu.skills = { life_magic: 5, order_magic: 5 };
+    reimu.subSkills = { resurrection_skill: 5 };
+    reimu.mana = 200;
+
+    marisa.knownSpellIds = [...ALL_H4_SPELL_IDS];
+    marisa.level = 30;
+    marisa.skills = { chaos_magic: 5, order_magic: 5 };
+    marisa.subSkills = { sorcery: 5 };
+    marisa.mana = 300;
+
+    // 1. 数据标定为仅限活体，且即使满级生命+复活术也固定只给 1 次护命、重复施放不叠加
+    expect(TOUHOU_CATALOG.spells.life_guardian_angel.livingOnly).toBe(true);
+    expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: blade.id }).ok).toBe(true);
+    expect(blade.statusEffects.guardianAngelLives).toBe(1);
+    expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: blade.id }).ok).toBe(true);
+    expect(blade.statusEffects.guardianAngelLives).toBe(1);
+
+    // 2. 多人兵团（maxCount=40，受击前已减员至 10 名）触发救赎时仅重聚 round(10 * 0.35)=4 名
+    blade.baseStats.maxHp = 20;
+    blade.baseStats.magicResistance = 0;
+    blade.baseStats.grazeChance = 0;
+    blade.count = 10;
+    blade.currentHp = 20;
+    const bladeMaxHp = computeUnitStats(blade, state, TOUHOU_CATALOG).maxHp;
+    expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: blade.id }).ok).toBe(true);
+    expect(blade.status).toBe('alive');
+    expect(blade.count).toBe(4);
+    expect(blade.currentHp).toBe(bladeMaxHp);
+    expect(blade.statusEffects.guardianAngelLives).toBe(0);
+
+    // 3. 残兵仅余 1 名（maxCount=20, oldCount=1）绝不按 maxCount 倒涨，仅以 35% 最大生命保底，再次致命即阵亡
+    kedama.baseStats.maxHp = 20;
+    kedama.baseStats.magicResistance = 0;
+    kedama.baseStats.grazeChance = 0;
+    kedama.count = 1;
+    kedama.currentHp = 1;
+    const kedamaMaxHp = computeUnitStats(kedama, state, TOUHOU_CATALOG).maxHp;
+    expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: kedama.id }).ok).toBe(true);
+    expect(kedama.statusEffects.guardianAngelLives).toBe(1);
+    expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: kedama.id }).ok).toBe(true);
+    expect(kedama.status).toBe('alive');
+    expect(kedama.count).toBe(1);
+    expect(kedama.currentHp).toBe(Math.max(1, Math.round(kedamaMaxHp * 0.35)));
+    expect(kedama.statusEffects.guardianAngelLives).toBe(0);
+    // 护命已耗尽，第二次吃致命打击直接阵亡
+    expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: kedama.id }).ok).toBe(true);
+    expect(kedama.status).toBe('dead');
+
+    // 4. 英雄触发御神护命仅保留 35% 最大生命，绝不 100% 满血复活
+    reimu.baseStats.maxHp = 200;
+    reimu.baseStats.magicResistance = 0;
+    reimu.baseStats.grazeChance = 0;
+    reimu.currentHp = 10;
+    const reimuMaxHp = computeUnitStats(reimu, state, TOUHOU_CATALOG).maxHp;
+    expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: reimu.id }).ok).toBe(true);
+    expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: reimu.id }).ok).toBe(true);
+    expect(reimu.status).toBe('alive');
+    expect(reimu.count).toBe(1);
+    expect(reimu.currentHp).toBe(Math.max(1, Math.round(reimuMaxHp * 0.35)));
+    expect(reimu.currentHp).toBeLessThan(reimuMaxHp);
+    expect(reimu.statusEffects.guardianAngelLives).toBe(0);
+
+    // 5. 非活体（机械/不死/幻象）均被御神护命明确拦截
+    expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: doll.id }).ok).toBe(false);
+    expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: spirit.id }).ok).toBe(false);
+    const illuRes = castSpellAsUnit(state, reimu, { spellId: 'order_create_illusion', targetUnitId: blade.id });
+    expect(illuRes.ok).toBe(true);
+    const illusionClone = Object.values(state.units).find((u) => u.isIllusion)!;
+    expect(illusionClone).toBeDefined();
+    expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: illusionClone.id }).ok).toBe(
+      false,
+    );
   });
 });

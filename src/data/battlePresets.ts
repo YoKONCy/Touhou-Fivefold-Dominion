@@ -38,7 +38,7 @@ export const TOUHOU_CATALOG: CombatContentCatalog = {
   potions: POTIONS,
 };
 
-export type LineupVariant = 'A' | 'B';
+export type LineupVariant = 'A' | 'B' | 'C';
 export type PlayableFactionId = 'life' | 'order' | 'chaos' | 'death' | 'might' | 'nature';
 
 export const PLAYABLE_FACTION_META: Record<
@@ -51,8 +51,10 @@ export const PLAYABLE_FACTION_META: Record<
     themeColor: string;
     variantAName: string;
     variantBName: string;
+    variantCName?: string;
     variantASummary: string;
     variantBSummary: string;
+    variantCSummary?: string;
   }
 > = {
   life: {
@@ -118,8 +120,10 @@ export const PLAYABLE_FACTION_META: Record<
     themeColor: '#48c78e',
     variantAName: '仙山苍岚',
     variantBName: '灵仙风律',
+    variantCName: '万象式神',
     variantASummary: '茨木华扇率炽焰不死鸟三格火息浴火重生 / 苍岚天鹰无限反击 / 虎灵兽先攻突阵',
     variantBSummary: '茨木华扇率道法灵仙天生魔镜五系施法 / 圣林白泽致盲抗魔 / 风神游侠穿障连射',
+    variantCSummary: '茨木华扇率座敷童子 / 溪谷河童 / 四大元素灵 / 荆棘妖花 / 大天狗（八大专属召唤测试满编）',
   },
 };
 
@@ -136,6 +140,11 @@ export const LINEUP_VARIANT_META: Record<
     short: '阵B',
     title: 'B 阵 · 主战路线 B',
     summary: '生命（神使）· 秩序（非想天则）· 混沌（红莲魔龙）· 死亡（深渊隙间恶魔）· 力量（熔岩巨兽）· 自然（道法灵仙/圣林白泽）',
+  },
+  C: {
+    short: '阵C',
+    title: 'C 阵 · 翠岚八大召唤测试阵',
+    summary: '自然专属第三编排：茨木华扇携带全套八大式神召唤物（座敷童子 / 溪谷河童 / 青岚风灵 / 磐岳岩灵 / 业火炎灵 / 沧澜水灵 / 荆棘妖花 / 大天狗），其他阵营沿用 B 阵满编出战',
   },
 };
 
@@ -330,9 +339,22 @@ export function buildFactionArmySlots(
         ];
   }
 
-  // 翠岚灵境 · 自然系（茨木华扇率 8 兵种 A/B 双路线满编）
+  // 翠岚灵境 · 自然系（茨木华扇率 A/B 双主战路线 + C 阵八大召唤测试满编）
   if (faction === 'nature') {
     if (side === 'left') {
+      if (variant === 'C') {
+        return [
+          { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
+          { kind: 'creature', defId: 'summon_leprechaun', count: 22, col: -1, row: 3 },
+          { kind: 'creature', defId: 'summon_satyr', count: 10, col: 1, row: 14 },
+          { kind: 'creature', defId: 'summon_air_elemental', count: 6, col: 0, row: 4 },
+          { kind: 'creature', defId: 'summon_fire_elemental', count: 5, col: 2, row: 2 },
+          { kind: 'creature', defId: 'summon_earth_elemental', count: 4, col: 2, row: 6 },
+          { kind: 'creature', defId: 'summon_water_elemental', count: 5, col: -2, row: 10 },
+          { kind: 'creature', defId: 'summon_waspwort', count: 5, col: 2, row: 12 },
+          { kind: 'creature', defId: 'summon_mantis', count: 2, col: 0, row: 9 },
+        ];
+      }
       return variant === 'A'
         ? [
             { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
@@ -352,6 +374,19 @@ export function buildFactionArmySlots(
             { kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 2, row: 6 },
             { kind: 'creature', defId: 'nature_faerie_spirit', count: 2, col: 0, row: 10 },
           ];
+    }
+    if (variant === 'C') {
+      return [
+        { kind: 'hero', defId: 'hero_kasen', col: 22, row: 13 },
+        { kind: 'creature', defId: 'summon_leprechaun', count: 22, col: 18, row: 19 },
+        { kind: 'creature', defId: 'summon_satyr', count: 10, col: 21, row: 8 },
+        { kind: 'creature', defId: 'summon_air_elemental', count: 6, col: 20, row: 11 },
+        { kind: 'creature', defId: 'summon_fire_elemental', count: 5, col: 19, row: 4 },
+        { kind: 'creature', defId: 'summon_earth_elemental', count: 4, col: 18, row: 13 },
+        { kind: 'creature', defId: 'summon_water_elemental', count: 5, col: 21, row: 16 },
+        { kind: 'creature', defId: 'summon_waspwort', count: 5, col: 17, row: 6 },
+        { kind: 'creature', defId: 'summon_mantis', count: 2, col: 17, row: 10 },
+      ];
     }
     return variant === 'A'
       ? [

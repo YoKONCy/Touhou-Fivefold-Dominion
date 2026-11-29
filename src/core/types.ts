@@ -188,7 +188,7 @@ export interface UnitStatusEffects {
   bloodSacrificeShieldRounds?: number;
   /** 狂战士「死斗狂暴」当前锁定的宿敌单位 ID */
   duelTargetUnitId?: string;
-  /** 守护天使额外复生次数（Guardian Angel） */
+  /** 神使「御神护命」剩余免死救赎次数（每次施法固定赋予 1 次） */
   guardianAngelLives?: number;
   /** 圣域庇护（Sanctuary）：免疫一切攻击与法术，行动后解除 */
   sanctuary?: boolean;

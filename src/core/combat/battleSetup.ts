@@ -167,7 +167,7 @@ export function createBattleState(
   const units: Record<string, BattleUnit> = {};
 
   const addSlots = (side: SideId, slots: ArmyPlacementSlot[]) => {
-    slots.slice(0, 7).forEach((slot, idx) => {
+    slots.forEach((slot, idx) => {
       const pos = offsetToAxial(slot.col, slot.row);
       const id = `${side}_${idx}_${slot.defId}`;
       if (slot.kind === 'hero') {

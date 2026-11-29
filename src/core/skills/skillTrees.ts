@@ -400,8 +400,8 @@ export const SECONDARY_SKILL_META: Record<SecondarySkillId, SecondarySkillMeta> 
     name: '复活',
     short: '复活',
     h4Name: 'Resurrection',
-    desc: '大地图战后自动按比例救回己方阵亡生灵；战斗沙盒中增幅苏生与护命神术。',
-    combatEffect: '战斗内返魂苏生与御神护命等复活类神术效力额外 +15%/阶。',
+    desc: '大地图战后自动按比例救回己方阵亡生灵；战斗沙盒中增幅返魂苏生等复活神术。',
+    combatEffect: '战斗内返魂苏生等生命系复活神术效力额外 +15%/阶。',
     isAdventureFlavored: true,
   },
 

@@ -208,7 +208,7 @@ const canShowDrawer = computed(() => {
           </div>
 
           <div>
-            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">7 vs 7 互斥兵营路线</div>
+            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">阵营兵营编排路线</div>
             <div class="grid grid-cols-2 gap-2">
               <button
                 v-for="v in (['A', 'B'] as const)"
@@ -224,11 +224,30 @@ const canShowDrawer = computed(() => {
                 }}
               </button>
             </div>
+            <button
+              class="lacquer-plaque-btn font-display mt-2 w-full px-2.5 py-2 text-left text-[11px]"
+              :class="
+                store.lineupVariant === 'C' && (store.leftFaction === 'nature' || store.rightFaction === 'nature')
+                  ? 'lacquer-plaque-btn-active text-[#8ff5c6]'
+                  : 'text-[#a8c6b8]'
+              "
+              @click="store.switchLineupVariant('C')"
+            >
+              <span>C 阵 · 自然「{{ PLAYABLE_FACTION_META.nature.variantCName }}」八大召唤测试编排</span>
+              <span
+                v-if="store.leftFaction !== 'nature' && store.rightFaction !== 'nature'"
+                class="ml-1 text-[9.5px] text-[#9e8f7b]"
+              >
+                · 点选自动切至左翼自然阵营
+              </span>
+            </button>
             <p class="mt-1.5 text-[10px] leading-relaxed text-[#9e8f7b]">
               {{
                 store.lineupVariant === 'A'
                   ? `${PLAYABLE_FACTION_META[store.leftFaction].variantASummary}；对手：${PLAYABLE_FACTION_META[store.rightFaction].variantASummary}`
-                  : `${PLAYABLE_FACTION_META[store.leftFaction].variantBSummary}；对手：${PLAYABLE_FACTION_META[store.rightFaction].variantBSummary}`
+                  : store.lineupVariant === 'C'
+                    ? `${PLAYABLE_FACTION_META[store.leftFaction].variantCSummary ?? PLAYABLE_FACTION_META[store.leftFaction].variantBSummary}；对手：${PLAYABLE_FACTION_META[store.rightFaction].variantCSummary ?? PLAYABLE_FACTION_META[store.rightFaction].variantBSummary}`
+                    : `${PLAYABLE_FACTION_META[store.leftFaction].variantBSummary}；对手：${PLAYABLE_FACTION_META[store.rightFaction].variantBSummary}`
               }}
             </p>
           </div>

@@ -557,14 +557,29 @@ export function applyDamageToUnit(
   const totalHp = (target.count - 1) * maxHp + target.currentHp;
   const remaining = Math.max(0, totalHp - effectiveDamage);
 
-    if (remaining <= 0) {
+  if (remaining <= 0) {
     if (target.statusEffects?.guardianAngelLives && target.statusEffects.guardianAngelLives > 0) {
-      target.statusEffects.guardianAngelLives -= 1;
-      const savedCount = Math.max(1, Math.ceil(target.maxCount * 0.35));
+      target.statusEffects.guardianAngelLives = Math.max(0, target.statusEffects.guardianAngelLives - 1);
+      const remainNote =
+        target.statusEffects.guardianAngelLives > 0
+          ? `剩余护命 ${target.statusEffects.guardianAngelLives} 次`
+          : '护命神力耗尽';
+      if (target.kind === 'hero' || oldCount <= 1) {
+        // 英雄或残兵仅余 1 名时仅以 35% 最大生命保底存活，绝不回满也不得按 maxCount 倒涨
+        const rescuedHp = Math.max(1, Math.round(maxHp * 0.35));
+        target.count = 1;
+        target.currentHp = rescuedHp;
+        state.actionLog.push(
+          `👼 「御神护命」降临救赎 ${target.name}！抵消致命打击并保留 ${rescuedHp} 点生命（${remainNote}）！`,
+        );
+        return 0;
+      }
+      // 多人兵团：严格以受击前存活数量 oldCount 的 35% 重聚，严禁超出 oldCount
+      const savedCount = Math.max(1, Math.min(oldCount, Math.round(oldCount * 0.35)));
       target.count = savedCount;
       target.currentHp = maxHp;
       state.actionLog.push(
-        `👼 「御神护命」降临救赎 ${target.name}！抵消全灭并重聚 ${savedCount} 名战力（剩余护命 ${target.statusEffects.guardianAngelLives} 次）！`,
+        `👼 「御神护命」降临救赎 ${target.name}！抵消全灭并从 ${oldCount} 名战力中重聚 ${savedCount} 名（${remainNote}）！`,
       );
       return Math.max(0, oldCount - savedCount);
     }

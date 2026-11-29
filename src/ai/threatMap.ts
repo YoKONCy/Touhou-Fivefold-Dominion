@@ -179,7 +179,7 @@ export function evaluatePositiveBuffScore(unit: BattleUnit): number {
   if (se.retribution) score += 28;
   if (se.painMirror) score += 45;
   if (se.magicMirror) score += 32;
-  if (se.guardianAngelLives && se.guardianAngelLives > 0) score += 60;
+  if (se.guardianAngelLives && se.guardianAngelLives > 0) score += 36;
   if (se.regenPerRound && se.regenPerRound > 0) score += 26;
   if (se.tempShieldHp && se.tempShieldHp > 0) score += Math.min(50, se.tempShieldHp * 0.45);
   if (se.bloodSacrificeShieldHp && se.bloodSacrificeShieldHp > 0) score += Math.min(72, se.bloodSacrificeShieldHp * 0.42);
