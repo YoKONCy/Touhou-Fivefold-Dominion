@@ -1,16 +1,14 @@
 /**
  * 召唤元素 3. 沧澜水灵（自然 3 阶 · 1×2 · 近战施法 · 寒冰抗性 + 冰瀑/迟缓/虚弱/泥沼）
- * v6 彻底重铸（消灭僵硬蓝灯罩裙 + C 形怪把手 + 塑料三角头冠 + 远程激光束）：
- * - 对标道法灵仙/怨灵的温润肌理与深海琉璃配色（深靛海蓝×碧水青×雪白泡沫高光，层次清晰）；
- * - 浓密流动不对称「深海钴蓝波浪长发 + 精雕银金水滴珠冠」；
- * - 飘逸雪白交领和风内衬 + 海蓝流水振袖 + 金青腰结垂带 + 多瓣叠褶动态水灵仙裙；
- * - 右手托举浮空「寒冰水镜权杖 / 沧澜宝珠」，贴合新近战施法设定，挥击迸发寒冰新月斩浪弧（全帧 0 裁切）。
+ * v7 彻底重铸（完全去除人类肉肌、布料和服裙与木杖，重塑真正通透灵动的「纯液态东方水灵姬」）：
+ * - 保留东方精魂少女的灵秀比例与明澈琉璃深蓝星瞳，全身肌肤转为澄澈微光的晶水青肌；
+ * - 发丝化作向后翻卷飞溅浪花的「深海钴蓝→晴水青→雪白浪沫」动态潮涌长发，头顶浮空玲珑晶水浪滴冠；
+ * - 腰际以下彻底告别裙摆，顺滑融出 S 形螺旋盘升的「液态苍蓝水龙卷身躯」，外绕雪白泡沫流带、足底激起同心涟漪水花与悬浮反光水珠；
+ * - 双掌直接化作流水轻托两枚浮空旋动晶澈水珠，近战攻击挥甩爆裂出雪沫双层沧澜巨浪新月斩弧（全帧严格收于 x∈[3..60], y∈[4..68]）。
  */
 
 import {
   drawCleanAnimeHair64,
-  drawCleanAnimeSkirt64,
-  drawCuteRibbonBow64,
   drawKawaiiHead64,
   drawSlashArc64,
   SPRITE_PART,
@@ -18,19 +16,51 @@ import {
 } from '../../../hdPixelEngine';
 import type { RigPose, SpriteRigSpec } from '../../../voxelSprites';
 import {
+  clampX64,
+  clampY64,
   drawHollowRing64,
   drawRadiantStar64,
   drawSparkStar64,
   drawWindRibbon64,
-  drawWrappedHand64,
   HD_NATURE_BASE,
 } from '../helpers';
 
+/** 绘制带折光月牙高光的晶莹浮空水滴（液态水灵核心视觉辨识度） */
+function drawWaterDroplet64(
+  p: HdPixelPainter,
+  cx: number,
+  cy: number,
+  r: number,
+  part = SPRITE_PART.GLOW_FX,
+): void {
+  const x = clampX64(cx, 3);
+  const y = clampY64(cy, 4);
+  p.setPart(part);
+  // 水滴上方收尖 + 下方饱满圆润
+  if (r >= 2.2) {
+    p.poly(
+      [
+        [x, clampY64(y - r - 1.5, 4)],
+        [x + r * 0.9, y],
+        [x, y + r],
+        [x - r * 0.9, y],
+      ],
+      '#0e5cb8',
+    );
+    p.ellipse(x, y + 0.4, r, r * 0.95, '#29a8f5', true);
+    p.ellipse(x - 0.3, y, r * 0.62, r * 0.58, '#9cf0ff', true);
+    p.px(clampX64(x - 1, 2), clampY64(y - 1, 4), '#ffffff', true);
+  } else {
+    p.ellipse(x, y, Math.max(1.2, r), Math.max(1.4, r * 1.15), '#38beff', true);
+    p.px(x, clampY64(y - 1, 4), '#e6ffff', true);
+  }
+}
+
 export const HD_NATURE_WATER_ELEM_SPEC: SpriteRigSpec = {
   ...HD_NATURE_BASE,
-  backdropTop: '#06152b',
-  backdropBottom: '#0f3661',
-  backdropGlow: '#78e3ff',
+  backdropTop: '#041429',
+  backdropBottom: '#0b3866',
+  backdropGlow: '#7aeaff',
   avatarCrop: { x: 13, y: 4, size: 37 },
   portraitCrop: { x: 2, y: 2, w: 60, h: 66 },
   hdDraw: (p: HdPixelPainter, pose: RigPose) => {
@@ -40,198 +70,246 @@ export const HD_NATURE_WATER_ELEM_SPEC: SpriteRigSpec = {
     const f = pose.frame;
     const phase = pose.phase * Math.PI * 2;
     const wave = Math.sin(phase);
+    const wave2 = Math.cos(phase);
 
     const bx = isAtk && (f === 1 || f === 2) ? 26 : isHit ? 26 : Math.round(28 + pose.leanX * 0.75);
     const by = Math.max(-1, Math.round(wave * 1.4) + (isMove ? -1 : 0));
-    const sway = wave * 1.6 + pose.flutter * 1.8 + (isMove ? -2.0 : 0);
-    const headY = 22 + by;
+    const sway = wave * 1.9 + pose.flutter * 2.0 + (isMove ? -2.2 : 0);
+    const headY = 21 + by;
 
-    // [1] 后景：优雅透明感「真·镂空鎏金碧水光轮」+ 飘荡流水水幕披纱（留足空气负空间！）
-    drawHollowRing64(p, bx, headY + 3, 14.5, 13.8, 0.87, '#1b6dc2', '#7de0ff', '#e6ffff', SPRITE_PART.BACK_ACC, true);
+    // [1] 后景：通透晶澈「悬浮水珠星环」+ 向双侧舒展翻卷的「纯液态海浪水流仙带」（告别金属环与布披帛）
     p.setPart(SPRITE_PART.BACK_ACC);
+    // 脑后若隐若现的极细水光弧与环绕微珠
+    drawHollowRing64(p, bx, headY + 2, 13.8, 13.0, 0.9, '#1268c4', '#6ee0ff', '#e8ffff', SPRITE_PART.BACK_ACC, true);
+    // 左后大弧翻涌浪带（深海蓝→碧水青→雪白浪沫）
     p.bezierRibbon(
-      [bx - 9, 31 + by],
-      [Math.max(4, bx - 22 + sway * 0.5), 35 + by],
-      [Math.max(5, bx - 19 + sway), 56 + by],
+      [bx - 6, 30 + by],
+      [Math.max(5, bx - 22 + sway * 0.5), 25 + by],
+      [Math.max(5, bx - 18 + sway), 46 + by],
+      3.4,
+      1.0,
+      '#0d4d9e',
+    );
+    p.bezierRibbon(
+      [bx - 6, 30 + by],
+      [Math.max(6, bx - 21 + sway * 0.5), 25 + by],
+      [Math.max(6, bx - 17 + sway), 45 + by],
+      1.8,
+      0.7,
+      '#5cd6ff',
+      true,
+    );
+    p.bezierRibbon(
+      [bx - 6, 29 + by],
+      [Math.max(7, bx - 20 + sway * 0.5), 24 + by],
+      [Math.max(8, bx - 16 + sway), 42 + by],
+      0.8,
+      0.4,
+      '#f0ffff',
+      true,
+    );
+    // 右后翻起浪花的呼应水带
+    p.bezierRibbon(
+      [bx + 6, 29 + by],
+      [Math.min(56, bx + 19 - sway * 0.4), 24 + by],
+      [Math.min(54, bx + 15 - sway * 0.5), 42 + by],
       2.6,
       0.9,
-      '#104994',
+      '#1568c7',
     );
     p.bezierRibbon(
-      [bx - 9, 31 + by],
-      [Math.max(5, bx - 21 + sway * 0.5), 35 + by],
-      [Math.max(6, bx - 18 + sway), 55 + by],
+      [bx + 6, 29 + by],
+      [Math.min(55, bx + 18 - sway * 0.4), 24 + by],
+      [Math.min(53, bx + 14 - sway * 0.5), 41 + by],
       1.2,
       0.5,
-      '#8ae8ff',
+      '#99f0ff',
       true,
     );
 
-    // [2] 如瀑布倾泻的「深海钴蓝×冰青渐变波浪长发背影」（不对称灵动收尖，绝不垂成直棍！）
+    // [2] 后发：激浪般向左后飞卷并化作泡沫尖端的「动态海浪长发」
     p.setPart(SPRITE_PART.BACK_HAIR);
-    p.poly(
-      [
-        [bx - 10, headY],
-        [bx + 9, headY],
-        [bx + 11 - sway * 0.3, 45 + by],
-        [bx + 8 - sway * 0.4, 54 + by],
-        [bx - 9 + sway * 0.6, 56 + by],
-        [bx - 13 + sway * 0.6, 44 + by],
-      ],
-      '#092a66',
+    p.bezierRibbon(
+      [bx - 5, headY - 2],
+      [Math.max(5, bx - 18 + sway * 0.45), headY + 4],
+      [Math.max(4, bx - 21 + sway), headY + 15],
+      6.8,
+      1.4,
+      '#083278',
     );
-    p.poly(
-      [
-        [bx - 8, headY + 1],
-        [bx + 7, headY + 1],
-        [bx + 9 - sway * 0.3, 43 + by],
-        [bx - 10 + sway * 0.4, 44 + by],
-      ],
-      '#2479cf',
+    p.bezierRibbon(
+      [bx - 5, headY - 1],
+      [Math.max(6, bx - 17 + sway * 0.45), headY + 4],
+      [Math.max(5, bx - 19 + sway), headY + 14],
+      4.4,
+      1.0,
+      '#2496eb',
+      true,
     );
-    p.bezierRibbon([bx - 10, 42 + by], [bx - 12 + sway * 0.5, 49 + by], [bx - 10 + sway * 0.6, 56 + by], 2.2, 0.8, '#5cc8ff');
+    p.bezierRibbon(
+      [bx - 5, headY],
+      [Math.max(7, bx - 15 + sway * 0.4), headY + 3],
+      [Math.max(6, bx - 17 + sway * 0.9), headY + 12],
+      1.8,
+      0.6,
+      '#d9fbff',
+      true,
+    );
+    // 第二股翻涌波浪发尾（向上勾出浪尖白沫）
+    p.bezierRibbon(
+      [bx + 5, headY + 1],
+      [Math.min(50, bx + 13), headY + 8],
+      [Math.min(48, bx + 11 - sway * 0.3), headY + 18],
+      3.8,
+      1.0,
+      '#1366bf',
+    );
+    p.bezierRibbon(
+      [bx + 5, headY + 1],
+      [Math.min(49, bx + 12), headY + 8],
+      [Math.min(47, bx + 10 - sway * 0.3), headY + 17],
+      1.6,
+      0.5,
+      '#8ce8ff',
+      true,
+    );
 
-    // [3] 足下轻盈盘旋的深蓝晶泉涌水涡（替代蠢笨 C 形把手与方砖底！）
+    // [3] 下半身：纯液态「S 形激流漩涡水柱 + 同心涟漪波纹 + 飞溅浪花珠」（100% 纯水体，彻底取消布裙！）
     p.setPart(SPRITE_PART.LEGS);
-    p.ellipse(bx, 63, 14.5, 3.2, '#08275c');
-    p.ellipse(bx + 0.5, 62, 10.5, 2.2, '#1f84db');
+    // 地面两层晶莹同心涟漪水波纹
+    p.ellipse(bx, 64, 15.5, 3.3, '#09387a');
+    p.ellipse(bx, 63, 12.2, 2.5, '#1d82db', true);
+    p.ellipse(bx + 0.5, 62.5, 8.0, 1.6, '#9cf0ff', true);
+    // 外圈雪白水花涟漪细弧
     drawWindRibbon64(
       p,
-      [Math.max(8, bx - 13), 61],
-      [bx, 65],
-      [Math.min(48, bx + 13), 60],
-      '#2aa6ed',
+      [Math.max(6, bx - 15), 62],
+      [bx, 66],
+      [Math.min(52, bx + 15), 62],
+      '#2aa6f0',
       '#ccf8ff',
       '#ffffff',
-      1.4,
+      1.3,
       0.5,
       true,
     );
 
-    // [4] 多层渐层波浪和风水灵仙裙 + 雪白泡沫衬裙 + 前垂金色潮纹绶带（比例修长立体！）
-    drawCleanAnimeSkirt64(p, {
-      waistX: bx + 0.5,
-      waistY: 40 + by,
-      waistW: 10.8,
-      hemY: 59 + by,
-      hemW: 30,
-      tiltRight: 0.8,
-      archDepth: 2.6,
-      waveLobes: 4,
-      waveAmp: 1.9,
-      swayX: -pose.leanX * 0.4 + sway * 0.85,
-      colors: {
-        deep: '#0a2f6e',
-        shadow: '#1458a8',
-        main: '#2ca2eb',
-        light: '#7de0ff',
-        highlight: '#dcfaff',
-      },
-      trimBand: {
-        offsetFromHem: 2.1,
-        thickness: 1.3,
-        color: '#ffe278',
-        shadowColor: '#ad7a1f',
-      },
-      petticoat: {
-        peekDepth: 2.0,
-        shade: '#cde6fa',
-        main: '#ffffff',
-        highlight: '#ffffff',
-      },
-    });
-    // 正中纯白镶金沧澜前垂绶带
-    p.setPart(SPRITE_PART.APRON_WAIST);
-    const sashSw = Math.round(sway * 0.35);
-    p.poly(
-      [
-        [bx - 3, 40 + by],
-        [bx + 3, 40 + by],
-        [bx + 4 + sashSw, 57 + by],
-        [bx + sashSw, 60 + by],
-        [bx - 3 + sashSw, 57 + by],
-      ],
-      '#c7dff5',
-    );
-    p.poly(
-      [
-        [bx - 2, 41 + by],
-        [bx + 2, 41 + by],
-        [bx + 3 + sashSw, 56 + by],
-        [bx + sashSw, 58 + by],
-        [bx - 2 + sashSw, 56 + by],
-      ],
+    // 主体 S 形扭转上升的液态苍蓝水龙卷（宽底座汇入细腰，饱满立体！）
+    const swirlMidX = bx + Math.round(wave * 2.8);
+    const swirlBaseX = clampX64(bx - 4 + Math.round(wave * 1.8), 10);
+    p.bezierRibbon([bx + 0.5, 38 + by], [swirlMidX + 4, 51 + by], [swirlBaseX, 62], 8.0, 11.2, '#0a3d85');
+    p.bezierRibbon([bx + 0.5, 38 + by], [swirlMidX + 3, 51 + by], [swirlBaseX + 1, 61], 5.6, 8.2, '#1e8be6', true);
+    p.bezierRibbon([bx + 1, 39 + by], [swirlMidX + 2, 50 + by], [swirlBaseX + 2, 59], 3.0, 4.6, '#75e3ff', true);
+    p.bezierRibbon([bx + 1.5, 40 + by], [swirlMidX + 1.5, 49 + by], [swirlBaseX + 2.5, 57], 1.2, 1.8, '#ebffff', true);
+
+    // 紧贴水柱斜向螺旋飞舞的两道「浪尖雪沫水流波」（营造晶莹透亮折射质感！）
+    drawWindRibbon64(
+      p,
+      [Math.max(8, bx - 12), 56 + by],
+      [bx + 2, 59 + by],
+      [Math.min(50, bx + 13), 47 + by],
+      '#1a88e0',
+      '#b8f5ff',
       '#ffffff',
+      2.1,
+      0.6,
+      true,
     );
-    p.line(bx - 3, 41 + by, bx - 3 + sashSw, 57 + by, '#1d82d6', 1);
-    p.line(bx + 3, 41 + by, bx + 4 + sashSw, 57 + by, '#ffe278', 1);
+    drawWindRibbon64(
+      p,
+      [Math.max(10, bx - 10), 47 + by],
+      [bx - 1, 49 + by],
+      [Math.min(48, bx + 11), 41 + by],
+      '#2ca8f2',
+      '#d9fbff',
+      '#ffffff',
+      1.6,
+      0.5,
+      true,
+    );
 
-    // [5] 上半身：雪白交领配深海蓝金边小袖上衣 + 精致腰结 + 胸前菱形寒冰星核
+    // [4] 上半身：流线晶水凝结的「清透水灵玉躯 + 波纹水纱 + 胸前水滴晶核」（无布料臃肿感！）
     p.setPart(SPRITE_PART.TORSO);
-    p.poly([[bx - 6, 31 + by], [bx + 6, 31 + by], [bx + 5.5, 40 + by], [bx - 5.5, 40 + by]], '#0d3f82');
-    p.poly([[bx - 5, 31 + by], [bx + 5, 31 + by], [bx + 4.5, 39 + by], [bx - 4.5, 39 + by]], '#288ae0');
-    p.poly([[bx - 3, 31 + by], [bx + 3, 31 + by], [bx + 2.5, 38 + by], [bx - 2.5, 38 + by]], '#ffffff');
-    p.line(bx - 3, 31 + by, bx + 1, 35 + by, '#1357ad', 1);
-    p.line(bx + 3, 31 + by, bx, 35 + by, '#4ebbff', 1);
+    // 柔美流畅的水晶身形（肩宽收腰）
+    p.poly(
+      [
+        [bx - 6, 30 + by],
+        [bx + 6, 30 + by],
+        [bx + 4.8, 39 + by],
+        [bx - 4.8, 39 + by],
+      ],
+      '#0e4e9e',
+    );
+    p.poly(
+      [
+        [bx - 5, 30 + by],
+        [bx + 5, 30 + by],
+        [bx + 4, 38 + by],
+        [bx - 4, 38 + by],
+      ],
+      '#3cbef7',
+      true,
+    );
+    // 晶莹受光冰青高光面与斜绕清澈水纹
+    p.poly(
+      [
+        [bx - 3.5, 31 + by],
+        [bx + 3.5, 31 + by],
+        [bx + 2.6, 37 + by],
+        [bx - 2.6, 37 + by],
+      ],
+      '#b8f5ff',
+      true,
+    );
+    p.line(bx - 4, 32 + by, bx + 3, 35 + by, '#1674d1', 1);
+    p.line(bx + 4, 31 + by, bx - 2, 36 + by, '#e8ffff', 1, true);
 
+    // 腰际自然凝成的一圈晶莹流动水环（取代布腰带）
     p.setPart(SPRITE_PART.APRON_WAIST);
-    p.hline(bx - 6, 39 + by, 12, '#0a2f6e');
-    p.hline(bx - 5, 39 + by, 10, '#ffe278');
-    drawCuteRibbonBow64(p, bx + 0.5, 40 + by, {
-      leftSpan: 4.2,
-      rightSpan: 3.8,
-      wingHeight: 3.2,
-      tailLen: 5.5,
-      sway,
-      dark: '#0f4799',
-      main: '#3bb5ff',
-      light: '#c9f5ff',
-      part: SPRITE_PART.APRON_WAIST,
-    });
+    p.bezierRibbon([bx - 7, 39 + by], [bx, 42 + by], [bx + 7, 39 + by], 2.0, 1.6, '#146bc7');
+    p.bezierRibbon([bx - 6, 39 + by], [bx, 41 + by], [bx + 6, 39 + by], 1.0, 0.8, '#d9fbff', true);
+
+    // 胸口闪耀的「澄澈水滴灵核」
     p.setPart(SPRITE_PART.GLOW_FX);
-    p.px(bx + 0.5, 36 + by, '#9cf5ff', true);
+    p.poly(
+      [
+        [bx + 0.5, 32 + by],
+        [bx + 3, 35 + by],
+        [bx + 0.5, 38 + by],
+        [bx - 2, 35 + by],
+      ],
+      '#28a6f5',
+      true,
+    );
+    p.px(bx + 0.5, 35 + by, '#ffffff', true);
 
-    // [6] 左后水纱广袖
+    // [5] 左后晶水流畅手臂 + 托举一颗旋转小水珠
     p.setPart(SPRITE_PART.BACK_ARM);
-    const lHandX = Math.max(8, bx - 12);
-    const lHandY = isAtk ? 35 + by : 39 + by + Math.round(wave * 1.0);
-    p.poly(
-      [
-        [bx - 5, 32 + by],
-        [lHandX, lHandY],
-        [lHandX - 1, lHandY + 6],
-        [bx - 7, lHandY + 9],
-        [bx - 5, 38 + by],
-      ],
-      '#1358a8',
-    );
-    p.poly(
-      [
-        [bx - 5, 32 + by],
-        [lHandX + 1, lHandY],
-        [lHandX, lHandY + 4],
-        [bx - 7, lHandY + 6],
-      ],
-      '#b8f0ff',
-    );
-    drawWrappedHand64(p, lHandX, lHandY + 1, '#deb0bf', '#ffe6ec', '#ffffff', SPRITE_PART.BACK_ARM);
+    const lHandX = Math.max(8, bx - 13);
+    const lHandY = isAtk ? 33 + by : 37 + by + Math.round(wave * 1.2);
+    p.bezierRibbon([bx - 5, 31 + by], [bx - 10, 35 + by], [lHandX, lHandY], 3.0, 1.5, '#1260bd');
+    p.bezierRibbon([bx - 5, 31 + by], [bx - 10, 34.5 + by], [lHandX + 0.5, lHandY - 0.5], 1.5, 0.8, '#99ecff', true);
+    // 袖端流淌的水纱水花
+    p.bezierRibbon([bx - 7, 34 + by], [lHandX - 1, lHandY + 4], [Math.max(5, lHandX - 3), lHandY + 9], 2.2, 0.6, '#38b8f5', true);
+    // 左掌上方浮空小晶水珠
+    drawWaterDroplet64(p, lHandX - 1, lHandY - 4 + Math.round(wave2), 2.3, SPRITE_PART.GLOW_FX);
 
-    // [7] 娇美柔润水神少女颜 + 琉璃深海蓝瞳 + 钴蓝冰青流动长发 + 精致金蓝新月珠冠！
+    // [6] 澄澈晶水精灵少女颜（淡冰青晶肌 + 发光琉璃深海蓝瞳 + 浪花流发 + 浮空晶水滴冠！）
     drawKawaiiHead64(p, bx, headY, pose, {
-      skinLight: '#fff8fa',
-      skinMain: '#ffe6eb',
-      skinShade: '#deb0bf',
-      lashColor: '#092454',
-      irisDark: '#0a3380',
-      irisMid: '#2494f2',
-      irisGlow: '#c9f8ff',
-      blushColor: '#ff9fb8',
+      skinLight: '#f2feff',
+      skinMain: '#bdf2ff',
+      skinShade: '#5bc2eb',
+      lashColor: '#072a61',
+      irisDark: '#062b70',
+      irisMid: '#1888f0',
+      irisGlow: '#ffffff',
+      blushColor: '#6ee0ff',
     });
     drawCleanAnimeHair64(p, bx, headY, {
-      deep: '#0a2b6e',
-      dark: '#1558ad',
-      mid: '#3ba6f5',
-      light: '#9ee6ff',
+      deep: '#072b6e',
+      dark: '#105ab8',
+      mid: '#30a6f5',
+      light: '#99ecff',
       spec: '#ffffff',
       leftLockLen: 12,
       rightLockLen: 10,
@@ -239,66 +317,53 @@ export const HD_NATURE_WATER_ELEM_SPEC: SpriteRigSpec = {
       bobFlare: true,
       sway,
     });
-    // 精致鎏金半月水滴珠冠（严控 y>=5，告别廉价塑料三锯齿！）
+    // 头顶轻灵悬浮的「晶莹三珠浪花水冠」（零金属、纯水晶莹感，严控 y>=5！）
     p.setPart(SPRITE_PART.HEADWEAR);
-    p.hline(bx - 6, headY - 8, 12, '#e6b842');
-    p.poly([[bx - 4, headY - 8], [bx, Math.max(5, headY - 12)], [bx + 4, headY - 8]], '#289ce8');
-    p.poly([[bx - 2, headY - 8], [bx, Math.max(6, headY - 11)], [bx + 2, headY - 8]], '#b8f5ff', true);
-    p.setPart(SPRITE_PART.GLOW_FX);
-    p.px(bx, Math.max(6, headY - 10), '#ffffff', true);
-    p.px(bx - 5, headY - 9, '#b8f5ff', true);
-    p.px(bx + 5, headY - 9, '#b8f5ff', true);
+    p.bezierRibbon([bx - 6, headY - 8], [bx, Math.max(6, headY - 10)], [bx + 6, headY - 8], 1.3, 1.1, '#4cc8ff', true);
+    drawWaterDroplet64(p, bx, Math.max(6, headY - 11), 2.3, SPRITE_PART.GLOW_FX);
+    drawWaterDroplet64(p, bx - 6, Math.max(7, headY - 9), 1.4, SPRITE_PART.GLOW_FX);
+    drawWaterDroplet64(p, bx + 6, Math.max(7, headY - 9), 1.4, SPRITE_PART.GLOW_FX);
 
-    // [8] 右前水袖轻执「冰晶沧澜短戟 / 水镜法杖」（近战挥击绽放冰月新月浪弧，告别远程长激光！）
+    // [7] 右前流水舒展手臂 + 凌空驭水球（近战攻击骤然挥出雪沫新月沧澜巨浪弧！）
     p.setPart(SPRITE_PART.FRONT_ARM);
-    const rHandX = isAtk && (f === 1 || f === 2) ? bx + 15 : bx + 12;
-    const rHandY = isAtk && f === 0 ? 31 + by : isAtk && (f === 1 || f === 2) ? 35 + by : 37 + by;
-    p.poly(
-      [
-        [bx + 5, 32 + by],
-        [rHandX, rHandY - 1],
-        [rHandX - 1, rHandY + 5],
-        [bx + 7, rHandY + 8],
-        [bx + 5, 38 + by],
-      ],
-      '#1966bd',
-    );
-    p.poly(
-      [
-        [bx + 5, 32 + by],
-        [rHandX, rHandY - 1],
-        [rHandX - 2, rHandY + 3],
-        [bx + 7, rHandY + 5],
-      ],
-      '#d9f8ff',
-    );
-    drawWrappedHand64(p, rHandX, rHandY, '#deb0bf', '#ffe6ec', '#ffffff', SPRITE_PART.FRONT_ARM);
+    const rHandX = isAtk && (f === 1 || f === 2) ? bx + 14 : bx + 11;
+    const rHandY = isAtk && f === 0 ? 30 + by : isAtk && (f === 1 || f === 2) ? 34 + by : 36 + by - Math.round(wave * 0.8);
+    p.bezierRibbon([bx + 5, 31 + by], [bx + 9, 34 + by], [rHandX, rHandY], 3.2, 1.6, '#1468c7');
+    p.bezierRibbon([bx + 5, 31 + by], [bx + 9, 33.5 + by], [rHandX, rHandY - 0.5], 1.6, 0.9, '#b8f5ff', true);
+    // 右臂顺垂的晶水浪纱
+    p.bezierRibbon([bx + 7, 34 + by], [rHandX, rHandY + 4], [Math.min(54, rHandX + 2), rHandY + 9], 2.0, 0.6, '#5cd6ff', true);
 
-    // 修长「鎏金海蓝冰晶杖」与掌心水镜宝珠
+    // 武器特效：浮空旋转的晶莹沧澜水珠（待机）/ 爆裂巨浪新月斩弧（近战攻击）
     p.setPart(SPRITE_PART.WEAPON);
-    const staffX = Math.min(51, rHandX + 2);
-    const staffTop = Math.max(7, rHandY - 19);
-    const staffBot = Math.min(62, rHandY + 17);
-    if (isAtk && (f === 1 || f === 2)) {
-      p.line(rHandX - 2, rHandY + 6, Math.min(55, staffX + 7), Math.max(8, rHandY - 15), '#e6b842', 2);
-      const gemX = Math.min(55, staffX + 7);
-      const gemY = Math.max(8, rHandY - 15);
+    if (isAtk && f === 0) {
+      const orbX = Math.min(51, rHandX + 5);
+      const orbY = rHandY - 2;
+      drawHollowRing64(p, orbX, orbY, 6.2, 6.2, 0.78, '#0f68cc', '#7de3ff', '#ffffff');
       p.setPart(SPRITE_PART.GLOW_FX);
-      drawHollowRing64(p, gemX, gemY, 4.4, 4.4, 0.72, '#1f8de8', '#8ce8ff', '#ffffff');
-      p.ellipse(gemX, gemY, 2.2, 2.2, '#ffffff', true);
-      // 近战斩击寒潮冰弧
-      drawSlashArc64(p, Math.min(46, bx + 14), 35 + by, 12, 15, -1.25, 1.05, '#1477cc', '#7de0ff', '#ffffff');
-      drawSlashArc64(p, Math.min(49, bx + 17), 36 + by, 8, 12, -1.0, 0.9, '#38b8ff', '#d9fbff', '#ffffff');
-      drawRadiantStar64(p, 56, 35 + by, 3, '#9cf2ff', '#ffffff');
+      p.ellipse(orbX, orbY, 3.2, 3.2, '#38beff', true);
+      p.px(orbX - 1, orbY - 1, '#ffffff', true);
+    } else if (isAtk && (f === 1 || f === 2)) {
+      // 近战挥甩出澎湃雪沫双层沧澜巨浪新月弧 + 飞溅浪花滴
+      drawSlashArc64(p, Math.min(46, bx + 14), 35 + by, 12.5, 16, -1.25, 1.1, '#0e66c7', '#6ee0ff', '#ffffff');
+      drawSlashArc64(p, Math.min(49, bx + 17), 36 + by, 8.5, 12.5, -1.05, 0.95, '#30b8ff', '#dcfaff', '#ffffff');
+      drawWaterDroplet64(p, 56, clampY64(23 + by, 6), 2.0);
+      drawWaterDroplet64(p, 57, clampY64(46 + by, 6), 1.8);
+      drawRadiantStar64(p, 56, clampY64(35 + by, 6), 3, '#8ce8ff', '#ffffff');
     } else {
-      p.line(staffX, staffBot, staffX, staffTop, '#d9a438', 2);
-      p.line(staffX, staffBot - 1, staffX, staffTop + 1, '#fff099', 1);
+      // 待机：右掌前浮空旋转「沧澜水珠」+ 周身灵动悬浮水滴，水元素辨识度拉满！
+      const orbX = Math.min(52, rHandX + 6);
+      const orbY = rHandY - 2 + Math.round(wave * 1.4);
+      drawHollowRing64(p, orbX, orbY, 5.2, 5.2, 0.8, '#1477d6', '#8ce8ff', '#ffffff');
       p.setPart(SPRITE_PART.GLOW_FX);
-      drawHollowRing64(p, staffX, staffTop, 4.2, 4.2, 0.72, '#1a7fe0', '#7de0ff', '#ffffff');
-      p.ellipse(staffX, staffTop, 2.2, 2.2, '#5cd6ff', true);
-      p.px(staffX, staffTop, '#ffffff', true);
-      drawSparkStar64(p, Math.min(56, staffX + 5), staffTop - 4, 2, '#dcfaff');
-      drawSparkStar64(p, Math.max(5, bx - 16), 24 + by - Math.round(wave), 1, '#8ce8ff');
+      p.ellipse(orbX, orbY, 3.3, 3.3, '#1d8be8', true);
+      p.ellipse(orbX - 0.4, orbY - 0.4, 2.2, 2.2, '#7ae8ff', true);
+      p.px(orbX - 1, orbY - 1, '#ffffff', true);
+      // 四周悬浮晶莹反光小水滴与水光星点
+      drawWaterDroplet64(p, Math.max(5, bx - 18), clampY64(18 + by - Math.round(wave * 1.5), 6), 1.6);
+      drawWaterDroplet64(p, Math.min(56, bx + 18), clampY64(16 + by + Math.round(wave2 * 1.4), 6), 1.5);
+      drawWaterDroplet64(p, Math.max(7, bx - 15), clampY64(54 + by + Math.round(wave), 6), 1.7);
+      drawWaterDroplet64(p, Math.min(55, bx + 15), clampY64(53 + by - Math.round(wave2), 6), 1.5);
+      drawSparkStar64(p, Math.min(57, orbX + 5), clampY64(orbY - 6, 5), 1, '#e6ffff');
     }
   },
 };

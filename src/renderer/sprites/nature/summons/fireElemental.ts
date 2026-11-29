@@ -1,27 +1,65 @@
 /**
- * 召唤元素 2. 业火炎灵（自然 3 阶 · 1×2 飞行 · 烈焰护盾 + 炽焰抗性 + 元素体质）
- * v5 彻底告别“对称黑肩机器人章鱼”！重铸狂暴炽烈 3/4 侧身「地底业火·燃魂炎魔神」：
- * - 打破呆板对称！强劲 S 形狂卷上升的「白炽→熔金→炽赤→暗曜大烈焰风暴躯干」；
- * - 不对称悬浮焦黑裂纹黑曜浮石肩棘（燃着金红地幔火隙！）；
- * - 极其霸气 3/4 侧颜「燃魂炎魔首」（向后狂飙飘舞的炽焰长发鬃 + 黑曜眉角 + 炽白烈目）；
- * - 巨大狂暴纯焰魔爪前扑 + 环绕斜转的「烈焰护盾」金红双层火环与飞溅火星（全帧 0 边界裁切！）。
+ * 召唤元素 2. 业火炎灵（自然 3 阶 · 1×2 飞行 · 远程无限弹药 + 炽焰抗性 + 元素体质，已无烈焰护盾）
+ * v7 彻底重铸（彻底告别违和黑脸焦炭恶魔与过时烈焰护盾，统一为与风灵/水灵同族的「东方业火炎灵姬」）：
+ * - 温润微光的暖琥珀火灵精魂颜与炽红熔金双瞳，配合向上翻卷升腾的多层「暗朱→炽红→熔金→白炽」活体烈焰长发；
+ * - 额间精致鎏金太阳火纹额饰 + 环绕双肩飘扬的「赤金天女流火羽衣（hagoromo）」，画风与全游戏东方精魂体系严丝合缝；
+ * - 细腰以下直接融为 S 形盘旋跃升的「纯烈焰火龙卷身躯」与轻舞赤金火星（彻底移除旧版烈焰护盾环）；
+ * - 贴合远程无限弹药定位：前手优雅托引「白炽太阳火球」，攻击帧展开日轮聚能环并向前激射爆裂烈日火弹（全帧严格收于 x∈[3..60], y∈[4..68]）。
  */
 
-import { drawSlashArc64, SPRITE_PART, type HdPixelPainter } from '../../../hdPixelEngine';
+import {
+  drawCleanAnimeHair64,
+  drawKawaiiHead64,
+  SPRITE_PART,
+  type HdPixelPainter,
+} from '../../../hdPixelEngine';
 import type { RigPose, SpriteRigSpec } from '../../../voxelSprites';
 import {
+  clampX64,
+  clampY64,
   drawHollowRing64,
   drawRadiantStar64,
   drawSparkStar64,
+  drawWindRibbon64,
+  drawWrappedHand64,
   HD_NATURE_BASE,
 } from '../helpers';
 
+/** 绘制跃动升腾的小团星火（装饰炎灵姬周身火星与远程火苗） */
+function drawFlameWisp64(
+  p: HdPixelPainter,
+  cx: number,
+  cy: number,
+  r: number,
+  part = SPRITE_PART.GLOW_FX,
+): void {
+  const x = clampX64(cx, 3);
+  const y = clampY64(cy, 4);
+  p.setPart(part);
+  p.poly(
+    [
+      [x, clampY64(y - r - 1.8, 4)],
+      [x + r * 0.9, y + 0.3],
+      [x, y + r],
+      [x - r * 0.9, y + 0.3],
+    ],
+    '#e63612',
+    true,
+  );
+  if (r >= 2.0) {
+    p.ellipse(x, y + 0.2, r * 0.65, r * 0.65, '#ffbe33', true);
+    p.px(x, y, '#ffffff', true);
+  } else {
+    p.px(x, y, '#fff5a6', true);
+  }
+}
+
 export const HD_NATURE_FIRE_ELEM_SPEC: SpriteRigSpec = {
   ...HD_NATURE_BASE,
-  backdropTop: '#1c0505',
-  backdropBottom: '#451208',
-  backdropGlow: '#ff7b24',
-  avatarCrop: { x: 16, y: 6, size: 36 },
+  backdropTop: '#1f0606',
+  backdropBottom: '#4f1508',
+  backdropGlow: '#ff9033',
+  avatarCrop: { x: 13, y: 4, size: 37 },
   portraitCrop: { x: 2, y: 2, w: 60, h: 66 },
   hdDraw: (p: HdPixelPainter, pose: RigPose) => {
     const isAtk = pose.state === 'attack';
@@ -29,120 +67,332 @@ export const HD_NATURE_FIRE_ELEM_SPEC: SpriteRigSpec = {
     const isHit = pose.state === 'hit';
     const f = pose.frame;
     const phase = pose.phase * Math.PI * 2;
-    const fl = Math.round(Math.sin(phase * 2) * 1.8);
+    const blaze = Math.sin(phase);
+    const flicker = Math.sin(phase * 2);
 
-    const bx = isAtk && (f === 1 || f === 2) ? 26 : isHit ? 25 : Math.round(28 + pose.leanX * 0.7);
-    const by = Math.max(-1, Math.round(Math.sin(phase) * 1.4) + (isMove ? -1 : 0));
+    const bx = isAtk && (f === 1 || f === 2) ? 25 : isHit ? 25 : Math.round(28 + pose.leanX * 0.75);
+    const by = Math.max(-1, Math.round(blaze * 1.4) + (isMove ? -2 : 0));
+    const sway = blaze * 1.8 + pose.flutter * 2.1 + (isMove ? -2.4 : 0);
+    const headY = 21 + by;
 
-    // [1] 后景：强劲斜向狂卷而上的「地底业火大风暴焰尾」（单股雄浑大焰涡，彻底告别章鱼三条腿！）
-    p.setPart(SPRITE_PART.LEGS);
-    const tailX = Math.max(9, bx - 10 + Math.round(Math.sin(phase) * 2.5));
-    p.bezierRibbon([bx + 2, 39 + by], [bx + 7 - fl, 52 + by], [tailX, 65], 14.5, 2.6, '#690c0a', true);
-    p.bezierRibbon([bx + 3, 39 + by], [bx + 6 - fl, 52 + by], [tailX + 1, 63], 10.4, 1.8, '#e63612', true);
-    p.bezierRibbon([bx + 3, 40 + by], [bx + 5 - fl, 51 + by], [tailX + 2, 60], 5.8, 1.1, '#ffaa24', true);
-    p.bezierRibbon([bx + 3, 41 + by], [bx + 4 - fl, 49 + by], [bx + 1, 56], 2.6, 0.7, '#fff8bd', true);
-    // 左后侧翻卷的次级炎舌涡流
-    p.bezierRibbon([bx - 6, 40 + by], [Math.max(5, bx - 17), 47 + by], [Math.max(6, bx - 14), 58 + by], 4.4, 0.9, '#c9220e', true);
-    p.bezierRibbon([bx - 6, 41 + by], [Math.max(6, bx - 16), 47 + by], [Math.max(7, bx - 13), 56 + by], 1.8, 0.6, '#ffe052', true);
-
-    // [2] 不对称霸气 3/4 侧倾「黑曜火山岩浮石背棘 & 狂燃上躯」
+    // [1] 后景：东方「炽金日轮火羽衣仙带（hagoromo）」+ 向上跃卷的纯焰长发背影
     p.setPart(SPRITE_PART.BACK_ACC);
-    // 左后高耸焦黑黑曜岩浮石肩棘（裂开金红熔岩纹！）
-    p.poly([[bx - 16, 30 + by], [Math.max(5, bx - 22), 16 + by], [bx - 7, 22 + by], [bx - 9, 34 + by]], '#241216');
-    p.poly([[bx - 14, 29 + by], [Math.max(7, bx - 20), 18 + by], [bx - 8, 23 + by]], '#54323b');
-    p.setPart(SPRITE_PART.GLOW_FX);
-    p.line(bx - 13, 28 + by, Math.max(8, bx - 19), 19 + by, '#ff801a', 1, true);
+    // 左后大弧飞扬的赤金天女火带
+    p.bezierRibbon(
+      [bx - 7, 29 + by],
+      [Math.max(4, bx - 22 + sway * 0.5), 22 + by],
+      [Math.max(5, bx - 18 + sway), 44 + by],
+      3.0,
+      1.0,
+      '#a81b0c',
+      true,
+    );
+    p.bezierRibbon(
+      [bx - 7, 29 + by],
+      [Math.max(5, bx - 21 + sway * 0.5), 22 + by],
+      [Math.max(6, bx - 17 + sway), 43 + by],
+      1.5,
+      0.6,
+      '#ffb82e',
+      true,
+    );
+    p.bezierRibbon(
+      [bx - 7, 28 + by],
+      [Math.max(6, bx - 20 + sway * 0.5), 21 + by],
+      [Math.max(8, bx - 16 + sway), 39 + by],
+      0.7,
+      0.4,
+      '#fff8c2',
+      true,
+    );
+    // 右后呼应飞扬的天女火带
+    p.bezierRibbon(
+      [bx + 7, 29 + by],
+      [Math.min(56, bx + 19 - sway * 0.4), 23 + by],
+      [Math.min(54, bx + 15 - sway * 0.5), 40 + by],
+      2.4,
+      0.9,
+      '#cc280e',
+      true,
+    );
+    p.bezierRibbon(
+      [bx + 7, 29 + by],
+      [Math.min(55, bx + 18 - sway * 0.4), 23 + by],
+      [Math.min(53, bx + 14 - sway * 0.5), 39 + by],
+      1.1,
+      0.5,
+      '#ffe673',
+      true,
+    );
 
+    // 向后方与上方熊熊升腾的「活体烈焰长发尾」（严控 y>=5，兼具少女飘逸感与纯粹烈火辨识度！）
+    p.setPart(SPRITE_PART.BACK_HAIR);
+    p.bezierRibbon(
+      [bx - 4, headY - 2],
+      [Math.max(5, bx - 17 + sway * 0.4), Math.max(6, headY - 3)],
+      [Math.max(4, bx - 21 + sway), headY + 12 + Math.round(flicker)],
+      6.8,
+      1.4,
+      '#8f140c',
+      true,
+    );
+    p.bezierRibbon(
+      [bx - 4, headY - 2],
+      [Math.max(6, bx - 16 + sway * 0.4), Math.max(7, headY - 2)],
+      [Math.max(5, bx - 19 + sway), headY + 10 + Math.round(flicker)],
+      4.2,
+      1.0,
+      '#ff5c14',
+      true,
+    );
+    p.bezierRibbon(
+      [bx - 4, headY - 1],
+      [Math.max(7, bx - 14 + sway * 0.35), Math.max(8, headY - 1)],
+      [Math.max(6, bx - 17 + sway * 0.9), headY + 8 + Math.round(flicker)],
+      1.8,
+      0.6,
+      '#fff08c',
+      true,
+    );
+    // 顶部向上跃舔的一缕炽金焰发冠尾（严控 y>=5）
+    p.bezierRibbon(
+      [bx - 1, headY - 7],
+      [bx - 6 + Math.round(sway * 0.4), Math.max(5, headY - 13)],
+      [bx - 12 + Math.round(sway * 0.6), Math.max(5, headY - 11 + Math.round(flicker))],
+      3.4,
+      0.9,
+      '#ff4714',
+      true,
+    );
+    p.bezierRibbon(
+      [bx - 1, headY - 7],
+      [bx - 5 + Math.round(sway * 0.4), Math.max(6, headY - 12)],
+      [bx - 10 + Math.round(sway * 0.6), Math.max(6, headY - 11 + Math.round(flicker))],
+      1.5,
+      0.5,
+      '#fff5a6',
+      true,
+    );
+    p.bezierRibbon(
+      [bx + 5, headY + 1],
+      [Math.min(49, bx + 13), headY + 8],
+      [Math.min(47, bx + 11 - sway * 0.3), headY + 17],
+      3.4,
+      0.9,
+      '#d92b0e',
+      true,
+    );
+
+    // [2] 下半身：S 形螺旋升腾的「纯烈焰火龙卷身躯」（无旧版烈焰护盾环，轻盈飘逸！）
+    p.setPart(SPRITE_PART.LEGS);
+    const tailTipX = clampX64(bx - 10 + Math.round(blaze * 2.5 + sway * 0.55), 8);
+    p.bezierRibbon([bx + 0.5, 41 + by], [bx + 5 - Math.round(blaze * 2.0), 54 + by], [tailTipX, 65], 10.6, 1.8, '#7a100a', true);
+    p.bezierRibbon([bx + 0.5, 41 + by], [bx + 4 - Math.round(blaze * 1.8), 53 + by], [tailTipX + 1, 63], 7.4, 1.3, '#e83b12', true);
+    p.bezierRibbon([bx + 1, 42 + by], [bx + 3 - Math.round(blaze * 1.5), 52 + by], [tailTipX + 2, 60], 4.2, 0.9, '#ffb524', true);
+    p.bezierRibbon([bx + 1, 42 + by], [bx + 2.5 - Math.round(blaze * 1.2), 50 + by], [bx, 56], 1.8, 0.6, '#fff8bd', true);
+    // 紧贴火龙卷斜向轻跃的一缕赤金焰丝（增强螺旋流动感）
+    drawWindRibbon64(
+      p,
+      [Math.max(7, bx - 13), 55 + by],
+      [bx + 2, 59 + by],
+      [Math.min(50, bx + 12), 47 + by],
+      '#e63b12',
+      '#ffd954',
+      '#ffffff',
+      1.7,
+      0.5,
+      true,
+    );
+
+    // [3] 上半身：修身流火羽纹炎衣 + 东方鎏金太阳腰饰 + 炽阳莲心晶核
     p.setPart(SPRITE_PART.TORSO);
-    // 前倾强健倒三角烈焰魔神胸膛（3/4 侧身动势拉满！）
     p.poly(
       [
-        [bx - 11, 29 + by],
-        [bx + 9, 27 + by],
-        [bx + 13, 35 + by],
-        [bx + 7, 45 + by],
-        [bx - 7, 44 + by],
+        [bx - 6, 30 + by],
+        [bx + 6, 30 + by],
+        [bx + 5, 39 + by],
+        [bx - 5, 39 + by],
       ],
-      '#9e160c',
-      true,
+      '#8f140c',
     );
     p.poly(
       [
-        [bx - 8, 30 + by],
-        [bx + 8, 28 + by],
-        [bx + 11, 35 + by],
-        [bx + 6, 43 + by],
-        [bx - 5, 42 + by],
+        [bx - 5, 30 + by],
+        [bx + 5, 30 + by],
+        [bx + 4.2, 38 + by],
+        [bx - 4.2, 38 + by],
       ],
-      '#ff6614',
+      '#eb4214',
       true,
     );
-    // 胸前悬浮两块不对称焦黑裂岩肋甲 + 胸心白炽太阳裂焰核！
-    p.poly([[bx - 9, 32 + by], [bx - 2, 34 + by], [bx - 4, 41 + by], [bx - 10, 38 + by]], '#291418');
-    p.line(bx - 8, 33 + by, bx - 3, 35 + by, '#ffae24', 1, true);
+    // 胸前金红交领羽纹与明亮受光面
+    p.poly(
+      [
+        [bx - 3.5, 31 + by],
+        [bx + 3.5, 31 + by],
+        [bx + 2.8, 37 + by],
+        [bx - 2.8, 37 + by],
+      ],
+      '#ffe699',
+      true,
+    );
+    p.line(bx - 3.5, 31 + by, bx + 1, 35 + by, '#c9200e', 1);
+    p.line(bx + 3.5, 31 + by, bx, 35 + by, '#ff9c24', 1, true);
+
+    // 鎏金烈火腰环 + 左右飘逸火焰流苏瓣（优雅衔接腰部与纯焰龙卷！）
+    p.setPart(SPRITE_PART.APRON_WAIST);
+    p.hline(bx - 6, 39 + by, 12, '#99180c');
+    p.hline(bx - 5, 39 + by, 10, '#ffe066', true);
+    // 左前/右前各两片轻巧火焰羽瓣，突出东方衣袂神韵而不遮挡纯火尾
+    p.poly([[bx - 6, 40 + by], [bx - 2, 40 + by], [bx - 5 + Math.round(sway * 0.4), 48 + by], [bx - 9 + Math.round(sway * 0.4), 45 + by]], '#d92b0e', true);
+    p.line(bx - 5, 40 + by, bx - 6 + Math.round(sway * 0.4), 47 + by, '#ffe878', 1, true);
+    p.poly([[bx + 2, 40 + by], [bx + 6, 40 + by], [bx + 9 + Math.round(sway * 0.3), 46 + by], [bx + 5 + Math.round(sway * 0.3), 48 + by]], '#ff5c14', true);
+    p.line(bx + 5, 40 + by, bx + 6 + Math.round(sway * 0.3), 47 + by, '#fff5a6', 1, true);
+
+    // 胸口炽阳炎核
     p.setPart(SPRITE_PART.GLOW_FX);
-    p.ellipse(bx + 3, 35 + by, 4.4, 4.8, '#ffcf38', true);
-    p.ellipse(bx + 3.5, 35 + by, 2.2, 2.5, '#ffffff', true);
+    p.poly(
+      [
+        [bx + 0.5, 32 + by],
+        [bx + 3, 35 + by],
+        [bx + 0.5, 38 + by],
+        [bx - 2, 35 + by],
+      ],
+      '#ffaa1a',
+      true,
+    );
+    p.px(bx + 0.5, 35 + by, '#ffffff', true);
 
-    // [3] 霸气 3/4 侧颜「燃魂炎魔头颅 + 向后狂飙烈焰长鬓鬃 + 黑曜弯角眉骨 + 炽白裂目！」
-    const hx = bx + 5 + (isAtk && (f === 1 || f === 2) ? 2 : 0);
-    const hy = 21 + by;
-    // 向左后方如烈火长发般狂飙飞扬的四缕燃魂焰鬃（帅气度飙升 10 倍，严控 y>=5！）
-    p.setPart(SPRITE_PART.HEADWEAR);
-    p.bezierRibbon([hx - 2, hy - 5], [hx - 11, Math.max(5, hy - 12)], [Math.max(6, hx - 19), Math.max(6, hy - 8 + fl)], 4.2, 0.9, '#c9220e', true);
-    p.bezierRibbon([hx - 2, hy - 5], [hx - 10, Math.max(6, hy - 11)], [Math.max(7, hx - 17), Math.max(7, hy - 8 + fl)], 2.0, 0.6, '#ffe052', true);
-    p.bezierRibbon([hx - 3, hy - 1], [hx - 13, Math.max(7, hy - 5)], [Math.max(5, hx - 20), hy - 1 - fl], 3.8, 0.9, '#ff5914', true);
-    p.bezierRibbon([hx - 3, hy - 1], [hx - 11, Math.max(8, hy - 4)], [Math.max(6, hx - 18), hy - 1 - fl], 1.6, 0.5, '#fff5a6', true);
-    p.bezierRibbon([hx + 1, hy - 5], [hx - 3, Math.max(5, hy - 12)], [hx - 9, Math.max(5, hy - 13)], 3.0, 0.8, '#ffae24', true);
-
-    // 棱角冷峻 3/4 侧颜炎魔面（黑曜石颧颌角 + 熔金炽面 + 压眉白炽烈眸！）
-    p.setPart(SPRITE_PART.NECK_HEAD);
-    p.poly([[hx - 6, hy - 5], [hx + 5, hy - 6], [hx + 8, hy + 1], [hx + 4, hy + 6], [hx - 5, hy + 5]], '#2b1216');
-    p.poly([[hx - 4, hy - 4], [hx + 4, hy - 5], [hx + 7, hy + 1], [hx + 3, hy + 5], [hx - 4, hy + 4]], '#ff6614', true);
-    p.poly([[hx - 2, hy - 3], [hx + 4, hy - 3], [hx + 5, hy + 2], [hx - 1, hy + 3]], '#ffe052', true);
-    // 一对上挑暗曜火焰额角
-    p.poly([[hx - 2, hy - 5], [hx - 6, Math.max(6, hy - 11)], [hx + 1, hy - 5]], '#2e161a');
-    p.poly([[hx + 3, hy - 5], [hx + 8, Math.max(6, hy - 11)], [hx + 6, hy - 4]], '#3d1d22');
-    // 凶猛斜压眉骨 + 炽白双瞳
-    p.setPart(SPRITE_PART.FACE_FEATURES);
-    p.line(hx - 1, hy - 3, hx + 6, hy - 2, '#240b0e', 2);
-    p.setPart(SPRITE_PART.GLOW_FX);
-    p.hline(hx + 1, hy - 1, 4, '#ffffff', true);
-    p.px(hx - 2, hy - 1, '#fff5a6', true);
-
-    // [4] 巨型狂暴纯焰魔爪双臂 + 斜绕周身旋转「烈焰护盾」双层金火环！（严格收于 x<=59！）
+    // [4] 左后修长火袖臂（轻托一簇伴生灵火）
     p.setPart(SPRITE_PART.BACK_ARM);
-    const lClawX = Math.max(6, bx - 16);
-    const lClawY = isAtk ? 34 + by : 43 + by;
-    p.bezierRibbon([bx - 8, 32 + by], [bx - 16, 36 + by], [lClawX, lClawY], 4.8, 2.2, '#b81c0c', true);
-    p.bezierRibbon([bx - 8, 32 + by], [bx - 15, 35 + by], [lClawX + 1, lClawY - 1], 2.2, 1.0, '#ffe052', true);
+    const lHandX = Math.max(8, bx - 12);
+    const lHandY = isAtk ? 32 + by : 37 + by + Math.round(blaze * 1.0);
+    p.poly(
+      [
+        [bx - 5, 31 + by],
+        [lHandX, lHandY],
+        [lHandX - 1, lHandY + 5],
+        [bx - 7, lHandY + 7],
+        [bx - 5, 38 + by],
+      ],
+      '#b81f0e',
+    );
+    p.poly(
+      [
+        [bx - 5, 31 + by],
+        [lHandX + 1, lHandY],
+        [lHandX, lHandY + 3.5],
+        [bx - 7, lHandY + 5],
+      ],
+      '#ffad33',
+      true,
+    );
+    drawWrappedHand64(p, lHandX, lHandY + 1, '#d98852', '#ffdfa8', '#fff8e0', SPRITE_PART.BACK_ARM);
+    drawFlameWisp64(p, lHandX - 1, lHandY - 4 + Math.round(flicker), 2.2, SPRITE_PART.GLOW_FX);
 
-    p.setPart(SPRITE_PART.WEAPON);
-    const rClawX = Math.min(54, isAtk && (f === 1 || f === 2) ? bx + 23 : isAtk && f === 0 ? bx + 14 : bx + 18);
-    const rClawY = isAtk && f === 0 ? 22 + by : isAtk && (f === 1 || f === 2) ? 34 + by : 40 + by;
-    p.bezierRibbon([bx + 8, 31 + by], [bx + 15, 33 + by], [rClawX, rClawY], 5.6, 2.8, '#c9220e', true);
-    p.bezierRibbon([bx + 9, 31 + by], [bx + 15, 32 + by], [rClawX, rClawY - 1], 2.8, 1.4, '#ffcf38', true);
-    // 绽放的三道炽白业火爪锋！
-    p.line(rClawX, rClawY - 1, Math.min(58, rClawX + 5), rClawY - 4, '#fff8bd', 1, true);
-    p.line(rClawX, rClawY, Math.min(59, rClawX + 6), rClawY + 1, '#ffffff', 1, true);
-    p.line(rClawX - 1, rClawY + 2, Math.min(57, rClawX + 4), rClawY + 5, '#ffe052', 1, true);
-
-    // 标志性斜绕全身「烈焰护盾」金红流火双环
+    // [5] 东方炎灵少女颜（微光暖琥珀晶肌 + 炽红金眸 + 烈焰蓬松秀发 + 鎏金太阳火焰额饰！）
+    drawKawaiiHead64(p, bx, headY, pose, {
+      skinLight: '#fff9e6',
+      skinMain: '#ffe3b3',
+      skinShade: '#d98c57',
+      lashColor: '#5c100a',
+      irisDark: '#8c100c',
+      irisMid: '#ff4814',
+      irisGlow: '#fffab8',
+      blushColor: '#ff7d52',
+    });
+    drawCleanAnimeHair64(p, bx, headY, {
+      deep: '#78100a',
+      dark: '#c9260e',
+      mid: '#ff6e1a',
+      light: '#ffd147',
+      spec: '#fffce0',
+      leftLockLen: 11,
+      rightLockLen: 10,
+      fluff: 1,
+      bobFlare: true,
+      sway,
+    });
+    // 精致鎏金日轮火焰额饰（小巧神圣、严控 y>=5！）
+    p.setPart(SPRITE_PART.HEADWEAR);
+    p.hline(bx - 5, headY - 8, 10, '#e6a82e');
+    p.poly([[bx - 3, headY - 8], [bx, Math.max(5, headY - 12)], [bx + 3, headY - 8]], '#ff4814', true);
+    p.poly([[bx - 1.5, headY - 8], [bx, Math.max(6, headY - 11)], [bx + 1.5, headY - 8]], '#fff28c', true);
     p.setPart(SPRITE_PART.GLOW_FX);
-    p.bezierRibbon([Math.max(5, bx - 17), 47 + by], [bx + 1, 51 + by], [Math.min(56, bx + 19), 39 + by], 2.2, 0.9, '#ff7314', true);
-    p.bezierRibbon([Math.max(6, bx - 16), 47 + by], [bx + 1, 50 + by], [Math.min(55, bx + 18), 39 + by], 1.0, 0.5, '#fff8bd', true);
+    p.px(bx, Math.max(6, headY - 10), '#ffffff', true);
 
+    // [6] 右前优雅火袖臂 + 远程太阳火球召唤/发射（彻底贴合远程无限弹药设定！）
+    p.setPart(SPRITE_PART.FRONT_ARM);
+    const rHandX = isAtk && (f === 1 || f === 2) ? bx + 15 : isAtk && f === 0 ? bx + 10 : bx + 12;
+    const rHandY = isAtk && f === 0 ? 31 + by : isAtk && (f === 1 || f === 2) ? 33 + by : 35 + by - Math.round(blaze * 0.8);
+    p.poly(
+      [
+        [bx + 5, 31 + by],
+        [rHandX, rHandY - 1],
+        [rHandX - 1, rHandY + 4],
+        [bx + 7, rHandY + 6],
+        [bx + 5, 38 + by],
+      ],
+      '#cc280e',
+    );
+    p.poly(
+      [
+        [bx + 5, 31 + by],
+        [rHandX, rHandY - 1],
+        [rHandX - 2, rHandY + 3],
+        [bx + 7, rHandY + 4],
+      ],
+      '#ffd147',
+      true,
+    );
+    drawWrappedHand64(p, rHandX, rHandY, '#d98852', '#ffdfa8', '#fff8e0', SPRITE_PART.FRONT_ARM);
+
+    // 远程火球与发射特效（严控 x<=59, y∈[5..66] 零裁切！）
+    p.setPart(SPRITE_PART.WEAPON);
     if (isAtk && f === 0) {
-      drawHollowRing64(p, Math.min(52, rClawX + 3), rClawY - 1, 6.0, 6.0, 0.78, '#e62e0e', '#ffe052', '#ffffff');
-      drawRadiantStar64(p, Math.min(52, rClawX + 3), rClawY - 1, 3, '#ffcf38', '#ffffff');
+      // 蓄力帧：掌前展开炙热日轮聚能火阵
+      const orbX = Math.min(50, rHandX + 6);
+      const orbY = rHandY - 1;
+      drawHollowRing64(p, orbX, orbY, 6.2, 6.2, 0.78, '#d9220e', '#ffcf38', '#ffffff');
+      drawRadiantStar64(p, orbX, orbY, 3, '#ff9c24', '#ffffff');
     } else if (isAtk && (f === 1 || f === 2)) {
-      drawSlashArc64(p, Math.min(47, bx + 14), 34 + by, 11, 15, -1.15, 1.05, '#c91c0c', '#ff7b1a', '#fff5a6');
-      drawSlashArc64(p, Math.min(50, bx + 17), 35 + by, 8, 12, -1.0, 0.9, '#ff4d14', '#ffe052', '#ffffff');
-      drawSparkStar64(p, 57, 23 + by, 2, '#ffe878');
-      drawSparkStar64(p, 57, 45 + by, 2, '#ff7b24');
+      // 发射帧：向前激射出带炽烈尾焰与光环的「爆裂太阳火弹」
+      const shotX = Math.min(55, rHandX + 12);
+      const shotY = rHandY - 1;
+      // 发射口赤金反冲光环
+      drawHollowRing64(p, Math.min(46, rHandX + 4), shotY, 2.4, 6.2, 0.65, '#e63612', '#ffe052', '#ffffff');
+      // 高速拖尾烈焰弹体
+      p.setPart(SPRITE_PART.GLOW_FX);
+      p.bezierRibbon([rHandX + 2, shotY], [Math.min(50, rHandX + 7), shotY], [shotX, shotY], 4.8, 3.6, '#e62e0e', true);
+      p.bezierRibbon([rHandX + 3, shotY], [Math.min(51, rHandX + 8), shotY], [shotX, shotY], 2.8, 2.4, '#ffbf2e', true);
+      p.ellipse(shotX, shotY, 3.8, 3.6, '#ff6614', true);
+      p.ellipse(shotX + 0.3, shotY, 2.5, 2.4, '#ffe666', true);
+      p.ellipse(shotX + 0.5, shotY, 1.3, 1.3, '#ffffff', true);
+      drawSparkStar64(p, Math.min(59, shotX + 3), clampY64(shotY - 6, 5), 2, '#ffe878');
+      drawSparkStar64(p, Math.min(58, shotX + 2), clampY64(shotY + 7, 5), 2, '#ff8524');
     } else {
-      drawSparkStar64(p, Math.max(5, bx - 17), 16 + by, 2, '#ff9d2e');
-      drawSparkStar64(p, Math.min(57, bx + 18), 24 + by, 2, '#ffe866');
+      // 待机帧：掌前凌空悬浮一枚明艳燃烧的「太阳火球」+ 周身跳跃微火星（远程火球射手一眼辨识！）
+      const orbX = Math.min(52, rHandX + 6);
+      const orbY = rHandY - 2 + Math.round(blaze * 1.2);
+      // 火球外焰尖舌
+      p.setPart(SPRITE_PART.GLOW_FX);
+      p.poly(
+        [
+          [orbX - 1, clampY64(orbY - 6.5, 5)],
+          [orbX + 4.5, orbY],
+          [orbX, orbY + 4.5],
+          [orbX - 4.5, orbY],
+        ],
+        '#e6320e',
+        true,
+      );
+      p.ellipse(orbX, orbY, 3.8, 3.8, '#ff7314', true);
+      p.ellipse(orbX, orbY, 2.6, 2.6, '#ffdb4d', true);
+      p.ellipse(orbX - 0.3, orbY - 0.3, 1.4, 1.4, '#ffffff', true);
+      // 周身轻盈浮游星火点
+      drawFlameWisp64(p, Math.max(6, bx - 18), clampY64(17 + by - Math.round(blaze * 1.5), 6), 1.5);
+      drawSparkStar64(p, Math.min(57, orbX + 5), clampY64(orbY - 5, 5), 1, '#fff5a6');
+      drawSparkStar64(p, Math.min(55, bx + 16), clampY64(51 + by + Math.round(flicker), 6), 1, '#ff9c24');
     }
   },
 };
