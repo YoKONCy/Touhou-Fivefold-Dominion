@@ -132,7 +132,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'nature_summon_air_elemental', name: '召请·青岚风灵', spellCardPrefix: '风符', enName: 'Summon Air Elemental',
     alignment: 'nature', level: 3, manaCost: 5, targetType: 'hex_empty', range: 12, ignoreLos: true,
     summonTemplateId: 'summon_air_elemental', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
-    description: '自然 3 级元素召请：在指定空地召请高机动飞行「青岚风灵」部队！',
+    description: '自然 3 级元素召请：在指定空地召请高机动飞行且自带「虚无体质」（双防 +100%）的「青岚风灵」部队！',
   },
   nature_summon_earth_elemental: {
     id: 'nature_summon_earth_elemental', name: '召请·磐岳岩灵', spellCardPrefix: '岩符', enName: 'Summon Earth Elemental',
@@ -144,13 +144,13 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'nature_summon_fire_elemental', name: '召请·业火炎灵', spellCardPrefix: '炎符', enName: 'Summon Fire Elemental',
     alignment: 'nature', level: 3, manaCost: 5, targetType: 'hex_empty', range: 12, ignoreLos: true,
     summonTemplateId: 'summon_fire_elemental', vfxKey: 'star_burst', specialEffect: 'summon_creature',
-    description: '自然 3 级元素召请：在指定空地召请自带烈焰护盾与炽焰抗性的「业火炎灵」部队！',
+    description: '自然 3 阶元素召请：在指定空地召请具备无限弹药远程攻击、飞行与炽焰抗性的「业火炎灵」部队！',
   },
   nature_summon_water_elemental: {
     id: 'nature_summon_water_elemental', name: '召请·沧澜水灵', spellCardPrefix: '水符', enName: 'Summon Water Elemental',
     alignment: 'nature', level: 3, manaCost: 5, targetType: 'hex_empty', range: 12, ignoreLos: true,
     summonTemplateId: 'summon_water_elemental', vfxKey: 'order_slow', specialEffect: 'summon_creature',
-    description: '自然 3 级元素召请：在指定空地召请远程寒冰施法「沧澜水灵」部队！',
+    description: '自然 3 阶元素召请：在指定空地召请掌握冰瀑、缓流、蚀力与泥沼的近战施法「沧澜水灵」部队！',
   },
   nature_mass_fortune: {
     id: 'nature_mass_fortune', name: '万福降临', spellCardPrefix: '鸿福', enName: 'Mass Fortune',
@@ -182,7 +182,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'nature_summon_waspwort', name: '召请·荆棘妖花', spellCardPrefix: '花符', enName: 'Summon Waspwort',
     alignment: 'nature', level: 4, manaCost: 8, targetType: 'hex_empty', range: 12, ignoreLos: true,
     summonTemplateId: 'summon_waspwort', vfxKey: 'nature_haste', specialEffect: 'summon_creature',
-    description: '自然 4 级式神召请：在指定空地召请远程穿障剧毒炮台「荆棘妖花」！',
+    description: '自然 4 级式神召请：在指定空地召请远程穿障且攻击必附带「虚弱」效果的「荆棘妖花」！',
   },
   nature_dragon_strength: {
     id: 'nature_dragon_strength', name: '古龙神力', spellCardPrefix: '龙力', enName: 'Dragon Strength',

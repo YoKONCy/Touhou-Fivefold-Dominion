@@ -428,6 +428,13 @@ export async function animateCombatExchange(
           speedScale: 1.4,
           maxDuration: 1.05,
         });
+      } else if (strike.appliedStatus === 'weakened') {
+        ctx.fxBridge.spawnEffect('wither_hourglass', targetNode.baseX, targetNode.baseY - 12, {
+          paletteKey: 'death_nether',
+          light: 1.45,
+          speedScale: 1.4,
+          maxDuration: 1.05,
+        });
       } else {
         ctx.fxBridge.spawnEffect('ofuda_seal_ring', targetNode.baseX, targetNode.baseY - 12, {
           paletteKey: 'shrine_gold',
@@ -447,11 +454,13 @@ export async function animateCombatExchange(
                 ? '圣光致盲!'
                 : strike.appliedStatus === 'bound'
                   ? '天狗风缚!'
-                  : strike.appliedStatus === 'poisoned'
-                    ? strike.poisonInstantDamage && strike.poisonInstantDamage > 0
-                      ? `剧毒 -${strike.poisonInstantDamage}♥${!targetNode.isHero && (strike.poisonInstantKills ?? 0) > 0 ? ` (-${strike.poisonInstantKills}☠)` : ''}`
-                      : '剧毒侵蚀!'
-                    : '符箓定身!';
+                  : strike.appliedStatus === 'weakened'
+                    ? '虚弱 -25%!'
+                    : strike.appliedStatus === 'poisoned'
+                      ? strike.poisonInstantDamage && strike.poisonInstantDamage > 0
+                        ? `剧毒 -${strike.poisonInstantDamage}♥${!targetNode.isHero && (strike.poisonInstantKills ?? 0) > 0 ? ` (-${strike.poisonInstantKills}☠)` : ''}`
+                        : '剧毒侵蚀!'
+                      : '符箓定身!';
       const stColor =
         strike.appliedStatus === 'terrified'
           ? '#ff6699'
@@ -463,9 +472,11 @@ export async function animateCombatExchange(
                 ? '#fff3a6'
                 : strike.appliedStatus === 'bound'
                   ? '#7cf0c2'
-                  : strike.appliedStatus === 'poisoned'
-                    ? '#82ff78'
-                    : '#ffe680';
+                  : strike.appliedStatus === 'weakened'
+                    ? '#d99eff'
+                    : strike.appliedStatus === 'poisoned'
+                      ? '#82ff78'
+                      : '#ffe680';
       ctx.spawnFloatingText(
         targetNode.baseX,
         targetNode.baseY - 42 * targetNode.spriteScale,

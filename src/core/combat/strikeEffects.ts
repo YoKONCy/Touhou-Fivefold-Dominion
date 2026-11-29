@@ -6,7 +6,7 @@ import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale } from 
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextInt, nextRandom } from '../rng';
-import { enforceUnitStatusSlotCap, markStatusEffectOrder } from '../statusCap';
+import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
 import { HERO_TRAIT_REGISTRY } from '../traits';
 import type {
   BattleState,
@@ -153,7 +153,7 @@ export function rollStrikeDamage(
   }
 
   const immuneToControl = Boolean(isImmuneToLivingEffects(defender) || defender.abilities.magicImmune);
-  let appliedStatus: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | undefined;
+  let appliedStatus: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | 'weakened' | undefined;
 
   if (!isRanged && attacker.abilities.freezingAttack && !defender.abilities.coldResistant && !defender.abilities.magicImmune) {
     if (nextRandom(state.rng) < 0.3) {
@@ -183,6 +183,8 @@ export function rollStrikeDamage(
       }
     } else if (!appliedStatus && !isRanged && attacker.abilities.agingOnHit && nextRandom(state.rng) < 0.35) {
       appliedStatus = 'aged';
+    } else if (!appliedStatus && attacker.abilities.weaknessOnHit) {
+      appliedStatus = 'weakened';
     }
   }
 
@@ -313,11 +315,11 @@ export function applyBonusKills(
   return actual;
 }
 
-/** 命中后施加定身/震慑/冰封/衰老/致盲/风缚状态 */
+/** 命中后施加定身/震慑/冰封/衰老/致盲/风缚/虚弱状态 */
 export function applyHitStatusEffect(
   state: BattleState,
   target: BattleUnit,
-  status: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | undefined,
+  status: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | 'weakened' | undefined,
   sourceUnit?: BattleUnit,
 ): void {
   if (!status || target.status !== 'alive') return;
@@ -378,6 +380,17 @@ export function applyHitStatusEffect(
     markStatusEffectOrder(target, state, 'agedRounds');
     enforceUnitStatusSlotCap(target);
     state.actionLog.push(`⏳ ${target.name} 遭受「衰老触碰」，3 回合内攻 -25%、防 -20%、速与先手减半！`);
+  } else if (status === 'weakened') {
+    // 虚弱攻击（荆棘妖花专属）：命中活体非魔免目标必定施加 4 回合虚弱，造成的所有伤害降低 25%
+    const weakMods: StatModifier[] = [
+      { id: 'ability:weakness:min', stat: 'minDamage', mode: 'percent', value: -0.25, sourceName: '特技·虚弱', remainingRounds: 4, spellPolarity: 'negative', spellId: 'ability:weakness' },
+      { id: 'ability:weakness:max', stat: 'maxDamage', mode: 'percent', value: -0.25, sourceName: '特技·虚弱', remainingRounds: 4, spellPolarity: 'negative', spellId: 'ability:weakness' },
+    ];
+    for (const mod of weakMods) {
+      upsertUnitModifier(target, state, mod);
+    }
+    enforceUnitStatusSlotCap(target);
+    state.actionLog.push(`🥀 ${target.name} 陷入「虚弱侵蚀」，4 回合内造成的所有伤害降低 25%！`);
   }
 }
 

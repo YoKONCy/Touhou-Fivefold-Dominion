@@ -115,6 +115,7 @@ export interface UnitAbilities {
   threeHeadedAttack?: boolean;    // 三翼裂袭（主动近战同时横扫与自身和主目标共同相邻的左右侧敌军）
   lifeDraining?: boolean;         // 吸血复苏（近战伤害的 50% 转化为自身治疗并复活同堆叠阵亡兵力）
   poisonAttack?: boolean;         // 剧毒喷射（远程或近战命中活体目标时附加持续剧毒流血）
+  weaknessOnHit?: boolean;        // 虚弱攻击（远程或近战命中活体非魔免目标时必定施加 4 回合虚弱：伤害 -25%）
   fearAttack?: boolean;           // 死灵恐惧（主动近战攻击非心智免疫目标时压制敌方反击）
   coldResistant?: boolean;        // 寒冰抗性（免疫寒冰系法术，承受寒冰打击伤害减半）
   freezingAttack?: boolean;       // 寒霜冻结（近战命中概率冰封目标 2 回合跳过行动）
@@ -861,7 +862,7 @@ export interface StrikeReport {
   /** 魔眼石化直接伤害（对英雄，受魔抗比例减免） */
   petrifyDamage?: number;
   /** 命中附加的异常状态名称（如定身/震慑/冰封/衰老/剧毒/致盲/风缚） */
-  appliedStatus?: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound';
+  appliedStatus?: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | 'weakened';
   /** 剧毒喷射命中时瞬发结算的首段毒伤与折损兵力（无视物理防御） */
   poisonInstantDamage?: number;
   poisonInstantKills?: number;

@@ -402,6 +402,16 @@ defineProps<{
       <rect x="11" y="3" width="3" height="3" fill="#b86bff" />
     </template>
 
+    <!-- 虚弱攻击：紫荆断刃衰弱印 -->
+    <template v-else-if="name === 'weaknessOnHit'">
+      <rect x="7" y="2" width="2" height="4" fill="#d9a6ff" />
+      <rect x="4" y="6" width="8" height="2" fill="#9c4de6" />
+      <rect x="6" y="9" width="4" height="3" fill="#7c3ab8" />
+      <rect x="7" y="12" width="2" height="2" fill="#ffe082" />
+      <rect x="2" y="4" width="2" height="2" fill="#82e66b" />
+      <rect x="12" y="4" width="2" height="2" fill="#82e66b" />
+    </template>
+
     <!-- 死灵恐惧：紫焰骷髅龙眼 -->
     <template v-else-if="name === 'fearAttack'">
       <rect x="2" y="4" width="12" height="8" fill="#3a1659" />

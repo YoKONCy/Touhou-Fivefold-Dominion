@@ -231,6 +231,14 @@ function scoreAttackPreview(
     if (unit.abilities.agingOnHit && !(enemy.statusEffects?.agedRounds && enemy.statusEffects.agedRounds > 0)) {
       score += ep.threatScore * 0.18;
     }
+    if (
+      unit.abilities.weaknessOnHit &&
+      !isImmuneToLivingEffects(enemy) &&
+      !enemy.abilities.magicImmune &&
+      !enemy.modifiers.some((m) => m.spellId === 'ability:weakness' || m.spellId === 'death_weakness')
+    ) {
+      score += ep.expectedDps * 0.35;
+    }
   }
 
   // 3. 吸血收益

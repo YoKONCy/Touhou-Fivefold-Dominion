@@ -612,6 +612,26 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
     });
   }
 
+  if (ab.weaknessOnHit) {
+    list.push({
+      id: 'weaknessOnHit',
+      icon: 'weaknessOnHit',
+      polarity: 'positive',
+      shortLabel: '虚弱',
+      accent: '#dfa6ff',
+      bg: 'rgba(42, 18, 56, 0.94)',
+      border: '#9e54e0',
+      tooltip: {
+        title: '虚弱攻击',
+        tag: '控场特效',
+        accent: '#d088ff',
+        badges: [SPEC_BADGE_CONTROL],
+        summary: '荆棘花刺渗透生机的削弱攻势。',
+        lines: ['远程或近战命中活体非魔免目标时必定施加 4 回合虚弱，令目标战斗伤害降低 25%。'],
+      },
+    });
+  }
+
   if (ab.fearAttack) {
     list.push({
       id: 'fearAttack',

@@ -82,7 +82,7 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   nature_summon_air_elemental: {
     summary: '由青岚疾风凝结的高速风灵。',
-    effect: '在指定空地召请一队青岚风灵元素，具备飞行并免疫活体生理负面效果。',
+    effect: '在指定空地召请一队青岚风灵元素，具备飞行、元素体质与虚无体质，承受物理攻击时有效防御翻倍。',
   },
   nature_summon_earth_elemental: {
     summary: '由远古巨岩塑形的重装山岳守护者。',
@@ -90,11 +90,11 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   nature_summon_fire_elemental: {
     summary: '由地底业焰化成的炽烈灵体。',
-    effect: '在指定空地召请一队业火炎灵元素，具备飞行、烈焰护盾与炽焰抗性。',
+    effect: '在指定空地召请一队业火炎灵元素，具备无限弹药远程烈焰攻击、飞行与炽焰抗性。',
   },
   nature_summon_water_elemental: {
-    summary: '由深山灵泉凝聚的远程水灵。',
-    effect: '在指定空地召请一队沧澜水灵元素，具备远程水弹、寒冰抗性与冰瀑施法能力。',
+    summary: '由深山灵泉凝聚的施法水灵。',
+    effect: '在指定空地召请一队沧澜水灵元素，具备寒冰抗性并可施放极寒冰瀑、时计缓流、幽冥蚀力与泥沼陷地。',
   },
   nature_mass_fortune: {
     summary: '遍洒全军的万福瑞气。',
@@ -113,9 +113,9 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '在指定空地召请一队圣林白泽，具备 25% 魔法抗性与圣光致盲特技。',
   },
   nature_summon_waspwort: {
-    summary: '绽放于山野花田的狂野毒刺妖花。',
-    effect: '在指定空地召请一队荆棘妖花，可无视障碍物进行远程毒刺射击并附加剧毒。',
-    flavor: '“未经允许踏入花田的人，通常没机会全身而退。”',
+    summary: '绽放于山野花田的固定荆棘妖花。',
+    effect: '在指定空地召请一队荆棘妖花，可无视障碍物进行远程花刺射击并必定附加 4 回合虚弱使敌军伤害降低 25%。',
+    flavor: '“未经允许踏入花田的人，就算逃脱毒刺也会浑身脱力。”',
   },
   nature_dragon_strength: {
     summary: '引动幻想乡古龙伟力的终极强化。',

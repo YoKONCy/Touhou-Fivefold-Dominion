@@ -9,6 +9,7 @@ import {
   dispatchCombatCommand,
   getUnitOccupiedHexes,
   getUnitReachableMap,
+  previewAttack,
 } from '@core/combatEngine';
 import { hexKey } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
@@ -124,19 +125,78 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
       'chaos_chain_lightning',
     ]);
 
-    // 校验 16 召唤模板命名、大天狗螳螂规格、四大元素与独立 HD 蓝图
+    // 校验 16 召唤模板命名、大天狗螳螂规格、四大元素、荆棘妖花与独立 HD 蓝图
     expect(TOUHOU_CATALOG.creatures.summon_leprechaun.name).toBe('座敷童子');
     expect(TOUHOU_CATALOG.creatures.summon_satyr.name).toBe('溪谷河童');
     expect(TOUHOU_CATALOG.creatures.summon_waspwort.name).toBe('荆棘妖花');
+    expect(TOUHOU_CATALOG.creatures.summon_waspwort.baseStats).toMatchObject({
+      defense: 17,
+      minDamage: 15,
+      maxDamage: 21,
+      maxHp: 65,
+      speed: 1,
+    });
+    expect(TOUHOU_CATALOG.creatures.summon_waspwort.abilities.weaknessOnHit).toBe(true);
+    expect(Boolean(TOUHOU_CATALOG.creatures.summon_waspwort.abilities.poisonAttack)).toBe(false);
     expect(TOUHOU_CATALOG.creatures.summon_mantis.name).toBe('大天狗');
+    expect(TOUHOU_CATALOG.creatures.summon_mantis.footprint).toBe('1x2');
+    expect(TOUHOU_CATALOG.creatures.summon_mantis.baseStats).toMatchObject({
+      minDamage: 34,
+      maxDamage: 55,
+      speed: 12,
+    });
     expect(TOUHOU_CATALOG.creatures.summon_mantis.abilities.flying).toBe(true);
     expect(TOUHOU_CATALOG.creatures.summon_mantis.abilities.firstStrike).toBe(true);
     expect(TOUHOU_CATALOG.creatures.summon_mantis.abilities.bindOnHit).toBe(true);
     expect(TOUHOU_CATALOG.creatures.summon_air_elemental.name).toBe('青岚风灵');
+    expect(TOUHOU_CATALOG.creatures.summon_air_elemental.abilities.insubstantial).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.summon_air_elemental.baseStats).toMatchObject({
+      attack: 16,
+      defense: 20,
+      minDamage: 15,
+      maxDamage: 20,
+      maxHp: 70,
+      speed: 10,
+    });
     expect(TOUHOU_CATALOG.creatures.summon_fire_elemental.name).toBe('业火炎灵');
+    expect(TOUHOU_CATALOG.creatures.summon_fire_elemental.abilities).toMatchObject({
+      ranged: true,
+      unlimitedShots: true,
+      fireResistant: true,
+    });
+    expect(Boolean(TOUHOU_CATALOG.creatures.summon_fire_elemental.abilities.fireShield)).toBe(false);
+    expect(TOUHOU_CATALOG.creatures.summon_fire_elemental.baseStats).toMatchObject({
+      attack: 17,
+      minDamage: 14,
+      maxDamage: 19,
+      speed: 5,
+    });
     expect(TOUHOU_CATALOG.creatures.summon_water_elemental.name).toBe('沧澜水灵');
+    expect(Boolean(TOUHOU_CATALOG.creatures.summon_water_elemental.abilities.ranged)).toBe(false);
+    expect(TOUHOU_CATALOG.creatures.summon_water_elemental.baseStats).toMatchObject({
+      attack: 12,
+      defense: 15,
+      maxHp: 55,
+      speed: 4,
+      spellPower: 7,
+      maxMana: 26,
+    });
+    expect(TOUHOU_CATALOG.creatures.summon_water_elemental.knownSpellIds).toEqual([
+      'order_ice_bolt',
+      'order_slow',
+      'death_weakness',
+      'nature_quicksand',
+    ]);
     expect(TOUHOU_CATALOG.creatures.summon_earth_elemental.name).toBe('磐岳岩灵');
-    expect(TOUHOU_CATALOG.creatures.summon_earth_elemental.baseStats.magicResistance).toBeCloseTo(0.5, 4);
+    expect(TOUHOU_CATALOG.creatures.summon_earth_elemental.baseStats).toMatchObject({
+      attack: 19,
+      defense: 23,
+      minDamage: 16,
+      maxDamage: 22,
+      maxHp: 95,
+      speed: 2,
+      magicResistance: 0.5,
+    });
 
     const expectedBlueprints = [
       'hero_kasen',
@@ -525,5 +585,129 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
       steps += 1;
     }
     expect(aiBattle.phase).toBe('finished');
+  });
+
+  it('四大元素、荆棘妖花虚弱攻击与大天狗 1x2 占位实战机制应全部精准生效', () => {
+    const map = buildShrineNightBattleMap();
+    const { state } = createBattleState(
+      {
+        battleId: 'test_summon_balance_rework',
+        seed: 20261301,
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [
+          { kind: 'creature', defId: 'summon_fire_elemental', count: 5, col: 3, row: 10 },
+          { kind: 'creature', defId: 'summon_waspwort', count: 5, col: 4, row: 8 },
+          { kind: 'creature', defId: 'summon_water_elemental', count: 5, col: 5, row: 11 },
+          { kind: 'creature', defId: 'summon_mantis', count: 2, col: 2, row: 7 },
+        ],
+        rightSlots: [
+          { kind: 'creature', defId: 'summon_air_elemental', count: 5, col: 8, row: 10 },
+          { kind: 'creature', defId: 'might_berserker', count: 10, col: 8, row: 8 },
+          { kind: 'creature', defId: 'exorcist_blade', count: 10, col: 9, row: 11 },
+        ],
+        controllers: { left: 'human', right: 'human' },
+      },
+      TOUHOU_CATALOG,
+    );
+
+    const fireElem = Object.values(state.units).find((u) => u.defId === 'summon_fire_elemental')!;
+    const waspwort = Object.values(state.units).find((u) => u.defId === 'summon_waspwort')!;
+    const waterElem = Object.values(state.units).find((u) => u.defId === 'summon_water_elemental')!;
+    const tengu = Object.values(state.units).find((u) => u.defId === 'summon_mantis')!;
+    const airElem = Object.values(state.units).find((u) => u.defId === 'summon_air_elemental')!;
+    const berserker = Object.values(state.units).find((u) => u.defId === 'might_berserker')!;
+    const blade = Object.values(state.units).find((u) => u.defId === 'exorcist_blade')!;
+
+    // 1. 大天狗为 1×2 仅占 2 格
+    expect(getUnitOccupiedHexes(tengu)).toHaveLength(2);
+
+    // 2. 火元素：可远程攻击且无限弹药，近战不再触发烈焰护盾反伤
+    expect(checkRangedCapability(state, fireElem, blade, TOUHOU_CATALOG).canRanged).toBe(true);
+    const fireAtkPrev = previewAttack(state, fireElem.id, blade.id, TOUHOU_CATALOG);
+    expect(fireAtkPrev.valid).toBe(true);
+    expect(fireAtkPrev.isRanged).toBe(true);
+    state.activeUnitId = fireElem.id;
+    state.turnQueue = [fireElem.id];
+    const fireShot = dispatchCombatCommand(
+      state,
+      { type: 'ATTACK', unitId: fireElem.id, targetId: blade.id },
+      TOUHOU_CATALOG,
+    );
+    expect(fireShot.ok).toBe(true);
+    expect(fireElem.ammo).toBe(0); // 无限弹药保持不耗尽状态
+    const bladeVsFire = previewAttack(state, blade.id, fireElem.id, TOUHOU_CATALOG, undefined, true);
+    expect(bladeVsFire.notes).not.toContain('敌方烈焰反伤!');
+
+    // 3. 风元素：自带虚无体质，承受物理攻击时提示双防 +100%
+    const fireVsAir = previewAttack(state, fireElem.id, airElem.id, TOUHOU_CATALOG);
+    expect(fireVsAir.notes).toContain('敌方虚无体质(双防+100%)');
+
+    // 4. 水元素：无远程能力、26 MP、7 法强，冰瀑单发威力高于旧版且具备迟缓/虚弱法术
+    expect(checkRangedCapability(state, waterElem, blade, TOUHOU_CATALOG).canRanged).toBe(false);
+    expect(waterElem.mana).toBe(26);
+    blade.baseStats.magicResistance = 0;
+    blade.baseStats.grazeChance = 0;
+    const hpBeforeIce = (blade.count - 1) * blade.baseStats.maxHp + blade.currentHp;
+    state.activeUnitId = waterElem.id;
+    state.turnQueue = [waterElem.id];
+    const iceRes = dispatchCombatCommand(
+      state,
+      { type: 'CAST_SPELL', unitId: waterElem.id, spellId: 'order_ice_bolt', targetUnitId: blade.id },
+      TOUHOU_CATALOG,
+    );
+    expect(iceRes.ok).toBe(true);
+    const hpAfterIce = (blade.count - 1) * blade.baseStats.maxHp + blade.currentHp;
+    // T3(0.38) + 7*0.03 = 0.59 * 30 = 17.7/只，5只 ≈ 88~89 伤（明显高于旧版 spellPower=2 的 ~66）
+    expect(hpBeforeIce - hpAfterIce).toBeGreaterThanOrEqual(80);
+    state.activeUnitId = waterElem.id;
+    waterElem.hasActedThisRound = false;
+    expect(
+      dispatchCombatCommand(
+        state,
+        { type: 'CAST_SPELL', unitId: waterElem.id, spellId: 'order_slow', targetUnitId: blade.id },
+        TOUHOU_CATALOG,
+      ).ok,
+    ).toBe(true);
+    state.activeUnitId = waterElem.id;
+    waterElem.hasActedThisRound = false;
+    expect(
+      dispatchCombatCommand(
+        state,
+        { type: 'CAST_SPELL', unitId: waterElem.id, spellId: 'death_weakness', targetUnitId: blade.id },
+        TOUHOU_CATALOG,
+      ).ok,
+    ).toBe(true);
+
+    // 5. 荆棘妖花：远程攻击不再触发毒伤，改为必定附加 4 回合「虚弱」使活体敌军伤害 -25%（元素不受影响）
+    const berserkerBeforeMin = computeUnitStats(berserker, state, TOUHOU_CATALOG).minDamage;
+    const waspPrev = previewAttack(state, waspwort.id, berserker.id, TOUHOU_CATALOG);
+    expect(waspPrev.notes).toContain('虚弱攻击(4回伤害-25%)');
+    state.activeUnitId = waspwort.id;
+    state.turnQueue = [waspwort.id, airElem.id];
+    const waspAtk = dispatchCombatCommand(
+      state,
+      { type: 'ATTACK', unitId: waspwort.id, targetId: berserker.id },
+      TOUHOU_CATALOG,
+    );
+    expect(waspAtk.ok).toBe(true);
+    expect(berserker.statusEffects.poisonPower ?? 0).toBe(0);
+    const weakMod = berserker.modifiers.find((m) => m.spellId === 'ability:weakness');
+    expect(weakMod).toBeDefined();
+    expect(weakMod!.remainingRounds).toBe(4);
+    expect(computeUnitStats(berserker, state, TOUHOU_CATALOG).minDamage).toBeLessThan(berserkerBeforeMin);
+
+    // 非活体元素免疫虚弱攻击
+    state.activeUnitId = waspwort.id;
+    waspwort.hasActedThisRound = false;
+    expect(
+      dispatchCombatCommand(
+        state,
+        { type: 'ATTACK', unitId: waspwort.id, targetId: airElem.id },
+        TOUHOU_CATALOG,
+      ).ok,
+    ).toBe(true);
+    expect(airElem.modifiers.some((m) => m.spellId === 'ability:weakness')).toBe(false);
   });
 });

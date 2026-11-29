@@ -290,6 +290,9 @@ export function previewAttack(
     const previewPoison = computePoisonAttackDamage(attacker, defender, state, catalog);
     notes.push(`剧毒喷射(瞬发+${previewPoison}/每回${previewPoison})`);
   }
+  if (attacker.abilities.weaknessOnHit && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) {
+    notes.push('虚弱攻击(4回伤害-25%)');
+  }
   if (!useRanged && attacker.abilities.lightningStrike && !defender.abilities.magicImmune) {
     const previewLightning = computeLightningStrikeDamage(attacker, defender, state, catalog);
     if (previewLightning > 0) {
