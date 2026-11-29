@@ -7,6 +7,7 @@
 import { computed } from 'vue';
 import { useBattleStore } from '@ui/battleStore';
 import { useViewportInput } from '@ui/composables/useViewportInput';
+import { getBlockedAttackLabel } from '@ui/store/targeting';
 
 const store = useBattleStore();
 const { isTouchMode, sidebarWidthPx } = useViewportInput();
@@ -36,10 +37,10 @@ const spellShortReason = computed(() => {
   const s = spellCtx.value;
   if (!s || s.canCast) return '';
   const traj = s.trajectory;
-  if (traj?.outOfRange) {
+  if (s.shortLabel === '超出射程' && traj?.outOfRange) {
     return `超出射程 (${traj.outOfRange.distance}/${traj.outOfRange.maxRange})`;
   }
-  if (traj?.blocked && traj.blockers.length > 0) {
+  if (s.shortLabel === '视线受阻' && traj?.blocked && traj.blockers.length > 0) {
     const primary = traj.blockers.find((b) => b.kind !== 'partial_obstacle') ?? traj.blockers[0];
     if (primary) return `被${primary.label}阻挡`;
   }
@@ -58,8 +59,8 @@ const tooltipStyle = computed(() => {
       ? spellCtx.value.shortLabel.length + 4
       : spellShortReason.value.length + 2;
     estW = Math.min(260, Math.max(120, textLen * 11.5 + 32));
-  } else if (ctx.value) {
-    estW = !ctx.value.preview.valid
+  } else if (ctx.value || blockedLabel.value) {
+    estW = blockedLabel.value
       ? Math.min(250, Math.max(120, blockedLabel.value.length * 12 + 28))
       : interceptTag.value
         ? 204
@@ -96,23 +97,16 @@ const penaltyTag = computed(() => {
   return null;
 });
 
-/** 不可攻击时的精准简短原因（直接指出具体阻挡物/贴身/弹药/范围，让玩家一秒明白为何无法命中） */
+/** 普通攻击、投岩与符卡瞄准受阻时，在指针旁说明原因。 */
 const blockedLabel = computed(() => {
-  const p = ctx.value?.preview;
-  if (!p || p.valid) return '';
-  const traj = p.trajectory;
-  if (traj?.blocked && traj.blockers.length > 0) {
-    const primary = traj.blockers.find((b) => b.kind !== 'partial_obstacle') ?? traj.blockers[0];
-    if (primary) {
-      return `被${primary.label}阻挡`;
-    }
+  if (isTouchMode.value) return '';
+  const area = store.hoverAreaRangedPreview;
+  if (area && !area.valid) return getBlockedAttackLabel(area);
+  if (store.declaringSpellCard && store.tacticalCursor.kind === 'blocked') {
+    return store.tacticalCursor.label ?? '';
   }
-  if (p.reason?.includes('贴身')) return p.reason.replace('，无法远程射击', '');
-  if (p.reason?.includes('弹药')) return '弹药已耗尽';
-  if (p.reason?.includes('视线')) return p.reason;
-  if (p.reason?.includes('禁手')) return '近战禁手';
-  if (p.reason?.includes('净域')) return '常世净域无敌';
-  return '超出移动与射程';
+  const p = ctx.value?.preview;
+  return p && !p.valid ? getBlockedAttackLabel(p) : '';
 });
 </script>
 
@@ -144,7 +138,7 @@ const blockedLabel = computed(() => {
 
     <!-- 常规远程 / 近战交锋浮标 -->
     <div
-      v-else-if="ctx"
+      v-else-if="ctx || blockedLabel"
       class="urushi-slip pointer-events-none fixed left-0 top-0 z-50 flex items-center gap-2 px-2.5 py-1.5 will-change-transform"
       :style="tooltipStyle"
     >
@@ -152,7 +146,7 @@ const blockedLabel = computed(() => {
       <span
         class="absolute inset-y-1 left-0 w-[2.5px]"
         :style="{
-          backgroundColor: !ctx.preview.valid
+          backgroundColor: !ctx?.preview.valid
             ? '#a83c48'
             : ctx.preview.rangedPenaltyTier === 'eighth'
               ? '#d94873'
@@ -165,7 +159,7 @@ const blockedLabel = computed(() => {
       />
 
       <!-- 可攻击态：仅展示极简图标 + 伤害范围 + 必要时的 1/2 / 1/4 远程衰减印标 -->
-      <template v-if="ctx.preview.valid">
+      <template v-if="ctx?.preview.valid">
         <svg
           v-if="ctx.preview.isRanged"
           viewBox="0 0 16 16"
@@ -211,7 +205,7 @@ const blockedLabel = computed(() => {
         </span>
       </template>
 
-      <!-- 不可直达态：仅极简 4 字提示，绝不铺陈长文本 -->
+      <!-- 攻击受阻时直接显示规则原因 -->
       <span v-else class="font-display pl-0.5 text-[11px] text-[#e09ca5]">
         {{ blockedLabel }}
       </span>

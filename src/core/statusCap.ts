@@ -9,6 +9,7 @@
  *   同步清理对应的 `statusEffects` 旗标或 `unit.modifiers` 与临时赋予特技，绝不遗留幽灵数值！
  */
 
+import { untieBells } from './spells/bellBond';
 import type { BattleState, BattleUnit, StatModifier, UnitStatusEffects } from './types';
 
 export const MAX_UNIT_BUFF_SLOTS = 20;
@@ -45,8 +46,11 @@ const STATUS_FLAG_DETECTORS: Array<{
   key: string;
   label: string;
   isActive: (se: UnitStatusEffects) => boolean;
-  clear: (unit: BattleUnit) => void;
+  clear: (unit: BattleUnit, state?: BattleState) => void;
 }> = [
+  { key: 'bellBond', label: '缘结双铃', isActive: (se) => Boolean(se.bellBond), clear: untieBells },
+  { key: 'yesterdayAnchor', label: '昨日坐标', isActive: (se) => Boolean(se.yesterdayAnchor), clear: (u) => { delete u.statusEffects.yesterdayAnchor; } },
+  { key: 'farewell', label: '亡者谢幕', isActive: (se) => Boolean(se.farewell), clear: (u) => { delete u.statusEffects.farewell; } },
   {
     key: 'stunnedRounds',
     label: '符箓定身',
@@ -130,13 +134,13 @@ const STATUS_FLAG_DETECTORS: Array<{
     key: 'poisonPower',
     label: '铃兰剧毒',
     isActive: (se) => Boolean(se.poisonPower && se.poisonPower > 0),
-    clear: (u) => { u.statusEffects.poisonPower = 0; },
+    clear: (u) => { u.statusEffects.poisonPower = 0; delete u.statusEffects.poisonSourceId; },
   },
   {
     key: 'plaguePower',
     label: '黄泉瘴疫',
     isActive: (se) => Boolean(se.plaguePower && se.plaguePower > 0),
-    clear: (u) => { u.statusEffects.plaguePower = 0; },
+    clear: (u) => { u.statusEffects.plaguePower = 0; delete u.statusEffects.plagueSourceId; },
   },
   {
     key: 'regenPerRound',
@@ -298,7 +302,7 @@ const STATUS_FLAG_DETECTORS: Array<{
     key: 'spellShacklePower',
     label: '咒缚反噬',
     isActive: (se) => Boolean(se.spellShacklePower && se.spellShacklePower > 0),
-    clear: (u) => { u.statusEffects.spellShacklePower = 0; },
+    clear: (u) => { u.statusEffects.spellShacklePower = 0; delete u.statusEffects.spellShackleCasterId; },
   },
   {
     key: 'antiMagic',
@@ -405,6 +409,7 @@ export function upsertUnitModifier(
 export function enforceUnitStatusSlotCap(
   unit: BattleUnit,
   maxSlots = MAX_UNIT_BUFF_SLOTS,
+  state?: BattleState,
 ): string[] {
   const evicted: string[] = [];
   let guard = 0;
@@ -421,7 +426,7 @@ export function enforceUnitStatusSlotCap(
       unit.modifiers = unit.modifiers.filter((m) => m.sourceName !== candidate.key);
     } else {
       const det = STATUS_FLAG_DETECTORS.find((d) => d.key === candidate.key);
-      det?.clear(unit);
+      det?.clear(unit, state);
       if (unit.statusEffects.entryOrder) {
         delete unit.statusEffects.entryOrder[candidate.key];
       }

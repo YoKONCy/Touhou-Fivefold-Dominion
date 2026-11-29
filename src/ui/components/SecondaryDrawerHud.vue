@@ -13,6 +13,7 @@ import {
 import { useBattleStore } from '@ui/battleStore';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
+import RichSemanticText from '@ui/components/RichSemanticText.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 
 const store = useBattleStore();
@@ -122,11 +123,11 @@ const canShowDrawer = computed(() => {
                 : 'border-l-[#52b386] text-[#bcefd4]'
             "
           >
-            {{
-              hero.hasUsedPotionThisRound
+            <RichSemanticText
+              :text="hero.hasUsedPotionThisRound
                 ? '本回合已饮用过秘药，待下回合开始恢复使用。'
-                : '饮用腰带秘药不消耗本巡移动、攻伐或施法权，每名英雄每回合限用 1 次。'
-            }}
+                : '饮用腰带秘药不消耗本巡移动、攻伐或施法权，每名英雄每回合限用 1 次。'"
+            />
           </div>
 
           <button
@@ -151,7 +152,9 @@ const canShowDrawer = computed(() => {
                   ×{{ slot.charges }}
                 </span>
               </div>
-              <p class="mt-1 text-[10.5px] leading-relaxed text-[#b5a894]">{{ def.description }}</p>
+              <p class="mt-1 text-[10.5px] leading-relaxed text-[#b5a894]">
+                <RichSemanticText :text="def.description" />
+              </p>
             </div>
           </button>
         </div>
@@ -170,7 +173,7 @@ const canShowDrawer = computed(() => {
                 class="absolute -left-[10.5px] top-1.5 h-1.5 w-1.5 rotate-45"
                 :class="idx === 0 ? 'bg-[#e04b5a]' : 'bg-[#7d6237]'"
               />
-              {{ line }}
+              <RichSemanticText :text="line" :show-inline-icons="false" />
             </li>
           </ul>
         </div>
@@ -286,7 +289,7 @@ const canShowDrawer = computed(() => {
               </button>
             </div>
             <p class="mt-1.5 text-[10px] leading-relaxed text-[#9e8f7b]">
-              {{ AI_DIFFICULTY_META[store.aiDifficulty].description }}
+              <RichSemanticText :text="AI_DIFFICULTY_META[store.aiDifficulty].description" />
             </p>
           </div>
 

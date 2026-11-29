@@ -29,6 +29,8 @@ export interface StageOverlayHints {
   hoveredUnitId: string | null;
   reachableHexKeys: ReadonlySet<string>;
   attackableUnitIds: ReadonlySet<string>;
+  /** 悬停的敌军因状态限制无法被当前单位主动攻击。 */
+  blockedAttackTargetId?: string;
   attackPreview: AttackPreview | null;
   /** 远程射击或施法悬停时的飞行路径与阻挡点可视化数据 */
   trajectoryPreview: ProjectileTrajectoryPreview | null;
@@ -41,6 +43,7 @@ export interface StageOverlayHints {
   meleeTargetHex: HexCoord | null;
   targetingMode: 'normal' | 'spell_unit' | 'spell_aoe' | 'spell_empty_hex' | 'spell_card_line';
   spellRange: number;
+  mirrorRange?: { origin: BattleUnit; range: number };
   /** 当前选定法术是否无视视线阻挡 */
   spellIgnoreLos: boolean;
   aoeRadius: number;

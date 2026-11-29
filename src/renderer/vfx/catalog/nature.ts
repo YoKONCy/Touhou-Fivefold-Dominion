@@ -1,10 +1,34 @@
 /**
- * 自然派系法术 VFX 编排表（32 术，全 16 种式神召请按物种元素完全一对一差异化！）
+ * 自然派系常规法术与双修恶魔召唤的特效编排
  */
 
+import { DEATH_SPELL_VFX_CATALOG } from './death';
 import type { SpellVfxChoreography } from './types';
 
 export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  nature_summon_imp: {
+    casterFx: 'spawn_portal', casterPalette: 'scarlet_moon',
+    impactFx: 'mana_siphon_vortex', impactPalette: 'death_nether',
+    sound: 'spell_buff', shake: 2,
+  },
+  nature_summon_cerberus: {
+    casterFx: 'spawn_portal', casterPalette: 'hell_inferno',
+    impactFx: 'feather_burst', impactPalette: 'black_void',
+    secondaryFx: 'fire_ring', secondaryPalette: 'hell_inferno',
+    sound: 'move_fly_whoosh', shake: 3,
+  },
+  nature_summon_ice_demon: DEATH_SPELL_VFX_CATALOG.death_summon_ice_demon,
+  nature_summon_venom_spawn: {
+    casterFx: 'spawn_portal', casterPalette: 'death_nether',
+    impactFx: 'poison_cloud', impactPalette: 'yomi_plague',
+    sound: 'spell_debuff', shake: 3,
+  },
+  nature_summon_devil: {
+    casterFx: 'spawn_portal', casterPalette: 'black_void',
+    travel: 'teleport_rift',
+    impactFx: 'abyss_gap_rift', impactPalette: 'scarlet_moon',
+    sound: 'spell_aoe', shake: 5,
+  },
   nature_pathfinding: {
     casterFx: 'summon_flora_bloom', casterPalette: 'nature_emerald',
     impactFx: 'spore_burst', impactPalette: 'nature_emerald',

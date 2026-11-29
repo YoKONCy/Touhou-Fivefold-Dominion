@@ -59,6 +59,7 @@ import {
 } from './terrainAndTrajectory';
 import { advanceTurn } from './turnFlow';
 import { consumeActiveUnitTurn, syncMidRoundMorale } from './turnQueue';
+import { getPeaceRestriction } from './actionRestrictions';
 import type { CombatContentCatalog } from './types';
 
 /** 唯一入口：执行任意确定性战斗指令，返回校验结果与结构化演出事件流 */
@@ -105,7 +106,7 @@ export function dispatchCombatCommand(
         ? `✦ ${unit.name} 瞬移至 (${command.to.q}, ${command.to.r})。`
         : `${unit.name} 移动至 (${command.to.q}, ${command.to.r})。`,
     );
-    consumeActiveUnitTurn(state, unit);
+    consumeActiveUnitTurn(state, unit, events);
     advanceTurn(state, catalog, events);
     return { ok: true, events };
   }
@@ -127,8 +128,8 @@ export function dispatchCombatCommand(
       getUnitMinDistance,
       findUnitAtHex,
       checkSpellLineOfSight,
-      applyDamageToUnit,
-      applyBonusKills,
+      applyDamageToUnit: (s, target, damage, data, out, source) => applyDamageToUnit(s, target, damage, data, out, true, 'magic', source),
+      applyBonusKills: (s, target, count, out) => applyBonusKills(s, target, count, out, undefined, unit, catalog),
       grantGrazeReward,
       handlePostKillRewards,
       consumeActiveUnitTurn,
@@ -170,7 +171,7 @@ export function dispatchCombatCommand(
     unit.isDefending = true;
     state.actionLog.push(`${unit.name} 进入防御姿态（护甲 +35%）。`);
     events.push({ type: 'UNIT_DEFENDING', unitId: unit.id });
-    consumeActiveUnitTurn(state, unit);
+    consumeActiveUnitTurn(state, unit, events);
     advanceTurn(state, catalog, events);
     return { ok: true, events };
   }
@@ -219,7 +220,7 @@ function executeAreaRangedCommand(
       1,
     );
     if (!strike.blocked) {
-      strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical');
+      strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical', unit);
       if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog);
       if (victim.side !== unit.side) {
         handlePostKillRewards(state, unit, victim, strike.kills);
@@ -258,7 +259,7 @@ function executeAreaRangedCommand(
   });
 
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit);
+  consumeActiveUnitTurn(state, unit, events);
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }
@@ -305,7 +306,7 @@ export function performAttackResolution(
   ) => {
     if (strike.blocked) return;
 
-    strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical');
+    strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical', striker);
     if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog);
     handlePostKillRewards(state, striker, victim, strike.kills);
     resolveStoneGazeOnHit(state, striker, victim, strike, catalog, events, strikerCountOverride);
@@ -330,14 +331,15 @@ export function performAttackResolution(
     ) {
       const pDmg = computePoisonAttackDamage(striker, victim, state, catalog, strikerCountOverride);
       if (pDmg > 0) {
-        const pKills = applyDamageToUnit(state, victim, pDmg, catalog, events, true, 'magic');
+        const pKills = applyDamageToUnit(state, victim, pDmg, catalog, events, true, 'magic', striker);
         strike.poisonInstantDamage = pDmg;
         strike.poisonInstantKills = pKills;
         handlePostKillRewards(state, striker, victim, pKills);
         if (victim.status === 'alive') {
+          if (pDmg >= (victim.statusEffects.poisonPower ?? 0)) victim.statusEffects.poisonSourceId = striker.id;
           victim.statusEffects.poisonPower = Math.max(victim.statusEffects.poisonPower ?? 0, pDmg);
           markStatusEffectOrder(victim, state, 'poisonPower');
-          enforceUnitStatusSlotCap(victim);
+          enforceUnitStatusSlotCap(victim, undefined, state);
         }
         if (!strike.appliedStatus) strike.appliedStatus = 'poisoned';
         state.actionLog.push(
@@ -356,7 +358,7 @@ export function performAttackResolution(
     ) {
       const lDmg = computeLightningStrikeDamage(striker, victim, state, catalog, strikerCountOverride);
       if (lDmg > 0) {
-        const lKills = applyDamageToUnit(state, victim, lDmg, catalog, events, true, 'magic');
+        const lKills = applyDamageToUnit(state, victim, lDmg, catalog, events, true, 'magic', striker);
         strike.lightningDamage = lDmg;
         strike.lightningKills = lKills;
         strike.secondaryHits = strike.secondaryHits ?? [];
@@ -390,7 +392,7 @@ export function performAttackResolution(
         remainingRounds: 3,
         spellPolarity: 'negative',
       });
-      enforceUnitStatusSlotCap(victim);
+      enforceUnitStatusSlotCap(victim, undefined, state);
       state.actionLog.push(`💀 ${striker.name} 的王者威压震撼 ${victim.name}，令其士气骤降至最低 -10（持续 3 回合）！`);
     }
     resolveFireShield(state, striker, victim, strike, catalog, events);
@@ -403,7 +405,7 @@ export function performAttackResolution(
           : 0;
       if (mirrorRatio > 0) {
         const refDmg = Math.max(1, Math.round(strike.damage * mirrorRatio));
-        const refKills = applyDamageToUnit(state, striker, refDmg, catalog, events, true, 'magic');
+        const refKills = applyDamageToUnit(state, striker, refDmg, catalog, events, true, 'magic', victim);
         strike.secondaryHits = strike.secondaryHits ?? [];
         strike.secondaryHits.push({
           targetId: striker.id,
@@ -701,7 +703,7 @@ function executeAttackCommand(
 
   performAttackResolution(state, unit, target, preview, catalog, events);
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit);
+  consumeActiveUnitTurn(state, unit, events);
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }
@@ -720,8 +722,9 @@ function executeSpellCardCommand(
   if (unit.kind !== 'hero' || !unit.signatureSpellCardId) {
     return { ok: false, error: '该单位没有专属符卡', events: [] };
   }
-  if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) {
-    return { ok: false, error: '受「镇魂神乐」安抚，当前无法宣言符卡', events: [] };
+  const peace = getPeaceRestriction(unit);
+  if (peace) {
+    return { ok: false, error: peace.reason, events: [] };
   }
   const card = catalog.spellCards[unit.signatureSpellCardId];
   if (!card) return { ok: false, error: '符卡数据缺失', events: [] };
@@ -802,7 +805,6 @@ function executeSpellCardCommand(
       if (cStats.grazeChance > 0 && nextRandom(state.rng) < cStats.grazeChance * 0.65) {
         grazed = true;
         dmg *= 0.75;
-        grantGrazeReward(state, candidate, 4, catalog);
       }
       const finalDmg = Math.max(1, Math.round(dmg));
       const kills = applyDamageToUnit(
@@ -812,8 +814,9 @@ function executeSpellCardCommand(
         catalog,
         events,
         true,
-        isMightPhysicalCard ? 'physical' : 'magic',
+        isMightPhysicalCard ? 'physical' : 'magic', unit,
       );
+      if (grazed) grantGrazeReward(state, candidate, 4, catalog);
       damageMap[candidate.id] = { damage: finalDmg, kills, grazed };
       handlePostKillRewards(state, unit, candidate, kills);
     }
@@ -875,7 +878,7 @@ function executeSpellCardCommand(
   });
 
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit);
+  consumeActiveUnitTurn(state, unit, events);
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }
@@ -935,7 +938,7 @@ function executePotionCommand(
       remainingRounds: 2,
       spellPolarity: 'positive',
     });
-    enforceUnitStatusSlotCap(unit);
+    enforceUnitStatusSlotCap(unit, undefined, state);
     summary = `防御 +${scaledPower}%、擦弹 +15% (2回合)`;
   }
 

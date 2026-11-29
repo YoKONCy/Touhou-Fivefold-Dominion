@@ -40,6 +40,16 @@ function drawWardShield(p: SpellIconPainter, rim: string, fill: string, core: st
 }
 
 export const LIFE_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  life_bell_bond: (p) => {
+    p.line(5, 10, 10, 4, '#d84961', 2);
+    p.line(10, 4, 18, 9, '#e86479', 2);
+    for (const [x, y] of [[6, 13], [17, 12]]) {
+      p.circle(x, y, 4, '#f0b84d');
+      p.hline(x - 4, y + 2, 9, '#ffdf81');
+      p.vline(x, y + 2, 3, '#825135');
+      p.px(x - 1, y - 2, '#fff6b4');
+    }
+  },
   // 1. 愈符「灵札止痛」Bind Wound：交叉白布绷带 + 中央赤红灵札 + 翠绿止痛微光
   life_bind_wound: (p) => {
     p.glow(11.5, 11.5, 8, '#5ee69c', 0.45);

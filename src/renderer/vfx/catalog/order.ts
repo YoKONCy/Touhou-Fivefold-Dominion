@@ -5,6 +5,14 @@
 import type { SpellVfxChoreography } from './types';
 
 export const ORDER_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  order_yesterday_anchor: {
+    casterFx: 'lunar_astrolabe_fx', casterPalette: 'order_lunar',
+    impactFx: 'hologram', impactPalette: 'mirage_prism', sound: 'spell_buff', shake: 1.5,
+  },
+  order_rift_mirror: {
+    casterFx: 'abyss_gap_rift', casterPalette: 'gap_violet',
+    impactFx: 'mirror_prism_shatter', impactPalette: 'mirage_prism', sound: 'spell_buff', shake: 1.5,
+  },
   order_blur: {
     casterFx: 'mirage_clone_split', casterPalette: 'mirage_prism',
     impactFx: 'hologram', impactPalette: 'mirage_prism',

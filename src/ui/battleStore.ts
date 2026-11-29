@@ -16,6 +16,7 @@ import {
   type AiDifficulty,
 } from '@ai/tacticalAi';
 import { soundEngine, type AudioSettings, type BgmPlaybackState } from '@audio/index';
+import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel } from '@core/combat/actionRestrictions';
 import {
   AREA_RANGED_RADIUS,
   canModifyHeroClassOrBuild,
@@ -187,6 +188,11 @@ export const useBattleStore = defineStore('battle', () => {
     return battleState.value.controllers[u.side] === 'human';
   });
 
+  const activePeaceRestriction = computed(() => {
+    void stateVersion.value;
+    return activeUnit.value ? getPeaceRestriction(activeUnit.value) : null;
+  });
+
   /** 当前行动单位是否具备「远程 / 近战」切换前提（有远程且没有被近战禁手） */
   const canToggleAttackMode = computed(() => {
     void stateVersion.value;
@@ -206,7 +212,7 @@ export const useBattleStore = defineStore('battle', () => {
     void stateVersion.value;
     if (!canToggleAttackMode.value || !activeUnit.value) return null;
     const u = activeUnit.value;
-    if (u.abilities.noRanged) return '远程禁手中，仅可近战';
+    if (u.abilities.noRanged) return `「${getRangedSealLabel(u)}」封锁远程射击，仅可近战`;
     if (!u.abilities.unlimitedShots && u.ammo <= 0) return '弹药已耗尽，仅可近战';
     if (isEngagedInMelee(battleState.value, u)) return '敌军贴身接战，仅可近战';
     return null;
@@ -231,6 +237,7 @@ export const useBattleStore = defineStore('battle', () => {
         battleState.value.phase === 'active' &&
         u.abilities.areaRanged &&
         u.abilities.ranged &&
+        !activePeaceRestriction.value &&
         !rangedBlockedReason.value,
     );
   });
@@ -249,7 +256,7 @@ export const useBattleStore = defineStore('battle', () => {
 
     const standing = findUnitAtHex(st, hex, false);
     if (standing) {
-      if (standing.side === act.side || standing.statusEffects?.sanctuary) return false;
+      if (standing.side === act.side || getAttackStatusRestriction(st, act, standing, TOUHOU_CATALOG)) return false;
       const areaCap = checkAreaRangedCapability(st, act, hex, TOUHOU_CATALOG);
       if (areaCap.canRanged) return true;
       // 视线被遮挡且近战也可走过去劈砍时，让位于常规近战走位；否则展示红色远程受阻诊断
@@ -615,7 +622,15 @@ export const useBattleStore = defineStore('battle', () => {
     const st = battleState.value;
     const act = activeUnit.value;
 
-    // 0. 掷山大力鬼瞄空投岩态（含常规远程悬停敌军或敌人附近超距空地）
+    if (isTargeting && activePeaceRestriction.value) {
+      const peace = activePeaceRestriction.value;
+      return {
+        mode: 'blocked', title: peace.label, detail: peace.reason, badgeTone: 'danger',
+        canConfirm: false, confirmLabel: '行动受限', inspectUnitId: act?.id ?? null,
+        approachCount: 0, approachIndex: 0, isTargeting: true,
+      };
+    }
+    // 掷山大力鬼瞄空投岩态，含常规远程悬停敌军或敌人附近超距空地。
     if ((areaRangedAimMode.value || hoverAreaRangedPreview.value) && act && isHumanTurn.value) {
       const areaPrev = hoverAreaRangedPreview.value;
       if (previewHex && areaPrev) {
@@ -795,7 +810,7 @@ export const useBattleStore = defineStore('battle', () => {
         mode: 'blocked',
         title: atk.defender.name,
         detail: p.reason ?? '目标暂不可攻击',
-        badgeText: '无法命中',
+        badgeText: p.blockedLabel ?? '攻击受阻',
         badgeTone: 'danger',
         canConfirm: false,
         confirmLabel: '无法攻击',
@@ -998,6 +1013,17 @@ export const useBattleStore = defineStore('battle', () => {
     }
   }
 
+  function refreshAfterSkillChange(): void {
+    soundEngine.play('ui_click');
+    stateVersion.value += 1;
+    stageRef?.syncState(battleState.value);
+    if (selectedSpellId.value && !activeUnit.value?.knownSpellIds.includes(selectedSpellId.value)) {
+      clearTargeting();
+    } else {
+      refreshStageOverlay();
+    }
+  }
+
   /** 战前整备 / 战斗场景外：调整英雄主技能阶位（0~5） */
   function adjustHeroPrimarySkill(heroId: string, skillId: PrimarySkillId, rank: SkillRank): void {
     const res = setHeroPrimarySkillRank(battleState.value, heroId, skillId, rank, TOUHOU_CATALOG);
@@ -1006,10 +1032,7 @@ export const useBattleStore = defineStore('battle', () => {
       showToast(res.error ?? '当前无法调整主技能');
       return;
     }
-    soundEngine.play('ui_click');
-    stateVersion.value += 1;
-    stageRef?.syncState(battleState.value);
-    refreshStageOverlay();
+    refreshAfterSkillChange();
   }
 
   /** 战前整备 / 战斗场景外：调整英雄二级子技能阶位（0~5） */
@@ -1020,10 +1043,7 @@ export const useBattleStore = defineStore('battle', () => {
       showToast(res.error ?? '未满足子技能前置条件');
       return;
     }
-    soundEngine.play('ui_click');
-    stateVersion.value += 1;
-    stageRef?.syncState(battleState.value);
-    refreshStageOverlay();
+    refreshAfterSkillChange();
   }
 
   /** 战斗场景外自由切换英雄已满足条件的进阶组合职业 */
@@ -1171,7 +1191,11 @@ export const useBattleStore = defineStore('battle', () => {
 
   /** 切换掷山大力鬼的「飞石轰击 · 瞄空投岩」模式 */
   function toggleAreaRangedAimMode(): void {
-    if (!canAreaRangedAim.value || isAnimating.value) return;
+    if (activePeaceRestriction.value && !areaRangedAimMode.value) {
+      showToast(activePeaceRestriction.value.reason);
+      return;
+    }
+    if ((!canAreaRangedAim.value && !areaRangedAimMode.value) || isAnimating.value) return;
     areaRangedAimMode.value = !areaRangedAimMode.value;
     if (areaRangedAimMode.value) {
       forceMeleeMode.value = false;
@@ -1190,6 +1214,10 @@ export const useBattleStore = defineStore('battle', () => {
   /** 在远程与近战模式之间切换（仅当前单位具备远程且未被近战禁手时可用） */
   function toggleAttackMode(): void {
     if (!canToggleAttackMode.value || isAnimating.value) return;
+    if (activePeaceRestriction.value) {
+      showToast(activePeaceRestriction.value.reason);
+      return;
+    }
     if (rangedBlockedReason.value) {
       soundEngine.play('ui_blocked');
       showToast(rangedBlockedReason.value);
@@ -1564,6 +1592,14 @@ export const useBattleStore = defineStore('battle', () => {
       return;
     }
 
+    if ((selectedSpellId.value || declaringSpellCard.value || areaRangedAimMode.value) && activePeaceRestriction.value) {
+      const reason = activePeaceRestriction.value.reason;
+      clearTargeting();
+      soundEngine.play('ui_blocked');
+      showToast(reason);
+      return;
+    }
+
     if (declaringSpellCard.value) {
       if (getUnitOccupiedHexes(act).some((h) => hexEquals(h, hex))) {
         clearTargeting();
@@ -1636,6 +1672,12 @@ export const useBattleStore = defineStore('battle', () => {
           });
         }
       } else if (spell.targetType === 'ally_to_ally') {
+        const hint = computeHoverSpellContext({ state: st, activeUnit: act, spell, hoveredHex: hex, pendingSpellFirstUnitId: pendingSpellFirstUnitId.value });
+        if (hint && !hint.canCast) {
+          soundEngine.play('ui_blocked');
+          showToast(hint.reason ?? hint.shortLabel);
+          return;
+        }
         if (!pendingSpellFirstUnitId.value) {
           if (clickedAliveUnit && clickedAliveUnit.side === act.side && !clickedAliveUnit.abilities.magicImmune) {
             if (spell.specialEffect === 'sacrifice' && clickedAliveUnit.kind === 'hero') {
@@ -1648,7 +1690,9 @@ export const useBattleStore = defineStore('battle', () => {
             showToast(
               spell.specialEffect === 'sacrifice'
                 ? `【第2步】已选定献祭 ${clickedAliveUnit.name}，请点击要复生的另一名友军！`
-                : `【第2步】已选定 ${clickedAliveUnit.name} 为替身雏偶，请点击要庇护的友军！`,
+                : spell.specialEffect === 'bell_bond'
+                  ? `已为${clickedAliveUnit.name}选好第一枚铃，请选择另一名活体友军`
+                  : `【第2步】已选定 ${clickedAliveUnit.name} 为替身雏偶，请点击要庇护的友军！`,
             );
             refreshStageOverlay();
           } else {
@@ -1738,11 +1782,16 @@ export const useBattleStore = defineStore('battle', () => {
       return;
     }
     const spell = TOUHOU_CATALOG.spells[spellId];
-    if (!spell) return;
+    if (!spell || !act.knownSpellIds.includes(spellId)) return;
 
     if (spell.isAdventureOnly || spell.targetType === 'adventure') {
       soundEngine.play('ui_blocked');
       showToast(`「${spell.name}」为战略大地图术式，战斗棋盘中不可施放`);
+      return;
+    }
+    if (activePeaceRestriction.value) {
+      soundEngine.play('ui_blocked');
+      showToast(activePeaceRestriction.value.reason);
       return;
     }
     const cost = getEffectiveSpellManaCost(battleState.value, act, spell);
@@ -1771,10 +1820,10 @@ export const useBattleStore = defineStore('battle', () => {
         showToast(
           spell.specialEffect === 'sacrifice'
             ? '【第1步】请先选择要献祭的己方兵种'
-            : '【第1步】请先选择代为承伤的替身友军',
+            : spell.specialEffect === 'bell_bond' ? '请选择第一名系铃的活体友军' : '【第1步】请先选择代为承伤的替身友军',
         );
       } else if (spell.targetType === 'hex_empty') {
-        showToast(`请在战场空地选择「${spell.name}」的召唤落点`);
+        showToast(spell.specialEffect === 'rift_mirror' ? '请选择放置折镜的空地' : `请在战场空地选择「${spell.name}」的召唤落点`);
       } else if (spell.targetType === 'corpse_unit') {
         const hintSuffix =
           spell.specialEffect === 'animate_dead' || spell.specialEffect === 'death_call'
@@ -1796,6 +1845,11 @@ export const useBattleStore = defineStore('battle', () => {
     }
     const card = TOUHOU_CATALOG.spellCards[act.signatureSpellCardId];
     if (!card) return;
+    if (activePeaceRestriction.value) {
+      soundEngine.play('ui_blocked');
+      showToast(activePeaceRestriction.value.reason);
+      return;
+    }
     if ((act.mana ?? 0) < card.manaCost) {
       soundEngine.play('ui_blocked');
       showToast(`灵力不足，需要 ${card.manaCost} 点灵力`);
@@ -1930,6 +1984,7 @@ export const useBattleStore = defineStore('battle', () => {
     areaRangedAimMode,
     canAreaRangedAim,
     hoverAreaRangedPreview,
+    activePeaceRestriction,
     forceMeleeMode,
     canToggleAttackMode,
     rangedBlockedReason,

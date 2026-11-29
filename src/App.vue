@@ -7,6 +7,7 @@ import { useBattleStore } from '@ui/battleStore';
 import AttackPreviewTooltip from '@ui/components/AttackPreviewTooltip.vue';
 import OrientationGuard from '@ui/components/OrientationGuard.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
+import RichSemanticText from '@ui/components/RichSemanticText.vue';
 import RightCommandSidebar from '@ui/components/RightCommandSidebar.vue';
 import SecondaryDrawerHud from '@ui/components/SecondaryDrawerHud.vue';
 import SpellbookModal from '@ui/components/SpellbookModal.vue';
@@ -99,7 +100,7 @@ onBeforeUnmount(() => {
           class="urushi-slip font-display pointer-events-none absolute left-1/2 z-40 max-w-[92%] -translate-x-1/2 truncate border-[#cfa75b] px-4 py-1.5 text-xs tracking-wider text-[#f5df9e]"
           :class="store.touchActionSummary ? 'bottom-16' : 'bottom-4'"
         >
-          {{ store.toastMessage }}
+          <RichSemanticText :text="store.toastMessage" :show-inline-icons="false" />
         </div>
       </transition>
     </div>
@@ -158,7 +159,7 @@ onBeforeUnmount(() => {
             <div v-for="(cap, idx) in store.battleState.capturedSpellCards" :key="idx">
               <span class="th-hanko-outline mr-1.5 px-1 py-0.5 text-[9px]">收</span>
               <span class="font-display">{{ cap.spellCardName }}</span>
-              <span class="text-[#cabba2]"> — {{ cap.bonusText }}</span>
+              <span class="text-[#cabba2]"> — <RichSemanticText :text="cap.bonusText" /></span>
             </div>
           </div>
 

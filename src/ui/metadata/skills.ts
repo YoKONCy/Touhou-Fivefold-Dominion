@@ -21,7 +21,7 @@ export const PRIMARY_SKILL_META: Record<
     short: '格斗',
     icon: 'combat',
     color: '#ff7888',
-    desc: '提升英雄个人防卫能力至最高 100%，下辖近战、射击与魔抗三大个人战斗专精。',
+    desc: '英雄防御力最高提升 100%，擦弹率最多增加 28 个百分点。下辖近战、射击与魔抗三项专精。',
   },
   scouting: {
     name: '侦查',
@@ -70,7 +70,7 @@ export const PRIMARY_SKILL_META: Record<
     short: '自然',
     icon: 'nature_magic',
     color: ALIGNMENT_META.nature.themeColor,
-    desc: '掌控自然系生灵召唤、冥想回蓝与草药回复，下辖草药、冥想与召唤。',
+    desc: '掌控自然系生灵召唤，下辖草药、冥想与召唤。与死亡系恶魔学双修可逐阶解锁恶魔召唤。',
   },
 };
 

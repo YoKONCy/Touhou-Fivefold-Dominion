@@ -6,6 +6,7 @@ import { isImmuneToLivingHeal, isUndeadUnit } from '../creatureTypes';
 import { getHexRange, hexDistance, hexKey } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
+import { untieBells } from './bellBond';
 import {
   canPlaceFootprintAt,
   computeAndApplySpellDamage,
@@ -62,6 +63,22 @@ export function executeAllyToAllySpell(ctx: SpellCastContext): SpellBranchOutcom
   }
   ctx.targetHex = second.pos;
   ctx.affectedUnitIds.push(first.id, second.id);
+  if (eff === 'bell_bond') {
+    if ([first, second].some((u) => isImmuneToLivingHeal(u) || u.statusEffects.sanctuary)) {
+      return { ok: false, error: '缘结双铃需要两名可受治疗且未受圣域庇护的友军', events: [] };
+    }
+    const healing = Math.max(1, Math.round(ctx.calcPower(ctx.spell.healBase!, 0.6)));
+    const lastRound = Math.max(first.statusEffects.bellBond?.lastRound ?? 0, second.statusEffects.bellBond?.lastRound ?? 0);
+    untieBells(first, state);
+    untieBells(second, state);
+    for (const [bearer, partner] of [[first, second], [second, first]]) {
+      bearer.statusEffects.bellBond = { partnerId: partner.id, rounds: ctx.spell.buffDuration!, healing, lastRound };
+      touchStatusFlag(bearer, 'bellBond');
+    }
+    ctx.noteText = '双铃结缘';
+    state.actionLog.push(`${first.name}与${second.name}系上「缘结双铃」，每轮首次擦弹各恢复 ${healing} 生命。`);
+    return null;
+  }
   if (eff === 'martyr') {
     second.statusEffects.martyrProtectedByUnitId = first.id;
     touchStatusFlag(second, 'martyrProtectedByUnitId');
@@ -78,6 +95,9 @@ export function executeAllyToAllySpell(ctx: SpellCastContext): SpellBranchOutcom
   }
   const fStats = computeUnitStats(first, state, catalog);
   const sacrificedHp = (first.count - 1) * fStats.maxHp + first.currentHp;
+  untieBells(first, state);
+  delete first.statusEffects.yesterdayAnchor;
+  delete first.statusEffects.farewell;
   first.count = 0;
   first.currentHp = 0;
   first.status = 'dead';

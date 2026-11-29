@@ -6,6 +6,21 @@
 import type { SpellIconDrawFn } from './spellIconCore';
 
 export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  death_corpse_lantern: (p) => {
+    p.ring(9, 6, 3, '#c8a8c6');
+    p.poly([[5, 8], [13, 8], [14, 16], [9, 20], [4, 16]], '#865374');
+    p.diamond(9, 13, 3, 5, '#ffbbcf');
+    p.ellipse(16, 7, 2, 3, '#df8be4');
+    p.ellipse(20, 6, 2, 3, '#eba9dc');
+    p.line(17, 10, 19, 6, '#5d3b61');
+  },
+  death_farewell: (p) => {
+    p.ring(12, 5, 2, '#ba9a9d');
+    p.poly([[9, 7], [15, 7], [17, 14], [20, 17], [4, 17], [7, 14]], '#a17d97');
+    p.line(9, 8, 7, 15, '#f9d9df');
+    p.hline(4, 17, 17, '#ead0c5');
+    p.circle(12, 19, 2, '#d27f86');
+  },
   // 1. 蚀符「蚀灵消咒」Cancellation：漆紫蚀骨涡流吞噬金色光环
   death_cancellation: (p) => {
     p.glow(11.5, 11.5, 9, '#8c4dff', 0.55);

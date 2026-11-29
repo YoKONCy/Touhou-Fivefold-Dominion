@@ -5,6 +5,14 @@
 import type { SpellCopyEntry } from './types';
 
 export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  death_corpse_lantern: {
+    summary: '引燃可招魂的尸骸，放出冥蝶。',
+    effect: '耗尽一具尸骸的剩余生命池，对其占地周围 1 格内的每支敌军造成死亡魔法伤害。基础伤害等于消耗的残骸生命，受施法威力上限限制。',
+  },
+  death_farewell: {
+    summary: '为一支友军兵队敲响丧钟。',
+    effect: '持续 5 轮。若被敌军全灭，以施法时 30% 的兵力（向上取整）向击杀者作一次跨距离物理还击。护命或重生成功时保留谢幕。',
+  },
   death_cancellation: {
     summary: '以冥雾侵蚀附魔的消咒术。',
     effect: '剥除一名敌军身上的全部有益法术增益。',

@@ -6,6 +6,7 @@ import {
   canIncrementPrimarySkill,
   canIncrementSubSkill,
   clampSkillsToPrerequisites,
+  getDemonSummonRank,
   getPrimarySkillMaxAllowedRank,
   getSubSkillMaxAllowedRank,
   H4_BASE_CLASS_STARTER_BUILDS,
@@ -44,6 +45,16 @@ export function syncHeroDerivedState(
   const normalized = clampSkillsToPrerequisites(hero.skills, hero.subSkills ?? {});
   hero.skills = normalized.skills;
   hero.subSkills = normalized.subSkills;
+
+  // 使用收敛后的阶位更新双修法术，兼顾初始配置、重置模板和两棵技能树的降阶。
+  const demonRank = getDemonSummonRank(hero);
+  const known = new Set(hero.knownSpellIds);
+  for (const spell of Object.values(catalog.spells)) {
+    if (!spell.isDemonSummon) continue;
+    if (spell.level <= demonRank) known.add(spell.id);
+    else known.delete(spell.id);
+  }
+  hero.knownSpellIds = Array.from(known);
 
   const eligible = resolveEligibleAdvancedClasses(hero.skills, hero.subSkills, catalog.advancedClasses);
   if (hero.selectedAdvancedClassId && !eligible.some((c) => c.id === hero.selectedAdvancedClassId)) {
@@ -121,7 +132,7 @@ function syncHeroMagicSpells(hero: BattleUnit, catalog: CombatContentCatalog): v
     const meta = SKILL_TREE_META[mk];
     if (meta.magicSchool && rank > 0) {
       for (const sp of Object.values(catalog.spells)) {
-        if (sp.alignment === meta.magicSchool && sp.level <= rank && !sp.isCreatureOnly) {
+        if (sp.alignment === meta.magicSchool && sp.level <= rank && !sp.isCreatureOnly && !sp.isDemonSummon) {
           known.add(sp.id);
         }
       }

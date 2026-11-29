@@ -5,6 +5,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { applyDamageToUnit } from '@core/combat/damage';
+import { cleanseNegativeEffects } from '@core/h4SpellExecutor';
+import type { CombatCommand } from '@core/types';
 import {
   computeArmyAlignmentMorale,
   getAdjacentMagicAlignments,
@@ -21,6 +24,7 @@ import {
   getTerrainTacticalInfo,
   getUnitOccupiedHexes,
   getUnitReachableMap,
+  previewAreaRangedAttack,
   previewAttack,
 } from '@core/combatEngine';
 import {
@@ -36,7 +40,88 @@ import {
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
 import { buildShrineNightBattleMap, SHRINE_FIELD_PROJECTION } from '@data/definitions';
 import { buildUnitSpecialtyBadges, buildUnitStatusBadges } from '@ui/hudMetadata';
-import { clearMapObstacles, clearRowToPlain, flattenAllMapTiles } from './helpers/testUtils';
+import { castSpellAsUnit, clearMapObstacles, clearRowToPlain, flattenAllMapTiles } from './helpers/testUtils';
+
+describe('法术攻击限制', () => {
+  function createEncounter() {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 0);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles, seed: 812,
+      leftSlots: [{ kind: 'hero', defId: 'hero_reimu', col: 4, row: 10 }],
+      rightSlots: [
+        { kind: 'hero', defId: 'hero_marisa', col: 7, row: 10 },
+        { kind: 'creature', defId: 'might_mountain_thrower', count: 4, col: 8, row: 14 },
+      ],
+      controllers: { left: 'human', right: 'human' },
+    }, TOUHOU_CATALOG);
+    const units = Object.values(state.units);
+    return {
+      state,
+      reimu: units.find((u) => u.defId === 'hero_reimu')!,
+      marisa: units.find((u) => u.defId === 'hero_marisa')!,
+      thrower: units.find((u) => u.defId === 'might_mountain_thrower')!,
+    };
+  }
+
+  it('镇魂期间攻击与施法指令返回同一原因，仍可移动，受伤后立即解除', () => {
+    const { state, reimu, marisa, thrower } = createEncounter();
+    const cast = castSpellAsUnit(state, reimu, { spellId: 'life_song_of_peace', targetUnitId: marisa.id });
+    expect(cast.ok, cast.error).toBe(true);
+    state.activeUnitId = marisa.id;
+    const preview = previewAttack(state, marisa.id, reimu.id, TOUHOU_CATALOG);
+    expect(preview.valid).toBe(false);
+    expect(preview.reason).toContain('镇魂神乐');
+    expect(preview.reason).toContain(`${marisa.statusEffects.songOfPeaceRounds} 回合`);
+    const commands: CombatCommand[] = [
+      { type: 'ATTACK', unitId: marisa.id, targetId: reimu.id },
+      { type: 'ATTACK', unitId: marisa.id, targetId: reimu.id, forceMelee: true },
+      { type: 'CAST_SPELL', unitId: marisa.id, spellId: 'chaos_magic_arrow', targetUnitId: reimu.id },
+      { type: 'DECLARE_SPELL_CARD', unitId: marisa.id, targetHex: reimu.pos },
+    ];
+    for (const command of commands) {
+      expect(dispatchCombatCommand(state, command, TOUHOU_CATALOG)).toMatchObject({ ok: false, error: preview.reason, events: [] });
+    }
+    expect(getUnitReachableMap(state, marisa, TOUHOU_CATALOG).costs.size).toBeGreaterThan(1);
+    applyDamageToUnit(state, marisa, 1, TOUHOU_CATALOG, []);
+    expect(previewAttack(state, marisa.id, reimu.id, TOUHOU_CATALOG).valid).toBe(true);
+
+    thrower.statusEffects.songOfPeaceRounds = 1;
+    state.activeUnitId = thrower.id;
+    const area = previewAreaRangedAttack(state, thrower.id, reimu.pos, TOUHOU_CATALOG);
+    expect(area).toMatchObject({ valid: false, blockedLabel: '镇魂神乐', targets: [] });
+    expect(dispatchCombatCommand(state, { type: 'ATTACK_HEX', unitId: thrower.id, targetHex: reimu.pos }, TOUHOU_CATALOG))
+      .toMatchObject({ ok: false, error: area.reason });
+    cleanseNegativeEffects(thrower);
+    expect(previewAreaRangedAttack(state, thrower.id, reimu.pos, TOUHOU_CATALOG).valid).toBe(true);
+  });
+
+  it('畏惧按双方当前总生命判定，净域仅保护受术目标，禁射仍可近战', () => {
+    const { state, reimu, marisa } = createEncounter();
+    const attack = () => previewAttack(state, marisa.id, reimu.id, TOUHOU_CATALOG);
+    marisa.statusEffects.cowardiceRounds = 2;
+    marisa.currentHp = 50;
+    reimu.currentHp = 51;
+    expect(attack()).toMatchObject({ valid: false, blockedLabel: '畏惧之瞳' });
+    expect(attack().reason).toContain('目标总生命 51 高于自身 50');
+    reimu.currentHp = 50;
+    expect(attack().valid).toBe(true);
+    reimu.statusEffects.sanctuary = true;
+    expect(attack().reason).toContain('常世净域');
+    reimu.statusEffects.sanctuary = false;
+
+    marisa.abilities.noRanged = true;
+    marisa.statusEffects.grantedAbilities = ['noRanged'];
+    const melee = attack();
+    expect(melee).toMatchObject({ valid: true, isRanged: false });
+    expect(melee.rangedBlockReason).toContain('忘却弹幕');
+    marisa.abilities.noMelee = true;
+    expect(attack()).toMatchObject({ valid: false, blockedLabel: '忘却弹幕' });
+    expect(attack().reason).toContain('无法主动近战');
+    cleanseNegativeEffects(marisa);
+    expect(attack()).toMatchObject({ valid: true, isRanged: true });
+  });
+});
 
 describe('HoMM4 五角星 + 圆心力量阵营关系轮', () => {
   it('生命应与死亡、混沌敌对，与秩序、自然结盟', () => {

@@ -3,6 +3,9 @@
  */
 
 import { isImmuneToMorale } from '../creatureTypes';
+import { canPlaceFootprintAt } from '../spells/helpers';
+import { clearBindingsFromSource } from './damage';
+import { hexEquals } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
 import type { BattleState, BattleUnit, CombatEvent } from '../types';
@@ -171,7 +174,22 @@ export function syncMidRoundMorale(
 }
 
 /** 将当前活跃单位标记为已行动并从队列中移除 */
-export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit): void {
+export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[] = []): void {
+  const anchor = unit.statusEffects.yesterdayAnchor;
+  if (anchor && anchor.castCommand !== state.commandSeq) {
+    delete unit.statusEffects.yesterdayAnchor;
+    if (unit.status === 'alive' && !hexEquals(unit.pos, anchor.pos)) {
+      if (canPlaceFootprintAt(state, anchor.pos, unit.footprint, unit.id, unit.abilities.flying)) {
+        const from = unit.pos;
+        unit.pos = { ...anchor.pos };
+        clearBindingsFromSource(state, unit.id);
+        events.push({ type: 'UNIT_MOVED', unitId: unit.id, path: [from, unit.pos] });
+        state.actionLog.push(`${unit.name}沿「昨日坐标」回到原位。`);
+      } else {
+        state.actionLog.push(`「昨日坐标」落点受阻，${unit.name}留在现处。`);
+      }
+    }
+  }
   unit.hasActedThisRound = true;
   state.turnQueue = state.turnQueue.filter((id) => id !== unit.id);
   state.waitQueue = state.waitQueue.filter((id) => id !== unit.id);

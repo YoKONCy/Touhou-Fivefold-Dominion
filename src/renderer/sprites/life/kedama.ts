@@ -1,174 +1,298 @@
 /**
- * 1. 博丽毛玉（T1-A · 符箓定身 + 无限反击）64×72 HD 像素精灵绘谱
- * 高弹性蓬松云朵绒毛团 + 立体琉璃阴阳玉核 + 神社朱红结绳纸垂 + 双灵火
+ * 1. 博丽毛玉 · 毛玉酱小萝莉（T1-A · 符箓定身 + 无限反击）64×72 HD 像素精灵绘谱
+ * 蓬松丁香紫白短卷发 + 俏皮呆毛 + 头顶双侧呆萌「o□o」纯白毛玉团子发包 +
+ * 厚实纯白毛绒大围领与胸前双毛球 + 淡丁香紫毛绒滚边蓬蓬连衣裙 + 纯白毛绒腕套乖巧小手！
  */
 
 import {
+  drawCleanAnimeHair64,
+  drawCleanAnimeSkirt64,
+  drawKawaiiHead64,
   drawSlashArc64,
+  drawSoftChibiArm64,
+  drawStaggeredLegs64,
   SPRITE_PART,
   type HdPixelPainter,
+  type SpritePartId,
 } from '../../hdPixelEngine';
 import type { RigPose, SpriteRigSpec } from '../../voxelSprites';
-import { drawGlossyTaijiOrb64, HD_BASE } from './helpers';
+import { HD_BASE } from './helpers';
+
+/** 绘制一颗毛茸茸的呆萌「o□o」表情纯白毛玉团子（用于头顶双发包与攻击弹射毛玉） */
+function drawCuteKedamaBun64(
+  p: HdPixelPainter,
+  cx: number,
+  cy: number,
+  r: number,
+  faceShiftX = 0,
+  part: SpritePartId = SPRITE_PART.HEADWEAR,
+): void {
+  p.setPart(part);
+  // 蓬松绒球外缘暗影（云朵凹凸感）
+  p.ellipse(cx, cy + 0.5, r + 0.5, r, '#9e94b8');
+  p.ellipse(cx - r * 0.55, cy - r * 0.45, r * 0.55, r * 0.5, '#b5acc9');
+  p.ellipse(cx + r * 0.55, cy - r * 0.45, r * 0.55, r * 0.5, '#b5acc9');
+  p.ellipse(cx - r * 0.5, cy + r * 0.45, r * 0.5, r * 0.45, '#a69dbf');
+  p.ellipse(cx + r * 0.5, cy + r * 0.45, r * 0.5, r * 0.45, '#a69dbf');
+
+  // 蓬松奶白主绒球 + 纯白顶面高光
+  p.ellipse(cx, cy, r - 0.5, r - 0.8, '#f2effa');
+  p.ellipse(cx - 0.5, cy - 0.8, r - 1.4, r - 1.6, '#ffffff');
+  p.hline(Math.round(cx - r * 0.45), Math.round(cy - r * 0.65), Math.max(2, Math.round(r * 0.9)), '#ffffff');
+
+  // 标志性「•□•」可爱呆萌颜文字表情（清晰双圆黑点小眼 + 中间暖橘惊呼小方嘴！）
+  const fx = Math.round(cx + faceShiftX);
+  const fy = Math.round(cy);
+  p.px(fx - 3, fy - 1, '#1e1630');
+  p.px(fx + 3, fy - 1, '#1e1630');
+  p.rect(fx - 1, fy, 3, 3, '#6e261f');
+  p.rect(fx - 1, fy, 2, 2, '#ff8454', true);
+  p.px(fx, fy + 1, '#ffa87a', true);
+}
+
+/** 绘制一圈连贯云朵感纯白毛绒滚边（用于蓬松大围领与裙摆毛边） */
+function drawFluffyTrimArc64(
+  p: HdPixelPainter,
+  pts: Array<[number, number]>,
+  puffR: number,
+  part: (typeof SPRITE_PART)[keyof typeof SPRITE_PART],
+): void {
+  p.setPart(part);
+  for (const [x, y] of pts) {
+    p.ellipse(x, y + 0.8, puffR + 0.3, puffR * 0.88, '#c2bad4');
+  }
+  for (const [x, y] of pts) {
+    p.ellipse(x, y, puffR - 0.2, puffR * 0.8, '#f5f2fa');
+    p.ellipse(x - 0.3, y - 0.4, Math.max(1.0, puffR * 0.58), Math.max(0.9, puffR * 0.5), '#ffffff');
+  }
+}
 
 export const creatureKedamaSpec: SpriteRigSpec = {
   ...HD_BASE,
-  backdropTop: '#10152b',
-  backdropBottom: '#23203b',
-  backdropGlow: '#ff6685',
-  avatarCrop: { x: 12, y: 20, size: 40 },
-  portraitCrop: { x: 6, y: 16, w: 52, h: 52 },
+  backdropTop: '#161530',
+  backdropBottom: '#2d2654',
+  backdropGlow: '#d8c2ff',
+  avatarCrop: { x: 10, y: 4, size: 42 },
+  portraitCrop: { x: 4, y: 2, w: 56, h: 66 },
   hdDraw: (p: HdPixelPainter, pose: RigPose) => {
     const isAtk = pose.state === 'attack';
     const isMove = pose.state === 'move';
     const isHit = pose.state === 'hit';
     const f = pose.frame;
     const phase = pose.phase * Math.PI * 2;
+    const bounce = Math.sin(phase);
 
-    // 富有 Q 弹张力的 Squash & Stretch 挤压拉伸节奏！
-    let bx = Math.round(32 + pose.leanX * 1.15);
-    let bounceY = Math.round(pose.breathY * 1.6);
-    let sqX = 0;
-    let sqY = 0;
-    if (isMove) {
-      // 4 帧 Q 弹弹跳：压扁蓄力 → 高高跃起拉长 → 空中前扑 → 缓冲落地压扁
-      const jumpY = [2, -9, -4, 1][f % 4];
-      bounceY = jumpY;
-      sqX = [2.6, -2.0, -0.8, 2.2][f % 4];
-      sqY = [-2.2, 2.4, 1.0, -1.8][f % 4];
-    } else if (isAtk) {
-      if (f === 0) {
-        bx = 26;
-        bounceY = 3;
-        sqX = -2.4;
-        sqY = 2.6;
-      } else if (f === 1 || f === 2) {
-        // 攻击前冲略微收位，确保前方朱金定身符箓与光弧完整展现零裁边！
-        bx = 32;
-        bounceY = -4;
-        sqX = 2.8;
-        sqY = -2.1;
-      } else {
-        bx = 32;
-        bounceY = 1;
-        sqX = 1.2;
-        sqY = -1.0;
-      }
-    } else if (isHit) {
-      bx = 27;
-      bounceY = 2;
-      sqX = 2.8;
-      sqY = -2.4;
-    } else {
-      sqX = Math.sin(phase) * 0.9;
-      sqY = -sqX * 0.85;
+    const bx = isAtk && (f === 1 || f === 2) ? 27 : isHit ? 26 : Math.round(30 + pose.leanX * 0.85);
+    const by = Math.max(-1, Math.round(pose.breathY * 1.1 - pose.stepLift * 1.1) + (isMove ? -1 : 0));
+    const sway = pose.flutter * 1.5 + bounce * 1.0;
+    const headY = 25 + by;
+
+    // [1] 后景：淡丁香紫白蓬松短卷发后层（微翘小波波头剪影）
+    p.setPart(SPRITE_PART.BACK_HAIR);
+    p.poly(
+      [
+        [bx - 12, headY - 1],
+        [bx + 12, headY - 1],
+        [bx + 14 - sway * 0.3, headY + 8],
+        [bx + 10 - sway * 0.3, headY + 12],
+        [bx - 10 + sway * 0.4, headY + 12],
+        [bx - 14 + sway * 0.4, headY + 8],
+      ],
+      '#8473ad',
+    );
+    p.poly(
+      [
+        [bx - 10, headY],
+        [bx + 10, headY],
+        [bx + 12 - sway * 0.25, headY + 7],
+        [bx - 12 + sway * 0.3, headY + 7],
+      ],
+      '#c7b8eb',
+    );
+    // 两侧俏皮外翘的小碎卷发尖
+    p.poly([[bx - 13, headY + 5], [bx - 16 + Math.round(sway * 0.3), headY + 4], [bx - 12, headY + 9]], '#b5a3de');
+    p.poly([[bx + 13, headY + 5], [bx + 16 - Math.round(sway * 0.3), headY + 4], [bx + 12, headY + 9]], '#d8cdf7');
+
+    // [2] 娇小萝莉白皙小腿 + 淡紫白毛绒小软靴（3/4 俏皮斜错步）
+    drawStaggeredLegs64(p, bx, 53, 66, pose, {
+      sockShadow: '#e6c2b8',
+      sockLight: '#ffe8dc',
+      shoeDark: '#695794',
+      shoeMain: '#b5a1e6',
+      shoeHighlight: '#ffffff',
+      skinColor: '#ffe8dc',
+    });
+
+    // [3] 淡丁香紫 A 字毛绒小连衣裙 + 裙摆整圈云朵感厚实纯白毛绒滚边！
+    drawCleanAnimeSkirt64(p, {
+      waistX: bx,
+      waistY: 40 + by,
+      waistW: 11.2,
+      hemY: 53 + by,
+      hemW: 30,
+      tiltRight: 0.5,
+      archDepth: 2.2,
+      waveLobes: 3.5,
+      waveAmp: 1.2,
+      swayX: -pose.leanX * 0.4 + sway * 0.65,
+      colors: {
+        deep: '#645294',
+        shadow: '#8e7ac2',
+        main: '#b9a5e8',
+        light: '#d6c8fa',
+        highlight: '#ebe3ff',
+      },
+      petticoat: {
+        peekDepth: 1.2,
+        shade: '#d4cee3',
+        main: '#ffffff',
+        highlight: '#ffffff',
+      },
+    });
+    // 沿裙摆边缘一圈蓬松纯白毛绒球滚边（完全还原参考图云朵感厚毛边！）
+    const hemSw = Math.round(sway * 0.45);
+    const hemY = 53 + by;
+    drawFluffyTrimArc64(
+      p,
+      [
+        [bx - 13 + hemSw, hemY],
+        [bx - 9 + hemSw, hemY + 1],
+        [bx - 4 + hemSw, hemY + 1.5],
+        [bx + 1 + hemSw, hemY + 1.5],
+        [bx + 6 + hemSw, hemY + 1],
+        [bx + 11 + hemSw, hemY + 0.5],
+        [bx + 14 + hemSw, hemY - 0.5],
+      ],
+      2.6,
+      SPRITE_PART.SKIRT,
+    );
+
+    // [4] 淡丁香紫无袖连衣裙上身 + 超蓬松纯白毛绒大围领 + 胸前两颗白毛球挂饰！
+    p.setPart(SPRITE_PART.TORSO);
+    p.poly(
+      [
+        [bx - 6.5, 33 + by],
+        [bx + 6.5, 33 + by],
+        [bx + 7, 42 + by],
+        [bx - 7, 42 + by],
+      ],
+      '#9987c4',
+    );
+    p.poly(
+      [
+        [bx - 5.5, 33 + by],
+        [bx + 5.5, 33 + by],
+        [bx + 6, 41 + by],
+        [bx - 6, 41 + by],
+      ],
+      '#cfc1f2',
+    );
+    p.poly(
+      [
+        [bx - 3, 34 + by],
+        [bx + 3, 34 + by],
+        [bx + 3.5, 41 + by],
+        [bx - 3.5, 41 + by],
+      ],
+      '#e8e0ff',
+    );
+
+    // 颈肩超蓬松厚实纯白毛绒大围领（云朵波浪环绕！）
+    drawFluffyTrimArc64(
+      p,
+      [
+        [bx - 8, 33 + by],
+        [bx - 5, 34.5 + by],
+        [bx - 1.5, 35.2 + by],
+        [bx + 2, 35.2 + by],
+        [bx + 5.5, 34.5 + by],
+        [bx + 8, 33 + by],
+      ],
+      2.8,
+      SPRITE_PART.APRON_WAIST,
+    );
+    // 胸前细紫绳垂挂两颗软萌小白毛球！
+    p.setPart(SPRITE_PART.APRON_WAIST);
+    p.vline(bx - 3, 36 + by, 3, '#7b68a6');
+    p.vline(bx + 3, 36 + by, 3, '#7b68a6');
+    p.ellipse(bx - 3, 40 + by, 2.5, 2.4, '#c7bfd9');
+    p.ellipse(bx - 3, 39.6 + by, 1.9, 1.8, '#ffffff');
+    p.ellipse(bx + 3, 40 + by, 2.5, 2.4, '#c7bfd9');
+    p.ellipse(bx + 3, 39.6 + by, 1.9, 1.8, '#ffffff');
+
+    // [5] 娇嫩小臂 + 胖乎乎纯白毛绒手腕套 + 乖巧交叠小手（攻击时向前元气拍出毛玉！）
+    const lHandX = isAtk && (f === 1 || f === 2) ? bx - 5 : bx - 2.5;
+    const lHandY = isAtk && f === 0 ? 37 + by : isAtk && (f === 1 || f === 2) ? 41 + by : 47 + by;
+    p.setPart(SPRITE_PART.BACK_ARM);
+    drawSoftChibiArm64(p, bx - 7, 35 + by, lHandX, lHandY, '#ffe6d9', '#e3b3a6');
+    // 左腕白毛绒腕套
+    p.ellipse(lHandX - 0.8, lHandY - 1.5, 2.9, 2.6, '#c2bad4');
+    p.ellipse(lHandX - 0.8, lHandY - 1.8, 2.2, 1.9, '#ffffff');
+
+    const rHandX = isAtk && (f === 1 || f === 2) ? bx + 13 : isAtk && f === 0 ? bx + 4 : bx + 2.5;
+    const rHandY = isAtk && f === 0 ? 35 + by : isAtk && (f === 1 || f === 2) ? 39 + by : 47 + by;
+    p.setPart(SPRITE_PART.FRONT_ARM);
+    drawSoftChibiArm64(p, bx + 7, 35 + by, rHandX, rHandY, '#ffe6d9', '#e3b3a6');
+    // 右腕白毛绒腕套与乖巧小手
+    p.ellipse(rHandX + 0.5, rHandY - 1.5, 2.9, 2.6, '#c2bad4');
+    p.ellipse(rHandX + 0.5, rHandY - 1.8, 2.2, 1.9, '#ffffff');
+    p.ellipse(Math.round((lHandX + rHandX) * 0.5), Math.min(50 + by, rHandY + 1), 2.3, 1.8, '#ffe6d9');
+    if (isAtk && (f === 1 || f === 2)) {
+      p.ellipse(rHandX + 1.5, rHandY, 2.1, 1.8, '#ffe6d9');
     }
 
-    const cy = 48 + bounceY;
-    const rx = 15.2 + sqX;
-    const ry = 13.6 + sqY;
-    const fl = Math.round(pose.flutter * 1.6);
+    // [6] 软萌无辜小萝莉颜（深紫黑乌亮大眼 + 粉嫩苹果腮红）+ 淡丁香紫白蓬松短卷发！
+    drawKawaiiHead64(p, bx, headY, pose, {
+      skinLight: '#fff8f2',
+      skinMain: '#ffe6d9',
+      skinShade: '#e3b3a6',
+      lashColor: '#261a38',
+      irisDark: '#241838',
+      irisMid: '#594580',
+      irisGlow: '#e8e0ff',
+      blushColor: '#ff9eb5',
+    });
+    drawCleanAnimeHair64(p, bx, headY, {
+      deep: '#7866a3',
+      dark: '#a290cc',
+      mid: '#cfc2f0',
+      light: '#ece6ff',
+      spec: '#ffffff',
+      leftLockLen: 8,
+      rightLockLen: 8,
+      fluff: 1,
+      bobFlare: true,
+      sway,
+    });
 
-    // [1] 背面环绕灵火（后景柔和双色神社狐火）
-    p.setPart(SPRITE_PART.BACK_ACC);
-    const wOff = Math.round(Math.sin(phase) * 3.5);
-    p.ellipse(Math.max(5, bx - 22), cy - 2 + wOff, 3.0, 3.6, '#ff8547', true);
-    p.ellipse(Math.max(5, bx - 22), cy - 3 + wOff, 1.6, 2.0, '#fff4b8', true);
-    p.px(Math.max(5, bx - 22), cy - 4 + wOff, '#ffffff', true);
-
-    // [2] 多层蓬松云朵绒毛团主体（4 阶温润奶油白×淡蓝紫投影 + 8 簇生动蓬翘外绒毛！）
-    p.setPart(SPRITE_PART.TORSO);
-    // 底层冷蓝紫毛底与蓬松边缘毛簇
-    p.ellipse(bx, cy + 1.5, rx, ry, '#8f9bbf');
-    p.ellipse(bx - Math.round(rx * 0.85), cy + 2 + fl, 5.2, 4.4, '#9ba6c9');
-    p.ellipse(bx + Math.round(rx * 0.82), cy + 1 - fl, 5.0, 4.2, '#8b96ba');
-    p.ellipse(bx - Math.round(rx * 0.62), cy - Math.round(ry * 0.65), 5.4, 4.4, '#c7cee3');
-    p.ellipse(bx + Math.round(rx * 0.62), cy - Math.round(ry * 0.6), 5.0, 4.2, '#b8c0db');
-    p.ellipse(bx + Math.round(fl * 0.6), cy - Math.round(ry * 0.92), 6.2, 4.0, '#d8dced');
-    p.ellipse(bx - Math.round(rx * 0.55), cy + Math.round(ry * 0.68), 5.2, 3.6, '#8894b8');
-    p.ellipse(bx + Math.round(rx * 0.55), cy + Math.round(ry * 0.68), 5.0, 3.6, '#7d88ad');
-
-    // 中层柔滑珍珠暖灰白主体
-    p.ellipse(bx - 0.8, cy - 0.5, rx - 1.4, ry - 1.3, '#dcdbe8');
-    p.ellipse(bx - Math.round(rx * 0.78), cy + 1 + fl, 4.0, 3.2, '#e8e6f0');
-    p.ellipse(bx + Math.round(rx * 0.75), cy - fl, 3.8, 3.0, '#d4d4e3');
-    p.ellipse(bx + Math.round(fl * 0.5), cy - Math.round(ry * 0.86), 5.0, 3.0, '#f5f2f7');
-
-    // 上层洁白暖绒受光大集群 + 纯白绒顶高光
-    p.ellipse(bx - 1.5, cy - 2.2, rx - 3.2, ry - 3.0, '#faf7f5');
-    p.ellipse(bx - 3.5, cy - 5.2, rx - 6.8, ry - 6.5, '#ffffff');
-    p.ellipse(bx - Math.round(rx * 0.55), cy - Math.round(ry * 0.55), 3.6, 2.8, '#ffffff');
-    p.hline(bx - 6, cy - Math.round(ry) + 1, 8, '#ffffff');
-
-    // [3] 头顶俏皮「神社注连红绳结 + 迷你白纸垂」（一眼认出是博丽神社的毛玉，超萌！）
+    // [7] 灵魂辨识度：头顶正中俏皮弯弯呆毛 + 左右对称双颗「•□•」呆萌纯白毛玉团子发包！
     p.setPart(SPRITE_PART.HEADWEAR);
-    const knotX = bx - 5;
-    const knotY = cy - Math.round(ry) + 1;
-    p.poly(
-      [
-        [knotX, knotY],
-        [knotX - 6, knotY - 4 + Math.round(fl * 0.4)],
-        [knotX - 7, knotY + 1 + Math.round(fl * 0.4)],
-        [knotX - 2, knotY + 2],
-      ],
-      '#c41639',
-    );
-    p.poly(
-      [
-        [knotX - 1, knotY],
-        [knotX - 5, knotY - 3 + Math.round(fl * 0.4)],
-        [knotX - 5, knotY + Math.round(fl * 0.4)],
-      ],
-      '#ff4d70',
-    );
-    p.poly(
-      [
-        [knotX + 1, knotY],
-        [knotX + 6, knotY - 4 - Math.round(fl * 0.3)],
-        [knotX + 7, knotY + 1 - Math.round(fl * 0.3)],
-        [knotX + 2, knotY + 2],
-      ],
-      '#c41639',
-    );
-    p.poly(
-      [
-        [knotX + 1, knotY],
-        [knotX + 5, knotY - 3 - Math.round(fl * 0.3)],
-        [knotX + 5, knotY - Math.round(fl * 0.3)],
-      ],
-      '#ff6685',
-    );
-    p.rect(knotX - 1, knotY - 1, 3, 3, '#ffe066');
-    // 一小片灵动垂在绒毛旁的迷你白纸垂
-    p.rect(knotX - 6, knotY + 3, 2, 2, '#ffffff');
-    p.rect(knotX - 7, knotY + 5, 2, 2, '#e6dce8');
+    // 顶部俏皮弯翘大呆毛（严格从发冠顶缘 headY-10 起笔，绝不压过额前发丝！）
+    const ahogeTipY = Math.max(4, headY - 17);
+    p.bezierRibbon([bx, headY - 10], [bx - 4 + Math.round(sway * 0.4), headY - 14], [bx + 1 + Math.round(sway * 0.6), ahogeTipY], 2.2, 0.7, '#9e8cc4');
+    p.bezierRibbon([bx, headY - 10], [bx - 3 + Math.round(sway * 0.4), headY - 14], [bx + 1 + Math.round(sway * 0.6), ahogeTipY + 1], 1.1, 0.5, '#f4f0ff');
 
-    // [4] 镶嵌于绒毛团正面的「立体琉璃发光阴阳太极玉核」+ 金玉包边！
-    p.setPart(SPRITE_PART.FACE_FEATURES);
-    const coreX = bx + 2 + Math.round(pose.leanX * 0.4);
-    const coreY = cy - 1;
-    const coreR = isAtk && (f === 1 || f === 2) ? 7.4 : 6.4;
-    // 鎏金镶边托环
-    p.ellipse(coreX, coreY, coreR + 1.3, coreR + 1.3, '#b88021');
-    p.ellipse(coreX - 0.3, coreY - 0.4, coreR + 0.7, coreR + 0.7, '#ffe066', true);
-    // 数学精确光栅化旋转太极核
-    const rot = isAtk ? pose.frame * 0.9 : phase * 0.5;
-    drawGlossyTaijiOrb64(p, coreX, coreY, coreR, rot, true);
+    // 左/右对称两颗圆滚滚呆萌「o□o」纯白毛玉团子！
+    const bunL_X = Math.max(8, bx - 12);
+    const bunL_Y = Math.max(10, headY - 7 + Math.round(bounce * 0.6));
+    const bunR_X = Math.min(55, bx + 12);
+    const bunR_Y = Math.max(10, headY - 7 - Math.round(bounce * 0.5));
+    drawCuteKedamaBun64(p, bunL_X, bunL_Y, 5.8, 0, SPRITE_PART.HEADWEAR);
+    drawCuteKedamaBun64(p, bunR_X, bunR_Y, 5.8, 0, SPRITE_PART.HEADWEAR);
 
-    // [5] 前景伴飞绯红小灵火 + 攻击「符箓定身」爆发朱金封印灵符与星环！
-    p.setPart(SPRITE_PART.GLOW_FX);
-    const rightOrbX = Math.min(59, bx + 21);
-    const rightOrbY = cy - 4 - wOff;
-    p.ellipse(rightOrbX, rightOrbY, 2.8, 3.4, '#ff3366', true);
-    p.ellipse(rightOrbX, rightOrbY - 0.5, 1.5, 1.8, '#ffe6ee', true);
-    p.px(rightOrbX, rightOrbY - 1, '#ffffff', true);
-
+    // [8] 攻击特效：元气弹射出「发光呆萌毛玉撞击团 + 朱金博丽定身符箓光弧！」
     if (isAtk && (f === 1 || f === 2)) {
-      drawSlashArc64(p, bx + 10, cy - 2, 16, 15, -1.1, 1.1, '#ff2452', '#ffe066', '#ffffff');
-      // 飞射而出的迷你发光定身御札（严格位于画布内零裁边！）
-      p.rect(Math.min(54, bx + 17), cy - 11, 4, 6, '#fff8e8', true);
-      p.vline(Math.min(55, bx + 18), cy - 10, 4, '#ff2452', true);
-      p.px(Math.min(57, bx + 20), cy + 6, '#ffe885', true);
+      drawSlashArc64(p, Math.min(46, bx + 13), 39 + by, 11, 14, -1.15, 1.05, '#ff3366', '#ffe066', '#ffffff');
+      drawCuteKedamaBun64(p, Math.min(53, bx + 22), 38 + by, 5.2, 1, SPRITE_PART.WEAPON);
+      p.setPart(SPRITE_PART.GLOW_FX);
+      // 伴随定身特效的小巧发光博丽红白御札
+      p.rect(Math.min(55, bx + 20), 26 + by, 4, 6, '#fff8e8', true);
+      p.vline(Math.min(56, bx + 21), 27 + by, 4, '#ff2452', true);
+      p.px(Math.min(58, bx + 24), 48 + by, '#ffe885', true);
+    } else if (isAtk && f === 0) {
+      p.setPart(SPRITE_PART.GLOW_FX);
+      p.ellipse(bx + 8, 36 + by, 3.2, 3.2, '#ffe066', true);
+      p.px(bx + 8, 36 + by, '#ffffff', true);
     }
   },
 };

@@ -295,7 +295,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'neutral',
     footprint: '1x1',
-    description: '深渊隙间恶魔唤来的 3 阶暗系冰魔少女：天生「寒冰抗性」（免疫冰系法术且寒冰承伤减半），近战命中触发「寒霜冻结」有概率冰封目标 2 回合！',
+    description: '双修英雄或深渊隙间恶魔可召唤的 3 阶暗系冰魔少女。天生「寒冰抗性」，免疫冰系法术且寒冰承伤减半。近战命中时有概率以「寒霜冻结」冰封目标 2 回合。',
     baseStats: {
       attack: 19,
       defense: 18,

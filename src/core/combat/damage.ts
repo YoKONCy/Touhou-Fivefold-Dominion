@@ -21,6 +21,27 @@ import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
 import { getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
+import { rollStrikeDamage, grantGrazeReward } from './strikeEffects';
+import { untieBells } from '../spells/bellBond';
+
+/** 在护命与重生均已结算且目标真正倒下后处理一次性诀别效果。 */
+export function onUnitDefeated(state: BattleState, target: BattleUnit, source: BattleUnit | undefined, catalog: CombatContentCatalog, events: CombatEvent[]): void {
+  untieBells(target, state);
+  delete target.statusEffects.yesterdayAnchor;
+  const farewell = target.statusEffects.farewell;
+  delete target.statusEffects.farewell;
+  if (!farewell || !source || source.side === target.side || source.status !== 'alive' || source.statusEffects.sanctuary) return;
+  const echo = { ...target, count: farewell.count };
+  const strike = rollStrikeDamage(state, echo, source, Boolean(target.abilities.ranged), true, 1, 'clear', 1, catalog);
+  if (!strike.blocked) {
+    strike.kills = applyDamageToUnit(state, source, strike.damage, catalog, events, true, 'physical', target);
+    if (strike.grazed) grantGrazeReward(state, source, strike.grazeManaGain, catalog);
+  }
+  events.push({ type: 'SPELL_CAST', casterId: target.id, spellId: 'death_farewell', spellName: '亡者谢幕',
+    vfxKey: 'soul_rise', targetHex: source.pos, affectedUnitIds: [source.id],
+    damageMap: { [source.id]: { damage: strike.damage, kills: strike.kills, grazed: strike.grazed } } });
+  state.actionLog.push(`「亡者谢幕」令${target.name}以 ${farewell.count} 名兵力向${source.name}还击，造成 ${strike.damage} 点伤害。`);
+}
 
 export { AREA_RANGED_RADIUS, previewAreaRangedAttack, previewAttack } from './attackPreview';
 export {
@@ -500,6 +521,7 @@ export function applyDamageToUnit(
   events: CombatEvent[],
   allowMartyrRedirect = true,
   damageCategory: 'physical' | 'magic' | 'other' = 'other',
+  source?: BattleUnit,
 ): number {
   if (target.status !== 'alive' || damage <= 0) return 0;
 
@@ -507,7 +529,7 @@ export function applyDamageToUnit(
     const martyr = state.units[target.statusEffects.martyrProtectedByUnitId];
     if (martyr && martyr.status === 'alive' && martyr.id !== target.id && martyr.side === target.side) {
       state.actionLog.push(`✝ 「替身雏偶」生效：${martyr.name} 替 ${target.name} 承受了 ${damage} 点伤害！`);
-      return applyDamageToUnit(state, martyr, damage, catalog, events, false, damageCategory);
+      return applyDamageToUnit(state, martyr, damage, catalog, events, false, damageCategory, source);
     }
     target.statusEffects.martyrProtectedByUnitId = undefined;
   }
@@ -663,6 +685,7 @@ export function applyDamageToUnit(
     target.statusEffects.duelTargetUnitId = undefined;
     clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
     clearBindingsFromSource(state, target.id);
+    onUnitDefeated(state, target, source, catalog, events);
     return oldCount;
   }
 

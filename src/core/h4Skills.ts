@@ -26,6 +26,8 @@ export {
   clampSkillsToPrerequisites,
   clampSubSkillsToPrimaries,
   COMBAT_DEFENSE_PCT_BY_RANK,
+  COMBAT_GRAZE_BONUS_BY_RANK,
+  getDemonSummonRank,
   getPrimarySkillMaxAllowedRank,
   getRequiredPrimaryRankForSubRank,
   getSkillTreeTotal,

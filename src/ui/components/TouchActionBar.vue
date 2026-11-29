@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue';
 import { useBattleStore } from '@ui/battleStore';
+import RichSemanticText from '@ui/components/RichSemanticText.vue';
 
 const store = useBattleStore();
 const summary = computed(() => store.touchActionSummary);
@@ -56,8 +57,8 @@ function handleInspect(): void {
               {{ summary.title }}
             </span>
           </div>
-          <div class="font-num mt-0.5 truncate text-[10px] text-[#cbbca6]">
-            {{ summary.detail }}
+          <div class="font-num mt-0.5 text-[10px] text-[#cbbca6]" :class="summary.mode === 'blocked' ? 'leading-snug' : 'truncate'">
+            <RichSemanticText :text="summary.detail" :show-inline-icons="false" />
           </div>
         </div>
 

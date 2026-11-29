@@ -5,6 +5,15 @@
 import type { SpellVfxChoreography } from './types';
 
 export const DEATH_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  death_corpse_lantern: {
+    casterFx: 'soul_rise', casterPalette: 'death_nether',
+    impactFx: 'nether_butterfly_flock', impactPalette: 'saigyou_sakura',
+    perTargetFx: 'nether_butterfly_flock', perTargetPalette: 'dusk_eclipse', sound: 'spell_debuff', shake: 2.4,
+  },
+  death_farewell: {
+    casterFx: 'shrine_bell_ripple', casterPalette: 'bone_pale',
+    impactFx: 'soul_rise', impactPalette: 'death_nether', sound: 'spell_buff', shake: 1.5,
+  },
   death_cancellation: {
     casterFx: 'ink_seal_nullify', casterPalette: 'death_nether',
     travel: 'bolt', travelColor: 0x9c5cff,

@@ -1,11 +1,44 @@
 /**
- * 自然系 Nature 全部 32 个法术（31 H4，含 16 种幻想乡式神/元素召请 + 1 固有术式）专属 24×24 手雕像素图标
+ * 自然系常规法术、固有术式与双修恶魔召唤的 24×24 像素图标
  * 母题：妖怪之山、天狗团扇、磐岩、因幡幸运兔、白蛇、妖虫、古龙、16 种独一无二的妖怪与元素召请徽章！
  */
 
 import type { SpellIconDrawFn } from './spellIconCore';
+import { DEATH_SPELL_ICON_DRAWERS } from './spellIconsDeath';
 
 export const NATURE_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  nature_summon_imp: (p) => {
+    p.glow(12, 12, 8, '#c34e85', 0.5);
+    p.poly([[3, 6], [10, 10], [11, 17], [7, 13], [4, 14]], '#b8486b');
+    p.poly([[20, 6], [13, 10], [12, 17], [16, 13], [19, 14]], '#b8486b');
+    p.diamond(11.5, 12, 3, 4, '#61263c');
+    p.symPx(10, 11, '#ffe099');
+  },
+  nature_summon_cerberus: (p) => {
+    p.glow(12, 12, 9, '#d66339', 0.55);
+    p.poly([[4, 5], [11, 9], [14, 17], [9, 14]], '#963f50');
+    p.poly([[11, 3], [16, 7], [14, 17], [11, 12]], '#ee7950');
+    p.poly([[20, 5], [19, 12], [14, 17], [15, 10]], '#843750');
+    p.ellipse(12, 16, 4, 3, '#32283d');
+    p.line(9, 16, 6, 17, '#efa958');
+    p.px(10, 15, '#fff0ba');
+  },
+  nature_summon_ice_demon: DEATH_SPELL_ICON_DRAWERS.death_summon_ice_demon,
+  nature_summon_venom_spawn: (p) => {
+    p.glow(12, 13, 9, '#74ce68', 0.52);
+    p.poly([[12, 3], [18, 13], [6, 13]], '#74c459');
+    p.ellipse(12, 14, 6, 5, '#74c459');
+    p.ellipse(10, 12, 1.5, 2, '#d6f39a');
+    p.circle(18, 18, 1.5, '#b3ef70');
+  },
+  nature_summon_devil: (p) => {
+    p.glow(12, 12, 9, '#c94e9e', 0.6);
+    p.poly([[4, 3], [7, 7], [11, 9], [9, 12], [5, 9]], '#e9b27c');
+    p.poly([[19, 3], [16, 7], [12, 9], [14, 12], [18, 9]], '#e9b27c');
+    p.diamond(11.5, 13, 7, 7, '#692851');
+    p.ellipse(11.5, 12, 4.5, 2, '#ed7493');
+    p.vline(12, 10, 5, '#321334');
+  },
   // 1. 山符「秘境踏青」Pathfinding（大地图）：青葱山径与和风草鞋足迹
   nature_pathfinding: (p) => {
     p.glow(11.5, 11, 8, '#52e698', 0.45);

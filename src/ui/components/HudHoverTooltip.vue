@@ -11,6 +11,7 @@ import type { HudTooltipPayload } from '@ui/hudMetadata';
 
 const props = withDefaults(
   defineProps<{
+    id?: string;
     payload: HudTooltipPayload | null;
     x: number;
     y: number;
@@ -74,6 +75,9 @@ const tagClass = computed(() => {
   <Teleport to="body">
     <div
       v-if="payload"
+      :id="id"
+      :role="pinned ? 'region' : 'tooltip'"
+      :aria-label="pinned ? payload.title : undefined"
       class="urushi-slip touch-scroll fixed z-[80] max-h-[calc(100dvh-20px)] overflow-y-auto px-3.5 py-2.5 text-[11px]"
       :class="pinned ? 'pointer-events-auto shadow-[0_18px_48px_rgba(0,0,0,0.92)]' : 'pointer-events-none'"
       :style="boxStyle"
@@ -157,7 +161,7 @@ const tagClass = computed(() => {
         v-if="payload.flavor"
         class="mt-2 border-t border-[#99763a]/28 pt-1.5 text-[10px] italic leading-snug text-[#9d8f79]"
       >
-        {{ payload.flavor }}
+        <RichSemanticText :text="payload.flavor" :show-inline-icons="false" />
       </div>
     </div>
   </Teleport>

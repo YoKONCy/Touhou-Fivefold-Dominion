@@ -17,6 +17,11 @@ import {
   previewSpellSummonForecast,
   validateCorpseSpellTarget,
 } from '@core/combatEngine';
+import { previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { createSpellCastPowerContext } from '@core/spells/summonForecast';
+import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
+import { isImmuneToLivingHeal } from '@core/creatureTypes';
+import { getPeaceRestriction } from '@core/combat/actionRestrictions';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
 import {
   getFootprintHexes,
@@ -27,7 +32,7 @@ import {
   type FootprintSize,
   type HexCoord,
 } from '@core/hex';
-import type { BattleState, BattleUnit, SpellDef } from '@core/types';
+import type { AttackPreview, BattleState, BattleUnit, SpellDef } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { STAGE_PROJECTION } from '@renderer/battleStage';
 import type { HoverAttackContext, HoverSpellContext, TacticalCursorState } from './types';
@@ -117,9 +122,17 @@ export function computeHoverSpellContext(params: {
   pendingSpellFirstUnitId: string | null;
 }): HoverSpellContext {
   const { state: st, activeUnit: act, spell, hoveredHex: hex, pendingSpellFirstUnitId } = params;
-  const effRange = getEffectiveSpellRange(st, act, spell);
+  let effRange = getEffectiveSpellRange(st, act, spell);
   const manaCost = getEffectiveSpellManaCost(st, act, spell);
   const casterHexes = getUnitOccupiedHexes(act);
+  const peace = getPeaceRestriction(act);
+  if (peace) {
+    return {
+      spell, caster: act, manaCost, effRange, targetHex: hex,
+      distance: minHexSetDistance(casterHexes, [hex]), targetUnit: findUnitAtHex(st, hex, false),
+      canCast: false, shortLabel: `${peace.label} · 无法施法`, reason: peace.reason, trajectory: null,
+    };
+  }
 
   if (spell.targetType === 'hex_aoe') {
     const distance = minHexSetDistance(casterHexes, [hex]);
@@ -163,9 +176,9 @@ export function computeHoverSpellContext(params: {
       ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, existingSummon ?? undefined)
       : null;
     const reason = outOfRange
-      ? `超出召唤射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）`
+      ? `超出施法射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）`
       : !canDrop
-        ? '该格存在障碍或已被占用，无法降落召唤单位'
+        ? '该格存在障碍或已被占用'
         : undefined;
     const traj = buildSpellTrajectoryPreview(
       st,
@@ -188,7 +201,7 @@ export function computeHoverSpellContext(params: {
       reason,
       shortLabel: canCast
         ? (forecast?.shortLabel ??
-          (existingSummon ? `叠加召唤·${existingSummon.name}` : `召唤·${tmpl?.name ?? spell.name}`))
+          (spell.specialEffect === 'rift_mirror' ? '放置折镜' : existingSummon ? `叠加召唤·${existingSummon.name}` : `召唤·${tmpl?.name ?? spell.name}`))
         : outOfRange
           ? '超出射程'
           : '落点受阻',
@@ -262,6 +275,12 @@ export function computeHoverSpellContext(params: {
     }
     const outOfRange = effRange > 0 && distance > effRange;
     const reason = outOfRange ? `超出施法射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）` : undefined;
+    let lanternDetail: string | undefined;
+    if (!outOfRange && spell.specialEffect === 'corpse_lantern') {
+      const { calcPower } = createSpellCastPowerContext(st, act, spell, TOUHOU_CATALOG);
+      const plan = previewCorpseLantern(st, act, corpse, calcPower(spell.damageBase!, 1), TOUHOU_CATALOG);
+      lanternDetail = `消耗残骸生命 ${plan.available} · 波及敌军 ${plan.targets.length} 队 · 每队基础伤害 ${plan.damage}`;
+    }
     const forecast = !outOfRange
       ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, corpse)
       : null;
@@ -275,8 +294,8 @@ export function computeHoverSpellContext(params: {
       targetUnit: corpse,
       canCast: !outOfRange,
       reason,
-      shortLabel: outOfRange ? '超出射程' : (forecast?.shortLabel ?? `招魂·${corpse.name}`),
-      forecastDetail: forecast?.hoverDetail,
+      shortLabel: outOfRange ? '超出射程' : (forecast?.shortLabel ?? `${spell.specialEffect === 'corpse_lantern' ? '引燃残骸' : '招魂'}·${corpse.name}`),
+      forecastDetail: lanternDetail ?? forecast?.hoverDetail,
       trajectory: buildSpellTrajectoryPreview(st, act, { ...spell, ignoreLos: true }, hex, corpse, effRange),
     };
   }
@@ -370,6 +389,7 @@ export function computeHoverSpellContext(params: {
           t.side === act.side &&
           !t.abilities.magicImmune &&
           !t.statusEffects?.sanctuary &&
+          !(spell.specialEffect === 'bell_bond' && isImmuneToLivingHeal(t)) &&
           !(spell.specialEffect === 'sacrifice' && t.kind === 'hero'),
       );
       if (!validFirst || !t) {
@@ -405,7 +425,7 @@ export function computeHoverSpellContext(params: {
           ? '超出射程'
           : spell.specialEffect === 'sacrifice'
             ? '① 选择献祭友兵'
-            : '① 选择替身友军',
+            : spell.specialEffect === 'bell_bond' ? '① 选择第一位系铃友军' : '① 选择替身友军',
         trajectory: buildSpellTrajectoryPreview(st, act, { ...spell, ignoreLos: true }, hex, t, effRange),
       };
     }
@@ -413,6 +433,7 @@ export function computeHoverSpellContext(params: {
       t &&
         t.side === act.side &&
         t.id !== pendingSpellFirstUnitId &&
+        !(spell.specialEffect === 'bell_bond' && isImmuneToLivingHeal(t)) &&
         !t.abilities.magicImmune &&
         !t.statusEffects?.sanctuary,
     );
@@ -446,7 +467,7 @@ export function computeHoverSpellContext(params: {
         ? '超出射程'
         : spell.specialEffect === 'sacrifice'
           ? '② 选择复生友军'
-          : '② 选择被庇护者',
+          : spell.specialEffect === 'bell_bond' ? '② 选择另一位系铃友军' : '② 选择被庇护者',
       trajectory: buildSpellTrajectoryPreview(st, act, { ...spell, ignoreLos: true }, hex, t, effRange),
     };
   }
@@ -474,11 +495,13 @@ export function computeHoverSpellContext(params: {
     };
   }
 
-  const distance = getUnitMinDistance(act, targetUnit);
+  const origin = getDirectSpellOrigin(st, act, spell, targetUnit);
+  effRange = getEffectiveSpellRange(st, origin, spell);
+  const distance = getUnitMinDistance(origin, targetUnit);
   const validCheck = validateSpellUnitTarget(spell, act, targetUnit, st, TOUHOU_CATALOG, false);
   const outOfRange = effRange > 0 && distance > effRange;
   const losBlocked =
-    !spell.ignoreLos && !checkSpellLineOfSight(st, act, getUnitOccupiedHexes(targetUnit), targetUnit).canCast;
+    !spell.ignoreLos && !checkSpellLineOfSight(st, origin, getUnitOccupiedHexes(targetUnit), targetUnit).canCast;
 
   // 即使目标不合法（如魔免）、超射程或视线被阻挡，只要符合阵营意图就绘制诊断飞行路径，让玩家秒懂原因！
   const matchesSideIntent =
@@ -492,7 +515,7 @@ export function computeHoverSpellContext(params: {
   }
 
   const traj = matchesSideIntent
-    ? buildSpellTrajectoryPreview(st, act, spell, hex, targetUnit, effRange, overrideReason)
+    ? buildSpellTrajectoryPreview(st, origin, spell, hex, targetUnit, effRange, overrideReason)
     : null;
 
   const canCast = validCheck.ok && !outOfRange && !losBlocked;
@@ -506,7 +529,7 @@ export function computeHoverSpellContext(params: {
       ? '超出射程'
       : losBlocked
         ? '视线受阻'
-        : (forecast?.shortLabel ?? spell.name);
+        : (origin !== act ? `折镜直射·${spell.name}` : forecast?.shortLabel ?? spell.name);
 
   return {
     spell,
@@ -522,6 +545,17 @@ export function computeHoverSpellContext(params: {
     forecastDetail: forecast?.hoverDetail,
     trajectory: traj,
   };
+}
+
+/** 光标与浮签共用战斗预览的受阻原因。 */
+export function getBlockedAttackLabel(preview: Pick<AttackPreview, 'blockedLabel' | 'trajectory' | 'reason'>): string {
+  if (preview.blockedLabel) return `${preview.blockedLabel} · 无法攻击`;
+  const trajectory = preview.trajectory;
+  if (trajectory?.blocked && trajectory.blockers.length) {
+    const blocker = trajectory.blockers.find((item) => item.kind !== 'partial_obstacle') ?? trajectory.blockers[0];
+    return `被${blocker.label}阻挡`;
+  }
+  return preview.reason ?? '无法攻击';
 }
 
 /** 计算当前悬停位置对应的 6 态像素战术指针类型、近战指向角度与提示标签 */
@@ -572,6 +606,8 @@ export function computeTacticalCursor(params: {
   }
 
   if (declaringSpellCard && act && isHumanTurn) {
+    const peace = getPeaceRestriction(act);
+    if (peace) return { kind: 'blocked', angleDeg: 0, label: `${peace.label} · 无法宣言` };
     if (getUnitOccupiedHexes(act).some((h) => hexEquals(h, hex))) {
       return { kind: 'blocked', angleDeg: 0 };
     }
@@ -581,7 +617,7 @@ export function computeTacticalCursor(params: {
   if ((areaRangedAimMode || hoverAreaRangedPreview) && act && isHumanTurn) {
     if (!hoverAreaRangedPreview) return { kind: 'ranged', angleDeg: 0, label: '飞石瞄空' };
     if (!hoverAreaRangedPreview.valid) {
-      return { kind: 'blocked', angleDeg: 0, label: '投岩受阻' };
+      return { kind: 'blocked', angleDeg: 0, label: getBlockedAttackLabel(hoverAreaRangedPreview) };
     }
     const tier = hoverAreaRangedPreview.rangedPenaltyTier;
     const tierTag = tier === 'full' ? '' : tier === 'half' ? '1/2·' : tier === 'quarter' ? '1/4·' : '1/8·';
@@ -613,7 +649,7 @@ export function computeTacticalCursor(params: {
     }
     if (hoverAttackContext && hoverAttackContext.isCurrentTurnAttacker) {
       if (!hoverAttackContext.preview.valid) {
-        return { kind: 'blocked', angleDeg: 0, label: '不可攻击' };
+        return { kind: 'blocked', angleDeg: 0, label: getBlockedAttackLabel(hoverAttackContext.preview) };
       }
       if (hoverAttackContext.preview.isRanged) {
         const tier = hoverAttackContext.preview.rangedPenaltyTier;

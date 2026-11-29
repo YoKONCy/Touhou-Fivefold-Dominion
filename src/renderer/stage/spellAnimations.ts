@@ -30,8 +30,9 @@ export async function animateSpellCast(
   const targetPx = hexToPixel(ev.targetHex, STAGE_PROJECTION, tile?.elevation ?? 1);
   const choreo = getSpellVfxChoreography(ev.spellId);
   const casterNode = ctx.unitNodes.get(ev.casterId);
-  const casterX = casterNode?.baseX ?? targetPx.x;
-  const casterY = (casterNode?.baseY ?? targetPx.y) - 14;
+  const origin = ev.originHex && hexToPixel(ev.originHex, STAGE_PROJECTION, state.tiles[hexKey(ev.originHex)]?.elevation ?? 1);
+  const casterX = origin?.x ?? casterNode?.baseX ?? targetPx.x;
+  const casterY = (origin?.y ?? casterNode?.baseY ?? targetPx.y) - 14;
 
   // 阶段 1：施法者转向抬手 + 专属起手阵/蓄力灵光
   if (casterNode) {

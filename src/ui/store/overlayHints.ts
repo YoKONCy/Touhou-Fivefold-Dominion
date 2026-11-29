@@ -13,7 +13,10 @@ import {
   validateCorpseSpellTarget,
   type getUnitReachableMap,
 } from '@core/combatEngine';
+import { getDirectSpellOrigin, getRiftMirrorOrigin } from '@core/combat/terrainAndTrajectory';
+import { isImmuneToLivingHeal } from '@core/creatureTypes';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
+import { getPeaceRestriction } from '@core/combat/actionRestrictions';
 import { hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
 import type { AreaRangedPreview, BattleState, BattleUnit, ProjectileTrajectoryPreview } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
@@ -83,6 +86,9 @@ export function buildBattleOverlayHints(params: {
   };
 
   if (!act || !isHumanTurn || isAnimating || st.phase !== 'active') {
+    return baseEmpty;
+  }
+  if ((selectedSpellId || declaringSpellCard || areaRangedAimMode) && getPeaceRestriction(act)) {
     return baseEmpty;
   }
 
@@ -219,22 +225,27 @@ export function buildBattleOverlayHints(params: {
           if (u.side !== act.side || u.abilities.magicImmune || u.statusEffects?.sanctuary) continue;
           if (effRange > 0 && getUnitMinDistance(act, u) > effRange) continue;
           if (!pendingSpellFirstUnitId && spell.specialEffect === 'sacrifice' && u.kind === 'hero') continue;
+          if (spell.specialEffect === 'bell_bond' && isImmuneToLivingHeal(u)) continue;
           if (pendingSpellFirstUnitId && u.id === pendingSpellFirstUnitId) continue;
           validIds.add(u.id);
           continue;
         }
         if (!validateSpellUnitTarget(spell, act, u, st, TOUHOU_CATALOG, false).ok) continue;
+        const origin = getDirectSpellOrigin(st, act, spell, u);
+        const range = origin === act ? effRange : getEffectiveSpellRange(st, origin, spell);
         if (
-          (effRange <= 0 || getUnitMinDistance(act, u) <= effRange) &&
-          (spell.ignoreLos || checkSpellLineOfSight(st, act, getUnitOccupiedHexes(u), u).canCast)
+          (range <= 0 || getUnitMinDistance(origin, u) <= range) &&
+          (spell.ignoreLos || checkSpellLineOfSight(st, origin, getUnitOccupiedHexes(u), u).canCast)
         ) {
           validIds.add(u.id);
         }
       }
+      const mirror = getRiftMirrorOrigin(st, act, spell);
       return {
         ...baseEmpty,
         targetingMode: 'spell_unit',
         spellRange: effRange,
+        mirrorRange: mirror && { origin: mirror, range: getEffectiveSpellRange(st, mirror, spell) },
         spellIgnoreLos: Boolean(spell.ignoreLos || spell.targetType === 'unit_to_hex' || spell.targetType === 'ally_to_ally'),
         validSpellUnitIds: validIds,
         trajectoryPreview: spellTraj,
@@ -281,6 +292,7 @@ export function buildBattleOverlayHints(params: {
     reachableHexKeys: activeReachableHexKeys,
     attackableUnitIds: activeAttackableUnitIds,
     attackPreview: isActAttacking ? hoverCtx!.preview : null,
+    blockedAttackTargetId: hoverCtx?.isCurrentTurnAttacker && hoverCtx.preview.blockedLabel ? hoverCtx.defender.id : undefined,
     trajectoryPreview: rangedTrajectory,
     movePathPreview,
     meleeCandidateHexes: isActAttacking ? hoverCtx!.candidateApproachHexes : [],

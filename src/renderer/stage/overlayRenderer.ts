@@ -314,6 +314,7 @@ export function computeStaticOverlaySignature(state: BattleState, hints: StageOv
     hints.activeUnitId ?? '',
     hints.targetingMode,
     hints.spellRange,
+    hints.mirrorRange ? hexKey(hints.mirrorRange.origin.pos) : '',
     hints.spellIgnoreLos ? '1' : '0',
     hints.reachableHexKeys.size,
     hints.attackableUnitIds.size,
@@ -330,6 +331,7 @@ export function computeHoverOverlaySignature(staticSig: string, hints: StageOver
     staticSig,
     hints.hoveredHex ? hexKey(hints.hoveredHex) : '',
     hints.hoveredUnitId ?? '',
+    hints.blockedAttackTargetId ?? '',
     hints.meleeApproachHex ? hexKey(hints.meleeApproachHex) : '',
     hints.meleeTargetHex ? hexKey(hints.meleeTargetHex) : '',
     hints.movePathPreview ? hints.movePathPreview.length : 0,
@@ -355,6 +357,15 @@ export function renderStaticOverlay(
   const activeUnit = hints.activeUnitId ? state.units[hints.activeUnitId] : null;
   sg.clear();
 
+  for (const side of ['left', 'right'] as const) {
+    const mirror = state.battleSpellFlags.riftMirrors?.[side];
+    if (mirror) {
+      const color = side === 'left' ? 0xffb1dc : 0x9cdaff;
+      drawHexOn(sg, state, mirror.pos, 0x7769cf, 0.32, color, 0.95, 2);
+      const p = hexToPixel(mirror.pos, STAGE_PROJECTION, state.tiles[hexKey(mirror.pos)]?.elevation ?? 1);
+      sg.poly([p.x, p.y - 9, p.x + 5, p.y, p.x, p.y + 9, p.x - 5, p.y], true).stroke({ color, width: 2 });
+    }
+  }
   // 绘制自然系「流沙陷阱 (Quicksand)」地面警示区
   for (const qk of state.battleSpellFlags?.quicksandHexKeys ?? []) {
     const qTile = state.tiles[qk];
@@ -400,7 +411,9 @@ export function renderStaticOverlay(
       const inRangeCoords: HexCoord[] = [];
       const inRangeSet = new Set<string>();
       for (const tile of Object.values(state.tiles)) {
-        if (minHexSetDistance(casterHexes, [tile]) <= hints.spellRange) {
+        const mirror = hints.mirrorRange;
+        if (minHexSetDistance(casterHexes, [tile]) <= hints.spellRange ||
+          (mirror && minHexSetDistance([mirror.origin.pos], [tile]) <= mirror.range)) {
           inRangeCoords.push(tile);
           inRangeSet.add(hexKey(tile));
         }
@@ -412,10 +425,13 @@ export function renderStaticOverlay(
 
       for (const tile of inRangeCoords) {
         // 仅在非空地召唤且不忽略视线时，将高障碍背后盲区略微压暗以区分射界
-        const isLosBlind =
+        const mirror = hints.mirrorRange;
+        const mirrorCanHit = mirror && minHexSetDistance([mirror.origin.pos], [tile]) <= mirror.range &&
+          (hints.spellIgnoreLos || checkSpellLineOfSight(state, mirror.origin, [tile]).canCast);
+        const isLosBlind = !mirrorCanHit &&
           !isEmpty &&
           !hints.spellIgnoreLos &&
-          !checkSpellLineOfSight(state, activeUnit, [tile]).canCast;
+          (minHexSetDistance(casterHexes, [tile]) > hints.spellRange || !checkSpellLineOfSight(state, activeUnit, [tile]).canCast);
         if (isLosBlind) {
           drawHexOn(sg, state, tile, 0x5c2334, 0.09, 0xa84c63, 0.16, 0.7);
         } else {
@@ -512,7 +528,14 @@ export function renderHoverOverlay(
     }
   }
 
-  if (hints.hoveredHex) {
+  const blockedTarget = hints.blockedAttackTargetId ? state.units[hints.blockedAttackTargetId] : null;
+  if (blockedTarget) {
+    for (const h of getUnitOccupiedHexes(blockedTarget)) {
+      drawHexOn(g, state, h, 0x632631, 0.3, 0xff8293, 0.85, 1.4);
+    }
+    const center = getFootprintCenterPixel(blockedTarget.pos, blockedTarget.footprint, state.tiles);
+    drawBlockedCrossMarker(fg, center.x, center.y);
+  } else if (hints.hoveredHex) {
     if (
       hints.targetingMode === 'normal' &&
       activeUnit &&

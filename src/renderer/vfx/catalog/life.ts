@@ -5,6 +5,11 @@
 import type { SpellVfxChoreography } from './types';
 
 export const LIFE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  life_bell_bond: {
+    casterFx: 'shrine_bell_ripple', casterPalette: 'shrine_gold',
+    perTargetFx: 'shrine_bell_ripple', perTargetPalette: 'celestial_jade',
+    impactFx: 'healing_bloom', impactPalette: 'spring_dew', sound: 'spell_buff', shake: 1.5,
+  },
   life_bind_wound: {
     casterFx: 'spell_charge', casterPalette: 'spring_dew',
     travel: 'ofuda_arc', travelColor: 0x8cf5c4,

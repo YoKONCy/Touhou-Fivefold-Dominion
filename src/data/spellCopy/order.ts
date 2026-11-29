@@ -5,6 +5,14 @@
 import type { SpellCopyEntry } from './types';
 
 export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  order_yesterday_anchor: {
+    summary: '记下友军此刻的位置。',
+    effect: '目标下次主动行动结束后回到记录点。等待、饮药及反击不消耗坐标。若原位无法容纳整个单位，则留在现处，坐标消失。',
+  },
+  order_rift_mirror: {
+    summary: '在空地立起一面全队可用的折镜。',
+    effect: '折镜持续 2 轮。己方的下一道单体直射伤害法术优先从镜面计算射程和视线，成功借镜后镜碎。镜面无法命中时仍可从原位施法。每方同时最多一面。',
+  },
   order_blur: {
     summary: '令身形如蜃气般虚实难辨的幻术。',
     effect: '使一名友军受到的远程伤害降低 35%，并显著提升擦弹闪避率。',

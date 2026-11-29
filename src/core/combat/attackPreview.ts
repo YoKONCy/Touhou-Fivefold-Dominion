@@ -14,6 +14,7 @@ import {
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import type { AreaRangedPreview, AttackPreview, BattleState, BattleUnit } from '../types';
+import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel } from './actionRestrictions';
 import {
   calculateDamageRange,
   canUnitRetaliateThisRound,
@@ -81,20 +82,9 @@ export function previewAttack(
   if (attacker.side === defender.side) {
     return invalid('不可攻击友军');
   }
-  if (defender.statusEffects?.sanctuary) {
-    return invalid('目标隐于「常世净域」，不可被攻击');
-  }
-  if (attacker.statusEffects?.songOfPeaceRounds && attacker.statusEffects.songOfPeaceRounds > 0) {
-    return invalid('受「镇魂神乐」安抚，当前无法发起攻击');
-  }
-  if (attacker.statusEffects?.cowardiceRounds && attacker.statusEffects.cowardiceRounds > 0) {
-    const aS = computeUnitStats(attacker, state, catalog);
-    const dS = computeUnitStats(defender, state, catalog);
-    const atkTotalHp = (attacker.count - 1) * aS.maxHp + attacker.currentHp;
-    const defTotalHp = (defender.count - 1) * dS.maxHp + defender.currentHp;
-    if (defTotalHp > atkTotalHp) {
-      return invalid('受「畏惧之瞳」震慑，不敢攻击总生命更高的敌军');
-    }
+  const restriction = getAttackStatusRestriction(state, attacker, defender, catalog);
+  if (restriction) {
+    return { ...invalid(restriction.reason), blockedLabel: restriction.label };
   }
 
   const rangedCheck = checkRangedCapability(state, attacker, defender, catalog);
@@ -110,11 +100,15 @@ export function previewAttack(
   let movePath: HexCoord[] | undefined;
 
   if (!useRanged) {
+    const rangedSeal = attacker.abilities.noRanged && rangedBlockReason ? getRangedSealLabel(attacker) : undefined;
     if (attacker.abilities.noMelee) {
-      const blockedReason = rangedBlockReason ?? '近战禁手：无法发起近战攻击';
+      const blockedReason = rangedSeal
+        ? `${rangedBlockReason}，该单位也无法主动近战。`
+        : rangedBlockReason ?? '近战禁手：无法发起近战攻击';
       const baseInvalid = invalid(blockedReason);
       return {
         ...baseInvalid,
+        blockedLabel: rangedSeal,
         rangedBlockReason,
         trajectory: rangedTrajectory,
         losStatus: rangedCheck.los.status,
@@ -122,9 +116,10 @@ export function previewAttack(
     }
     const approach = findBestMeleeApproachHex(state, attacker, defender, catalog, preferredMoveTo);
     if (!approach) {
-      const blockedReason = forceMelee
+      let blockedReason = forceMelee
         ? '超出本回合近战移动范围'
         : rangedBlockReason ?? '超出本回合移动与攻击范围';
+      if (rangedSeal) blockedReason += '，本回合近战也无法触及目标。';
       const atkHasAmmoHyp = Boolean(attacker.abilities.unlimitedShots) || attacker.ammo > 0;
       const defHasAmmoHyp = Boolean(defender.abilities.unlimitedShots) || defender.ammo > 0;
       const hypotheticalRanged = Boolean(
@@ -153,6 +148,7 @@ export function previewAttack(
       return {
         valid: false,
         reason: blockedReason,
+        blockedLabel: rangedSeal,
         rangedBlockReason,
         trajectory: rangedTrajectory,
         isRanged: hypotheticalRanged,
@@ -385,8 +381,9 @@ export function previewAreaRangedAttack(
   if (!attacker.abilities.areaRanged) {
     return invalid('该单位不具备「飞石轰击」能力');
   }
-  if (attacker.statusEffects?.songOfPeaceRounds && attacker.statusEffects.songOfPeaceRounds > 0) {
-    return invalid('受「镇魂神乐」安抚，当前无法发起攻击');
+  const peace = getPeaceRestriction(attacker);
+  if (peace) {
+    return { ...invalid(peace.reason), blockedLabel: peace.label };
   }
 
   const areaCheck = checkAreaRangedCapability(state, attacker, targetHex, catalog);

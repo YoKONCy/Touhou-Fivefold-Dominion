@@ -1,10 +1,14 @@
 /**
- * 自然派系法术三段式文案表（32 术）
+ * 自然派系常规法术与双修恶魔召唤的文案
  */
 
+import { DEMON_SUMMON_SPELLS } from '../spells/demonSummons';
 import type { SpellCopyEntry } from './types';
 
 export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  ...Object.fromEntries(DEMON_SUMMON_SPELLS.map((spell) => [
+    spell.id, { summary: spell.summary, effect: spell.description },
+  ])),
   nature_pathfinding: {
     summary: '令军团畅行险峰山林的行军术。',
     effect: '仅限战略大地图使用，消除军团经过崎岖地形时的移动惩罚。',

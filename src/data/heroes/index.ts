@@ -5,6 +5,8 @@
 import type { HeroDefinition } from '@core/types';
 import { ALL_H4_COMBAT_SPELL_IDS, H4_SPELLS } from '../spells';
 
+const HERO_BASE_GRAZE_CHANCE = 0.05;
+
 /** 正统生命系全部战斗法术 ID（供博丽灵梦默认生命派系配置使用） */
 const LIFE_COMBAT_SPELL_IDS: string[] = ALL_H4_COMBAT_SPELL_IDS.filter(
   (id) => H4_SPELLS[id]?.alignment === 'life',
@@ -41,7 +43,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       morale: 2,
       luck: 3,
       magicResistance: 0.16,
-      grazeChance: 0.12,
+      grazeChance: HERO_BASE_GRAZE_CHANCE,
       spellPower: 12,
       maxMana: 62,
     },
@@ -53,7 +55,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     },
     innateTraitIds: ['reimu_floating_maiden'],
     // 正统生命系巫女：默认仅掌握生命派系战斗法术（不跨系全解锁、不加战术光环以免干扰兵种基础数值）
-    knownSpellIds: [...LIFE_COMBAT_SPELL_IDS],
+    knownSpellIds: [...LIFE_COMBAT_SPELL_IDS, 'life_bell_bond'],
     signatureSpellCardId: 'reimu_fantasy_nature',
     initialSkills: {
       life_magic: 5,
@@ -99,7 +101,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       morale: 2,
       luck: 2,
       magicResistance: 0.15,
-      grazeChance: 0.15,
+      grazeChance: HERO_BASE_GRAZE_CHANCE,
       spellPower: 14,
       maxMana: 62,
     },
@@ -170,7 +172,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       morale: 2,
       luck: 2,
       magicResistance: 0.16,
-      grazeChance: 0.14,
+      grazeChance: HERO_BASE_GRAZE_CHANCE,
       spellPower: 14,
       maxMana: 58,
     },
@@ -182,6 +184,9 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     innateTraitIds: ['eirin_lunar_brain'],
     knownSpellIds: [
       'order_magic_fist',
+      'order_yesterday_anchor',
+      'order_rift_mirror',
+      'life_bell_bond',
       'order_blur',
       'order_dispel',
       'order_precision',
@@ -260,7 +265,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       morale: 2,
       luck: 3,
       magicResistance: 0.16,
-      grazeChance: 0.14,
+      grazeChance: HERO_BASE_GRAZE_CHANCE,
       spellPower: 13,
       maxMana: 58,
     },
@@ -297,6 +302,8 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       'death_hand_of_death',
       'death_raise_vampires',
       'death_sacrifice',
+      'death_farewell',
+      'death_corpse_lantern',
       'chaos_magic_arrow',
       'chaos_haste',
       'chaos_bloodlust',
@@ -347,7 +354,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       morale: 3,
       luck: 2,
       magicResistance: 0.15,
-      grazeChance: 0.1,
+      grazeChance: HERO_BASE_GRAZE_CHANCE,
       spellPower: 0,
       maxMana: 0,
     },
@@ -397,7 +404,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       morale: 2,
       luck: 3,
       magicResistance: 0.16,
-      grazeChance: 0.13,
+      grazeChance: HERO_BASE_GRAZE_CHANCE,
       spellPower: 13,
       maxMana: 62,
     },

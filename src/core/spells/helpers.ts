@@ -3,6 +3,7 @@
  */
 
 import type { Alignment } from '../alignment';
+import { untieBells } from './bellBond';
 import type { CombatContentCatalog } from '../combatEngine';
 import {
   DARK_MAGIC_VULNERABILITY_MULT,
@@ -493,6 +494,9 @@ export function validateSpellUnitTarget(
   if (spell.targetType === 'ally_unit' && target.side !== caster.side) {
     return { ok: false, reason: '该术式仅可作用于友军', shortLabel: '仅限友军' };
   }
+  if (eff === 'farewell' && target.kind !== 'creature') {
+    return { ok: false, reason: '亡者谢幕只可施于友军兵队', shortLabel: '仅限兵队' };
+  }
   if (spell.targetType === 'enemy_unit' && target.side === caster.side) {
     return { ok: false, reason: '该术式仅可作用于敌军', shortLabel: '仅限敌军' };
   }
@@ -646,21 +650,24 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.curse) { se.curse = false; removed++; }
   if (se.powerDrain) { se.powerDrain = false; removed++; }
   if (se.magicLeechCasterId) { se.magicLeechCasterId = undefined; removed++; }
-  if (se.spellShacklePower) { se.spellShacklePower = 0; removed++; }
+  if (se.spellShacklePower) { se.spellShacklePower = 0; delete se.spellShackleCasterId; removed++; }
   if (se.grantedAbilities?.includes('noRanged')) {
     target.abilities.noRanged = false;
     se.grantedAbilities = se.grantedAbilities.filter((a) => a !== 'noRanged');
     removed++;
   }
   if (includePoisonAndPlague) {
-    if (se.poisonPower) { se.poisonPower = 0; removed++; }
-    if (se.plaguePower) { se.plaguePower = 0; removed++; }
+    if (se.poisonPower) { se.poisonPower = 0; delete se.poisonSourceId; removed++; }
+    if (se.plaguePower) { se.plaguePower = 0; delete se.plagueSourceId; removed++; }
   }
   return removed;
 }
 
 /** 消除单位身上的全部正面法术效果（魔力消除 Cancellation / 驱散 Dispel） */
-export function cleansePositiveEffects(target: BattleUnit): StatModifier[] {
+export function cleansePositiveEffects(target: BattleUnit, state?: BattleState): StatModifier[] {
+  untieBells(target, state);
+  delete target.statusEffects.farewell;
+  delete target.statusEffects.yesterdayAnchor;
   const stolen: StatModifier[] = [];
   target.modifiers = target.modifiers.filter((m) => {
     if (m.spellPolarity === 'positive') {
@@ -980,10 +987,10 @@ export function computeAndApplySpellDamage(
   if (grazeFactor > 0 && tStats.grazeChance > 0 && nextRandom(state.rng) < tStats.grazeChance * grazeFactor) {
     grazed = true;
     dmg *= 0.75;
-    deps.grantGrazeReward(state, target, 3, catalog);
   }
   const finalDmg = Math.max(1, Math.round(dmg));
-  const kills = deps.applyDamageToUnit(state, target, finalDmg, catalog, events);
+  const kills = deps.applyDamageToUnit(state, target, finalDmg, catalog, events, caster);
+  if (grazed) deps.grantGrazeReward(state, target, 3, catalog);
   deps.handlePostKillRewards(state, caster, target, kills);
   return { damage: finalDmg, kills, grazed };
 }

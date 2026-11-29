@@ -14,6 +14,7 @@ import type { GameDataRegistry } from '@core/modifiers';
 import type { AdvancedClassDef, SpellDef } from '@core/types';
 import { ARTIFACTS, ARTIFACT_SETS } from './items/artifacts';
 import { H4_SPELLS, TOUHOU_EXTRA_SPELLS } from './spells';
+import { DEMON_SUMMON_SPELLS } from './spells/demonSummons';
 
 export { CREATURE_DEFINITIONS } from './factions';
 export { HERO_DEFINITIONS } from './heroes';
@@ -32,8 +33,9 @@ export const GAME_DATA_REGISTRY: GameDataRegistry = {
   artifactSets: ARTIFACT_SETS,
 };
 
-/** 通用五系法术总录（包含全部 142 个 HoMM4 官方五系法术 + 东方专属兵种术式兼容保留） */
+/** 战斗法术总录，包含五系常规法术、双修恶魔召唤与东方专属术式 */
 export const SPELLS: Record<string, SpellDef> = {
   ...H4_SPELLS,
+  ...Object.fromEntries(DEMON_SUMMON_SPELLS.map((spell) => [spell.id, spell])),
   ...TOUHOU_EXTRA_SPELLS,
 };

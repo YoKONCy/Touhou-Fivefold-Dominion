@@ -48,6 +48,25 @@ import { buildSpellTooltipPayload, buildUnitStatusBadges } from '@ui/hudMetadata
 import { castSpellAsUnit, clearMapObstacles } from './helpers/testUtils';
 
 describe('英雄固有特质、双修进阶职业、组合神器套装、药水与符卡收取', () => {
+  it('英雄基础擦弹率为 5%，格斗各阶累计加成仅作用于英雄自身', () => {
+    for (const hero of Object.values(TOUHOU_CATALOG.heroes)) {
+      expect(hero.baseStats.grazeChance, hero.name).toBe(0.05);
+    }
+
+    const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', leftFaction: 'might' });
+    const units = Object.values(state.units);
+    const yuugi = units.find((unit) => unit.defId === 'hero_yuugi')!;
+    const ally = units.find((unit) => unit.side === yuugi.side && unit.kind === 'creature')!;
+    const expectedByRank = [0.05, 0.09, 0.13, 0.17, 0.25, 0.33];
+
+    for (const rank of [5, 4, 3, 2, 1, 0] as const) {
+      const result = setHeroPrimarySkillRank(state, yuugi.id, 'combat', rank, TOUHOU_CATALOG);
+      expect(result.ok, result.error).toBe(true);
+      expect(computeUnitStats(yuugi, state, TOUHOU_CATALOG).grazeChance).toBeCloseTo(expectedByRank[rank], 6);
+      expect(computeUnitStats(ally, state, TOUHOU_CATALOG).grazeChance).toBe(ally.baseStats.grazeChance);
+    }
+  });
+
   it('灵梦与魔理沙应自动激活对应双修进阶职业、组合神器套装与特质属性', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', seed: 100 });
     const reimu = Object.values(state.units).find((u) => u.defId === 'hero_reimu')!;
@@ -73,7 +92,7 @@ describe('英雄固有特质、双修进阶职业、组合神器套装、药水�
     expect(reimu.skills.nature_magic).toBeUndefined();
     expect(reimu.skills.tactics).toBeUndefined();
     expect(marisa.skills.tactics).toBeUndefined();
-    expect(reimu.knownSpellIds.length).toBe(31);
+    expect(reimu.knownSpellIds).toContain('life_bell_bond');
     expect(reimu.knownSpellIds.every((id) => TOUHOU_CATALOG.spells[id]?.alignment === 'life')).toBe(true);
     // 校验战斗 II 型攻防调整（attack=22, defense=21）与初始符卡充能下调（15%）
     expect(TOUHOU_CATALOG.creatures.combat_mk2.baseStats.attack).toBe(22);
@@ -380,8 +399,9 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', seed: 512 });
     const reimu = Object.values(state.units).find((u) => u.defId === 'hero_reimu')!;
     expect(reimu.skills.life_magic).toBe(5);
-    expect(reimu.knownSpellIds).toHaveLength(31);
-    expect(reimu.knownSpellIds.every((id) => H4_SPELLS[id]?.alignment === 'life')).toBe(true);
+    expect([...reimu.knownSpellIds].sort()).toEqual([
+      ...ALL_H4_COMBAT_SPELL_IDS.filter((id) => H4_SPELLS[id].alignment === 'life'), 'life_bell_bond',
+    ].sort());
 
     // 5 个大地图法术即便解锁，在战斗棋盘上也应被优雅拒绝
     reimu.knownSpellIds = [...ALL_H4_SPELL_IDS];

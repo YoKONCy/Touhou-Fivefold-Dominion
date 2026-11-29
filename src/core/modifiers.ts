@@ -9,6 +9,7 @@ import {
   ALL_PRIMARY_SKILL_IDS,
   ALL_SECONDARY_SKILL_IDS,
   COMBAT_DEFENSE_PCT_BY_RANK,
+  COMBAT_GRAZE_BONUS_BY_RANK,
   MAGIC_MANA_BONUS_BY_RANK,
   MAGIC_PRIMARY_SKILL_IDS,
   MAGIC_RESISTANCE_BY_RANK,
@@ -403,7 +404,7 @@ export function collectUnitModifiers(
     const sk = unit.skills;
     const sub = unit.subSkills ?? {};
 
-    // 格斗主技能：个人防卫（+20% / +40% / +60% / +80% / +100% 防御）+ 魔抗（30/50/70/80/100%）
+    // 格斗主技能提升英雄自身的防御力与擦弹率。
     const combatRank = sk.combat ?? 0;
     if (combatRank > 0) {
       list.push({
@@ -412,6 +413,14 @@ export function collectUnitModifiers(
         mode: 'percent',
         value: COMBAT_DEFENSE_PCT_BY_RANK[combatRank] ?? combatRank * 0.2,
         sourceName: `格斗防卫 Lv.${combatRank}`,
+        remainingRounds: null,
+      });
+      list.push({
+        id: 'hero_sk:combat_graze',
+        stat: 'grazeChance',
+        mode: 'flat',
+        value: COMBAT_GRAZE_BONUS_BY_RANK[combatRank],
+        sourceName: `格斗擦弹 Lv.${combatRank}`,
         remainingRounds: null,
       });
     }

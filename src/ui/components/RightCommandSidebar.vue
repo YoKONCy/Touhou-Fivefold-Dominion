@@ -8,7 +8,7 @@
  *   3. 悬停空地或障碍物时：底部浮出地形战术卡（高程、通行与视线阻挡说明）
  *   4. 贴底常驻 2 行最新战报流，点击直达完整战录抽屉
  */
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
 import {
   getEffectiveSpellManaCost,
@@ -20,8 +20,10 @@ import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getSpellIconDataUrl } from '@renderer/spellIcons';
 import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
+import HudHoverTooltip from '@ui/components/HudHoverTooltip.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
+import RichSemanticText from '@ui/components/RichSemanticText.vue';
 import TierBadgeIcon from '@ui/components/TierBadgeIcon.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 import { buildUnitSpecialtyBadges, buildUnitStatusBadges } from '@ui/hudMetadata';
@@ -52,6 +54,7 @@ const canOpenSpellbook = computed(() =>
 
 const spellCardReady = computed(() => {
   const u = store.activeUnit;
+  if (store.activePeaceRestriction) return false;
   if (!u || u.isIllusion || u.kind !== 'hero' || !u.signatureSpellCardId) return false;
   const card = TOUHOU_CATALOG.spellCards[u.signatureSpellCardId];
   if (!card) return false;
@@ -73,6 +76,7 @@ const statusWord = computed(() => {
   if (store.battleState.phase === 'finished') return '战局终结';
   if (!store.activeUnit) return '';
   if (!store.isHumanTurn) return '敌阵演算';
+  if (store.activePeaceRestriction) return '镇魂中';
   if (store.declaringSpellCard) return '符卡瞄准';
   if (store.areaRangedAimMode) return '投岩瞄空';
   if (store.selectedSpellId) return '术式选点';
@@ -81,6 +85,7 @@ const statusWord = computed(() => {
 });
 
 const attackModeTitle = computed(() => {
+  if (store.activePeaceRestriction) return store.activePeaceRestriction.reason;
   if (store.rangedBlockedReason) {
     return `${store.rangedBlockedReason}（当前无法切回远程）`;
   }
@@ -210,6 +215,36 @@ const displayStatusBadges = computed(() => {
   return buildUnitStatusBadges(u, store.battleState).slice(0, 8);
 });
 
+const badgeTip = ref<{ id: string; x: number; y: number; pinned: boolean } | null>(null);
+const badgePayload = computed(() => {
+  if (!badgeTip.value) return null;
+  const id = badgeTip.value.id;
+  const badge = displaySpecialties.value.find((item) => item.id === id)
+    ?? displayStatusBadges.value.find((item) => item.id === id);
+  return badge?.tooltip;
+});
+
+function showBadgeTip(id: string, event: Event, pin = false): void {
+  if (!pin && (isTouchMode.value || badgeTip.value?.pinned)) return;
+  if (pin && badgeTip.value?.pinned && badgeTip.value.id === id) {
+    badgeTip.value = null;
+    return;
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  badgeTip.value = { id, x: rect.left, y: rect.top + rect.height / 2, pinned: pin };
+}
+
+function hideBadgeTip(): void {
+  if (!badgeTip.value?.pinned) badgeTip.value = null;
+}
+
+watch([() => displayUnit.value?.id, sidebarCollapsed, () => store.activeDrawer, () => store.detailModal], () => {
+  badgeTip.value = null;
+});
+watch(badgePayload, (payload) => {
+  if (!payload) badgeTip.value = null;
+});
+
 /** 交锋预测上下文（《圣女战旗》式双栏对比） */
 const atkCtx = computed(() => store.hoverAttackContext);
 const spellCtx = computed(() => store.hoverSpellContext);
@@ -225,7 +260,7 @@ const atkAvatarRight = computed(() =>
 const atkPenaltyBadge = computed(() => {
   const p = atkCtx.value?.preview;
   if (!p) return null;
-  if (!p.valid) return { text: '无法命中', cls: 'border-[#e04b5a] bg-[#3d1019] text-[#ffb8c2]' };
+  if (!p.valid) return { text: p.blockedLabel ?? '攻击受阻', cls: 'border-[#e04b5a] bg-[#3d1019] text-[#ffb8c2]' };
   if (!p.isRanged && p.isLongWeaponPoke) {
     return { text: '长手免反', cls: 'border-[#54d4a8] bg-[#10382e] text-[#a6ffdf]' };
   }
@@ -301,6 +336,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
           </span>
           <span
             class="truncate border border-[#99763a]/45 bg-[#120d15] px-1 py-px text-[9px] text-[#cbb898]"
+            :title="store.activePeaceRestriction?.reason"
           >
             {{ statusWord }}
           </span>
@@ -363,14 +399,14 @@ function inspectDisplayUnit(e: MouseEvent): void {
           v-if="store.canToggleAttackMode"
           class="lacquer-plaque-btn group flex h-8.5 items-center justify-center gap-1.5 px-2 disabled:opacity-55"
           :class="{
-            'lacquer-plaque-btn-active': store.effectiveAttackMode === 'melee' && !store.rangedBlockedReason,
+            'lacquer-plaque-btn-active': store.effectiveAttackMode === 'melee' && !store.rangedBlockedReason && !store.activePeaceRestriction,
           }"
-          :disabled="store.isAnimating || Boolean(store.rangedBlockedReason)"
+          :disabled="store.isAnimating || Boolean(store.rangedBlockedReason || store.activePeaceRestriction)"
           :title="attackModeTitle"
           @click="store.toggleAttackMode()"
         >
           <span
-            v-if="store.effectiveAttackMode === 'melee' && !store.rangedBlockedReason"
+            v-if="store.effectiveAttackMode === 'melee' && !store.rangedBlockedReason && !store.activePeaceRestriction"
             class="absolute inset-y-1.5 left-0.5 w-[2.5px] bg-[#e04b5a]"
           />
           <span
@@ -404,23 +440,23 @@ function inspectDisplayUnit(e: MouseEvent): void {
             class="font-display text-[11px] font-bold"
             :class="store.effectiveAttackMode === 'melee' ? 'text-[#ffcf9e]' : 'text-[#a8e2f5]'"
           >
-            {{ store.effectiveAttackMode === 'melee' ? '近战' : '远程' }}
+            {{ store.activePeaceRestriction ? '禁攻' : store.effectiveAttackMode === 'melee' ? '近战' : '远程' }}
           </span>
           <span
             class="font-num absolute right-1.5 top-0.5 text-[8.5px]"
             :class="store.rangedBlockedReason ? 'text-[#c97e86]' : 'text-[#b59c72]'"
           >
-            {{ store.rangedBlockedReason ? '锁' : '⇄' }}
+            {{ store.rangedBlockedReason || store.activePeaceRestriction ? '锁' : '⇄' }}
           </span>
         </button>
 
         <!-- 掷山大力鬼专属：飞石瞄空投岩切换（替代无魔导兵种右槽位） -->
         <button
-          v-if="store.canAreaRangedAim && !canOpenSpellbook"
+          v-if="store.activeUnit?.abilities.areaRanged && !canOpenSpellbook"
           class="lacquer-plaque-btn group flex h-8.5 items-center justify-center gap-1.5 px-2 disabled:opacity-40"
           :class="{ 'lacquer-plaque-btn-active border-[#f2aa5c]': store.areaRangedAimMode }"
-          :disabled="store.isAnimating"
-          title="开启后可瞄准全图任意格（含移动范围内空地）；常规远程模式下悬停敌军或敌军附近空地（含超射程）亦可直接 2 环投岩"
+          :disabled="store.isAnimating || !store.canAreaRangedAim"
+          :title="store.activePeaceRestriction?.reason ?? store.rangedBlockedReason ?? '开启后可瞄准全图任意格（含移动范围内空地）；常规远程模式下悬停敌军或敌军附近空地（含超射程）亦可直接 2 环投岩'"
           @click="store.toggleAreaRangedAimMode()"
         >
           <span
@@ -625,7 +661,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
               {{ activeTargetingBanner.title }}
             </div>
             <div class="font-num truncate text-[9px] text-[#bca7d6]">
-              {{ activeTargetingBanner.meta }}
+              <RichSemanticText :text="activeTargetingBanner.meta" :show-inline-icons="false" />
             </div>
           </div>
         </div>
@@ -688,7 +724,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
           v-if="!areaRangedCtx.valid && areaRangedCtx.reason"
           class="mt-1.5 border border-[#e04b5a]/60 bg-[#360e17] px-2 py-1 text-[10px] leading-snug text-[#ffc2cb]"
         >
-          ✕ {{ areaRangedCtx.reason }}
+          ✕ <RichSemanticText :text="areaRangedCtx.reason" :show-inline-icons="false" />
         </div>
         <div v-else class="mt-1.5 space-y-1">
           <div
@@ -748,14 +784,14 @@ function inspectDisplayUnit(e: MouseEvent): void {
           v-if="!spellCtx.canCast && spellCtx.reason"
           class="mt-1.5 border border-[#e04b5a]/60 bg-[#360e17] px-2 py-1 text-[10px] leading-snug text-[#ffc2cb]"
         >
-          ✕ {{ spellCtx.reason }}
+          ✕ <RichSemanticText :text="spellCtx.reason" :show-inline-icons="false" />
         </div>
         <div
           v-else
           class="mt-1.5 border border-[#54d4a8]/45 bg-[#0f2c23] px-2 py-1 text-[10px] leading-snug text-[#b4fae0]"
         >
           <div v-if="spellCtx.forecastDetail" class="font-bold text-[#ffe59c]">
-            ✦ {{ spellCtx.forecastDetail }}
+            ✦ <RichSemanticText :text="spellCtx.forecastDetail" :show-inline-icons="false" />
           </div>
           <div :class="spellCtx.forecastDetail ? 'mt-0.5 text-[#a7ecd1]' : ''">
             {{ isTouchMode ? '✓ 视线与射程畅通，再触或点确认施放' : '✓ 视线与射程畅通，左键立即施放' }}
@@ -787,7 +823,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
           v-if="!atkCtx.preview.valid && atkCtx.preview.reason"
           class="mt-1.5 border border-[#e04b5a]/65 bg-[#380f18] px-2 py-1.5 text-[10px] font-semibold leading-snug text-[#ffc4cd]"
         >
-          ✕ {{ atkCtx.preview.reason }}
+          ✕ <RichSemanticText :text="atkCtx.preview.reason" :show-inline-icons="false" />
         </div>
 
         <!-- 远程受阻但已自动转为近战突击时的贴心说明 -->
@@ -795,12 +831,12 @@ function inspectDisplayUnit(e: MouseEvent): void {
           v-else-if="atkCtx.preview.valid && !atkCtx.preview.isRanged && atkCtx.preview.rangedBlockReason"
           class="mt-1 border border-[#cfa75b]/55 bg-[#2e2010] px-1.5 py-1 text-[9.5px] leading-snug text-[#ffe1a6]"
         >
-          ⚠ {{ atkCtx.preview.rangedBlockReason }}，已切近战
+          ⚠ <RichSemanticText :text="atkCtx.preview.rangedBlockReason" :show-inline-icons="false" />，已切近战
         </div>
 
         <!-- 双栏攻守对称预测（有伤害推演数据时展示） -->
         <div
-          v-if="atkCtx.preview.expectedMaxDamage > 0"
+          v-if="!atkCtx.preview.blockedLabel && atkCtx.preview.expectedMaxDamage > 0"
           class="mt-1.5 grid grid-cols-2 gap-1.5"
         >
           <!-- 左：我方攻势 -->
@@ -860,13 +896,13 @@ function inspectDisplayUnit(e: MouseEvent): void {
             </template>
             <template v-else>
               <div class="font-display mt-1.5 text-[11px] font-bold text-[#7ce8be]">无反击</div>
-              <div class="mt-0.5 text-[9px] text-[#84a89a]">安全出手</div>
+              <div v-if="atkCtx.preview.valid" class="mt-0.5 text-[9px] text-[#84a89a]">安全出手</div>
             </template>
           </div>
         </div>
 
         <!-- 结算次序、擦弹与关键修正标签 -->
-        <div class="mt-1.5 flex flex-wrap items-center gap-1 text-[9px]">
+        <div v-if="atkCtx.preview.valid" class="mt-1.5 flex flex-wrap items-center gap-1 text-[9px]">
           <span class="border border-[#99763a]/45 bg-[#1b141e] px-1 py-px text-[#d9c8a8]">
             {{ exchangeModeLabel }}
           </span>
@@ -887,7 +923,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             :key="nIdx"
             class="border border-[#78654b]/40 bg-[#17121a] px-1 py-px text-[#bca98c]"
           >
-            {{ note }}
+            <RichSemanticText :text="note" :show-inline-icons="false" />
           </span>
         </div>
       </section>
@@ -1092,28 +1128,44 @@ function inspectDisplayUnit(e: MouseEvent): void {
 
         <!-- 固有特技微胶囊 -->
         <div v-if="displaySpecialties.length > 0" class="mt-2 flex flex-wrap gap-1">
-          <span
+          <button
             v-for="badge in displaySpecialties"
             :key="badge.id"
+            type="button"
             class="inline-flex items-center gap-0.5 border px-1 py-0.5 text-[9px] leading-none"
             :style="{ backgroundColor: badge.bg, borderColor: badge.border, color: badge.accent }"
-            :title="`${badge.tooltip.title}：${badge.tooltip.summary}`"
+            :aria-label="badge.tooltip.title"
+            :aria-describedby="badgeTip?.id === badge.id ? 'sidebar-badge-tip' : undefined"
+            @mouseenter="showBadgeTip(badge.id, $event)"
+            @focus="showBadgeTip(badge.id, $event)"
+            @mouseleave="hideBadgeTip"
+            @blur="hideBadgeTip"
+            @click.stop="showBadgeTip(badge.id, $event, true)"
+            @keydown.esc.stop="badgeTip = null"
           >
             <PixelBadgeIcon :name="badge.icon" size-class="h-2.5 w-2.5 shrink-0" />
             <span>{{ badge.shortLabel }}</span>
-          </span>
+          </button>
         </div>
 
         <!-- 当前生效 Buff/Debuff 像素图标微栏 -->
         <div v-if="displayStatusBadges.length > 0" class="mt-1.5 border-t border-[#99763a]/25 pt-1.5">
           <div class="mb-1 text-[8.5px] text-[#9b8c78]">当前状态</div>
           <div class="flex flex-wrap gap-1">
-            <div
+            <button
               v-for="st in displayStatusBadges"
               :key="st.id"
+              type="button"
               class="relative flex h-6 w-6 items-center justify-center border"
               :style="{ backgroundColor: st.bg, borderColor: st.border }"
-              :title="`${st.tooltip.title}：${st.tooltip.summary}`"
+              :aria-label="st.tooltip.title"
+              :aria-describedby="badgeTip?.id === st.id ? 'sidebar-badge-tip' : undefined"
+              @mouseenter="showBadgeTip(st.id, $event)"
+              @focus="showBadgeTip(st.id, $event)"
+              @mouseleave="hideBadgeTip"
+              @blur="hideBadgeTip"
+              @click.stop="showBadgeTip(st.id, $event, true)"
+              @keydown.esc.stop="badgeTip = null"
             >
               <img
                 v-if="st.spellIconId"
@@ -1128,7 +1180,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
               >
                 {{ st.roundsBadge }}
               </span>
-            </div>
+            </button>
           </div>
         </div>
       </section>
@@ -1144,8 +1196,8 @@ function inspectDisplayUnit(e: MouseEvent): void {
           </span>
         </div>
         <div class="mt-1 space-y-0.5 text-[9.5px] leading-snug text-[#b9c7cc]">
-          <div>通行：{{ store.hoveredTileInfo.moveDesc }}</div>
-          <div>视野：{{ store.hoveredTileInfo.losDesc }}</div>
+          <div>通行：<RichSemanticText :text="store.hoveredTileInfo.moveDesc" :show-inline-icons="false" /></div>
+          <div>视野：<RichSemanticText :text="store.hoveredTileInfo.losDesc" :show-inline-icons="false" /></div>
         </div>
       </section>
     </div>
@@ -1167,7 +1219,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
           class="truncate text-[9.5px] leading-snug"
           :class="idx === 0 ? 'text-[#f2dfa8]' : 'text-[#9a8d7a]'"
         >
-          {{ line }}
+          <RichSemanticText :text="line" :show-inline-icons="false" />
         </div>
         <div v-if="miniLogs.length === 0" class="text-[9.5px] text-[#75685a]">战局已启，静候首轮出手</div>
       </button>
@@ -1176,6 +1228,15 @@ function inspectDisplayUnit(e: MouseEvent): void {
         <OrnamentalFrame variant="roller" />
       </div>
     </div>
+    <HudHoverTooltip
+      v-if="badgeTip && badgePayload"
+      id="sidebar-badge-tip"
+      :payload="badgePayload"
+      :x="badgeTip.x"
+      :y="badgeTip.y"
+      :pinned="badgeTip.pinned"
+      @close="badgeTip = null"
+    />
   </aside>
 </template>
 

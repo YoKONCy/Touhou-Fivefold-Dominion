@@ -110,8 +110,11 @@ export function buildStatCellTooltip(
 }
 
 /** 将法术目标类型映射为简明中文标签 */
-function spellTargetLabel(type: SpellDef['targetType']): string {
-  switch (type) {
+function spellTargetLabel(spell: SpellDef): string {
+  if (spell.specialEffect === 'rift_mirror') return '空地布镜';
+  if (spell.specialEffect === 'bell_bond') return '两名活体友军';
+  if (spell.specialEffect === 'farewell') return '一支友军兵队';
+  switch (spell.targetType) {
     case 'ally_unit':
       return '单体友军';
     case 'enemy_unit':
@@ -159,7 +162,7 @@ export function buildSpellTooltipPayload(
   const subParts = [
     align.name,
     `Lv.${spell.level}`,
-    spellTargetLabel(spell.targetType),
+    spellTargetLabel(spell),
   ];
   if (spell.range > 0) {
     subParts.push(hasHighlandRangeBoost ? `${effRange}格(高台+50%)` : `${effRange}格`);

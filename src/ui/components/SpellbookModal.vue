@@ -161,11 +161,12 @@ const signatureCard = computed(() => {
 const canFireSpellCard = computed(() => {
   const h = hero.value;
   const card = signatureCard.value;
-  if (!h || !card || !store.isHumanTurn || store.isAnimating) return false;
+  if (!h || !card || !store.isHumanTurn || store.isAnimating || store.activePeaceRestriction) return false;
   return (h.mana ?? 0) >= card.manaCost && (h.spellCardCharge ?? 0) >= card.chargeCost;
 });
 
 const allKnownSpells = computed<SpellDef[]>(() => {
+  void store.stateVersion;
   const h = hero.value;
   if (!h) return [];
   return h.knownSpellIds
@@ -282,7 +283,7 @@ function getSpellCost(sp: SpellDef): number {
 }
 
 function canCastSpell(sp: SpellDef): boolean {
-  if (!hero.value || store.isAnimating) return false;
+  if (!hero.value || store.isAnimating || store.activePeaceRestriction) return false;
   if (sp.isAdventureOnly || sp.targetType === 'adventure') return false;
   return (hero.value.mana ?? 0) >= getSpellCost(sp);
 }
@@ -329,7 +330,7 @@ const touchInspector = computed<{
       kind: 'card',
       payload: spellCardTooltip.value,
       canAct: canFireSpellCard.value,
-      actionLabel: canFireSpellCard.value ? '宣言符卡' : chargeLack ? '充能未满' : manaLack ? '灵力不足' : '暂不可用',
+      actionLabel: store.activePeaceRestriction?.label ?? (canFireSpellCard.value ? '宣言符卡' : chargeLack ? '充能未满' : manaLack ? '灵力不足' : '暂不可用'),
     };
   }
   const sp = previewedSpell.value;
@@ -340,7 +341,7 @@ const touchInspector = computed<{
     kind: 'spell',
     payload: buildSpellTooltip(sp),
     canAct: castable,
-    actionLabel: castable ? '施放此术' : isAdv ? '大地图专用' : '灵力不足',
+    actionLabel: isAdv ? '大地图专用' : store.activePeaceRestriction?.label ?? (castable ? '施放此术' : '灵力不足'),
     spell: sp,
   };
 });
@@ -607,7 +608,7 @@ function confirmTouchInspector(): void {
                           ? '再触立即宣言'
                           : '印成 · 轻触预览'
                         : '印成 · 点击宣言'
-                      : '蓄势充能中'
+                      : store.activePeaceRestriction ? '镇魂中 · 无法宣言' : '蓄势充能中'
                   }}
                 </div>
               </button>
@@ -635,6 +636,9 @@ function confirmTouchInspector(): void {
             >
               <div class="flex min-h-0 flex-1 flex-col">
                 <!-- 书页天头版心标题 + 壱~伍阶快捷筛选 -->
+                <p v-if="store.activePeaceRestriction" class="mb-1 text-[10px] leading-snug text-[#ffb8c2]">
+                  <RichSemanticText :text="store.activePeaceRestriction.reason" :show-inline-icons="false" />
+                </p>
                 <div
                   class="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#99763a]/45"
                   :class="isTinyHeight ? 'pb-1.5' : 'pb-2'"
@@ -737,7 +741,7 @@ function confirmTouchInspector(): void {
                             ? 'border-[#99763a]/55 bg-[#151017]/95 hover:-translate-y-0.5 hover:border-[#f5df9e] hover:bg-[#221922]'
                             : 'border-[#57462d]/40 bg-[#110d13]',
                     ]"
-                    :disabled="!isTouchMode && !canCastSpell(sp)"
+                    :aria-disabled="!isTouchMode && !canCastSpell(sp)"
                     @mouseenter="showTip(buildSpellTooltip(sp), $event)"
                     @mouseleave="hideTip"
                     @click.stop="handleSpellTileClick(sp)"
@@ -838,10 +842,17 @@ function confirmTouchInspector(): void {
                         {{ b.label }}
                       </span>
                     </div>
-                    <div class="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#d6cab7]">
+                    <div
+                      :key="touchInspector.payload.title"
+                      class="touch-scroll mt-0.5 max-h-[16dvh] space-y-0.5 overflow-y-auto text-[10px] leading-snug text-[#d6cab7]"
+                    >
                       <RichSemanticText
-                        :text="touchInspector.payload.summary || touchInspector.payload.lines.join(' ')"
+                        v-if="touchInspector.payload.summary"
+                        :text="touchInspector.payload.summary"
                       />
+                      <p v-for="(line, idx) in touchInspector.payload.lines" :key="idx">
+                        <RichSemanticText :text="line" />
+                      </p>
                     </div>
                   </div>
                   <button

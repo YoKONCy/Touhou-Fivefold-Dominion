@@ -6,6 +6,19 @@
 import type { SpellIconDrawFn } from './spellIconCore';
 
 export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  order_yesterday_anchor: (p) => {
+    p.ring(12, 10, 7, '#d1ceff', 2);
+    p.line(12, 10, 8, 8, '#ffe394', 2);
+    p.line(12, 10, 13, 5, '#fff2cc');
+    p.poly([[8, 16], [16, 16], [12, 22]], '#a195fa');
+  },
+  order_rift_mirror: (p) => {
+    p.diamond(12, 11, 8, 10, '#dfb3ed');
+    p.diamond(12, 11, 6, 8, '#725fab');
+    p.line(8, 13, 14, 6, '#c4edff', 2);
+    p.line(11, 16, 15, 11, '#a4d0f2');
+    p.sparkle(19, 5, '#fff3e4');
+  },
   // 1. 幻符「蜃气残影」Blur：三重错位半透明蓝白人形残影
   order_blur: (p) => {
     p.glow(12, 11.5, 9, '#66b8ff', 0.45);

@@ -190,7 +190,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     let total = 0;
     for (const e of enemies) {
       if (e.abilities.magicImmune || isTargetResistingHostileSpell(state, unit, e, catalog)) continue;
-      total += cleansePositiveEffects(e).length;
+      total += cleansePositiveEffects(e, state).length;
       ctx.affectedUnitIds.push(e.id);
     }
     ctx.noteText = '幽冥剥法!';
@@ -198,7 +198,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
   } else if (eff === 'mass_dispel') {
     for (const u of allAlive) {
       if (u.abilities.magicImmune || isTargetResistingHostileSpell(state, unit, u, catalog)) continue;
-      cleansePositiveEffects(u);
+      cleansePositiveEffects(u, state);
       cleanseNegativeEffects(u, false); // H4 规则：驱散不解除中毒与瘟疫
       ctx.affectedUnitIds.push(u.id);
     }
@@ -209,7 +209,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     let stolenCount = 0;
     for (const e of enemies) {
       if (e.abilities.magicImmune || isTargetResistingHostileSpell(state, unit, e, catalog)) continue;
-      const stolen = cleansePositiveEffects(e);
+      const stolen = cleansePositiveEffects(e, state);
       ctx.affectedUnitIds.push(e.id);
       for (const mod of stolen) {
         if (eligibleAllies.length === 0) break;
@@ -337,6 +337,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     for (const u of allAlive) {
       if (u.abilities.magicImmune || isImmuneToLivingEffects(u) || u.statusEffects?.sanctuary) continue;
       if (isTargetResistingHostileSpell(state, unit, u, catalog)) continue;
+      if (tickDmg >= (u.statusEffects.plaguePower ?? 0)) u.statusEffects.plagueSourceId = unit.id;
       u.statusEffects.plaguePower = Math.max(u.statusEffects.plaguePower ?? 0, tickDmg);
       touchStatusFlag(u, 'plaguePower');
       ctx.affectedUnitIds.push(u.id);

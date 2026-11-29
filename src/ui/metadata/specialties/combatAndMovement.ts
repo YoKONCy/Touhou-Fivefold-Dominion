@@ -2,6 +2,7 @@
  * 单位机动、核心战斗、射程修正与防御姿态类特技徽章构造器
  */
 
+import { getRangedSealLabel } from '@core/combat/actionRestrictions';
 import type { BattleUnit } from '@core/types';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
 import type { HudIconBadge } from '../types';
@@ -223,7 +224,7 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
       bg: 'rgba(56, 24, 18, 0.94)',
       border: '#c77050',
       tooltip: {
-        title: '远程禁手',
+        title: getRangedSealLabel(unit),
         tag: '行动限制',
         tagTone: 'danger',
         accent: '#e88d6b',

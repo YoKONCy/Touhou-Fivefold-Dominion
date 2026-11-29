@@ -32,6 +32,7 @@ export interface SpellExecutionDeps {
     damage: number,
     catalog: CombatContentCatalog,
     events: CombatEvent[],
+    source?: BattleUnit,
   ) => number;
   applyBonusKills: (
     state: BattleState,
@@ -51,7 +52,7 @@ export interface SpellExecutionDeps {
     victim: BattleUnit,
     kills: number,
   ) => void;
-  consumeActiveUnitTurn: (state: BattleState, unit: BattleUnit) => void;
+  consumeActiveUnitTurn: (state: BattleState, unit: BattleUnit, events: CombatEvent[]) => void;
   advanceTurn: (state: BattleState, catalog: CombatContentCatalog, events: CombatEvent[]) => void;
   syncMidRoundMorale: (
     state: BattleState,

@@ -3,7 +3,7 @@
  */
 
 import type { Alignment } from '../alignment';
-import type { PrimarySkillId, SecondarySkillId, SkillRank } from '../types';
+import type { BattleUnit, PrimarySkillId, SecondarySkillId, SkillRank } from '../types';
 
 export interface PrimarySkillTreeMeta {
   id: PrimarySkillId;
@@ -57,6 +57,9 @@ export const MAGIC_PRIMARY_SKILL_IDS: readonly PrimarySkillId[] = [
 
 /** 格斗主技能：英雄自身物理防御加成（近战与远程通用） */
 export const COMBAT_DEFENSE_PCT_BY_RANK = [0, 0.2, 0.4, 0.6, 0.8, 1.0] as const;
+
+/** 格斗各阶累计擦弹加成，直接加到英雄自身的擦弹率上 */
+export const COMBAT_GRAZE_BONUS_BY_RANK = [0, 0.04, 0.08, 0.12, 0.2, 0.28] as const;
 
 /** 近战子技能：英雄近战固定攻击力加成 */
 export const MELEE_ATTACK_FLAT_BY_RANK = [0, 5, 10, 20, 30, 30] as const;
@@ -139,7 +142,7 @@ export const SKILL_TREE_META: Record<PrimarySkillId, PrimarySkillTreeMeta> = {
     color: '#ff7888',
     isMagic: false,
     subSkills: ['melee', 'archery', 'magic_resistance'],
-    desc: '强化英雄个人防卫能力，1至5阶分别提升英雄防御力 20%、40%、60%、80%、100%，并逐阶解锁近战、射击与魔抗专精。',
+    desc: '格斗 1 至 5 阶分别提升英雄防御力 20%、40%、60%、80%、100%，并逐阶解锁近战、射击与魔抗专精。前三阶每阶增加 4 个百分点擦弹率，后两阶每阶增加 8 个百分点。',
   },
   tactics: {
     id: 'tactics',
@@ -232,7 +235,7 @@ export const SKILL_TREE_META: Record<PrimarySkillId, PrimarySkillTreeMeta> = {
     isMagic: true,
     magicSchool: 'nature',
     subSkills: ['herbalism', 'meditation', 'summoning'],
-    desc: '解锁 1至5 阶自然魔法术式；2至5 阶晋升需草药与冥想同步跟进。',
+    desc: '解锁自然术式。与死亡系恶魔学双修可召唤恶魔，2 至 5 阶晋升需草药与冥想同步跟进。',
   },
 };
 
@@ -457,7 +460,7 @@ export const SECONDARY_SKILL_META: Record<SecondarySkillId, SecondarySkillMeta> 
     short: '恶魔',
     h4Name: 'Demonology',
     desc: '驾驭冥界毒瘴、枯萎诅咒与魔界秘术，逐阶全面放大死亡系全部法术效用。',
-    combatEffect: '全部死亡系法术伤害、吸魂、剧毒与冥界咒术效果每阶 +20% 最高 +100%。',
+    combatEffect: '死亡系法术效果每阶 +20%，最高 +100%。与自然魔法双修，按两项中较低的阶位依次解锁小恶魔、地狱鸦、深渊冰魔、毒瘴妖、深渊隙间恶魔的召唤术。',
   },
   necromancy: {
     id: 'necromancy',
@@ -540,6 +543,12 @@ export const SECONDARY_SKILL_META: Record<SecondarySkillId, SecondarySkillMeta> 
 export const ALL_SECONDARY_SKILL_IDS: readonly SecondarySkillId[] = Object.keys(
   SECONDARY_SKILL_META,
 ) as SecondarySkillId[];
+
+/** 双修召唤取自然魔法和恶魔学中较低的阶位，与激活的职业无关 */
+export function getDemonSummonRank(unit: BattleUnit): number {
+  if (unit.kind !== 'hero') return 0;
+  return Math.min(unit.skills.nature_magic ?? 0, unit.subSkills?.demonology ?? 0);
+}
 
 /** 获取某子技能升至指定目标阶位时，所需的所属主技能最低阶位 */
 export function getRequiredPrimaryRankForSubRank(

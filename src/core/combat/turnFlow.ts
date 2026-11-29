@@ -87,7 +87,7 @@ export function advanceTurn(
         if (nearest) {
           const strike = rollStrikeDamage(state, nextUnit, nearest, false, false, 1, 'clear', 1, catalog);
           if (!strike.blocked) {
-            strike.kills = applyDamageToUnit(state, nearest, strike.damage, catalog, events, true, 'physical');
+            strike.kills = applyDamageToUnit(state, nearest, strike.damage, catalog, events, true, 'physical', nextUnit);
           }
           events.push({
             type: 'COMBAT_EXCHANGE',
@@ -213,6 +213,10 @@ export function advanceTurn(
 
     // 本巡全员已行动完毕 → 进入新回合
     state.round += 1;
+    const mirrors = state.battleSpellFlags.riftMirrors;
+    for (const side of ['left', 'right'] as const) {
+      if (mirrors?.[side] && mirrors[side].expiresRound <= state.round) delete mirrors[side];
+    }
     // 滚动结算上一回合双方累计承受的物理伤害（供混沌四阶法术「命符·战争血祭」读取）
     state.physicalDamageTakenLastRound = {
       left: state.physicalDamageTakenThisRound?.left ?? 0,
@@ -228,7 +232,13 @@ export function advanceTurn(
       }
     }
 
-    for (const unit of Object.values(state.units)) {
+    const units = Object.values(state.units);
+    for (const { statusEffects } of units) {
+      if (statusEffects.bellBond && --statusEffects.bellBond.rounds <= 0) delete statusEffects.bellBond;
+      if (statusEffects.farewell && --statusEffects.farewell.rounds <= 0) delete statusEffects.farewell;
+    }
+
+    for (const unit of units) {
       unit.hasActedThisRound = false;
       unit.hasWaitedThisRound = false;
       unit.isDefending = false;
@@ -323,7 +333,8 @@ export function advanceTurn(
         const plaguePart = se.plaguePower ?? 0;
         const dotDmg = poisonPart + plaguePart;
         if (dotDmg > 0 && !unit.abilities.magicImmune && !se.sanctuary) {
-          const dotKills = applyDamageToUnit(state, unit, dotDmg, catalog, events);
+          const sourceId = poisonPart >= plaguePart ? se.poisonSourceId : se.plagueSourceId;
+          const dotKills = applyDamageToUnit(state, unit, dotDmg, catalog, events, true, 'magic', sourceId ? state.units[sourceId] : undefined);
           events.push({
             type: 'STATUS_DOT_TICK',
             unitId: unit.id,

@@ -4,7 +4,7 @@
  * 1. 法术极性五分法：伤害 (damage) / 治愈 (heal) / 增益 (buff) / 减益 (debuff) / 战术 (utility)
  * 2. 特殊生物类型与暗系视觉微标字典（机械 / 不死 / 元素 / 幻象 / 暗系）
  * 3. 纯安全 Token 语义分词器（零 v-html 风险），自动为详述文案中的五大阵营、
- *    东方势力、特殊生物类型及正负数值上色并配小图标。
+ *    东方势力、生物类型、战斗属性、状态、触发条件和数值分词。
  */
 
 import { ALIGNMENT_META, type Alignment } from '@core/alignment';
@@ -91,6 +91,8 @@ export const SPELL_POLARITY_META: Record<SpellPolarityKind, SpellPolarityMeta> =
 };
 
 const UTILITY_EFFECTS = new Set([
+  'rift_mirror',
+  'yesterday_anchor',
   'summon_creature',
   'raise_undead',
   'animate_dead',
@@ -298,13 +300,17 @@ export function getUnitHeaderCreatureTags(
 }
 
 export interface SemanticTextToken {
-  kind: 'plain' | 'alignment' | 'creatureType' | 'deltaPos' | 'deltaNeg';
+  kind: 'plain' | 'alignment' | 'creatureType' | 'stat' | 'status' | 'trigger' | 'target' | 'quantity' | 'deltaPos' | 'deltaNeg';
   text: string;
   color?: string;
   icon?: string;
 }
 
 const ALIGNMENT_TERM_TO_ID: Record<string, Alignment> = {
+  '生命': 'life',
+  '混沌': 'chaos',
+  '自然': 'nature',
+  '力量': 'might',
   '生命·信仰': 'life',
   '信仰圣域': 'life',
   '生命阵营': 'life',
@@ -374,52 +380,86 @@ const CREATURE_TERM_TO_TAG: Record<string, SpecialCreatureTagId> = {
   '暗系': 'darkNature',
 };
 
-/**
- * 统一语义匹配正则（长词优先，排除「不死鸟」「不死炽焰」「死亡之手」避免误标，
- * 并完整覆盖六大阵营/派系/势力/法术短语、特殊生物类型及带符号增减数值）
- */
-const SEMANTIC_TOKEN_RE =
-  /(生命·信仰|秩序·幻月|死亡·幽冥|混沌·魔导|自然·灵森|力量·武艺|混沌专属符卡|信仰圣域|幻月庭园|幽冥公馆|幽冥楼府|魔导结社|自然森境|武艺旧都|生命阵营|秩序阵营|死亡阵营|混沌阵营|自然阵营|力量阵营|生命派系|秩序派系|死亡派系|混沌派系|自然派系|力量派系|生命魔法|秩序魔法|死亡魔法|混沌魔法|自然魔法|生命法术|秩序法术|死亡法术|混沌法术|自然法术|生命结界|生命灵光|秩序幻象|秩序律法|幽冥诅咒|混沌符卡|混沌星火|混沌星炮|混沌咒文|混沌终末|自然强化|自然护佑|反魔体术|生命系|秩序系|死亡系|混沌系|自然系|力量系|秩序(?=与死亡|治世)|死亡(?=与混沌)|器灵构造体|机械|不死(?!鸟|炽焰)|亡灵|元素|幻象|暗系|[+-]\d+(?:\.\d+)?(?:%|(?=[\s，。、；：）)\]]|$)))/g;
+type TermStyle = Pick<SemanticTextToken, 'kind' | 'color' | 'icon'>;
+const termStyles = new Map<string, TermStyle>();
 
-/** 将一段纯文本安全切分为带颜色与内联微标的语义 Token 数组 */
+for (const [term, id] of Object.entries(ALIGNMENT_TERM_TO_ID)) {
+  termStyles.set(term, { kind: 'alignment', color: ALIGNMENT_META[id].textColor });
+}
+for (const [term, id] of Object.entries(CREATURE_TERM_TO_TAG)) {
+  const { color, icon } = SPECIAL_CREATURE_TAG_META[id];
+  termStyles.set(term, { kind: 'creatureType', color, icon });
+}
+
+function registerTerms(terms: string[], style: TermStyle): void {
+  for (const term of terms) termStyles.set(term, style);
+}
+
+registerTerms([
+  '攻击力', '防御力', '护甲', '移动力', '移动速度', '移速', '射程', '弹药',
+  '先手主动性', '先手主动', '主动性', '单兵伤害', '单兵基础伤害', '伤害倍率', '最大伤害', '最小伤害',
+  '物理伤害', '法术伤害', '生命值', '生命上限', '灵力上限',
+  '法术强度', '法强', '魔法抗性', '魔抗', '擦弹闪避率', '擦弹率', '擦弹', '士气', '幸运',
+], { kind: 'stat', color: '#9ed8ee' });
+
+registerTerms([
+  '衰老', '定身', '震慑', '石化', '致盲', '失明', '冻结', '冰封', '风缚',
+  '中毒', '剧毒', '瘴疫', '诅咒', '虚弱', '眩晕', '混乱', '跳过行动', '镇魂神乐', '畏惧之瞳', '忘却弹幕',
+], { kind: 'status', color: SPELL_POLARITY_META.debuff.color });
+
+registerTerms([
+  '潜行', '隐身', '护盾', '再生', '复活', '治疗', '先攻', '无限反击', '精准射击',
+], { kind: 'status', color: SPELL_POLARITY_META.buff.color });
+
+registerTerms([
+  '每回合开始', '每回合结束', '每回合', '近战命中', '远程命中', '命中时',
+  '击杀时', '阵亡时', '受击时', '受到伤害时', '主动攻击时', '每次攻击', '反击时', '必定触发', '必触发',
+], { kind: 'trigger', color: '#efc48e' });
+
+registerTerms([
+  '全体友军', '全体敌军', '活体友军', '活体目标', '一名友军', '一名敌军', '单个目标', '施法者自身',
+], { kind: 'target', color: '#c9c4ee' });
+
+// 裸阵营名只在明确的派系语境匹配，避免把生命值、死亡之手或不死鸟误标为阵营或生物类型。
+const schoolLevel = /(?=[ \t]*\d+[ \t]*[阶级])/.source;
+const contextualTerms: Record<string, string> = {
+  生命: schoolLevel,
+  混沌: schoolLevel,
+  自然: schoolLevel,
+  力量: schoolLevel,
+  秩序: /(?=与死亡|治世|[ \t]*\d+[ \t]*[阶级])/.source,
+  死亡: /(?=与混沌|[ \t]*\d+[ \t]*[阶级])/.source,
+  不死: /(?!鸟|炽焰)/.source,
+};
+const termsPattern = [...termStyles.keys()]
+  .sort((a, b) => b.length - a.length)
+  .map((term) => term + (contextualTerms[term] ?? ''))
+  .join('|');
+
+// 先读完整区间、倍率或连续阶位数值，再读单位，避免把 17-23 的后半段算作减益。
+const quantityPattern = /(?:[+＋−-]|[×≥≤][ \t]*|\b)\d+(?:\.\d+)?[%％]?(?:[ \t]*[-–—~～至×x/][ \t]*\d+(?:\.\d+)?[%％]?)*(?:[ \t]*(?:个百分点|回合|移动点|点|次|格|环|阶|级|层|倍|巡|MP\b|HP\b))?/;
+const semanticPattern = new RegExp(termsPattern + '|' + quantityPattern.source, 'g');
+
+/** 将描述切分为语义片段，保留原文的符号、单位与空白。 */
 export function tokenizeSemanticText(text: string): SemanticTextToken[] {
-  if (!text) return [];
   const tokens: SemanticTextToken[] = [];
   let lastIndex = 0;
-  SEMANTIC_TOKEN_RE.lastIndex = 0;
-
-  let match: RegExpExecArray | null;
-  while ((match = SEMANTIC_TOKEN_RE.exec(text)) !== null) {
+  for (const match of text.matchAll(semanticPattern)) {
     const start = match.index;
     const raw = match[0];
     if (start > lastIndex) {
       tokens.push({ kind: 'plain', text: text.slice(lastIndex, start) });
     }
 
-    const alignId = ALIGNMENT_TERM_TO_ID[raw];
-    if (alignId) {
-      tokens.push({
-        kind: 'alignment',
-        text: raw,
-        color: ALIGNMENT_META[alignId].textColor,
-      });
+    const term = termStyles.get(raw);
+    if (term) {
+      tokens.push({ ...term, text: raw });
+    } else if (/^[+＋]/.test(raw)) {
+      tokens.push({ kind: 'deltaPos', text: raw, color: '#84f0b8' });
+    } else if (/^[-−]/.test(raw)) {
+      tokens.push({ kind: 'deltaNeg', text: raw, color: '#ff8c9e' });
     } else {
-      const cTagId = CREATURE_TERM_TO_TAG[raw];
-      if (cTagId) {
-        const meta = SPECIAL_CREATURE_TAG_META[cTagId];
-        tokens.push({
-          kind: 'creatureType',
-          text: raw,
-          color: meta.color,
-          icon: meta.icon,
-        });
-      } else if (raw.startsWith('+')) {
-        tokens.push({ kind: 'deltaPos', text: raw, color: '#84f0b8' });
-      } else if (raw.startsWith('-')) {
-        tokens.push({ kind: 'deltaNeg', text: raw, color: '#ff8c9e' });
-      } else {
-        tokens.push({ kind: 'plain', text: raw });
-      }
+      tokens.push({ kind: 'quantity', text: raw, color: '#f5d98a' });
     }
 
     lastIndex = start + raw.length;

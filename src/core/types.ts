@@ -152,6 +152,9 @@ export interface UnitAbilities {
 
 /** 单位受控异常与法术附魔状态（完整覆盖 HoMM4 五系 142 法术全机制！） */
 export interface UnitStatusEffects {
+  bellBond?: { partnerId: string; rounds: number; healing: number; lastRound: number };
+  farewell?: { rounds: number; count: number };
+  yesterdayAnchor?: { pos: HexCoord; castCommand: number };
   /** 定身剩余回合（轮到行动时强制跳过并解除） */
   stunnedRounds: number;
   /** 震慑剩余回合（跳过行动且防御下滑） */
@@ -180,7 +183,9 @@ export interface UnitStatusEffects {
   hypnotizedOriginalSide?: SideId;
   /** 持续伤害与再生（中毒/瘟疫/生命再生） */
   poisonPower?: number;
+  poisonSourceId?: string;
   plaguePower?: number;
+  plagueSourceId?: string;
   regenPerRound?: number;
   /** 圣盾临时额外生命（Heavenly Shield） */
   tempShieldHp?: number;
@@ -223,6 +228,7 @@ export interface UnitStatusEffects {
   powerDrain?: boolean;
   magicLeechCasterId?: string;
   spellShacklePower?: number;
+  spellShackleCasterId?: string;
   /** 战斗临时反魔与解离标记 */
   antiMagic?: boolean;
   disintegrated?: boolean;
@@ -402,6 +408,7 @@ export type SpellTargetType =
 
 /** HoMM4 专项法术结算原语（确保 142 个法术全部走真实引擎逻辑，零空壳！） */
 export type SpellSpecialEffect =
+  | 'bell_bond' | 'corpse_lantern' | 'farewell' | 'yesterday_anchor' | 'rift_mirror'
   | 'standard'
   | 'bless'
   | 'mass_bless'
@@ -527,6 +534,8 @@ export interface SpellDef {
   isAdventureOnly?: boolean;
   /** 是否属于兵种专属天生术式（不随英雄提升魔法技能自动解锁） */
   isCreatureOnly?: boolean;
+  /** 双修恶魔召唤要求自然魔法与恶魔学同时达到法术阶位 */
+  isDemonSummon?: boolean;
   /** 效果参数 */
   damageBase?: number;
   healBase?: number;
@@ -789,6 +798,7 @@ export interface BattleState {
     manaFlareActive: boolean;
     necromancyWardActive: boolean;
     quicksandHexKeys: string[];
+    riftMirrors?: Partial<Record<SideId, { pos: HexCoord; expiresRound: number }>>;
   };
   /** 符卡收取荣誉记录 */
   capturedSpellCards: Array<{ spellCardName: string; bySide: SideId; bonusText: string }>;
@@ -939,6 +949,7 @@ export type CombatEvent =
   | { type: 'DUEL_CLEARED'; unitId: string; reason: 'target_defeated' | 'target_hidden' }
   | {
       type: 'SPELL_CAST';
+      originHex?: HexCoord;
       casterId: string;
       spellId: string;
       spellName: string;
@@ -1019,6 +1030,8 @@ export interface ProjectileTrajectoryPreview {
 export interface AttackPreview {
   valid: boolean;
   reason?: string;
+  /** 造成攻击受阻的状态简称，完整规则见 reason。 */
+  blockedLabel?: string;
   /** 远程单位因受阻被迫转入近战或无法射击时的具体原因说明 */
   rangedBlockReason?: string;
   /** 远程飞行路径与阻挡诊断（畅通/半遮挡/彻底受阻时均填充，供战场与右侧情报区渲染） */
@@ -1059,6 +1072,7 @@ export interface AttackPreview {
 export interface AreaRangedPreview {
   valid: boolean;
   reason?: string;
+  blockedLabel?: string;
   targetHex: HexCoord;
   affectedHexes: HexCoord[];
   trajectory?: ProjectileTrajectoryPreview | null;

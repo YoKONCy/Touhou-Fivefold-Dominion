@@ -24,7 +24,7 @@ import {
   computeSummonCreaturePlan,
 } from './summonForecast';
 
-/** 1. 召唤类术式（自然 16 召唤 + 深渊冰魔召唤；已有同种存活召唤堆时直接叠加至该单位） */
+/** 自然召唤、双修恶魔召唤与兵种召唤共用落点和同种叠加规则 */
 export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOutcome {
   const { state, unit, spell, command, catalog, deps, effectiveRange, calcPower } = ctx;
   const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;

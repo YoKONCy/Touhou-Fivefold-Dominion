@@ -5,6 +5,7 @@
 import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
+import { ringGrazeBells } from '../spells/bellBond';
 import { nextInt, nextRandom } from '../rng';
 import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
 import { HERO_TRAIT_REGISTRY } from '../traits';
@@ -19,6 +20,7 @@ import type {
 import {
   applyDamageToUnit,
   calculateDamageRange,
+  onUnitDefeated,
   clearBindingsFromSource,
   clearDuelLocksOnTarget,
   getMeleeCleaveDamageMultiplier,
@@ -240,7 +242,7 @@ export function resolveStoneGazeOnHit(
     if (potentialKills <= 0) return;
     if (nextRandom(state.rng) >= STONE_GAZE_TRIGGER_CHANCE) return;
 
-    const actualKills = applyBonusKills(state, victim, potentialKills, events, vStats.maxHp);
+    const actualKills = applyBonusKills(state, victim, potentialKills, events, vStats.maxHp, striker, catalog);
     if (actualKills > 0) {
       strike.petrifyKills = actualKills;
       strike.kills += actualKills;
@@ -260,7 +262,7 @@ export function resolveStoneGazeOnHit(
   if (heroDmg <= 0) return;
   if (nextRandom(state.rng) >= STONE_GAZE_TRIGGER_CHANCE) return;
 
-  applyDamageToUnit(state, victim, heroDmg, catalog, events, true, 'magic');
+  applyDamageToUnit(state, victim, heroDmg, catalog, events, true, 'magic', striker);
   strike.petrifyDamage = heroDmg;
   state.actionLog.push(
     `🪨 ${striker.name} 触发「魔眼石化」（阈值 ${threshold}，魔抗 ${Math.round(victimMr * 100)}%），对 ${victim.name} 造成 ${heroDmg} 点石化伤害！`,
@@ -274,6 +276,8 @@ export function applyBonusKills(
   bonusKills: number,
   events: CombatEvent[],
   resetTopHpToMax?: number,
+  source?: BattleUnit,
+  catalog?: CombatContentCatalog,
 ): number {
   if (target.status !== 'alive' || target.kind !== 'creature' || bonusKills <= 0) return 0;
   const actual = Math.min(target.count, bonusKills);
@@ -313,6 +317,7 @@ export function applyBonusKills(
     state.actionLog.push(`${target.name} 在魔眼石化下全军化作雕像！`);
     clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
     clearBindingsFromSource(state, target.id);
+    if (catalog) onUnitDefeated(state, target, source, catalog, events);
   } else if (resetTopHpToMax && resetTopHpToMax > 0) {
     target.currentHp = resetTopHpToMax;
   }
@@ -330,12 +335,12 @@ export function applyHitStatusEffect(
   if (status === 'terrified') {
     target.statusEffects.terrifiedRounds = Math.max(target.statusEffects.terrifiedRounds, 1);
     markStatusEffectOrder(target, state, 'terrifiedRounds');
-    enforceUnitStatusSlotCap(target);
+    enforceUnitStatusSlotCap(target, undefined, state);
     state.actionLog.push(`${target.name} 陷入「噩梦震慑」，下回合无法行动且防御下降！`);
   } else if (status === 'blinded') {
     target.statusEffects.blindRounds = Math.max(target.statusEffects.blindRounds ?? 0, 2);
     markStatusEffectOrder(target, state, 'blindRounds');
-    enforceUnitStatusSlotCap(target);
+    enforceUnitStatusSlotCap(target, undefined, state);
     state.actionLog.push(`✨ ${target.name} 被圣林白泽灵角「圣光致盲」，2 回合无法行动（受伤害即惊醒解除）！`);
   } else if (status === 'bound') {
     target.statusEffects.boundRounds = Math.max(target.statusEffects.boundRounds ?? 0, 2);
@@ -353,17 +358,17 @@ export function applyHitStatusEffect(
       });
     });
     markStatusEffectOrder(target, state, 'boundRounds');
-    enforceUnitStatusSlotCap(target);
+    enforceUnitStatusSlotCap(target, undefined, state);
     state.actionLog.push(`🌪 ${target.name} 被「天狗风缚」定身束缚，2 回合内无法移动且攻防 -20%！`);
   } else if (status === 'stunned') {
     target.statusEffects.stunnedRounds = Math.max(target.statusEffects.stunnedRounds, 1);
     markStatusEffectOrder(target, state, 'stunnedRounds');
-    enforceUnitStatusSlotCap(target);
+    enforceUnitStatusSlotCap(target, undefined, state);
     state.actionLog.push(`${target.name} 被「符箓定身」，下回合将跳过行动！`);
   } else if (status === 'frozen') {
     target.statusEffects.frozenRounds = Math.max(target.statusEffects.frozenRounds ?? 0, 2);
     markStatusEffectOrder(target, state, 'frozenRounds');
-    enforceUnitStatusSlotCap(target);
+    enforceUnitStatusSlotCap(target, undefined, state);
     state.actionLog.push(`❄ ${target.name} 被「寒霜冻结」，2 回合内无法行动！`);
   } else if (status === 'aged') {
     target.statusEffects.agedRounds = 3;
@@ -382,7 +387,7 @@ export function applyHitStatusEffect(
       });
     });
     markStatusEffectOrder(target, state, 'agedRounds');
-    enforceUnitStatusSlotCap(target);
+    enforceUnitStatusSlotCap(target, undefined, state);
     state.actionLog.push(`⏳ ${target.name} 遭受「衰老触碰」，3 回合内攻 -25%、防 -20%、速与先手减半！`);
   } else if (status === 'weakened') {
     // 虚弱攻击（荆棘妖花专属）：命中活体非魔免目标必定施加 4 回合虚弱，造成的所有伤害降低 25%
@@ -393,7 +398,7 @@ export function applyHitStatusEffect(
     for (const mod of weakMods) {
       upsertUnitModifier(target, state, mod);
     }
-    enforceUnitStatusSlotCap(target);
+    enforceUnitStatusSlotCap(target, undefined, state);
     state.actionLog.push(`🥀 ${target.name} 陷入「虚弱侵蚀」，4 回合内造成的所有伤害降低 25%！`);
   }
 }
@@ -419,7 +424,7 @@ export function resolveFireShield(
       ? 0.9
       : 1;
   const fsDamage = Math.max(1, Math.round(strike.damage * 0.22 * fireResistMult * duelMult));
-  const fsKills = applyDamageToUnit(state, attacker, fsDamage, catalog, events, true, 'magic');
+  const fsKills = applyDamageToUnit(state, attacker, fsDamage, catalog, events, true, 'magic', defender);
   strike.secondaryHits = strike.secondaryHits ?? [];
   strike.secondaryHits.push({
     targetId: attacker.id,
@@ -439,6 +444,7 @@ export function grantGrazeReward(
   manaGain: number,
   catalog: CombatContentCatalog,
 ): void {
+  ringGrazeBells(state, defender, catalog);
   if (manaGain <= 0) return;
   const heroes = Object.values(state.units).filter(
     (u) => u.side === defender.side && u.status === 'alive' && u.kind === 'hero',
@@ -495,7 +501,7 @@ export function resolveAreaMeleeEffects(
       // 更早受击的单位可能已将伤害转移给当前副目标。
       if (candidate.status !== 'alive') continue;
       const sub = rollStrikeDamage(state, attacker, candidate, false, false, 1, 'clear', 1, catalog, chargeSteps, damageMultiplier);
-      const kills = sub.blocked ? 0 : applyDamageToUnit(state, candidate, sub.damage, catalog, events, true, 'physical');
+      const kills = sub.blocked ? 0 : applyDamageToUnit(state, candidate, sub.damage, catalog, events, true, 'physical', attacker);
       secondaryHits.push({
         targetId: candidate.id,
         damage: sub.damage,
@@ -550,7 +556,7 @@ export function resolveAreaMeleeEffects(
         hitUnitIds.add(behind.id);
         const fireMult = behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0;
         const sub = rollStrikeDamage(state, attacker, behind, false, false, 1, 'clear', 1, catalog, 0, fireMult);
-        const kills = sub.blocked ? 0 : applyDamageToUnit(state, behind, sub.damage, catalog, events, true, 'physical');
+        const kills = sub.blocked ? 0 : applyDamageToUnit(state, behind, sub.damage, catalog, events, true, 'physical', attacker);
         secondaryHits.push({
           targetId: behind.id,
           damage: sub.damage,
@@ -596,7 +602,7 @@ export function resolveAreaMeleeEffects(
         hitUnitIds.add(behind.id);
         const fireMult = behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0;
         const sub = rollStrikeDamage(state, attacker, behind, false, false, 1, 'clear', 1, catalog, 0, fireMult);
-        const kills = sub.blocked ? 0 : applyDamageToUnit(state, behind, sub.damage, catalog, events, true, 'physical');
+        const kills = sub.blocked ? 0 : applyDamageToUnit(state, behind, sub.damage, catalog, events, true, 'physical', attacker);
         secondaryHits.push({
           targetId: behind.id,
           damage: sub.damage,

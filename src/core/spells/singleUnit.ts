@@ -69,7 +69,15 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     }
   };
 
-  if (eff === 'bless') {
+  if (eff === 'farewell') {
+    tUnit.statusEffects.farewell = { rounds: spell.buffDuration!, count: Math.ceil(tUnit.count * 0.3) };
+    touchStatusFlag(tUnit, 'farewell');
+    ctx.noteText = '丧钟已鸣';
+  } else if (eff === 'yesterday_anchor') {
+    tUnit.statusEffects.yesterdayAnchor = { pos: { ...tUnit.pos }, castCommand: state.commandSeq };
+    touchStatusFlag(tUnit, 'yesterdayAnchor');
+    ctx.noteText = '坐标已记录';
+  } else if (eff === 'bless') {
     tUnit.statusEffects.bless = true;
     tUnit.statusEffects.curse = false;
     touchStatusFlag(tUnit, 'bless');
@@ -86,16 +94,16 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     ctx.noteText = `御币清祓 (${n})!`;
     state.actionLog.push(`✨ ${unit.name} 对 ${tUnit.name} 施放「御币清祓」，净化了 ${n} 项负面状态！`);
   } else if (eff === 'cancellation') {
-    const n = cleansePositiveEffects(tUnit).length;
+    const n = cleansePositiveEffects(tUnit, state).length;
     ctx.noteText = `蚀灵消咒 (${n})!`;
     state.actionLog.push(`☠ ${unit.name} 对 ${tUnit.name} 施放「蚀灵消咒」，剥除了 ${n} 项有益增益！`);
   } else if (eff === 'dispel') {
-    cleansePositiveEffects(tUnit);
+    cleansePositiveEffects(tUnit, state);
     cleanseNegativeEffects(tUnit, false);
     ctx.noteText = '星律解咒!';
     state.actionLog.push(`✦ ${unit.name} 对 ${tUnit.name} 施放「星律解咒」，清除了全部正负法术状态！`);
   } else if (eff === 'steal_enchantment') {
-    const stolen = cleansePositiveEffects(tUnit);
+    const stolen = cleansePositiveEffects(tUnit, state);
     const allies = Object.values(state.units).filter((a) => a.status === 'alive' && a.side === unit.side && !a.abilities.magicImmune);
     if (stolen.length > 0 && allies.length > 0) {
       const pick = allies[Math.floor(nextRandom(state.rng) * allies.length)];
@@ -212,6 +220,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     state.actionLog.push(`☠ ${unit.name} 对 ${tUnit.name} 寄生「噬灵魔蛭」，其施法消耗翻倍并虹吸蓝量给己方！`);
   } else if (eff === 'spell_shackle') {
     tUnit.statusEffects.spellShacklePower = Math.max(1, Math.round(calcPower(spell.damageBase ?? 8, 0.3)));
+    tUnit.statusEffects.spellShackleCasterId = unit.id;
     touchStatusFlag(tUnit, 'spellShacklePower');
     ctx.noteText = '咒缚反噬!';
     state.actionLog.push(`⛓ ${unit.name} 对 ${tUnit.name} 结下「咒缚反噬」，施法即遭灵力灼伤！`);
@@ -303,6 +312,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     state.actionLog.push(`🐉 ${unit.name} 为 ${tUnit.name} 施加「${spell.name}」，生命与伤害暴涨 +${Math.round(pct * 100)}%！`);
   } else if (eff === 'poison') {
     const pDmg = Math.max(1, Math.round(calcPower(spell.damageBase ?? 15, 0.4)));
+    if (pDmg >= (tUnit.statusEffects.poisonPower ?? 0)) tUnit.statusEffects.poisonSourceId = unit.id;
     tUnit.statusEffects.poisonPower = Math.max(tUnit.statusEffects.poisonPower ?? 0, pDmg);
     touchStatusFlag(tUnit, 'poisonPower');
     ctx.damageMap[tUnit.id] = computeAndApplySpellDamage(state, unit, tUnit, spell, pDmg, catalog, events, deps, 0);

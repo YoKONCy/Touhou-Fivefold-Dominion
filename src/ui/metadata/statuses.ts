@@ -117,6 +117,22 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
+  if (se.bellBond) {
+    const { partnerId, rounds, healing, lastRound } = se.bellBond;
+    const partner = state.units[partnerId];
+    pushStatus('st_bells', 'spell_heal', '双铃', '缘符「缘结双铃」', `剩余 ${rounds} 轮`,
+      [`与${partner?.name ?? '友军'}系铃。任一方擦弹时，双方各恢复 ${healing} 生命。`,
+        lastRound === state.round ? '本轮已触发。' : '本轮仍可触发一次。'], true, 'life_bell_bond', `${rounds}`);
+  }
+  if (se.farewell) {
+    pushStatus('st_farewell', 'death_magic', '谢幕', '丧符「亡者谢幕」', `剩余 ${se.farewell.rounds} 轮`,
+      [`被敌军全灭时，以 ${se.farewell.count} 名士兵的兵力还击击杀者一次。`], true, 'death_farewell', `${se.farewell.rounds}`);
+  }
+  if (se.yesterdayAnchor) {
+    const { q, r } = se.yesterdayAnchor.pos;
+    pushStatus('st_anchor', 'order_magic', '坐标', '刻符「昨日坐标」', `记录点（${q}, ${r}）`,
+      ['下次主动行动结束后归位。原位受阻时停留在现处。'], true, 'order_yesterday_anchor');
+  }
 
   if (se?.blindRounds && se.blindRounds > 0) {
     pushStatus('st_blind', 'spell_slow', '宵暗', '闇符「宵暗蔽目」', `剩余 ${se.blindRounds} 回合`, ['深陷宵暗跳过行动，受到任意伤害立刻惊醒解除。'], false, 'order_blind', `${se.blindRounds}`);

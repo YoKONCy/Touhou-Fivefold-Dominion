@@ -9,6 +9,9 @@
  * - `singleUnit.ts`：单体单位术式（特殊效果 + 标准结算）
  */
 
+import { getPeaceRestriction } from './combat/actionRestrictions';
+import { getDirectSpellOrigin } from './combat/terrainAndTrajectory';
+import { getDemonSummonRank } from './h4Skills';
 import type { CombatContentCatalog } from './combatEngine';
 import {
   isImmuneToLivingEffects,
@@ -36,6 +39,7 @@ import {
   validateSpellUnitTarget,
 } from './spells/helpers';
 import { executeSelfAndMassSpell } from './spells/selfAndMass';
+import { executeCorpseLantern, placeRiftMirror } from './spells/battlefieldSpells';
 import { executeSingleUnitSpell } from './spells/singleUnit';
 import {
   executeIllusionSpell,
@@ -94,11 +98,15 @@ export function executeH4CastSpell(
   if (!spell || !unit.knownSpellIds.includes(spell.id)) {
     return { ok: false, error: '未习得该术式', events: [] };
   }
+  if (spell.isDemonSummon && getDemonSummonRank(unit) < spell.level) {
+    return { ok: false, error: `自然魔法与恶魔学均需达到 ${spell.level} 阶`, events: [] };
+  }
   if (spell.isAdventureOnly || spell.targetType === 'adventure') {
     return { ok: false, error: `「${spell.name}」为大地图行军术式，战斗棋盘中不可施放`, events: [] };
   }
-  if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) {
-    return { ok: false, error: '受「镇魂神乐」安抚，当前无法施放法术', events: [] };
+  const peace = getPeaceRestriction(unit);
+  if (peace) {
+    return { ok: false, error: peace.reason, events: [] };
   }
 
   const effectiveCost = getEffectiveSpellManaCost(state, unit, spell, catalog.advancedClasses);
@@ -107,7 +115,8 @@ export function executeH4CastSpell(
   }
 
   // 施法行动解除自身圣域庇护
-  if (unit.statusEffects?.sanctuary) {
+  const wasProtected = unit.statusEffects.sanctuary;
+  if (wasProtected) {
     unit.statusEffects.sanctuary = false;
   }
 
@@ -139,16 +148,19 @@ export function executeH4CastSpell(
   const isTargetBlockedByLiving = (t: BattleUnit) => Boolean(spell.livingOnly && isImmuneToLivingEffects(t));
   const isTargetBlockedByMind = (t: BattleUnit) => Boolean(isMindSpell && isImmuneToMindSpells(t));
   const effectiveRange = getEffectiveSpellRange(state, unit, spell);
+  let castOrigin = unit;
 
   const requireSingleUnit = (allowDead = false): BattleUnit | string => {
     const tUnit = command.targetUnitId ? state.units[command.targetUnitId] : undefined;
     if (!tUnit) return '请选择有效目标单位';
     const check = validateSpellUnitTarget(spell, unit, tUnit, state, catalog, allowDead);
     if (!check.ok) return check.reason;
-    if (effectiveRange > 0 && deps.getUnitMinDistance(unit, tUnit) > effectiveRange) {
+    castOrigin = getDirectSpellOrigin(state, unit, spell, tUnit);
+    const range = castOrigin === unit ? effectiveRange : getEffectiveSpellRange(state, castOrigin, spell);
+    if (range > 0 && deps.getUnitMinDistance(castOrigin, tUnit) > range) {
       return '目标超出施法距离';
     }
-    if (!spell.ignoreLos && !allowDead && !deps.checkSpellLineOfSight(state, unit, deps.getUnitOccupiedHexes(tUnit), tUnit).canCast) {
+    if (!spell.ignoreLos && !allowDead && !deps.checkSpellLineOfSight(state, castOrigin, deps.getUnitOccupiedHexes(tUnit), tUnit).canCast) {
       return '视线被高耸障碍或单位阻挡，无法施法';
     }
     return tUnit;
@@ -187,13 +199,17 @@ export function executeH4CastSpell(
 
   // 按目标模型与术式类型分发至对应子执行器
   let abortResult: SpellBranchOutcome = null;
-  if (eff === 'summon_creature') {
+  if (eff === 'corpse_lantern') {
+    abortResult = executeCorpseLantern(ctx);
+  } else if (eff === 'rift_mirror') {
+    abortResult = placeRiftMirror(ctx);
+  } else if (eff === 'summon_creature') {
     abortResult = executeSummonCreatureSpell(ctx);
   } else if (eff === 'raise_undead' || eff === 'animate_dead' || eff === 'death_call') {
     abortResult = executeNecromancySpell(ctx);
   } else if (eff === 'teleport') {
     abortResult = executeTeleportSpell(ctx);
-  } else if (eff === 'martyr' || eff === 'sacrifice') {
+  } else if (eff === 'martyr' || eff === 'sacrifice' || eff === 'bell_bond') {
     abortResult = executeAllyToAllySpell(ctx);
   } else if (eff === 'create_illusion' || eff === 'phantom_image') {
     abortResult = executeIllusionSpell(ctx);
@@ -206,12 +222,17 @@ export function executeH4CastSpell(
   }
 
   if (abortResult) {
+    if (wasProtected) unit.statusEffects.sanctuary = true;
     return abortResult;
+  }
+  if (castOrigin !== unit && state.battleSpellFlags.riftMirrors) {
+    delete state.battleSpellFlags.riftMirrors[unit.side];
+    state.actionLog.push(`「${spell.name}」经隙间折镜射出，镜面破碎。`);
   }
 
   // 统一执行单单位最多 20 个 Buff/Debuff 的 FIFO 自动顶替校验
   for (const modTarget of statusModifiedTargets) {
-    const evicted = enforceUnitStatusSlotCap(modTarget);
+    const evicted = enforceUnitStatusSlotCap(modTarget, undefined, state);
     if (evicted.length > 0) {
       state.actionLog.push(`ℹ ${modTarget.name} 状态栏已满（20/20），自动顶替最早状态：${evicted.join('、')}。`);
     }
@@ -246,13 +267,15 @@ export function executeH4CastSpell(
   }
   if (unit.statusEffects?.spellShacklePower && unit.statusEffects.spellShacklePower > 0 && unit.status === 'alive') {
     const shackleDmg = Math.max(1, Math.round(unit.statusEffects.spellShacklePower * Math.max(1, effectiveCost / 3)));
-    deps.applyDamageToUnit(state, unit, shackleDmg, catalog, events);
+    const sourceId = unit.statusEffects.spellShackleCasterId;
+    deps.applyDamageToUnit(state, unit, shackleDmg, catalog, events, sourceId ? state.units[sourceId] : undefined);
     ctx.damageMap[unit.id] = { damage: shackleDmg, kills: 0, grazed: false };
     state.actionLog.push(`⛓ 「咒缚反噬」灼伤施法者 ${unit.name}，造成 ${shackleDmg} 点法力反噬！`);
   }
 
   events.push({
     type: 'SPELL_CAST',
+    originHex: castOrigin !== unit ? castOrigin.pos : undefined,
     casterId: unit.id,
     spellId: spell.id,
     spellName: spell.name,
@@ -267,7 +290,7 @@ export function executeH4CastSpell(
     noteText: ctx.noteText,
   });
 
-  deps.consumeActiveUnitTurn(state, unit);
+  deps.consumeActiveUnitTurn(state, unit, events);
   deps.advanceTurn(state, catalog, events);
   return { ok: true, events };
 }

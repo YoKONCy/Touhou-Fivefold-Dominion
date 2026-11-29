@@ -21,6 +21,7 @@ const canFireSpellCard = computed(() => {
 });
 
 const knownSpells = computed(() => {
+  void store.stateVersion;
   const u = store.activeUnit;
   if (!u || u.isIllusion || u.kind !== 'hero') return [];
   return u.knownSpellIds.map((id) => TOUHOU_CATALOG.spells[id]).filter(Boolean);

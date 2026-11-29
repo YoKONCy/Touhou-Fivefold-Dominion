@@ -5,6 +5,10 @@
 import type { SpellCopyEntry } from './types';
 
 export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  life_bell_bond: {
+    summary: '为两名活体友军各系一铃。',
+    effect: '持续 4 轮。任一方成功擦弹后，双方各恢复生命，每对铃每轮最多触发一次。治疗不复活阵亡士兵，重新系铃会解除旧连结。',
+  },
   life_bind_wound: {
     summary: '贴附愈合灵札的轻度止伤术。',
     effect: '为一名活体友军恢复生命值，治疗量随法强与生命魔法等级提升。',

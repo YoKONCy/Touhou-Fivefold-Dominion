@@ -15,6 +15,8 @@ import {
   type LineOfSightResult,
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
+import { getRangedSealLabel } from './actionRestrictions';
+import { getEffectiveSpellRange } from '../spells/helpers';
 import type {
   BattleState,
   BattleUnit,
@@ -590,7 +592,7 @@ export function buildAreaRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: attacker.abilities.noRanged ? '处于远程禁手状态，无法投掷' : '该单位无区域投掷能力',
+      reason: attacker.abilities.noRanged ? `「${getRangedSealLabel(attacker)}」封锁远程投掷` : '该单位无区域投掷能力',
       losStatus: 'blocked',
       intermediateHexes: hexLine(rangedCheck.fromHex, rangedCheck.toHex).slice(1, -1),
       blockingHex: null,
@@ -677,7 +679,7 @@ export function buildRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: attacker.abilities.noRanged ? '处于远程禁手状态，无法射击' : '该单位无远程射击能力',
+      reason: attacker.abilities.noRanged ? `「${getRangedSealLabel(attacker)}」封锁远程射击` : '该单位无远程射击能力',
       losStatus: 'blocked',
       intermediateHexes: hexLine(rangedCheck.fromHex, rangedCheck.toHex).slice(1, -1),
       blockingHex: null,
@@ -737,7 +739,32 @@ export function buildRangedTrajectoryPreview(
   };
 }
 
-/** 构建施法瞄准可视化飞行路径与阻挡/超射程诊断 */
+/** 仅允许借镜施放直接命中单体敌军的伤害术。 */
+export function canUseRiftMirror(spell: SpellDef): boolean {
+  if (spell.targetType !== 'enemy_unit' || !spell.damageBase) return false;
+  return ['standard', 'holy_word', 'banish', 'disintegrate'].includes(spell.specialEffect ?? 'standard');
+}
+
+export function getRiftMirrorOrigin(state: BattleState, caster: BattleUnit, spell: SpellDef): BattleUnit | undefined {
+  const mirror = state.battleSpellFlags.riftMirrors?.[caster.side];
+  if (!mirror || mirror.expiresRound <= state.round || !canUseRiftMirror(spell)) return;
+  return { ...caster, id: `rift:${caster.side}`, pos: mirror.pos, footprint: '1x1' };
+}
+
+export function canReachDirectSpellTarget(state: BattleState, origin: BattleUnit, spell: SpellDef, target: BattleUnit): boolean {
+  const cells = getUnitOccupiedHexes(target);
+  const range = getEffectiveSpellRange(state, origin, spell);
+  return (range <= 0 || minHexSetDistance(getUnitOccupiedHexes(origin), cells) <= range) &&
+    Boolean(spell.ignoreLos || checkSpellLineOfSight(state, origin, cells, target).canCast);
+}
+
+/** 镜面能直击目标时优先借镜，无法命中时保留施法者自身的弹道。 */
+export function getDirectSpellOrigin(state: BattleState, caster: BattleUnit, spell: SpellDef, target: BattleUnit): BattleUnit {
+  const origin = getRiftMirrorOrigin(state, caster, spell);
+  return origin && canReachDirectSpellTarget(state, origin, spell, target) ? origin : caster;
+}
+
+/** 构建施法瞄准路径与阻挡、超射程诊断。 */
 export function buildSpellTrajectoryPreview(
   state: BattleState,
   caster: BattleUnit,

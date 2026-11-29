@@ -3,9 +3,42 @@
  */
 
 import type { SpellCardDef, SpellDef } from '@core/types';
+import { ORDER_SPELL_COPY } from '../spellCopy/order';
+import { DEATH_SPELL_COPY } from '../spellCopy/death';
+import { LIFE_SPELL_COPY } from '../spellCopy/life';
 
 /** 东方专属兵种术式与经典兼容法术 */
 export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
+  life_bell_bond: {
+    id: 'life_bell_bond', name: '缘结双铃', spellCardPrefix: '缘符', alignment: 'life', level: 2, manaCost: 3,
+    targetType: 'ally_to_ally', range: 16, ignoreLos: true, specialEffect: 'bell_bond', vfxKey: 'holy_heal',
+    buffDuration: 4, healBase: 18, summary: LIFE_SPELL_COPY.life_bell_bond.summary,
+    description: LIFE_SPELL_COPY.life_bell_bond.effect,
+  },
+  death_corpse_lantern: {
+    id: 'death_corpse_lantern', name: '尸灯·蝶葬', spellCardPrefix: '蝶符', alignment: 'death', level: 3, manaCost: 5,
+    targetType: 'corpse_unit', range: 16, ignoreLos: true, aoeRadius: 1, damageBase: 48,
+    specialEffect: 'corpse_lantern', vfxKey: 'soul_rise', summary: DEATH_SPELL_COPY.death_corpse_lantern.summary,
+    description: DEATH_SPELL_COPY.death_corpse_lantern.effect,
+  },
+  death_farewell: {
+    id: 'death_farewell', name: '亡者谢幕', spellCardPrefix: '丧符', alignment: 'death', level: 3, manaCost: 5,
+    targetType: 'ally_unit', range: 16, buffDuration: 5, specialEffect: 'farewell', vfxKey: 'soul_rise',
+    summary: DEATH_SPELL_COPY.death_farewell.summary,
+    description: DEATH_SPELL_COPY.death_farewell.effect,
+  },
+  order_yesterday_anchor: {
+    id: 'order_yesterday_anchor', name: '昨日坐标', spellCardPrefix: '刻符', alignment: 'order', level: 3, manaCost: 5,
+    targetType: 'ally_unit', range: 16, specialEffect: 'yesterday_anchor', vfxKey: 'order_slow',
+    summary: ORDER_SPELL_COPY.order_yesterday_anchor.summary,
+    description: ORDER_SPELL_COPY.order_yesterday_anchor.effect,
+  },
+  order_rift_mirror: {
+    id: 'order_rift_mirror', name: '隙间折镜', spellCardPrefix: '镜符', alignment: 'order', level: 3, manaCost: 5,
+    targetType: 'hex_empty', range: 12, ignoreLos: true, buffDuration: 2, specialEffect: 'rift_mirror', vfxKey: 'order_slow',
+    summary: ORDER_SPELL_COPY.order_rift_mirror.summary,
+    description: ORDER_SPELL_COPY.order_rift_mirror.effect,
+  },
   life_ward: {
     id: 'life_ward',
     name: '博丽护身结界',

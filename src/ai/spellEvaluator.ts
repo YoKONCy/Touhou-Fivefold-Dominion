@@ -47,6 +47,8 @@ import {
 } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
+import { previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { canReachDirectSpellTarget, canUseRiftMirror, getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import type { BattlefieldIntel, UnitThreatProfile } from './threatMap';
 import { deterministicScoreJitter, type ScoredAiCommand } from './types';
 
@@ -415,6 +417,28 @@ export function evaluateBestSpellAction(
       continue;
     }
 
+    if (eff === 'rift_mirror') {
+      if (state.battleSpellFlags.riftMirrors?.[unit.side]) continue;
+      for (const shooter of allies) {
+        const remainingMana = (shooter.mana ?? 0) - (shooter.id === unit.id ? manaCost : 0);
+        const shots = shooter.knownSpellIds.map((id) => catalog.spells[id]).filter((shot) =>
+          shot && canUseRiftMirror(shot) && getEffectiveSpellManaCost(state, shooter, shot, catalog.advancedClasses) <= remainingMana);
+        if (!shots.length) continue;
+        for (const enemy of enemies) {
+          const shot = shots.find((s) => validateSpellUnitTarget(s, shooter, enemy, state, catalog, false).ok && !canReachDirectSpellTarget(state, shooter, s, enemy));
+          if (!shot) continue;
+          const line = hexRay(unit.pos, enemy.pos, effRange, (h) => Boolean(state.tiles[hexKey(h)]));
+          const tile = line.reverse().flatMap((h) => [h, ...getHexNeighbors(h)]).find((pos) =>
+            minHexSetDistance(getUnitOccupiedHexes(unit), [pos]) <= effRange && canPlaceFootprintAt(state, pos, '1x1') &&
+            canReachDirectSpellTarget(state, { ...shooter, id: 'rift', footprint: '1x1', pos }, shot, enemy));
+          if (!tile) continue;
+          const score = Math.min(115, 28 + (shot.damageBase ?? 0) * 0.7) * personality.controlIllusionBias;
+          consider({ type: 'CAST_SPELL', unitId: unit.id, spellId, targetHex: tile }, score, manaCost, `mirror:${hexKey(tile)}`);
+        }
+      }
+      continue;
+    }
+
     // ============ C. 空地召唤术式 (targetType === 'hex_empty') ============
     if (spell.targetType === 'hex_empty' && eff === 'summon_creature' && spell.summonTemplateId) {
       const sumRes = evaluateSummonSpell(state, unit, spell, effRange, intel, catalog);
@@ -508,9 +532,9 @@ export function evaluateBestSpellAction(
 
     for (const target of candidates) {
       if (!validateSpellUnitTarget(spell, unit, target, state, catalog, false).ok) continue;
-      if (effRange > 0 && getUnitMinDistance(unit, target) > effRange) continue;
-      if (!spell.ignoreLos && !canSeeTargetUnit(target)) {
-        continue;
+      if (getDirectSpellOrigin(state, unit, spell, target) === unit) {
+        if (effRange > 0 && getUnitMinDistance(unit, target) > effRange) continue;
+        if (!spell.ignoreLos && !canSeeTargetUnit(target)) continue;
       }
 
       const tp = intel.getProfile(target.id);
@@ -1178,7 +1202,14 @@ function evaluateNecromancySpell(
     let score = 0;
     const isAllyRevive = (eff === 'animate_dead' || eff === 'death_call') && cand.side === unit.side;
 
-    if (isAllyRevive) {
+    if (eff === 'corpse_lantern') {
+      const cap = calcEstimatedPower(unit, spell, spell.damageBase!, 1, sp, catalog);
+      const plan = previewCorpseLantern(state, unit, cand, cap, catalog);
+      for (const enemy of plan.targets) {
+        const profile = intel.getProfile(enemy.id)!;
+        score += scoreDamageOnEnemy(state, profile, estimateNetSpellDamage(enemy, profile, spell, plan.damage), intel);
+      }
+    } else if (isAllyRevive) {
       const cStats = computeUnitStats(cand, state, catalog);
       const curTotal = cand.status === 'dead' ? 0 : (cand.count - 1) * cStats.maxHp + cand.currentHp;
       const maxRecoverable = Math.max(
@@ -1351,6 +1382,17 @@ function evaluateAllyToAllySpell(
       (effRange <= 0 || getUnitMinDistance(unit, a) <= effRange),
   );
   if (validAllies.length < 2) return null;
+  if (eff === 'bell_bond') {
+    const candidates = validAllies.filter((ally) => !ally.statusEffects.bellBond && !isImmuneToLivingHeal(ally))
+      .map((ally) => {
+        const stats = intel.getProfile(ally.id)!.stats;
+        const danger = intel.getFootprintDanger(ally.pos, ally.footprint);
+        return { ally, graze: stats.grazeChance, score: Math.min(30, stats.maxHp - ally.currentHp) + stats.grazeChance * Math.min(160, danger + 50) };
+      }).sort((a, b) => b.score - a.score);
+    const [first, second] = candidates;
+    if (!second || first.graze + second.graze <= 0) return null;
+    return { firstId: first.ally.id, secondId: second.ally.id, score: (first.score + second.score) * intel.personality.healCleanseBias };
+  }
 
   if (eff === 'martyr') {
     const fragileCore = validAllies
@@ -1602,6 +1644,19 @@ function evaluateSingleUnitSpell(
   if (eff === 'dispel') {
     const net = tp.negativeDebuffScore - tp.positiveBuffScore * 0.95;
     return net >= 48 ? net * 1.2 * personality.healCleanseBias : 0;
+  }
+  if (eff === 'farewell') {
+    if (target.kind !== 'creature' || target.statusEffects.farewell) return 0;
+    const danger = intel.getFootprintDanger(target.pos, target.footprint);
+    return Math.min(1, danger / Math.max(1, tp.totalHp)) * tp.expectedDps * 0.8 * personality.buffBias;
+  }
+  if (eff === 'yesterday_anchor') {
+    if (target.statusEffects.yesterdayAnchor || tp.isHardCCed || tp.isActiveRanged || target.id === unit.id) return 0;
+    const canCharge = intel.enemies.some((enemy) => {
+      const distance = getUnitMinDistance(target, enemy);
+      return distance > 1 && distance <= tp.stats.speed + 1;
+    });
+    return canCharge ? Math.min(90, tp.expectedDps * 0.42) * personality.buffBias : 0;
   }
   if (eff === 'guardian_angel') {
     if (isImmuneToLivingHeal(target) || isImmuneToLivingEffects(target)) return 0;
