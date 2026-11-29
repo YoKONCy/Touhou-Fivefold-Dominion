@@ -16,20 +16,28 @@ import {
   resolveActiveHeroClass,
 } from '../h4Skills';
 import { getFootprintHexes, hexKey, type HexCoord } from '../hex';
-import { computeUnitStats, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
+import { computeUnitStats, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
 import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
 import { getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
 import { applyPhysicalStrike, rollStrikeDamage, grantGrazeReward } from './strikeEffects';
+import { convertDefeatedUnitToPuppets } from '../spells/puppets';
 import { getUnitShield } from './shields';
 import { untieBells } from '../spells/bellBond';
 
-/** 在护命与重生均已结算且目标真正倒下后处理一次性诀别效果。 */
-export function onUnitDefeated(state: BattleState, target: BattleUnit, source: BattleUnit | undefined, catalog: CombatContentCatalog, events: CombatEvent[]): void {
+/** 护命、重生判定完成后，结算密偶化与亡者谢幕。 */
+export function onUnitDefeated(
+  state: BattleState, target: BattleUnit, source: BattleUnit | undefined, catalog: CombatContentCatalog,
+  events: CombatEvent[], lostHp: number, sourceCount = source?.count ?? 0,
+): void {
   untieBells(target, state);
   delete target.pendingStarfall;
+  delete target.statusEffects.puppetSwapGuard;
   delete target.statusEffects.yesterdayAnchor;
+  if (source?.abilities.puppetConversion) {
+    convertDefeatedUnitToPuppets(state, source, sourceCount, target, lostHp, catalog, events);
+  }
   const farewell = target.statusEffects.farewell;
   delete target.statusEffects.farewell;
   if (!farewell || !source || source.side === target.side || source.status !== 'alive' || source.statusEffects.sanctuary) return;
@@ -218,6 +226,7 @@ export function calculateDamageRange(
   rangePenalty: number,
   catalog: CombatContentCatalog,
   chargeSteps = 0,
+  forPreview = true,
 ): {
   minDamage: number;
   maxDamage: number;
@@ -236,6 +245,14 @@ export function calculateDamageRange(
     defensePenetration: 0,
     notes: [],
   };
+  if (state.controlledPuppetId === attacker.id) {
+    hookCtx.damageMultiplier *= 1.5;
+    hookCtx.defensePenetration = 0.3;
+    hookCtx.notes.push('丝偶操演（伤害 +50%，穿甲 30%）');
+  }
+  if (attacker.abilities.puppeteer && defender.abilities.mechanical) hookCtx.damageMultiplier *= 1.25;
+  if (isRanged && attacker.statusEffects.spiderWeb) hookCtx.damageMultiplier *= 0.65;
+  if (attacker.statusEffects.arcaneHex === 'weakness') hookCtx.damageMultiplier *= 0.75;
   for (const traitId of attacker.innateTraitIds) {
     HERO_TRAIT_REGISTRY[traitId]?.onBeforeAttack?.(hookCtx);
   }
@@ -501,14 +518,23 @@ export function calculateDamageRange(
   let minDamage = Math.max(1, Math.round(atkStats.minDamage * count * totalMult));
   let maxDamage = Math.max(minDamage, Math.round(atkStats.maxDamage * count * totalMult));
 
-  if (attacker.statusEffects?.bless && !attacker.statusEffects?.curse) {
+  const cursed = attacker.statusEffects?.curse || attacker.statusEffects.arcaneHex === 'curse';
+  if (attacker.statusEffects?.bless && !cursed) {
     minDamage = maxDamage;
     hookCtx.notes.push('神祝(满伤)');
-  } else if (attacker.statusEffects?.curse && !attacker.statusEffects?.bless) {
+  } else if (cursed && !attacker.statusEffects?.bless) {
     maxDamage = minDamage;
     hookCtx.notes.push('厄祟(低伤)');
   }
 
+  const recipient = getDamageRecipient(state, defender);
+  if (recipient.statusEffects.puppetSwapGuard) {
+    hookCtx.notes.push('丝偶易位（所受伤害降低 66%）');
+    if (forPreview) {
+      minDamage = getDamageAfterPuppetGuard(recipient, minDamage);
+      maxDamage = getDamageAfterPuppetGuard(recipient, maxDamage);
+    }
+  }
   return { minDamage, maxDamage, highGroundBonus, notes: hookCtx.notes };
 }
 
@@ -544,17 +570,32 @@ export function applyDamageToUnit(
   damageCategory: 'physical' | 'magic' | 'other' = 'other',
   source?: BattleUnit,
 ): number {
-  if (target.status !== 'alive' || target.statusEffects.sanctuary || damage <= 0) return 0;
+  return dealDamageToUnit(state, target, damage, catalog, events, allowMartyrRedirect, damageCategory, source).kills;
+}
 
-  if (allowMartyrRedirect && target.statusEffects?.martyrProtectedByUnitId) {
-    const martyr = state.units[target.statusEffects.martyrProtectedByUnitId];
-    if (martyr && martyr.status === 'alive' && martyr.id !== target.id && martyr.side === target.side) {
-      state.actionLog.push(`✝ 「替身雏偶」生效：${martyr.name} 替 ${target.name} 承受了 ${damage} 点伤害！`);
-      return applyDamageToUnit(state, martyr, damage, catalog, events, false, damageCategory, source);
-    }
-    target.statusEffects.martyrProtectedByUnitId = undefined;
+/** 战报与伤害结算共用实际承伤者的减免结果。 */
+export function dealDamageToUnit(
+  state: BattleState, target: BattleUnit, incoming: number, catalog: CombatContentCatalog, events: CombatEvent[],
+  allowMartyrRedirect = true, damageCategory: 'physical' | 'magic' | 'other' = 'other', source?: BattleUnit,
+  sourceCount = source?.count ?? 0,
+): { damage: number; kills: number } {
+  if (target.status !== 'alive' || target.statusEffects.sanctuary || incoming <= 0) return { damage: 0, kills: 0 };
+  const recipient = allowMartyrRedirect ? getDamageRecipient(state, target) : target;
+  if (recipient !== target) {
+    state.actionLog.push(`✝ 「替身雏偶」生效：${recipient.name} 替 ${target.name} 承受伤害！`);
+    if (recipient.statusEffects.sanctuary) return { damage: 0, kills: 0 };
+  } else if (allowMartyrRedirect && target.statusEffects.martyrProtectedByUnitId) {
+    delete target.statusEffects.martyrProtectedByUnitId;
   }
+  const damage = getDamageAfterPuppetGuard(recipient, incoming);
+  const kills = applyResolvedDamage(state, recipient, damage, catalog, events, damageCategory, source, sourceCount);
+  return { damage, kills };
+}
 
+function applyResolvedDamage(
+  state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog, events: CombatEvent[],
+  damageCategory: 'physical' | 'magic' | 'other', source: BattleUnit | undefined, sourceCount: number,
+): number {
   // 统计本回合双方各阵营累计承受的真实物理伤害（供下回合混沌四阶法术「命符·战争血祭」核算）
   if (damageCategory === 'physical') {
     if (!state.physicalDamageTakenThisRound) {
@@ -709,7 +750,7 @@ export function applyDamageToUnit(
     target.statusEffects.duelTargetUnitId = undefined;
     clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
     clearBindingsFromSource(state, target.id);
-    onUnitDefeated(state, target, source, catalog, events);
+    onUnitDefeated(state, target, source, catalog, events, totalHp, sourceCount);
     return oldCount;
   }
 

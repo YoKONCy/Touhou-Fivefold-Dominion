@@ -4,7 +4,7 @@
 
 import { isImmuneToMorale } from '../creatureTypes';
 import { canPlaceFootprintAt } from '../spells/helpers';
-import { clearBindingsFromSource } from './damage';
+import { moveThroughEmbers } from './creatureTactics';
 import { hexEquals } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
@@ -174,24 +174,28 @@ export function syncMidRoundMorale(
 }
 
 /** 将当前活跃单位标记为已行动并从队列中移除 */
-export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[], action?: CombatCommand['type']): void {
+export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[], catalog: CombatContentCatalog, action?: CombatCommand['type']): void {
+  const isExtraAction = state.controlledPuppetId === unit.id;
   const anchor = unit.statusEffects.yesterdayAnchor;
   if (anchor && (action === 'ATTACK' || action === 'ATTACK_HEX' || action === 'DEFEND')) {
     delete unit.statusEffects.yesterdayAnchor;
     if (unit.status === 'alive' && !hexEquals(unit.pos, anchor.pos)) {
       if (canPlaceFootprintAt(state, anchor.pos, unit.footprint, unit.id, unit.abilities.flying)) {
-        const from = unit.pos;
-        unit.pos = { ...anchor.pos };
-        clearBindingsFromSource(state, unit.id);
-        events.push({ type: 'UNIT_MOVED', unitId: unit.id, path: [from, unit.pos] });
+        moveThroughEmbers(state, unit, [unit.pos, anchor.pos], catalog, events, { forced: true });
         state.actionLog.push(`${unit.name}沿「昨日坐标」回到原位。`);
       } else {
         state.actionLog.push(`「昨日坐标」落点受阻，${unit.name}留在现处。`);
       }
     }
   }
-  unit.hasActedThisRound = true;
   delete unit.statusEffects.fearShotSeal;
+  delete unit.statusEffects.hookSlow;
+  delete unit.statusEffects.spiderWeb;
+  if (isExtraAction) {
+    delete state.controlledPuppetId;
+    return;
+  }
+  unit.hasActedThisRound = true;
   state.turnQueue = state.turnQueue.filter((id) => id !== unit.id);
   state.waitQueue = state.waitQueue.filter((id) => id !== unit.id);
 }

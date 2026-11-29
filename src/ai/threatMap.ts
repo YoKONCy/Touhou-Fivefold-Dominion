@@ -4,6 +4,7 @@
 
 import type { Alignment } from '@core/alignment';
 import { isRangedSealed } from '@core/combat/actionRestrictions';
+import { getStarfallDamageFactor, getStarfallOuterRadius } from '@core/spells/starfall';
 import {
   canPlaceFootprintAt,
   getEffectiveSpellManaCost,
@@ -511,10 +512,14 @@ export function buildBattlefieldIntel(
     let risk = 0;
     for (const mark of starfalls) {
       const distance = minHexSetDistance(foot, [mark.center]);
-      if (distance > mark.radius) continue;
-      risk += mark.power * mark.urgency;
+      const factor = getStarfallDamageFactor(distance, mark.radius);
+      if (!factor) continue;
+      risk += mark.power * factor * mark.urgency;
       // 施法者本轮已经行动时，慢速部队若一步出不了圈，先朝边缘走。
-      if (planEscape && mark.urgency === 1) risk += (mark.radius - distance) / (mark.radius + 1);
+      if (planEscape && mark.urgency === 1) {
+        const outerRadius = getStarfallOuterRadius(mark.radius);
+        risk += (outerRadius - distance) / (outerRadius + 1);
+      }
     }
     return risk;
   };

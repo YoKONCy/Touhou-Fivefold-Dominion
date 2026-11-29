@@ -76,6 +76,20 @@ export function resolveActiveArtifactSets(
 /** 影遁潜行深潜安全距离：周围 6 格内无存活敌军时效果翻倍 */
 export const STEALTH_DEEP_SAFE_RANGE = 6;
 
+/** 替身雏偶优先承伤，承伤者自身的减免和护盾随后生效。 */
+export function getDamageRecipient(state: BattleState, target: BattleUnit): BattleUnit {
+  const martyr = state.units[target.statusEffects.martyrProtectedByUnitId ?? ''];
+  return martyr?.status === 'alive' && martyr.side === target.side ? martyr : target;
+}
+
+export const PUPPET_SWAP_REDUCTION_PERCENT = 66;
+
+/** 易位的全伤害减免在护盾吸收前统一结算。 */
+export function getDamageAfterPuppetGuard(unit: BattleUnit, damage: number): number {
+  if (!unit.statusEffects.puppetSwapGuard || damage <= 0) return damage;
+  return Math.max(1, Math.round(damage * (100 - PUPPET_SWAP_REDUCTION_PERCENT) / 100));
+}
+
 /** 判断具备「影遁潜行」的单位周围 6 格内是否没有任何存活敌军（满足时潜行额外获得一倍效果） */
 export function isStealthDeepened(unit: BattleUnit, state: BattleState): boolean {
   if (!unit.abilities.stealth || unit.status !== 'alive') return false;
@@ -113,6 +127,17 @@ export function collectUnitModifiers(
 
   // 1. 阵营五角星混编士气修正（机械与不死完全免疫正负士气）
   const aliveAllies = Object.values(state.units).filter((u) => u.side === unit.side && u.status === 'alive');
+  if (unit.abilities.puppet && aliveAllies.some(a => a.abilities.puppeteer)) {
+    for (const [stat, value] of [['grazeChance', 0.1], ['attack', 2], ['defense', 2], ['speed', 2]] as const) {
+      list.push({ id: 'puppet:' + stat, sourceName: '密偶连线', stat, value, mode: 'flat', remainingRounds: null });
+    }
+  }
+  if (!isImmuneToMorale(unit) && aliveAllies.some(a => a.abilities.taiko)) {
+    list.push({ id: 'taiko', sourceName: '太鼓齐鸣', stat: 'morale', value: 1, mode: 'flat', remainingRounds: null });
+  }
+  if (unit.statusEffects.arcaneHex === 'misfortune') {
+    list.push({ id: 'arcane:misfortune', sourceName: '厄运流转', stat: 'luck', value: -10, mode: 'flat', remainingRounds: null });
+  }
   const allyAlignments = aliveAllies.map((u) => u.alignment);
   const alignmentMorale = computeArmyAlignmentMorale(allyAlignments);
   const moraleImmune = isImmuneToMorale(unit);
@@ -753,6 +778,14 @@ export function computeUnitStats(
     }
 
     let finalVal = base * (1 + percentSum) + flatSum;
+    if (key === 'defense' && state.controlledPuppetId === unit.id) {
+      finalVal *= 1.5;
+      items.push({ sourceName: '丝偶操演', deltaText: '+50%' });
+    }
+    if (key === 'speed' && unit.statusEffects.hookSlow) {
+      finalVal *= 0.5;
+      items.push({ sourceName: '链钩减速', deltaText: '-50%' });
+    }
     if (key === 'grazeChance') {
       finalVal = Math.max(0, Math.min(0.85, Number(finalVal.toFixed(3))));
     } else if (key === 'magicResistance') {

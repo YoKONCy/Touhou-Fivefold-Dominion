@@ -4,6 +4,8 @@
 
 import type * as PIXI from 'pixi.js';
 import { checkSpellLineOfSight, getUnitOccupiedHexes } from '@core/combatEngine';
+import { getStarfallOuterRadius } from '@core/spells/starfall';
+import { getThrowLandings } from '@core/combat/displacement';
 import {
   getFootprintHexes,
   getHexNeighbors,
@@ -320,6 +322,7 @@ export function computeHoverOverlaySignature(staticSig: string, hints: StageOver
     hints.meleeTargetHex ? hexKey(hints.meleeTargetHex) : '',
     hints.movePathPreview ? hints.movePathPreview.length : 0,
     hints.aoeRadius,
+    hints.aoeCoreRadius,
     hints.aoeRingOnly,
     hints.quicksandPath?.map(hexKey).join(';'),
     hints.areaRangedPreview
@@ -342,6 +345,19 @@ export function renderStaticOverlay(
 ): void {
   const activeUnit = hints.activeUnitId ? state.units[hints.activeUnitId] : null;
   sg.clear();
+  const alive = Object.values(state.units).filter(u => u.status === 'alive');
+  for (const master of alive.filter(u => u.abilities.puppeteer)) {
+    const from = getFootprintCenterPixel(master.pos, master.footprint, state.tiles);
+    for (const doll of alive.filter(u => u.side === master.side && u.abilities.puppet)) {
+      const to = getFootprintCenterPixel(doll.pos, doll.footprint, state.tiles);
+      sg.moveTo(from.x, from.y - 5).lineTo(to.x, to.y - 5).stroke({ color: 0xf2b8d8, alpha: 0.48, width: 1 });
+    }
+  }
+  if (activeUnit && state.pendingOniThrow) {
+    const target = state.units[state.pendingOniThrow.targetId];
+    for (const pos of getThrowLandings(state, activeUnit, target)) drawHexOn(sg, state, pos, 0xe9a443, 0.42, 0xffdc80, 1, 2);
+    return;
+  }
 
   for (const side of ['left', 'right'] as const) {
     const mirror = state.battleSpellFlags.riftMirrors?.[side];
@@ -463,14 +479,21 @@ export function renderStaticOverlay(
     if (!mark || caster.status !== 'alive' || state.phase === 'finished') continue;
     const centerTile = state.tiles[hexKey(mark.center)];
     if (!centerTile) continue;
-    const cells = getHexRange(mark.center, mark.radius).filter((h) => state.tiles[hexKey(h)]);
+    const cells = getHexRange(mark.center, getStarfallOuterRadius(mark.radius)).filter((h) => state.tiles[hexKey(h)]);
+    const coreCells: HexCoord[] = [];
     for (const h of cells) {
       const distance = hexDistance(mark.center, h);
-      drawHexOn(sg, state, h, 0xa72c4d, 0.34 - distance * 0.045, 0xff996f, 0.40, 1);
+      if (distance <= mark.radius) {
+        coreCells.push(h);
+        drawHexOn(sg, state, h, 0xa72c4d, 0.34 - distance * 0.045, 0xff996f, 0.40, 1);
+      } else {
+        drawHexOn(sg, state, h, 0xffb44d, 0.12, 0xffc876, 0.28, 1);
+      }
     }
-    const keys = new Set(cells.map(hexKey));
-    drawHexSetBoundary(sg, cells, keys, state, 0x6b2238, 0.84, 3.8);
-    drawHexSetBoundary(sg, cells, keys, state, 0xffab71, 0.95, 1.6);
+    const coreKeys = new Set(coreCells.map(hexKey));
+    drawHexSetBoundary(sg, coreCells, coreKeys, state, 0x6b2238, 0.84, 3.8);
+    drawHexSetBoundary(sg, coreCells, coreKeys, state, 0xffab71, 0.95, 1.6);
+    drawHexSetBoundary(sg, cells, new Set(cells.map(hexKey)), state, 0xffc876, 0.68, 1.2);
     drawHexOn(sg, state, mark.center, 0xf4773c, 0.48, 0xffe29a, 0.95, 2);
     const { x, y } = hexToPixel(mark.center, STAGE_PROJECTION, centerTile.elevation);
     sg.circle(x, y, 4).fill(0x29142c).stroke({ color: 0xffcf7a, width: 1 });
@@ -495,6 +518,14 @@ export function renderHoverOverlay(
   g.clear();
   fg.clear();
 
+  if (state.pendingOniThrow && activeUnit) {
+    const target = state.units[state.pendingOniThrow.targetId];
+    const pos = hints.hoveredHex;
+    if (pos && getThrowLandings(state, activeUnit, target).some(h => hexKey(h) === hexKey(pos))) {
+      for (const h of getHexRange(pos, 1)) drawHexOn(g, state, h, 0xff9148, 0.29, 0xffbd80, 0.8, 1.3);
+    }
+    return;
+  }
   if (hints.areaRangedPreview && activeUnit) {
     const { centerHex, radius, valid } = hints.areaRangedPreview;
     for (const h of getHexRange(centerHex, radius)) {
@@ -512,16 +543,13 @@ export function renderHoverOverlay(
       const inRange =
         hints.spellRange <= 0 || minHexSetDistance(casterHexes, [hints.hoveredHex]) <= hints.spellRange;
       const losOk = hints.spellIgnoreLos || checkSpellLineOfSight(state, activeUnit, [hints.hoveredHex]).canCast;
-      if (inRange && losOk) {
-        for (const h of getHexRange(hints.hoveredHex, hints.aoeRadius)) {
-          if (hints.aoeRingOnly && hexKey(h) === hexKey(hints.hoveredHex)) continue;
-          drawHexOn(g, state, h, 0xff6b35, 0.34, 0xffe066, 0.95, 1.5);
-        }
-      } else {
-        // 即使被阻挡或超距，仍用淡暗红显示预期爆炸范围，配合红色拦截路径秒懂原因
-        for (const h of getHexRange(hints.hoveredHex, hints.aoeRadius)) {
-          if (hints.aoeRingOnly && hexKey(h) === hexKey(hints.hoveredHex)) continue;
-          drawHexOn(g, state, h, 0xff3855, 0.12, 0xff6b81, 0.42, 1.0);
+      for (const h of getHexRange(hints.hoveredHex, hints.aoeRadius)) {
+        if (hints.aoeRingOnly && hexKey(h) === hexKey(hints.hoveredHex)) continue;
+        const outer = hints.aoeCoreRadius !== undefined && hexDistance(hints.hoveredHex, h) > hints.aoeCoreRadius;
+        if (inRange && losOk) {
+          drawHexOn(g, state, h, outer ? 0xffb44d : 0xff6b35, outer ? 0.14 : 0.34, 0xffe066, outer ? 0.45 : 0.95, 1.5);
+        } else {
+          drawHexOn(g, state, h, 0xff3855, outer ? 0.06 : 0.12, 0xff6b81, outer ? 0.24 : 0.42, 1.0);
         }
       }
     }

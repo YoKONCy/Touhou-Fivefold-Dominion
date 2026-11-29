@@ -1,12 +1,13 @@
 /**
- * 五大经典远程弹道原型与命中特效映射库
+ * 远程弹道原型与命中特效映射库
  *
- * 严格遵循五类清晰复用的视觉语言：
+ * 基础弹道与兵种专属弹体：
  * 1. arrow           — 箭矢：修长锐利破空羽箭 + 羽尾 + 迅捷风切尾迹（命中：锐利穿刺锋芒）
  * 2. light_orb       — 光球：圣洁/月华双层发光灵弹 + 十字星闪与柔光彗尾（命中：灵光绽放）
  * 3. dark_orb        — 暗球：深暗魔核 + 锯齿邪光外环与幽暗尾烟（命中：暗影/毒瘴裂爆）
  * 4. magic_wave      — 魔法冲击波：随航向精确旋转的双层新月形奥术能量弧（命中：奥术震波）
  * 5. explosive_shell — 爆裂弹：高抛物线重弹 + 闪烁炽焰引信尾火（命中：炽烈爆裂冲击）
+ * 6. chain_hook      — 链钩：相扣铁环与弯钩
  */
 
 import * as PIXI from 'pixi.js';
@@ -15,6 +16,7 @@ import type { PixelFxEffectId, TouhouPaletteKey } from './pixelfxBridge';
 
 export type RangedProjectileKind =
   | 'arrow'
+  | 'chain_hook'
   | 'light_orb'
   | 'dark_orb'
   | 'magic_wave'
@@ -38,8 +40,16 @@ export interface RangedProjectileProfile {
   impactLight: number;
 }
 
-/** 按单位 defId / blueprintId 精准映射到五大经典远程弹道 */
+/** 按兵种标识或模型标识选取弹道。 */
 const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
+  red_chain_warrior: {
+    kind: 'chain_hook', primaryColor: 0x973f3c, accentColor: 0xffcd96, arcHeight: 6,
+    duration: 0.23, impactFx: 'thrust', impactPalette: 'reimu_crimson', impactLight: 1.35,
+  },
+  arcane_hexer: {
+    kind: 'dark_orb', primaryColor: 0x7548ad, accentColor: 0xf3baff, arcHeight: 9,
+    duration: 0.22, impactFx: 'wither_hourglass', impactPalette: 'death_nether', impactLight: 1.4,
+  },
   // ===== 1. 箭矢（arrow）=====
   hero_eirin: {
     kind: 'arrow',
@@ -453,9 +463,10 @@ const FALLBACK_LIGHT_ORB: RangedProjectileProfile = {
   impactLight: 1.35,
 };
 
-/** 五类远程弹道原型到物理建模发射音效的映射表 */
+/** 远程弹道对应的发射音效。 */
 const RANGED_SHOT_SOUND_MAP: Record<RangedProjectileKind, SoundId> = {
   arrow: 'shot_arrow',
+  chain_hook: 'shot_arrow',
   light_orb: 'shot_light_orb',
   dark_orb: 'shot_dark_orb',
   magic_wave: 'shot_magic_wave',
@@ -467,7 +478,7 @@ export function resolveRangedShotSound(kind: RangedProjectileKind): SoundId {
   return RANGED_SHOT_SOUND_MAP[kind];
 }
 
-/** 按单位 defId 与 blueprintId 解析对应的五类远程弹道配置（100% 覆盖全部远程单位与英雄） */
+/** 优先使用单位定义，再按模型查找弹道。 */
 export function resolveUnitRangedProjectile(
   defId?: string,
   blueprintId?: string,
@@ -478,11 +489,12 @@ export function resolveUnitRangedProjectile(
   if (blueprintId && UNIT_RANGED_PROFILES[blueprintId]) {
     return UNIT_RANGED_PROFILES[blueprintId];
   }
-  return FALLBACK_LIGHT_ORB;
+  const creatureId = blueprintId?.replace(/^creature_/, '');
+  return (creatureId && UNIT_RANGED_PROFILES[creatureId]) || FALLBACK_LIGHT_ORB;
 }
 
 /**
- * 为五类经典远程弹道绘制精致的局部朝右 (+X) PixiJS 像素矢量弹体
+ * 绘制局部朝右的像素矢量弹体。
  * 调用方在每帧按飞行抛物线切线设置 `graphic.rotation = atan2(vy, vx)`，即可丝滑跟随航向！
  */
 export function buildRangedProjectileGraphic(
@@ -491,6 +503,17 @@ export function buildRangedProjectileGraphic(
   accentColor = 0xffffff,
 ): PIXI.Graphics {
   const g = new PIXI.Graphics();
+
+  if (kind === 'chain_hook') {
+    g.poly([-1, 0, -7, -2, -4, 0, -8, 2, -3, 2, 1, 1]).fill(primaryColor);
+    g.moveTo(0, 1).quadraticCurveTo(3, -1, 5, -4).quadraticCurveTo(10, -9, 13, -3)
+      .quadraticCurveTo(15, 1, 9, 5).quadraticCurveTo(12, -1, 8, -2)
+      .quadraticCurveTo(6, -2, 4, 2).lineTo(1, 3).closePath()
+      .fill(0x91a3ba).stroke({ color: 0x34313e, width: 1.1 });
+    g.moveTo(4, -2).quadraticCurveTo(10, -9, 12.5, -3).stroke({ color: 0xffecd5, width: 1 });
+    g.circle(0, 0.7, 1.7).fill(0x563640).stroke({ color: accentColor, width: 1.1 });
+    return g;
+  }
 
   if (kind === 'arrow') {
     // 1. 箭矢：迅捷破空尾迹 + 金木箭杆 + 锋利白炽箭镞 + 双叉羽尾

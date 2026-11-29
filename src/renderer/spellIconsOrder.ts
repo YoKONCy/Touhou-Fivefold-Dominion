@@ -1,37 +1,69 @@
-/**
- * 秩序系 Order 全部 27 个法术专属 24×24 手雕像素图标
- * 母题：八云隙间、月都幻瞳、红魔时计、蜃楼水镜、极寒冰瀑、宵暗、狂气赤瞳
- */
+/** 秩序系法术图标。以星盘、镜片、机芯和冰晶区分法术。 */
 
 import type { SpellIconDrawFn } from './spellIconCore';
 
 export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  // 黄铜回溯表嵌在坐标钉上，刻痕沿表盘逆时针回绕。
   order_yesterday_anchor: (p) => {
-    p.ring(12, 10, 7, '#d1ceff', 2);
-    p.line(12, 10, 8, 8, '#ffe394', 2);
-    p.line(12, 10, 13, 5, '#fff2cc');
-    p.poly([[8, 16], [16, 16], [12, 22]], '#a195fa');
+    p.glow(12, 11, 9, '#9e83c7', 0.52);
+    p.line(3, 16, 6, 19, '#87bfd1');
+    p.line(6, 19, 11, 19, '#87bfd1');
+    p.stamp(6, 3, [
+      '....gGGg....',
+      '...gY..YG...',
+      '....gGGg....',
+      '..GcCCiCyG..',
+      '.GcCbbBiciG.',
+      'GcC.BC...cGg',
+      'Gic.BC...BGg',
+      'Gic.cCCi.BGg',
+      '.Gc..c...cg.',
+      '..GGcccGGg..',
+      '...uVuuVu...',
+      '....uVuV....',
+      '.....uV.....',
+      '.....V......',
+    ]);
   },
+  // 两块错开的镜片在中央折出一束粉紫光。
   order_rift_mirror: (p) => {
-    p.diamond(12, 11, 8, 10, '#dfb3ed');
-    p.diamond(12, 11, 6, 8, '#725fab');
-    p.line(8, 13, 14, 6, '#c4edff', 2);
-    p.line(11, 16, 15, 11, '#a4d0f2');
-    p.sparkle(19, 5, '#fff3e4');
+    p.glow(11, 12, 9, '#8759b0', 0.53);
+    p.line(3, 12, 11, 11, '#92caff');
+    p.line(12, 11, 20, 7, '#ee9ec9');
+    p.stamp(4, 3, [
+      '.........uUUu...',
+      '........uUIcUV..',
+      '.......uICcBuV..',
+      '......uICcBBV...',
+      '.....uCcBBVu....',
+      '....uCCBBuV.....',
+      '...UuBBuV.......',
+      '....VV...UU.....',
+      '......uUUCcU....',
+      '....uUICccBV....',
+      '...uICccBBV.....',
+      '..uCcBBBuV......',
+      '...uBBuV........',
+      '....VV..........',
+    ]);
   },
-  // 1. 幻符「蜃气残影」Blur：三重错位半透明蓝白人形残影
+  // 侧身的人影沿着步伐逐级变淡。
   order_blur: (p) => {
-    p.glow(12, 11.5, 9, '#66b8ff', 0.45);
-    // 后残影（深青）
-    p.circle(7.5, 7, 2.2, '#3a6db8');
-    p.rect(6, 10, 3, 8, '#3a6db8');
-    // 中残影（亮蓝）
-    p.circle(11.5, 7, 2.4, '#70c4ff');
-    p.rect(10, 10, 3, 9, '#70c4ff');
-    // 前本体（纯白）
-    p.circle(15.5, 7, 2.5, '#ffffff');
-    p.rect(14, 10, 3, 9, '#dff4ff');
-    p.hline(4, 14, 5, '#9ce0ff');
+    p.glow(12, 11, 9, '#65aada', 0.42);
+    p.stamp(3, 4, [
+      '...b...B...iii.....',
+      '..bb..BB..iCcSi....',
+      '..b...b...SiBS.....',
+      '.bb..BB..BcCI......',
+      'bbb.BBB.BcCcIc.....',
+      '.b...B..cCi.Bc.....',
+      '.bb..BB.cCi..c.....',
+      '..b...B..icB.......',
+      '...b...B..cB.......',
+      '..bb..BB.Bcc.......',
+      '.b...B..Bc..c......',
+      'b...B..Bc....C.....',
+    ]);
   },
 
   // 2. 解符「星律解咒」Dispel：被清澈星光劈成两半的紫色咒印环
@@ -42,6 +74,19 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(6, 17, 17, 6, '#70e0ff', 1);
     p.sparkle(7, 7, '#ffffff', 1);
     p.sparkle(16, 16, '#9ceeff', 1);
+    p.stamp(5, 4, [
+      '...uuVV.......',
+      '..UV..........',
+      '.UV........I..',
+      '.u........Ic..',
+      '........Cci...',
+      '......Ccc.....',
+      '....Ccc.......',
+      '...Cc.........',
+      '..Cc......u...',
+      '.Cc.....uUV...',
+      '.......uVV....',
+    ]);
   },
 
   // 3. 境符「隙间斥退」Displacement：紫红隙间裂口向外轰出三层弧形斥力冲击波
@@ -55,20 +100,36 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(13, 11.5, 11, 16, '#9ce0ff', 1);
     p.line(15, 6, 18, 11.5, '#ffffff', 2);
     p.line(18, 11.5, 15, 17, '#ffffff', 2);
+    p.stamp(3, 6, [
+      '..p....c...c.....',
+      '.RV....Bc..Bc....',
+      'pVk.....Bc..Bc...',
+      'RVk..I...c...c...',
+      'Rvk..CI..cI..cI..',
+      'RVk..I...c...c...',
+      '.RV.....Bc..Bc...',
+      '..R....Bc..Bc....',
+    ]);
   },
 
-  // 4. 念符「念力重拳」Magic Fist：缠绕星蓝念力光环的凌空冲击铁拳
+  // 四指握拢，拇指压在前面，拳背套着银蓝护甲。
   order_magic_fist: (p) => {
-    p.glow(12, 11.5, 9, '#5ea8ff', 0.55);
-    p.line(3, 15, 9, 12, '#70b8ff', 1);
-    p.line(4, 18, 10, 14, '#b8e4ff', 1);
-    // 握紧的念力重拳
-    p.rect(9, 7, 9, 8, '#c2e4ff');
-    p.rect(10, 8, 7, 6, '#ffffff');
-    p.hline(9, 10, 8, '#5a94e6');
-    p.vline(12, 7, 4, '#5a94e6');
-    p.vline(15, 7, 4, '#5a94e6');
-    p.rect(7, 11, 3, 4, '#94c8ff');
+    p.glow(12, 12, 10, '#5299ee', 0.62);
+    p.line(3, 19, 7, 16, '#66bcec');
+    p.stamp(3, 4, [
+      '.........sBBs.....',
+      '......sBccBcBBs...',
+      '....sBciCBiBcBs..',
+      '..sBcCIiCcicBBs..',
+      '.sBciCBicBcBcBs..',
+      '..BcBBcBBcBBBSs..',
+      '...sBcisiIIicBs..',
+      '..sBcciciiccBs...',
+      '.sBciCcBBccBs....',
+      '.BccCBbBBBBs.....',
+      '.sBBb.sBBBb......',
+      '......bBBb.......',
+    ]);
   },
 
   // 5. 瞳符「天眼狙定」Precision：星蓝准星十字瞄准环 + 锐利中心瞳核
@@ -81,6 +142,15 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.vline(11.5, 15, 6, '#ffffff');
     p.circle(11.5, 11.5, 2.5, '#ffe066');
     p.px(11.5, 11.5, '#ff4d6d');
+    p.stamp(7, 8, [
+      '.....c....',
+      '...cCic...',
+      '.ccGYYGcc.',
+      '.bcykkGcB.',
+      '..BckGyc..',
+      '...cGyc...',
+      '.....c....',
+    ]);
   },
 
   // 6. 察符「千里月瞳」Visions（大地图）：月光大瞳孔 + 外围星轨探测弧
@@ -91,6 +161,15 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.circle(11.5, 10.5, 1.8, '#ffe680');
     p.px(10.5, 9.5, '#ffffff');
     p.sparkle(6, 5, '#b8ecff', 1);
+    p.stamp(6, 8, [
+      '....SSSS....',
+      '..iIicciiS..',
+      '.iIIBbbciIS.',
+      'iIIcBkBcciIS',
+      '.iIccBbcciS.',
+      '..SiccCCiS..',
+      '....SSSS....',
+    ]);
   },
 
   // 7. 怯符「畏惧之瞳」Cowardice：惊恐颤抖的蓝紫小眼 + 向下冷汗滴
@@ -111,20 +190,36 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
       ],
       '#66c8ff',
     );
+    p.stamp(6, 8, [
+      '..VVVV......',
+      '.vuuuuVV....',
+      'uUUiCciSu...',
+      'UIiBkBCiu...',
+      '.uIccBiuu...',
+      '..Vuuiu..c..',
+      '....V...Cc..',
+      '........Bc..',
+    ]);
   },
 
-  // 8. 镜符「蜃楼幻影」Create Illusion：竖立冰蓝水晶镜面 + 镜内外一实一虚双晶影
+  // 同一张侧脸从镜面探出，左边是本体，右边是透蓝倒影。
   order_create_illusion: (p) => {
-    p.glow(11.5, 11.5, 9, '#7af0ff', 0.55);
-    // 中央水镜竖轴
-    p.vline(11, 3, 18, '#ffffff');
-    p.vline(12, 3, 18, '#70e0ff');
-    // 左实晶菱
-    p.diamond(6.5, 11.5, 3.2, 5.2, '#9ce8ff');
-    p.diamond(6.5, 11.5, 1.6, 2.8, '#ffffff');
-    // 右虚幻空心菱
-    p.diamond(16.5, 11.5, 3.2, 5.2, '#70b8ff', true);
-    p.sparkle(16.5, 11.5, '#c2f7ff', 1);
+    p.glow(12, 12, 9, '#7daacb', 0.52);
+    p.stamp(3, 4, [
+      '.......ggg........',
+      '......gyyyg.......',
+      '......GycByg......',
+      '...iIIycCByG.cc...',
+      '..iCiSyCBBGGcBc...',
+      '..IBCSGcBByGBcB...',
+      '..IIi.GcBByGBBc...',
+      '...i..GcBByG.B....',
+      '..iIicGcBByGcBc...',
+      '.iCiicGcBByGccBc..',
+      '.......gyyg.......',
+      '........GG........',
+      '.......gGGg.......',
+    ]);
   },
 
   // 9. 空符「御空浮游」Flight：乘风舒展的澄蓝透明双光翼 + 上升浮游气流
@@ -153,37 +248,60 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     // 底部上升气旋
     p.hline(8, 16, 8, '#66c4ff');
     p.hline(10, 19, 4, '#ffffff');
+    p.stamp(3, 5, [
+      'I................I',
+      'IC..............CI',
+      '.CIi..........iIC.',
+      '.iCCi..c..c..iCCi.',
+      '..iCcC..cc..CcCi..',
+      '...cBCc.ic.cCBc...',
+      '....iBBcCCcBBi....',
+      '......BBccBB......',
+    ]);
   },
 
-  // 10. 冰符「极寒冰瀑」Ice Bolt：凌厉斜刺的结晶冰枪 + 周围六角霜花碎晶
+  // 锥形冰瀑由三束错落的冰棱组成，最大的冰棱留出完整的明暗面。
   order_ice_bolt: (p) => {
-    p.glow(12, 11.5, 9, '#66e0ff', 0.6);
-    p.line(4, 19, 18, 5, '#66ccff', 2);
-    p.line(5, 18, 19, 4, '#ffffff', 1);
-    // 锋锐枪头
-    p.poly(
-      [
-        [20, 3],
-        [14, 5],
-        [18, 9],
-      ],
-      '#dff9ff',
-    );
-    p.sparkle(7, 7, '#a8f0ff', 1);
-    p.sparkle(16, 16, '#a8f0ff', 1);
+    p.glow(12, 12, 9, '#638fce', 0.56);
+    p.stamp(3, 3, [
+      '.....C....C.......',
+      '....CiB..Cic......',
+      '...CIcB..iicB..C..',
+      '...CIcB..CBcB.CiB.',
+      '.C.CIcB..cBcB.CcB.',
+      'Ci.CIicB.BBcB.CcB.',
+      'ic.CCicB..BcB.cB..',
+      'cB..CicB..BB..cB..',
+      'cB..CicB..B...B...',
+      '.B..CiB...........',
+      '....CiB..c........',
+      '.....cB...........',
+      '.....c...C........',
+      '.....B............',
+    ]);
   },
 
-  // 11. 涸符「灵脉枯竭」Power Drain：裂开漏尽蓝光的魔法漏瓶 + 下坠残滴
+  // 蓝色灵液从破瓶的裂口漏出，瓶肩留一片玻璃反光。
   order_power_drain: (p) => {
-    p.glow(11.5, 11.5, 8, '#5a82e6', 0.45);
-    p.rect(9, 4, 6, 2, '#c9b07a');
-    p.ellipse(11.5, 11.5, 5.2, 5.8, '#304985');
-    p.ellipse(11.5, 13, 3.6, 3.2, '#66b8ff');
-    // 裂缝锯齿与漏滴
-    p.line(9, 8, 13, 12, '#120c21', 1);
-    p.line(13, 12, 10, 15, '#120c21', 1);
-    p.px(11, 19, '#70c4ff');
-    p.px(11, 20, '#ffffff');
+    p.glow(12, 12, 9, '#638fce', 0.56);
+    p.stamp(5, 3, [
+      '.....WEEW.....',
+      '.....gggg.....',
+      '....giIIig....',
+      '.....i.cB.....',
+      '....iI..cB....',
+      '...iI....cB...',
+      '..iI.....BcB..',
+      '.iI...B...BcB.',
+      '.Ic..Bc..ccBB.',
+      '.iccCcBcCccBB.',
+      '.icccBCkkBccB.',
+      '..iccBcB.BcB..',
+      '...BBBB...B...',
+      '..........c...',
+      '.........cC...',
+      '..........B...',
+    ]);
   },
 
   // 12. 时符「时计缓流」Slow：红魔银金怀表 + 凝滞垂落的蓝光指针
@@ -197,6 +315,19 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(11.5, 12.5, 11.5, 8.5, '#ffffff', 1);
     p.line(11.5, 12.5, 15, 14, '#70c4ff', 1);
     p.px(11.5, 12.5, '#ffe066');
+    p.stamp(6, 3, [
+      '....GGg.....',
+      '...G..yG....',
+      '....ggg.....',
+      '..GyYYYyG...',
+      '.GyCbcbcyG..',
+      'GyC.B...cyG.',
+      'GyC.B...cGG.',
+      'GyC.BBBcyGG.',
+      '.GyC...Byg..',
+      '..GGyyyGg...',
+      '...gGGGg....',
+    ]);
   },
 
   // 13. 盗符「窃法魔手」Steal Enchantment：探入星环抓取金色魔力星的剪影手掌
@@ -211,19 +342,37 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.vline(10, 7, 6, '#b8d4ff');
     p.vline(12, 9, 4, '#b8d4ff');
     p.hline(13, 14, 4, '#b8d4ff');
+    p.stamp(4, 6, [
+      '...........GG...',
+      '......cc..GYYg..',
+      '....cIc...gYG...',
+      '...ic.c...cG....',
+      '.c.c..c..cC.....',
+      'cC.c..c.cC......',
+      'cC.ccIcCC.......',
+      '.ccciCcc........',
+      '..BccccB........',
+      '...BbBB.........',
+    ]);
   },
 
-  // 14. 逐符「放逐虚境」Banish：吸入碎片的深空螺旋虚空裂隙
+  // 封印门框内的虚隙将三枚召唤碎片逐一吸入。
   order_banish: (p) => {
-    p.glow(11.5, 11.5, 10, '#7852ff', 0.6);
-    p.ellipse(11.5, 11.5, 4.5, 8.5, '#8c6bff');
-    p.ellipse(11.5, 11.5, 2.8, 6.8, '#160a2e');
-    p.vline(11.5, 5, 13, '#d9c2ff');
-    // 飞散碎片
-    p.px(5, 7, '#a8e0ff');
-    p.px(18, 8, '#a8e0ff');
-    p.px(4, 15, '#cfa6ff');
-    p.px(19, 16, '#cfa6ff');
+    p.glow(13, 12, 9, '#8951bc', 0.6);
+    p.line(4, 16, 9, 13, '#6a98d8');
+    p.stamp(3, 4, [
+      '.........VuuV.....',
+      '........VuUuvV....',
+      '.......VukkkvV....',
+      '..C....ukkkkVu....',
+      '.Cic...ukkkkvV....',
+      '..c....UkkkuV.....',
+      '....i..ukkvV......',
+      '...ic..ukuv.......',
+      '.....c.VuV........',
+      '.......VV.........',
+      '..C....V..........',
+    ]);
   },
 
   // 15. 忘符「忘却弹幕」Forgetfulness：被交叉紫红封条打叉封印的弓箭弹幕
@@ -242,6 +391,17 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     // 交叉忘却红紫封叉
     p.line(5, 5, 18, 18, '#ff4d79', 2);
     p.line(18, 5, 5, 18, '#c95cff', 2);
+    p.stamp(5, 6, [
+      '...gGyyy....',
+      '..gy...Gy...',
+      '.gy.....Gy..',
+      '.G..RR...G..',
+      '.g..pRR..G..',
+      '.g..RpRR.g..',
+      '..g..RpR.g..',
+      '..g..RpR....',
+      '...G..RR....',
+    ]);
   },
 
   // 16. 大幻「万象蜃楼」Mass Blur（全军）：云雾托起的悬浮水晶楼阁剪影
@@ -261,6 +421,18 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     // 底部蜃气云带
     p.hline(4, 16, 16, '#dff6ff');
     p.hline(6, 18, 12, '#70c4ff');
+    p.stamp(5, 6, [
+      '.......Y......',
+      '......cIc.....',
+      '.....BcCcB....',
+      '....cCCCicc...',
+      '..cCIcBBcICc..',
+      '..BbBccBBbBb..',
+      '..BCCCiiCCcB..',
+      '.cCicBBBBccCc.',
+      '.BccBcCCcBccB.',
+      '..bB..BB..Bb..',
+    ]);
   },
 
   // 17. 归零「万法归零」Mass Dispel（全场）：纯白极光扩环 + 空心“〇”星律印
@@ -269,6 +441,18 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.ring(11.5, 11.5, 7.6, '#ffffff', 1.6);
     p.ring(11.5, 11.5, 4.4, '#70d4ff', 1.1);
     p.sparkle(11.5, 11.5, '#ffffff', 2);
+    p.stamp(6, 6, [
+      '....ccCCc....',
+      '..cCIiiCccc..',
+      '.cCi.....BcC.',
+      'cCC..uu...ccC',
+      'Cc..ukVu...Bc',
+      'ic...Vu....cB',
+      '.C...V....cB.',
+      '..cc....cCB..',
+      '...cccCcCB...',
+      '....BBccB....',
+    ]);
   },
 
   // 18. 星瞳「百步星瞳」Mass Precision（全军）：三箭齐发穿星轨瞄准光瞳
@@ -279,22 +463,34 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(5, 18, 19, 9, '#ffe066', 1);
     p.line(3, 12, 16, 4, '#9ce8ff', 1);
     p.sparkle(17, 7, '#ffe680', 1);
+    p.stamp(6, 8, [
+      '...........I....',
+      '.......ICcCI....',
+      '....CcccyGI.....',
+      '..IccGYGkGy.....',
+      'ccc..GykGG......',
+      '....cCGyG.......',
+      '..cCC...........',
+    ]);
   },
 
-  // 19. 境符「隙间瞬移」Teleport：八云标志性紫红蝴蝶结隙间 + 跃出青蓝流光
+  // 一只靴子穿过系着红结的隙间，左脚还留在阴影里。
   order_teleport: (p) => {
-    p.glow(11.5, 11.5, 10, '#b85cff', 0.6);
-    // 隙间黑缝与白边
-    p.ellipse(11.5, 11.5, 8.2, 4.8, '#d95cff');
-    p.ellipse(11.5, 11.5, 6.8, 3.4, '#140826');
-    // 隙间内注视的神秘红眼
-    p.ellipse(11.5, 11.5, 2.8, 1.8, '#ffe894');
-    p.px(11.5, 11.5, '#e63956');
-    // 上下红色蝴蝶结缎带
-    p.hline(9, 6, 6, '#ff4d6d');
-    p.hline(9, 17, 6, '#ff4d6d');
-    p.sparkle(5, 5, '#9ceeff', 1);
-    p.sparkle(18, 18, '#9ceeff', 1);
+    p.glow(11, 12, 9, '#a451b2', 0.52);
+    p.stamp(3, 5, [
+      '..Rpp.......pRR..',
+      '.RPRRr.....RppRr.',
+      '..rRRRp...pRRrr..',
+      '...vvVuuuVVvv....',
+      '..VuUkkkkkkkVUu..',
+      '.VUk..cc....kVuV.',
+      '.uk..cICi....kUV.',
+      '..v..cICi...kUV..',
+      '...V.BcBc.kUV....',
+      '....vBcccBv......',
+      '.....BcIcccii....',
+      '.....bBBBBBBb....',
+    ]);
   },
 
   // 20. 归境「隙间归城」Town Gate（大地图）：星门内映出的古雅城郭屋檐
@@ -311,6 +507,17 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     );
     p.rect(8, 10, 7, 6, '#dceeff');
     p.rect(10, 12, 3, 4, '#26468c');
+    p.stamp(6, 6, [
+      '.....p......',
+      '...RppRr....',
+      '..RppppRr...',
+      'ggggggggggg.',
+      '..IiS.iIS...',
+      '..IBBcBBi...',
+      '.ggGyyyGgg..',
+      '..IIcBcII...',
+      '..ScBBBcS...',
+    ]);
   },
 
   // 21. 狂符「月狂赤瞳」Berserk（4级）：燃烧狂气的充血猩红兔子月瞳 + 裂纹光弧
@@ -325,6 +532,15 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(20, 5, 16, 8, '#ff4d6d', 1);
     p.line(3, 18, 7, 15, '#ff4d6d', 1);
     p.line(20, 18, 16, 15, '#ff4d6d', 1);
+    p.stamp(5, 7, [
+      '..R........R..',
+      '.rppP....PppR.',
+      'rRppRRRRRRppRr',
+      '.PIIRpRrRPPII.',
+      '.PpIRkRkrIIPp.',
+      '..pPRRRrRIpp..',
+      '...rRpPRRr....',
+    ]);
   },
 
   // 22. 闇符「宵暗蔽目」Blind（4级）：深沉漆黑宵暗球吞噬一轮弯月
@@ -337,33 +553,59 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.ring(10.5, 12, 6.6, '#8266d9', 1);
     // 斜遮暗带
     p.line(4, 17, 19, 6, '#302059', 2);
+    p.stamp(7, 7, [
+      '....guuuu...',
+      '..YGuVkkvV..',
+      '.YGGVkkkvVu.',
+      'YGgVkkkkkvV.',
+      '.GgVkkkkvu..',
+      '..GgVkkvu...',
+      '...GGVuu....',
+    ]);
   },
 
-  // 23. 永夜「永夜停摆」Mass Slow（4级全敌）：满月冻结的大时钟盘 + 四方霜晶停摆
+  // 新月夹住已经冻结的沙漏，蓝砂悬在细腰处。
   order_mass_slow: (p) => {
-    p.massAura('#70b8ff', '#ffe899');
-    p.circle(11.5, 11.5, 7.6, '#213a75');
-    p.ring(11.5, 11.5, 7.6, '#ffe073', 1.3);
-    // 十二时辰刻度
-    p.px(11.5, 5, '#ffffff');
-    p.px(11.5, 18, '#ffffff');
-    p.px(5, 11.5, '#ffffff');
-    p.px(18, 11.5, '#ffffff');
-    // 冰封定格双针
-    p.line(11.5, 11.5, 11.5, 6.5, '#b8f2ff', 2);
-    p.line(11.5, 11.5, 16, 11.5, '#b8f2ff', 1);
-    p.px(11.5, 11.5, '#ffe066');
+    p.massAura('#7285d3', '#c7edff');
+    p.px(3, 8, '#92a8ff');
+    p.sparkle(19, 14, '#c3ecff');
+    p.stamp(5, 3, [
+      'gGYYYYyyyGGgg..',
+      '.ggGGGGGGGgg...',
+      '.cIIIiciiicB...',
+      '..cIcccBccB....',
+      '...cICcccB.....',
+      '....iICcB......',
+      '.....iCB..C....',
+      '.....cCB.CC....',
+      '....cIcBcC.....',
+      '...cIB.cBc.....',
+      '..cIB..BcBB....',
+      '.cIccCCcccBB...',
+      '.cICccCCcccB...',
+      'gGYYYYyyyGGgg..',
+      '.gGGGGGGGGgg...',
+    ]);
   },
 
-  // 24. 月镜「月镜分身」Phantom Image（4级）：雕花金框满月明镜 + 耀眼双身光影
+  // 雕花满月镜中映出两道互相错开的侧影。
   order_phantom_image: (p) => {
-    p.glow(11.5, 11.5, 10, '#a8e8ff', 0.65);
-    p.ellipse(11.5, 11.5, 6.5, 8.2, '#f2cf72');
-    p.ellipse(11.5, 11.5, 5.2, 6.8, '#26549c');
-    // 镜内双影星辉
-    p.ellipse(9.5, 11.5, 2, 4.5, '#9ce8ff');
-    p.ellipse(13.5, 11.5, 2, 4.5, '#ffffff');
-    p.sparkle(11.5, 4, '#ffe680', 1);
+    p.glow(11, 10, 9, '#859fd6', 0.55);
+    p.stamp(5, 3, [
+      '....gGyGg....',
+      '..gGYYYYyGg..',
+      '.gYyciCCiyGg.',
+      'GyccCCicccGyG',
+      'GyCiiiBBcccyG',
+      'GyCIiicccBcyG',
+      'GyCCiicCBcByG',
+      'GyC.CcBCB.BGG',
+      'Gyc.iCicBBBGg',
+      '.GycciCCcBGg.',
+      '..GyyyGGGGg..',
+      '....gGg......',
+      '...gGYGg.....',
+    ]);
   },
 
   // 25. 梦符「迷梦傀儡」Hypnotize（5级）：提线傀儡木十字架 + 垂落粉紫催眠魔丝与螺旋心轮
@@ -379,6 +621,17 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     // 下方被操控的螺旋迷梦环
     p.ring(11.5, 15.5, 4.2, '#e678ff', 1.2);
     p.circle(11.5, 15.5, 1.8, '#ff4d94');
+    p.stamp(7, 6, [
+      'ggggyeee..',
+      '....e..y..',
+      '...u...p..',
+      '...u..pp..',
+      '..uPppp...',
+      '..pUkkp...',
+      '..pkuUp...',
+      '..ppUup...',
+      '...rpp....',
+    ]);
   },
 
   // 26. 痛镜「因果水镜」Pain Mirror（5级）：裂纹反刺的湛蓝水银棱镜 + 双向对冲激光
@@ -393,6 +646,17 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     // 双向弹反箭头
     p.line(3, 11.5, 7, 11.5, '#ffe073', 2);
     p.line(16, 11.5, 20, 11.5, '#ffffff', 2);
+    p.stamp(6, 6, [
+      '.....C......',
+      '....CIc.....',
+      '...CIicB....',
+      '..CciBPcB...',
+      '.CciBPPccB..',
+      '.cBccPBccB..',
+      '..BcpCcBB...',
+      '...cCciB....',
+      '....cCB.....',
+    ]);
   },
 
   // 27. 秘盗「大盗窃法」Steal All Enchantments（5级全场）：绽放五色宝光的星辰大布袋 + 吸星涡流
@@ -415,6 +679,18 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.px(6, 4, '#7ef5b5');
     p.px(17, 4, '#ff7a99');
     p.px(11.5, 13, '#ffe073');
+    p.stamp(6, 5, [
+      '...Gg..gG...',
+      '...GYGGYG...',
+      '...gVuuVg...',
+      '..VuuUUVuV..',
+      '.VuUuVVVuVV.',
+      '.UUu.VG.VuV.',
+      '.UV..GyG.VV.',
+      '.VVt..G.RVV.',
+      '..vVucVRVv..',
+      '...vvVVvv...',
+    ]);
   },
 
   // 28. 兔符「兔化」Lunar Hare Form（竹林妖怪兔专属）：金蓝弯月辉映下的飞跃雪白灵兔 + 樱红项结与疾风流光
@@ -437,5 +713,16 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.hline(12.5, 13, 3, '#ff4d7d');
     p.px(16, 11, '#ff3366');
     p.sparkle(18.5, 6.5, '#ffe885', 1);
+    p.stamp(6, 5, [
+      '....I...I.....',
+      '....iI.IC.....',
+      '....ipIpI.....',
+      '....iIiIS.....',
+      '...iIIIkI.....',
+      '..iIIIIII.....',
+      '.iIIiIRR......',
+      'IIiIS.Ii......',
+      '.Si..iI.......',
+    ]);
   },
 };

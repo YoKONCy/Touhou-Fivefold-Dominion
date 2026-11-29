@@ -1,10 +1,53 @@
 /**
- * 魔导结社 · 混沌系完整 8 兵种静态定义（T1 双建 + T2/T3/T4 二选一互斥）
+ * 魔导结社 · 混沌系一至四阶兵种定义。
  */
 
 import type { CreatureDefinition } from '@core/types';
+import { ARCANE_HEX_DURATION_ROUNDS } from '@core/spells/arcaneHex';
 
 export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
+  cinder_mouse: {
+    id: 'cinder_mouse', name: '炉灰火鼠', tier: 1, alignment: 'chaos', branchTag: 't1_c', footprint: '1x1',
+    description: '移动和近战突进最后离开的五格留下余烬两轮。敌军每次移动经过同队火鼠的余烬，受到每只火鼠 5 点基础火伤。',
+    baseStats: {
+      attack: 11, defense: 9, minDamage: 3, maxDamage: 5, maxHp: 15,
+      speed: 9, initiative: 13, range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.05, grazeChance: 0.1,
+    },
+    abilities: { emberTrail: true },
+    voxelBlueprintId: 'creature_cinder_mouse', themeColor: '#d77445', accentColor: '#ffd584',
+  },
+  mobile_doll: {
+    id: 'mobile_doll', name: '机动人形', tier: 2, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
+    description: '轻装机械人形。近战冲锋每格增伤 5%，最高 45%。擦弹率 15%。',
+    baseStats: {
+      attack: 16, defense: 14, minDamage: 9, maxDamage: 12, maxHp: 34,
+      speed: 9, initiative: 12, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.1, grazeChance: 0.15,
+    },
+    abilities: { puppet: true, mechanical: true, charge: true },
+    voxelBlueprintId: 'creature_mobile_doll', themeColor: '#4f9aab', accentColor: '#ded4ae',
+  },
+  arcane_hexer: {
+    id: 'arcane_hexer', name: '秘法师', tier: 3, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
+    description: `可在移动力范围内瞬移。精准射击。主动射击封锁敌军本次远程回击。射击命中时追加本次物伤 25% 的魔法伤害，并从厄祟缠身、幽冥蚀力、厄运流转中随机附加一种适用效果，持续 ${ARCANE_HEX_DURATION_ROUNDS} 轮。`,
+    baseStats: {
+      attack: 18, defense: 15, minDamage: 18, maxDamage: 18, maxHp: 57,
+      speed: 9, initiative: 10, range: 12, ammo: 8, morale: 1, luck: 1, magicResistance: 0.65, grazeChance: 0.08,
+    },
+    abilities: { ranged: true, longRange: true, preventReturnFire: true, arcaneShot: true, teleport: true },
+    voxelBlueprintId: 'creature_arcane_hexer', themeColor: '#836aa9', accentColor: '#e6c2ef',
+  },
+  puppet_master: {
+    id: 'puppet_master', name: '密偶大师', tier: 4, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
+    description: '存活时与全场友军人形连线，令其擦弹率 +10 个百分点、攻击和防御各 +2、移动力 +2。自身对机械增伤 25%。可操纵、召回、修缮人形，召唤机动或武装人形。与友军人形换位后，大师受到的所有伤害降低 66%，直到自己下次行动开始。被动「密偶化」可将亲自击杀的非元素、非幻象单位转为己方武装人形。',
+    baseStats: {
+      attack: 27, defense: 24, minDamage: 34, maxDamage: 53, maxHp: 185,
+      speed: 7, initiative: 12, range: 1, ammo: 0, morale: 1, luck: 2, magicResistance: 0.2, grazeChance: 0.1,
+      spellPower: 6, maxMana: 24,
+    },
+    abilities: { puppeteer: true, puppetConversion: true, spellcaster: true },
+    knownSpellIds: ['puppet_control', 'puppet_recall', 'puppet_summon', 'puppet_summon_armed', 'puppet_repair', 'puppet_swap'],
+    voxelBlueprintId: 'creature_puppet_master', themeColor: '#9b517c', accentColor: '#f1d28a',
+  },
   /** 混沌 T1-A：夜影使魔 · 影遁潜行 + 暗系 */
   forest_shadow_imp: {
     id: 'forest_shadow_imp',
@@ -101,6 +144,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
       grazeChance: 0.05,
     },
     abilities: {
+      puppet: true,
       block: true,
       mechanical: true,
     },

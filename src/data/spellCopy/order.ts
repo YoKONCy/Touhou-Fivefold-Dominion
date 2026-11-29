@@ -70,11 +70,11 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_banish: {
     summary: '撕裂境界裂隙的放逐禁术。',
-    effect: '对普通敌军造成 0.35 倍伤害，对幻象造成 3.2 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
+    effect: '对普通敌军造成 0.35 倍伤害，对幻象造成 9.8 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
   },
   order_forgetfulness: {
     summary: '令射手忘却弹幕技艺的遗忘术。',
-    effect: '使一名敌方远程单位在本场战斗中陷入远程禁手，无法进行远程射击。',
+    effect: '封印一名敌方远程单位的射击能力，使其在本场战斗中无法射击或远程回击。',
   },
   order_mass_blur: {
     summary: '覆盖全阵的蜃楼迷雾。',

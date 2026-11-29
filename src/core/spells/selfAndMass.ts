@@ -157,6 +157,10 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     for (const a of allies) {
       if (a.abilities.magicImmune) continue;
       a.statusEffects.bless = true;
+      if (a.statusEffects.arcaneHex === 'curse') {
+        delete a.statusEffects.arcaneHex;
+        delete a.statusEffects.arcaneHexExpiresRound;
+      }
       a.statusEffects.curse = false;
       touchStatusFlag(a, 'bless');
       ctx.affectedUnitIds.push(a.id);

@@ -1,10 +1,52 @@
 /**
- * 武艺旧都 · 力量系完整 8 城镇兵种静态定义（T1 双建 + T2/T3/T4 二选一互斥）
+ * 武艺旧都 · 力量系一至四阶兵种定义。
  */
 
 import type { CreatureDefinition } from '@core/types';
 
 export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
+  taiko_drummer: {
+    id: 'taiko_drummer', name: '太鼓手', tier: 1, alignment: 'might', branchTag: 't1_c', footprint: '1x1',
+    description: '战鼓齐鸣。在场时全军士气 +1，多队太鼓手共享同一份鼓舞。',
+    baseStats: {
+      attack: 8, defense: 12, minDamage: 3, maxDamage: 5, maxHp: 24,
+      speed: 6, initiative: 9, range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
+    },
+    abilities: { taiko: true },
+    voxelBlueprintId: 'creature_taiko_drummer', themeColor: '#ac4839', accentColor: '#ffd18d',
+  },
+  mountain_spider: {
+    id: 'mountain_spider', name: '山蜘蛛', tier: 2, alignment: 'might', branchTag: 'c', footprint: '1x1',
+    description: '拥有 6 MP。缚足蛛丝消耗 3 MP，在 5 格内束缚一支敌军，使其无法移动且远程射击伤害降低 35%，持续至目标下次行动结束。',
+    baseStats: {
+      attack: 15, defense: 14, minDamage: 8, maxDamage: 12, maxHp: 42,
+      speed: 7, initiative: 10, range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.1, grazeChance: 0.09,
+      spellPower: 2, maxMana: 6,
+    },
+    abilities: { spellcaster: true },
+    knownSpellIds: ['spider_web'],
+    voxelBlueprintId: 'creature_mountain_spider', themeColor: '#796487', accentColor: '#e2ae9f',
+  },
+  red_chain_warrior: {
+    id: 'red_chain_warrior', name: '赤链武者', tier: 3, alignment: 'might', branchTag: 'c', footprint: '1x1',
+    description: '无限弹药，近战无衰减。主动射击无法被远程回击。6 格内命中时将目标拉到自身正后方，并使移动力减半至目标下次行动结束。落点受阻时只造成射击伤害。',
+    baseStats: {
+      attack: 21, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 83,
+      speed: 7, initiative: 11, range: 6, ammo: 0, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.06,
+    },
+    abilities: { ranged: true, unlimitedShots: true, noMeleePenalty: true, preventReturnFire: true, chainHook: true },
+    voxelBlueprintId: 'creature_red_chain_warrior', themeColor: '#b3473d', accentColor: '#e7ad75',
+  },
+  four_arm_oni: {
+    id: 'four_arm_oni', name: '四臂鬼王', tier: 4, alignment: 'might', branchTag: 'c', footprint: '2x2',
+    description: '主动近战命中后可将存活的非 2×2 目标投到自身周围。落点及周围一格的敌我单位受到本次近战伤害的 30%，鬼王自身免疫。',
+    baseStats: {
+      attack: 29, defense: 26, minDamage: 34, maxDamage: 48, maxHp: 258,
+      speed: 8, initiative: 12, range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.15, grazeChance: 0.07,
+    },
+    abilities: { oniThrow: true },
+    voxelBlueprintId: 'creature_four_arm_oni', themeColor: '#a55668', accentColor: '#f2c172',
+  },
   /** 力量 T1-A：狂战士 · 高攻低防 + 近战双击 + 死斗狂暴（宿敌外减伤 10%） */
   might_berserker: {
     id: 'might_berserker',

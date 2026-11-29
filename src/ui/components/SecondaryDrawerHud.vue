@@ -230,15 +230,15 @@ const canShowDrawer = computed(() => {
             <button
               class="lacquer-plaque-btn font-display mt-2 w-full px-2.5 py-2 text-left text-[11px]"
               :class="
-                store.lineupVariant === 'C' && (store.leftFaction === 'nature' || store.rightFaction === 'nature')
+                store.lineupVariant === 'C'
                   ? 'lacquer-plaque-btn-active text-[#8ff5c6]'
                   : 'text-[#a8c6b8]'
               "
               @click="store.switchLineupVariant('C')"
             >
-              <span>C 阵 · 自然「{{ PLAYABLE_FACTION_META.nature.variantCName }}」八大召唤测试编排</span>
+              <span>C 阵 · {{ PLAYABLE_FACTION_META[store.leftFaction].variantCName ?? PLAYABLE_FACTION_META[store.rightFaction].variantCName ?? '万象式神' }}</span>
               <span
-                v-if="store.leftFaction !== 'nature' && store.rightFaction !== 'nature'"
+                v-if="!PLAYABLE_FACTION_META[store.leftFaction].variantCName && !PLAYABLE_FACTION_META[store.rightFaction].variantCName"
                 class="ml-1 text-[9.5px] text-[#9e8f7b]"
               >
                 · 点选自动切至左翼自然阵营

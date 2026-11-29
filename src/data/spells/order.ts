@@ -93,13 +93,13 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
     id: 'order_banish', name: '放逐虚境', spellCardPrefix: '逐符', enName: 'Banish',
     alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 21,
     damageBase: 75, vfxKey: 'order_slow', specialEffect: 'banish',
-    description: '对普通敌军造成 0.35 倍伤害，对幻象造成 3.2 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
+    description: '对普通敌军造成 0.35 倍伤害，对幻象造成 9.8 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
   },
   order_forgetfulness: {
     id: 'order_forgetfulness', name: '忘却弹幕', spellCardPrefix: '忘符', enName: 'Forgetfulness',
     alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 17,
     vfxKey: 'order_slow', specialEffect: 'forgetfulness',
-    description: '秩序 3 级：抹除一名敌方非心智免疫射手的弹幕技艺，使其本战陷入「远程禁手」！',
+    description: '秩序 3 级：抹除一名敌方非心智免疫射手的弹幕技艺，封印其本场战斗的远程射击与回击。',
   },
   order_mass_blur: {
     id: 'order_mass_blur', name: '万象蜃楼', spellCardPrefix: '大幻', enName: 'Mass Blur',

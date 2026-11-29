@@ -1,0 +1,483 @@
+import { describe, it, expect } from 'vitest';
+import { createBattleState, dispatchCombatCommand, getUnitOccupiedHexes, getUnitReachableMap, previewAttack } from '@core/combatEngine';
+import { dealDamageToUnit } from '@core/combat/damage';
+import { previewSpellSummonForecast } from '@core/spells/summonForecast';
+import { getThrowLandings, recallLanding } from '@core/combat/displacement';
+import { advanceTurn } from '@core/combat/turnFlow';
+import { chooseTacticalAiCommand } from '@ai/tacticalAi';
+import { hexKey, offsetToAxial } from '@core/hex';
+import { computeUnitStats } from '@core/modifiers';
+import { buildFactionArmySlots, TOUHOU_CATALOG as catalog, createReimuVsMarisaBattle } from '@data/battlePresets';
+import { buildShrineNightBattleMap } from '@data/definitions';
+import type { BattleUnit, CombatCommand, CombatEvent } from '@core/types';
+import { flattenAllMapTiles } from './helpers/testUtils';
+
+type Slot = [string, number, number, number?];
+const at = offsetToAxial;
+function battle(left: Slot[], right: Slot[]) {
+  const map = buildShrineNightBattleMap();
+  flattenAllMapTiles(map.tiles, 0);
+  const slots = (rows: Slot[]) => rows.map(([defId, col, row, count = 8]) => ({ kind: 'creature' as const, defId, col, row, count }));
+  const { state } = createBattleState({
+    mapWidth: map.width, mapHeight: map.height, tiles: map.tiles, seed: 42,
+    leftSlots: slots(left), rightSlots: slots(right), controllers: { left: 'human', right: 'human' }
+  }, catalog);
+  const get = (id: string) => Object.values(state.units).find(u => u.defId === id)!;
+  const turn = (u: BattleUnit) => { state.activeUnitId = u.id; u.hasActedThisRound = false; };
+  const run = (cmd: CombatCommand) => dispatchCombatCommand(state, cmd, catalog);
+  const cast = (u: BattleUnit, spellId: string, target: BattleUnit) => run({ type: 'CAST_SPELL', spellId, unitId: u.id, targetUnitId: target.id });
+  const stats = (u: BattleUnit) => computeUnitStats(u, state, catalog);
+  return { state, get, turn, run, cast, stats };
+}
+
+describe('混沌与力量第三兵种线', () => {
+  it('两翼 C 阵各有四个新阶位，开战后所有占地有效且无重叠', () => {
+    for (const faction of ['chaos', 'might'] as const) for (const side of ['left', 'right'] as const) {
+      const army = buildFactionArmySlots(faction, side, 'C');
+      expect(army).toHaveLength(7);
+      const added = army.filter(s => s.kind === 'creature').map(s => catalog.creatures[s.defId])
+        .filter(d => d.branchTag === 'c' || d.branchTag === 't1_c');
+      expect(added.map(d => d.tier).sort()).toEqual([1, 2, 3, 4]);
+      const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', lineupVariant: 'C', leftFaction: faction, rightFaction: faction, seed: 24 });
+      const occupied = new Set<string>();
+      for (const unit of Object.values(state.units)) for (const h of getUnitOccupiedHexes(unit)) {
+        const key = hexKey(h);
+        expect(state.tiles[key]).toBeDefined();
+        expect(occupied.has(key)).toBe(false);
+        occupied.add(key);
+      }
+    }
+  });
+
+  it('操纵保留人形原有行动，近战禁反击，连线独立于额外行动', () => {
+    const { state, get, turn, run, cast, stats } = battle([['puppet_master', 4, 10], ['mobile_doll', 7, 10]], [['ofuda_archer', 9, 10, 100]]);
+    const master = get('puppet_master'), doll = get('mobile_doll'), enemy = get('ofuda_archer');
+    expect(stats(doll)).toMatchObject({ attack: 18, defense: 16, speed: 11, grazeChance: 0.25 });
+    turn(master);
+    state.turnQueue = [doll.id, enemy.id];
+    const mana = master.mana;
+    expect(cast(master, 'puppet_control', doll).ok).toBe(true);
+    expect(master.mana).toBe(mana);
+    expect(state.activeUnitId).toBe(doll.id);
+    expect(stats(doll).defense).toBe(Math.round(16 * 1.5));
+    expect(run({ type: 'WAIT', unitId: doll.id }).ok).toBe(false);
+    expect(previewAttack(state, doll.id, enemy.id, catalog)).toMatchObject({ valid: true, willRetaliate: false });
+    expect(run({ type: 'ATTACK', unitId: doll.id, targetId: enemy.id }).ok).toBe(true);
+    expect(state.controlledPuppetId).toBeUndefined();
+    expect(state.activeUnitId).toBe(doll.id);
+    expect(stats(doll).defense).toBe(16);
+    turn(master);
+    expect(cast(master, 'puppet_control', doll).ok).toBe(false);
+    master.status = 'dead';
+    expect(stats(doll)).toMatchObject({ attack: 16, defense: 14, speed: 9, grazeChance: 0.15 });
+  });
+
+  it('已走过本轮的人形仍可受操纵，操纵结束后不会再进入队列', () => {
+    const { state, get, turn, run, cast } = battle([['puppet_master', 4, 10], ['mobile_doll', 7, 10]], [['kedama', 12, 10]]);
+    const master = get('puppet_master');
+    const doll = get('mobile_doll');
+    const enemy = get('kedama');
+    doll.hasActedThisRound = true;
+    turn(master);
+    master.mana = 0;
+    state.turnQueue = [enemy.id];
+    expect(cast(master, 'puppet_control', doll).ok).toBe(true);
+    expect(run({ type: 'DEFEND', unitId: doll.id }).ok).toBe(true);
+    expect(doll.hasActedThisRound).toBe(true);
+    expect(state.activeUnitId).toBe(enemy.id);
+    expect(state.turnQueue).not.toContain(doll.id);
+  });
+
+  it('召唤人形可连线，修缮可补员，全图召回绕过墙体并在后方择位', () => {
+    const { state, get, turn, run, cast, stats } = battle([['puppet_master', 5, 10], ['hourai_doll', 18, 9]], [['kedama', 20, 12]]);
+    const master = get('puppet_master'), doll = get('hourai_doll');
+    turn(master);
+    expect(run({ type: 'CAST_SPELL', unitId: master.id, spellId: 'puppet_summon', targetHex: at(7, 10) }).ok).toBe(true);
+    const summoned = get('mobile_doll');
+    expect(summoned.isSummoned).toBe(true);
+    expect(stats(summoned).attack).toBe(18);
+    doll.pos = at(5, 5);
+    doll.count = 3;
+    doll.currentHp = 1;
+    turn(master);
+    const repair = cast(master, 'puppet_repair', doll);
+    expect(repair.ok, repair.error).toBe(true);
+    expect(doll.count).toBeGreaterThan(3);
+    expect(doll.count).toBeLessThanOrEqual(doll.maxCount);
+    doll.pos = at(18, 9);
+    master.facing = 'right';
+    state.tiles[hexKey(at(4, 10))].terrain = 'wall';
+    state.tiles[hexKey(at(12, 9))].terrain = 'wall';
+    const dest = recallLanding(state, master, doll);
+    expect(dest).toBeDefined();
+    expect(dest).not.toEqual(at(4, 10));
+    turn(master);
+    expect(cast(master, 'puppet_recall', doll).ok).toBe(true);
+    expect(doll.pos).toEqual(dest);
+  });
+
+  it.each([
+    ['puppet_summon', 'mobile_doll', 92, 24, 6],
+    ['puppet_summon_armed', 'hourai_doll', 124, 32, 6],
+  ] as const)('单个大师施放 %s，按 2.7 只分配生命，合队保留余血', (spellId, defId, budget, front, cost) => {
+    const { state, get, turn, run } = battle([['puppet_master', 4, 10, 1]], [['kedama', 19, 10]]);
+    const master = get('puppet_master');
+    const spell = catalog.spells[spellId];
+    const hp = catalog.creatures[defId].baseStats.maxHp;
+    const pos = at(6, 10);
+    const summon = () => {
+      turn(master);
+      return run({ type: 'CAST_SPELL', unitId: master.id, spellId, targetHex: pos });
+    };
+    expect(previewSpellSummonForecast(state, master, spell, catalog)).toMatchObject({ count: 3, hpPool: budget, currentHp: front });
+    master.mana = 5;
+    expect(summon().ok).toBe(false);
+    expect(master.mana).toBe(5);
+    master.mana = 24;
+    expect(summon().ok).toBe(true);
+    expect(master.mana).toBe(24 - cost);
+    const doll = get(defId);
+    expect(doll).toMatchObject({ count: 3, currentHp: front, isSummoned: true });
+    doll.currentHp -= 3;
+    const totalAfterMerge = 2 * budget - 3;
+    const nextCount = Math.ceil(totalAfterMerge / hp);
+    const nextCurrentHp = totalAfterMerge - (nextCount - 1) * hp;
+    expect(previewSpellSummonForecast(state, master, spell, catalog)?.mergedIntoExisting).toMatchObject({ nextCount, nextCurrentHp });
+    expect(summon().ok).toBe(true);
+    expect(doll).toMatchObject({ count: nextCount, currentHp: nextCurrentHp });
+    expect(Object.values(state.units).filter(u => u.defId === defId)).toHaveLength(1);
+    master.count = master.maxCount = 10;
+    expect(previewSpellSummonForecast(state, master, spell, catalog)).toMatchObject({ count: 27, hpPool: 27 * hp });
+  });
+
+  it('一位大师按 3.5 只目标人形的生命修缮，修满后停止补员', () => {
+    const { state, get, turn, cast } = battle([['puppet_master', 4, 10, 1], ['hourai_doll', 6, 10, 8]], [['kedama', 18, 10]]);
+    const master = get('puppet_master'), doll = get('hourai_doll');
+    doll.count = 1;
+    doll.currentHp = 1;
+    expect(previewSpellSummonForecast(state, master, catalog.spells.puppet_repair, catalog, doll)).toMatchObject({ hpPool: 161, count: 3, currentHp: 24 });
+    turn(master);
+    expect(cast(master, 'puppet_repair', doll).ok).toBe(true);
+    expect(doll).toMatchObject({ count: 4, currentHp: 24 });
+    doll.count = 8;
+    turn(master);
+    expect(cast(master, 'puppet_repair', doll).ok).toBe(true);
+    expect(doll).toMatchObject({ count: 8, currentHp: 46 });
+  });
+
+  it('丝偶易位交换全图双方落点，只有大师减伤 66%，到自己下次行动开始解除', () => {
+    const { state, get, turn, cast } = battle([['puppet_master', 3, 10, 1], ['hourai_doll', 18, 10]], [['kedama', 12, 5]]);
+    const master = get('puppet_master'), doll = get('hourai_doll'), enemy = get('kedama');
+    const masterPos = { ...master.pos }, dollPos = { ...doll.pos };
+    turn(master);
+    state.turnQueue = [enemy.id, doll.id];
+    expect(cast(master, 'puppet_swap', enemy).ok).toBe(false);
+    expect(cast(master, 'puppet_swap', master).ok).toBe(false);
+    state.tiles[hexKey(dollPos)].terrain = 'wall';
+    expect(cast(master, 'puppet_swap', doll).ok).toBe(false);
+    expect(master.mana).toBe(24);
+    expect(master.pos).toEqual(masterPos);
+    state.tiles[hexKey(dollPos)].terrain = 'plain';
+    state.tiles[hexKey(at(10, 10))].terrain = 'wall';
+    const result = cast(master, 'puppet_swap', doll);
+    expect(result.ok, result.error).toBe(true);
+    expect(master).toMatchObject({ mana: 20, pos: dollPos, statusEffects: { puppetSwapGuard: true } });
+    expect(doll.pos).toEqual(masterPos);
+    expect(doll.statusEffects.puppetSwapGuard).toBeUndefined();
+    expect(result.events.find(e => e.type === 'SPELL_CAST')).toMatchObject({ displacedUnits: [
+      { unitId: master.id, to: dollPos }, { unitId: doll.id, to: masterPos },
+    ] });
+    master.statusEffects.tempShieldHp = 12;
+    for (const category of ['physical', 'magic', 'other'] as const) {
+      expect(dealDamageToUnit(state, master, 100, catalog, [], true, category).damage).toBe(34);
+    }
+    expect(master.currentHp).toBe(185 - 90);
+    expect(dealDamageToUnit(state, doll, 20, catalog, []).damage).toBe(20);
+    state.turnQueue = [master.id];
+    master.hasActedThisRound = false;
+    advanceTurn(state, catalog, []);
+    expect(state.activeUnitId).toBe(master.id);
+    expect(master.statusEffects.puppetSwapGuard).toBeUndefined();
+    expect(dealDamageToUnit(state, master, 20, catalog, []).damage).toBe(20);
+  });
+
+  it.each([
+    [1, 200, 124, 3, 32],
+    [2, 200, 132, 3, 40],
+    [2, 400, 248, 6, 18],
+    [8, 50, 33, 1, 33],
+  ])('%i 位大师击杀剩余 %i 生命的机械单位，按最后一击与召唤上限造偶', (masters, health, pool, count, currentHp) => {
+    const { state, get } = battle([['puppet_master', 3, 10, masters]], [['hourai_doll', 8, 10, 10]]);
+    const master = get('puppet_master'), victim = get('hourai_doll');
+    victim.count = Math.ceil(health / 46);
+    victim.currentHp = health - (victim.count - 1) * 46;
+    victim.statusEffects.tempShieldHp = 81;
+    const events: CombatEvent[] = [];
+    dealDamageToUnit(state, victim, 9999, catalog, events, true, 'physical', master);
+    const dolls = Object.values(state.units).filter(u => u.side === master.side && u.defId === 'hourai_doll');
+    expect(dolls).toHaveLength(1);
+    expect(dolls[0]).toMatchObject({ count, currentHp, pos: victim.pos, isSummoned: true, abilities: { puppet: true } });
+    expect((count - 1) * dolls[0].baseStats.maxHp + currentHp).toBe(pool);
+    expect(state.turnQueue).toContain(dolls[0].id);
+    expect(master.mana).toBe(24);
+    expect(events.find(e => e.type === 'SPELL_CAST')).toMatchObject({ spellName: '密偶化', summonedUnitIds: [dolls[0].id] });
+    dealDamageToUnit(state, victim, 9999, catalog, events, true, 'physical', master);
+    expect(events.filter(e => e.type === 'SPELL_CAST')).toHaveLength(1);
+  });
+
+  it('元素、幻象、被操纵人形的击杀及护命挡住的致命一击都不触发密偶化', () => {
+    const { state, get } = battle([['puppet_master', 3, 10, 1], ['mobile_doll', 5, 10]], [
+      ['starfire_efreet', 10, 6], ['kedama', 11, 8], ['wraith_spirit', 14, 10], ['cinder_mouse', 16, 12],
+    ]);
+    const master = get('puppet_master'), doll = get('mobile_doll'), spirit = get('wraith_spirit');
+    const illusion = get('kedama');
+    illusion.isIllusion = true;
+    const events: CombatEvent[] = [];
+    const hit = (unit: BattleUnit, killer: BattleUnit) => dealDamageToUnit(state, unit, 99999, catalog, events, true, 'physical', killer);
+    hit(get('starfire_efreet'), master);
+    hit(illusion, master);
+    state.controlledPuppetId = doll.id;
+    hit(get('cinder_mouse'), doll);
+    delete state.controlledPuppetId;
+    spirit.statusEffects.guardianAngelLives = 1;
+    hit(spirit, master);
+    expect(spirit.status).toBe('alive');
+    expect(events.some(e => e.type === 'SPELL_CAST')).toBe(false);
+    hit(spirit, master);
+    expect(events.filter(e => e.type === 'SPELL_CAST' && e.spellName === '密偶化')).toHaveLength(1);
+  });
+
+  it('大师亲自击倒英雄时在其倒下处造偶，原英雄保留倒下状态', () => {
+    const { state } = createReimuVsMarisaBattle({
+      mode: 'hotseat', lineupVariant: 'C', leftFaction: 'chaos', rightFaction: 'life', seed: 33,
+    });
+    const master = Object.values(state.units).find(u => u.defId === 'puppet_master')!;
+    const hero = Object.values(state.units).find(u => u.kind === 'hero' && u.side !== master.side)!;
+    hero.currentHp = 50;
+    const events: CombatEvent[] = [];
+    dealDamageToUnit(state, hero, 9999, catalog, events, true, 'physical', master);
+    expect(hero.status).toBe('knocked_out');
+    const cast = events.find(e => e.type === 'SPELL_CAST');
+    expect(cast?.type === 'SPELL_CAST' && state.units[cast.summonedUnitIds![0]]).toMatchObject({
+      defId: 'hourai_doll', side: master.side, pos: hero.pos, count: 1, currentHp: 33,
+    });
+  });
+
+  it('密偶化在两处击杀分别成队，后续主动召唤能补入选中的队伍', () => {
+    const { state, get, turn, run } = battle([['puppet_master', 4, 10, 1]], [
+      ['kedama', 5, 10, 1], ['taiko_drummer', 8, 10, 1], ['wraith_spirit', 15, 10],
+    ]);
+    const master = get('puppet_master'), first = get('kedama'), second = get('taiko_drummer');
+    first.currentHp = 1;
+    turn(master);
+    const attack = run({ type: 'ATTACK', unitId: master.id, targetId: first.id });
+    expect(attack.ok, attack.error).toBe(true);
+    const small = get('hourai_doll');
+    expect(small).toMatchObject({ pos: first.pos, currentHp: 1 });
+    dealDamageToUnit(state, second, 1000, catalog, [], true, 'magic', master);
+    const large = Object.values(state.units).find(u => u.defId === 'hourai_doll' && u.id !== small.id)!;
+    expect(large).toMatchObject({ pos: second.pos, count: 1, currentHp: 16 });
+    const spell = catalog.spells.puppet_summon_armed;
+    expect(previewSpellSummonForecast(state, master, spell, catalog, large)?.mergedIntoExisting?.existingUnitId).toBe(large.id);
+    turn(master);
+    expect(run({ type: 'CAST_SPELL', unitId: master.id, spellId: spell.id, targetHex: large.pos }).ok).toBe(true);
+    expect(small).toMatchObject({ count: 1, currentHp: 1 });
+    expect(large).toMatchObject({ count: 4, currentHp: 2 });
+    expect(master.mana).toBe(18);
+  });
+
+  it('同时交锋互相击倒时，密偶大师的反击仍按出手兵力在对方倒下处造偶', () => {
+    const { state, get, turn, run } = battle([['taiko_drummer', 5, 10, 1]], [['puppet_master', 6, 10, 1]]);
+    const enemy = get('taiko_drummer'), master = get('puppet_master');
+    enemy.currentHp = master.currentHp = 1;
+    turn(enemy);
+    const result = run({ type: 'ATTACK', unitId: enemy.id, targetId: master.id });
+    expect(result.ok, result.error).toBe(true);
+    expect(result.events.find(e => e.type === 'COMBAT_EXCHANGE')).toMatchObject({ mode: 'simultaneous' });
+    expect(master.status).toBe('dead');
+    expect(enemy.status).toBe('dead');
+    expect(get('hourai_doll')).toMatchObject({ side: master.side, pos: enemy.pos, count: 1, currentHp: 1 });
+    expect(state.winner).toBe(master.side);
+  });
+
+  it('秘法师能越过紧邻墙阵瞬移九格，第十格超出移动力', () => {
+    const { state, get, turn, run } = battle([['arcane_hexer', 4, 10, 1]], [['kedama', 18, 10]]);
+    const mage = get('arcane_hexer');
+    expect(mage.baseStats).toMatchObject({ maxHp: 57, minDamage: 18, maxDamage: 18, speed: 9, magicResistance: 0.65 });
+    expect(mage.ammo).toBe(8);
+    for (const tile of Object.values(state.tiles)) {
+      if (tile.q === mage.pos.q + 1) {
+        tile.terrain = 'wall';
+        tile.blocksGround = true;
+      }
+    }
+    turn(mage);
+    expect(getUnitReachableMap(state, mage, catalog).costs.has(hexKey(at(14, 10)))).toBe(false);
+    expect(run({ type: 'MOVE', unitId: mage.id, to: at(13, 10) }).ok).toBe(true);
+    expect(mage.pos).toEqual(at(13, 10));
+  });
+
+  it('太鼓光环不叠加，蛛丝只限制移动和射击伤害', () => {
+    const { state, get, turn, cast, stats, run } = battle([['mountain_spider', 5, 10], ['taiko_drummer', 3, 8], ['taiko_drummer', 3, 7]], [['ofuda_archer', 10, 10]]);
+    const spider = get('mountain_spider'), archer = get('ofuda_archer');
+    const drums = Object.values(state.units).filter(u => u.abilities.taiko);
+    const morale = stats(spider).morale;
+    drums[0].status = 'dead';
+    expect(stats(spider).morale).toBe(morale);
+    drums[1].status = 'dead';
+    expect(stats(spider).morale).toBe(morale - 1);
+    const before = previewAttack(state, archer.id, spider.id, catalog);
+    turn(spider);
+    state.turnQueue = [archer.id];
+    expect(cast(spider, 'spider_web', archer).ok).toBe(true);
+    expect(spider.mana).toBe(3);
+    expect(getUnitReachableMap(state, archer, catalog).costs.size).toBe(1);
+    const after = previewAttack(state, archer.id, spider.id, catalog);
+    expect(after.isRanged).toBe(true);
+    expect(Math.abs(after.expectedMinDamage - before.expectedMinDamage * 0.65)).toBeLessThan(1);
+    expect(run({ type: 'DEFEND', unitId: archer.id }).ok).toBe(true);
+    expect(archer.statusEffects.spiderWeb).toBeUndefined();
+  });
+
+  it.each([5, 6, 7])('赤链射击距离 %i 的回击和拉拽分别结算', distance => {
+    const { state, get, turn, run, stats } = battle([['red_chain_warrior', 6, 10, 1]], [['ofuda_archer', 6 + distance, 10, 100]]);
+    const warrior = get('red_chain_warrior'), enemy = get('ofuda_archer');
+    const speed = stats(enemy).speed;
+    turn(warrior);
+    state.turnQueue = [enemy.id];
+    expect(previewAttack(state, warrior.id, enemy.id, catalog)).toMatchObject({ valid: true, isRanged: true, willRetaliate: false });
+    const attack = run({ type: 'ATTACK', unitId: warrior.id, targetId: enemy.id });
+    expect(attack.ok).toBe(true);
+    const pulls = attack.events.filter(event => event.type === 'UNIT_MOVED' && event.chainPullSourceId === warrior.id);
+    expect(pulls).toHaveLength(distance <= 6 ? 1 : 0);
+    if (distance <= 6) expect(pulls[0]).toMatchObject({ unitId: enemy.id, path: [at(6 + distance, 10), at(5, 10)] });
+    expect(enemy.pos).toEqual(at(distance <= 6 ? 5 : 6 + distance, 10));
+    expect(stats(enemy).speed).toBe(distance <= 6 ? Math.round(speed / 2) : speed);
+  });
+
+  it('链钩后方被友军占据时仍可造成射击伤害，双方保留原位', () => {
+    const { state, get, turn, run } = battle([['red_chain_warrior', 6, 10, 1], ['taiko_drummer', 5, 10]], [['ofuda_archer', 11, 10, 100]]);
+    const warrior = get('red_chain_warrior');
+    const target = get('ofuda_archer');
+    turn(warrior);
+    const attack = run({ type: 'ATTACK', unitId: warrior.id, targetId: target.id });
+    expect(attack.ok).toBe(true);
+    expect(attack.events.find(event => event.type === 'COMBAT_EXCHANGE')).toMatchObject({ defenderStrike: null, attackerStrike: { damage: expect.any(Number) } });
+    expect(target.pos).toEqual(at(11, 10));
+    expect(attack.events.some(e => e.type === 'UNIT_MOVED' && e.chainPullSourceId === warrior.id)).toBe(false);
+    expect(target.statusEffects.hookSlow).toBeUndefined();
+    expect(state.units[warrior.id].pos).toEqual(at(6, 10));
+  });
+
+  it('秘法师命中魔法免疫单位时只结算物理伤害', () => {
+    const { state, get, turn, run } = battle([['arcane_hexer', 4, 10, 1]], [['crimson_star_dragon', 12, 10, 10]]);
+    const mage = get('arcane_hexer');
+    const dragon = get('crimson_star_dragon');
+    turn(mage);
+    state.turnQueue = [dragon.id];
+    const event = run({ type: 'ATTACK', unitId: mage.id, targetId: dragon.id }).events.find(e => e.type === 'COMBAT_EXCHANGE');
+    expect(event).toMatchObject({ attackerStrike: { secondaryHits: [{ kind: 'arcane_shot', damage: 0 }] } });
+    expect(dragon.statusEffects.arcaneHex).toBeUndefined();
+  });
+
+  it('秘法师主动命中附伤并施加一项可解除的短诅咒', () => {
+    const { state, get, turn, run } = battle([['arcane_hexer', 4, 10, 1]], [['ofuda_archer', 15, 10, 100]]);
+    const mage = get('arcane_hexer'), enemy = get('ofuda_archer');
+    turn(mage);
+    state.turnQueue = [enemy.id];
+    const hit = run({ type: 'ATTACK', unitId: mage.id, targetId: enemy.id }).events.find(e => e.type === 'COMBAT_EXCHANGE');
+    expect(hit).toMatchObject({ defenderStrike: null, attackerStrike: { secondaryHits: [{ kind: 'arcane_shot', targetId: enemy.id }] } });
+    const debuff = enemy.statusEffects.arcaneHex;
+    expect(debuff).toBeTruthy();
+    expect(enemy.statusEffects.arcaneHexExpiresRound).toBe(state.round + 3);
+    expect(run({ type: 'DEFEND', unitId: enemy.id }).ok).toBe(true);
+    expect(enemy.statusEffects.arcaneHex).toBe(debuff);
+    const expires = enemy.statusEffects.arcaneHexExpiresRound!;
+    while (state.round < expires) {
+      expect(enemy.statusEffects.arcaneHex).toBe(debuff);
+      expect(run({ type: 'DEFEND', unitId: state.activeUnitId! }).ok).toBe(true);
+    }
+    expect(enemy.statusEffects.arcaneHex).toBeUndefined();
+  });
+
+  it('鬼王可选择落点，投掷命中中心与周围敌我一次且豁免自身', () => {
+    const { state, get, turn, run } = battle([['four_arm_oni', 6, 10, 1], ['taiko_drummer', 4, 10, 8]], [['ofuda_archer', 8, 10, 100]]);
+    const oni = get('four_arm_oni'), target = get('ofuda_archer'), ally = get('taiko_drummer');
+    turn(oni);
+    state.turnQueue = [target.id];
+    expect(run({ type: 'ATTACK', unitId: oni.id, targetId: target.id }).ok).toBe(true);
+    const pending = state.pendingOniThrow!;
+    expect(pending.targetId).toBe(target.id);
+    expect(run({ type: 'THROW', unitId: oni.id, to: oni.pos }).ok).toBe(false);
+    expect(getThrowLandings(state, oni, target)).toContainEqual(at(5, 10));
+    const result = run({ type: 'THROW', unitId: oni.id, to: at(5, 10) });
+    expect(result.ok).toBe(true);
+    expect(target.pos).toEqual(at(5, 10));
+    const hit = result.events.find(e => e.type === 'SPELL_CAST');
+    expect(hit?.type === 'SPELL_CAST' && hit.damageMap).toEqual({
+      [target.id]: { damage: Math.round(pending.damage * 0.3), kills: expect.any(Number), grazed: false },
+      [ally.id]: { damage: Math.round(pending.damage * 0.3), kills: expect.any(Number), grazed: false },
+    });
+    expect(state.pendingOniThrow).toBeUndefined();
+  });
+
+  it('鬼王无法抓取 2×2 目标，也可以主动放弃投掷小目标', () => {
+    for (const targetId of ['crimson_star_dragon', 'kedama']) {
+      const { state, get, turn, run } = battle([['four_arm_oni', 6, 10, 1]], [[targetId, 8, 10, 100]]);
+      const oni = get('four_arm_oni');
+      const target = get(targetId);
+      target.hasRetaliatedThisRound = true;
+      turn(oni);
+      state.turnQueue = [target.id];
+      expect(run({ type: 'ATTACK', unitId: oni.id, targetId: target.id }).ok).toBe(true);
+      if (target.footprint !== '2x2') {
+        expect(state.pendingOniThrow?.targetId).toBe(target.id);
+        expect(run({ type: 'THROW', unitId: oni.id }).ok).toBe(true);
+      }
+      expect(state.pendingOniThrow).toBeUndefined();
+      expect(state.activeUnitId).toBe(target.id);
+      expect(target.pos).toEqual(at(8, 10));
+    }
+  });
+
+  it.each([
+    { fireResistant: false, damage: 50 },
+    { fireResistant: true, damage: 25 },
+  ])('十只火鼠余烬只留五格，两轮消退，一次移动结算一次，火抗为 $fireResistant 时受到 $damage 点火伤', ({ fireResistant, damage }) => {
+    const { state, get, turn, run } = battle([['cinder_mouse', 4, 10, 10]], [['ofuda_archer', 6, 9, 50]]);
+    const mouse = get('cinder_mouse'), enemy = get('ofuda_archer');
+    enemy.baseStats = { ...enemy.baseStats, magicResistance: 0, grazeChance: 0 };
+    enemy.abilities = { ...enemy.abilities, fireResistant };
+    turn(mouse);
+    state.turnQueue = [enemy.id];
+    const move = run({ type: 'MOVE', unitId: mouse.id, to: at(11, 10) });
+    expect(move.ok).toBe(true);
+    expect(move.events.find(e => e.type === 'UNIT_MOVED')).toMatchObject({ unitId: mouse.id, leavesEmbers: true });
+    expect(state.battleSpellFlags.embers?.map(e => e.key)).toEqual([6, 7, 8, 9, 10].map(col => hexKey(at(col, 10))));
+    expect(state.battleSpellFlags.embers?.map(e => e.power)).toEqual([50, 50, 50, 50, 50]);
+    mouse.count = 1;
+    enemy.pos = at(5, 10);
+    const result = run({ type: 'MOVE', unitId: enemy.id, to: at(9, 10) });
+    expect(result.ok).toBe(true);
+    const hits = result.events.filter(e => e.type === 'SPELL_CAST' && e.spellId === 'cinder_embers');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ casterId: mouse.id, targetHex: at(6, 10), damageMap: { [enemy.id]: { damage } } });
+    while (state.round < 3) {
+      state.turnQueue = []; state.waitQueue = [];
+      const events: CombatEvent[] = [];
+      advanceTurn(state, catalog, events);
+    }
+    expect(state.battleSpellFlags.embers).toEqual([]);
+  });
+
+  it('双方 C 阵由 AI 指挥时，特殊行动能持续合法推进', () => {
+    const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', lineupVariant: 'C', leftFaction: 'chaos', rightFaction: 'might', seed: 617 });
+    for (let i = 0; i < 100 && state.phase === 'active'; i++) {
+      const cmd = chooseTacticalAiCommand(state, catalog)!;
+      expect(cmd).toBeTruthy();
+      const result = dispatchCombatCommand(state, cmd, catalog);
+      expect(result.ok, JSON.stringify(cmd) + ' ' + result.error).toBe(true);
+    }
+    expect(state.round).toBeGreaterThan(1);
+  });
+});

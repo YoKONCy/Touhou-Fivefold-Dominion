@@ -6,7 +6,6 @@ import {
   AREA_RANGED_RADIUS,
   canPlaceFootprintAt,
   checkSpellLineOfSight,
-  findStackableSummonUnit,
   getEffectiveSpellRange,
   getUnitMinDistance,
   getUnitOccupiedHexes,
@@ -15,8 +14,10 @@ import {
 } from '@core/combatEngine';
 import { getDirectSpellOrigin, getRiftMirrorOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
+import { getStackableSummonUnits } from '@core/spells/helpers';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
 import { getPeaceRestriction } from '@core/combat/actionRestrictions';
+import { getStarfallOuterRadius } from '@core/spells/starfall';
 import { hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
 import type { AreaRangedPreview, BattleState, BattleUnit, ProjectileTrajectoryPreview } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
@@ -130,12 +131,15 @@ export function buildBattleOverlayHints(params: {
       const effRange = getEffectiveSpellRange(st, act, spell);
       const spellTraj = hoverSpellContext?.trajectory ?? null;
       if (spell.targetType === 'hex_aoe') {
+        const radius = spell.aoeRadius ?? 1;
+        const coreRadius = spell.specialEffect === 'starfall' ? radius : undefined;
         return {
           ...baseEmpty,
           targetingMode: 'spell_aoe',
           spellRange: effRange,
           spellIgnoreLos: Boolean(spell.ignoreLos),
-          aoeRadius: spell.aoeRadius ?? 1,
+          aoeRadius: coreRadius === undefined ? radius : getStarfallOuterRadius(coreRadius),
+          aoeCoreRadius: coreRadius,
           aoeRingOnly: spell.specialEffect === 'hell_windmill' || spell.specialEffect === 'fire_ring',
           quicksandPath: spell.specialEffect === 'quicksand' ? params.quicksandPath ?? [] : undefined,
           trajectoryPreview: spellTraj,
@@ -146,8 +150,9 @@ export function buildBattleOverlayHints(params: {
         const casterHexes = getUnitOccupiedHexes(act);
         const emptyKeys = new Set<string>();
         const validIds = new Set<string>();
-        const existingSummon = tmpl ? findStackableSummonUnit(st, act.side, tmpl.id, 'summoned') : null;
-        if (existingSummon && (effRange <= 0 || getUnitMinDistance(act, existingSummon) <= effRange)) {
+        const stacks = tmpl ? getStackableSummonUnits(st, act.side, tmpl.id, 'summoned') : [];
+        for (const existingSummon of stacks) {
+          if (effRange > 0 && getUnitMinDistance(act, existingSummon) > effRange) continue;
           validIds.add(existingSummon.id);
           for (const h of getUnitOccupiedHexes(existingSummon)) {
             emptyKeys.add(hexKey(h));
@@ -156,7 +161,7 @@ export function buildBattleOverlayHints(params: {
         for (const tile of Object.values(st.tiles)) {
           if (
             (effRange <= 0 || minHexSetDistance(casterHexes, [tile]) <= effRange) &&
-            (existingSummon ||
+            (stacks.length > 0 ||
               canPlaceFootprintAt(st, tile, tmpl?.footprint ?? '1x1', undefined, Boolean(tmpl?.abilities.flying)))
           ) {
             emptyKeys.add(hexKey(tile));

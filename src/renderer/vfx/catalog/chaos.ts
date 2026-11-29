@@ -5,6 +5,14 @@
 import type { SpellVfxChoreography } from './types';
 
 export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  cinder_embers: {
+    travel: 'none',
+    impactFx: 'spirit_flame', impactPalette: 'phoenix_flame', sound: 'hit_impact', shake: 0.5, light: 1,
+  },
+  puppet_conversion: {
+    impactFx: 'blink_in', impactPalette: 'calamity_rose',
+    secondaryFx: 'spark_arc', secondaryPalette: 'shrine_gold', sound: 'spell_buff', shake: 0,
+  },
   chaos_red_star_ram: {
     casterFx: 'spell_charge', casterPalette: 'hell_inferno', travel: 'bolt', travelColor: 0xff5529,
     impactFx: 'fireball', impactPalette: 'hell_inferno', perTargetFx: 'hit_spark', perTargetPalette: 'phoenix_flame',

@@ -10,11 +10,14 @@ import {
   isUndeadUnit,
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
-import { hexEquals, hexKey, hexRay } from '../hex';
+import { hexEquals, hexKey, hexLine, hexRay } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
 import { getPoisonTickDamage } from '../combat/damage';
+import { recallLanding } from '../combat/displacement';
+import { moveThroughEmbers } from '../combat/creatureTactics';
 import { getFireBoltPower } from './summonForecast';
+import { getPuppetRepairHp } from './puppets';
 import { applyRedStarRam } from './redStarRam';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
@@ -74,7 +77,35 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     }
   };
 
-  if (eff === 'mana_overload') {
+  if (eff === 'spider_web') {
+    tUnit.statusEffects.spiderWeb = true;
+    touchStatusFlag(tUnit, 'spiderWeb');
+    ctx.noteText = '缚足 · 射击伤害 -35%';
+  } else if (eff === 'puppet_control') {
+    tUnit.lastPuppetControlRound = state.round;
+    ctx.noteText = '人形额外行动';
+  } else if (eff === 'puppet_recall') {
+    const pos = recallLanding(state, unit, tUnit)!;
+    moveThroughEmbers(state, tUnit, [tUnit.pos, pos], catalog, events, { forced: true, spellMovement: true });
+    ctx.displacedUnits.push({ unitId: tUnit.id, to: tUnit.pos });
+    ctx.noteText = '丝引归阵';
+  } else if (eff === 'puppet_swap') {
+    const masterOrigin = unit.pos;
+    const dollOrigin = tUnit.pos;
+    unit.pos = dollOrigin;
+    tUnit.pos = masterOrigin;
+    unit.statusEffects.puppetSwapGuard = true;
+    touchStatusFlag(unit, 'puppetSwapGuard');
+    const moveOptions = { forced: true, spellMovement: true };
+    moveThroughEmbers(state, unit, [masterOrigin, dollOrigin], catalog, events, moveOptions);
+    moveThroughEmbers(state, tUnit, [dollOrigin, masterOrigin], catalog, events, moveOptions);
+    ctx.displacedUnits.push({ unitId: unit.id, to: dollOrigin }, { unitId: tUnit.id, to: masterOrigin });
+    ctx.affectedUnitIds.push(unit.id);
+    ctx.noteText = '丝偶易位 · 大师减伤 66%';
+  } else if (eff === 'puppet_repair') {
+    ctx.reviveMap[tUnit.id] = reviveAndHealUnit(state, tUnit, getPuppetRepairHp(unit.count, tStats.maxHp), catalog);
+    ctx.noteText = '人形修缮';
+  } else if (eff === 'mana_overload') {
     tUnit.statusEffects.manaOverload = { rounds: spell.buffDuration!, charges: 2 };
     touchStatusFlag(tUnit, 'manaOverload');
     ctx.noteText = '魔力过载 ×2';
@@ -93,6 +124,10 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     ctx.noteText = '坐标已记录';
   } else if (eff === 'bless') {
     tUnit.statusEffects.bless = true;
+    if (tUnit.statusEffects.arcaneHex === 'curse') {
+      delete tUnit.statusEffects.arcaneHex;
+      delete tUnit.statusEffects.arcaneHexExpiresRound;
+    }
     tUnit.statusEffects.curse = false;
     touchStatusFlag(tUnit, 'bless');
     ctx.noteText = '神祝满伤!';
@@ -211,9 +246,11 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
         }
       }
     }
-    tUnit.pos = { ...destPos };
-    ctx.targetHex = destPos;
-    ctx.displacedUnits.push({ unitId: tUnit.id, to: { ...destPos } });
+    if (!hexEquals(tUnit.pos, destPos)) {
+      moveThroughEmbers(state, tUnit, hexLine(tUnit.pos, destPos), catalog, events, { forced: true, spellMovement: true });
+    }
+    ctx.targetHex = tUnit.pos;
+    ctx.displacedUnits.push({ unitId: tUnit.id, to: tUnit.pos });
     ctx.noteText = '隙间斥退!';
     state.actionLog.push(`🌀 ${unit.name} 发动「隙间斥退」，将 ${tUnit.name} 强行震退！`);
   } else if (eff === 'cowardice') {

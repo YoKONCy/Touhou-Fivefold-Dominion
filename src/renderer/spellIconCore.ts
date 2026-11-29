@@ -14,7 +14,23 @@ import type { Alignment } from '@core/alignment';
 
 export const SPELL_ICON_SIZE = 24;
 
+// 每组从暗部排到受光面，便于在像素稿里直接读出材质和光向。
+const ICON_INK: Readonly<Record<string, string>> = {
+  k: '#23182e',
+  g: '#945125', G: '#dda037', y: '#ffd56d', Y: '#fff3ba',
+  r: '#81233d', R: '#cf3551', p: '#fa7784', P: '#ffd1cf',
+  b: '#24365e', B: '#47699e', c: '#83b6df', C: '#dcf2ff',
+  v: '#432960', V: '#7952a6', u: '#b58edf', U: '#eed7ff',
+  j: '#18505a', J: '#278b86', t: '#68d9ba', T: '#cdfce2',
+  n: '#234e3a', N: '#4b9956', a: '#a1d776', A: '#e9f7ae',
+  s: '#514f67', S: '#8b99ac', i: '#cfdae5', I: '#fff9ec',
+  f: '#922635', F: '#eb4b30', o: '#ff9141', O: '#ffcd62',
+  w: '#57313b', W: '#8f5e47', e: '#c9996c', E: '#ffe2ad',
+};
+
 export interface SpellIconPainter {
+  /** 按色板逐行绘制像素稿，句点留空。 */
+  stamp: (x: number, y: number, rows: readonly string[], palette?: Readonly<Record<string, string>>) => void;
   /** 绘制单个像素（前景主体层，默认参与自动 1px 深墨描边） */
   px: (x: number, y: number, color: string, bgOnly?: boolean) => void;
   /** 左右镜像绘制像素（相对 x = 11.5 轴对称，快速绘制对称结界、翅膀、双刃、鬼面等） */
@@ -225,6 +241,14 @@ export function rasterizeSpellIconPixels(recipe: SpellIconRecipe): Uint8ClampedA
   };
 
   const painter: SpellIconPainter = {
+    stamp: (x, y, rows, palette = ICON_INK) => {
+      for (let row = 0; row < rows.length; row++) {
+        for (let col = 0; col < rows[row].length; col++) {
+          const ink = palette[rows[row][col]];
+          if (ink) putPx(x + col, y + row, ink);
+        }
+      }
+    },
     px: putPx,
     symPx: (x, y, color) => {
       putPx(x, y, color);

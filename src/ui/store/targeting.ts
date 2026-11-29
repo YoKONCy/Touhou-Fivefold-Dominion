@@ -176,14 +176,14 @@ export function computeHoverSpellContext(params: {
       canCast,
       reason,
       shortLabel,
-      forecastDetail: spell.specialEffect === 'starfall' ? `标记中心及周围 ${spell.aoeRadius} 圈，施法者下次行动开始时落星，波及敌我。` : splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : undefined,
+      forecastDetail: spell.specialEffect === 'starfall' ? spell.description : splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : undefined,
       trajectory: traj,
     };
   }
 
   if (spell.targetType === 'hex_empty') {
     const tmpl = spell.summonTemplateId ? TOUHOU_CATALOG.creatures[spell.summonTemplateId] : undefined;
-    const existingSummon = tmpl ? findStackableSummonUnit(st, act.side, tmpl.id, 'summoned') : null;
+    const existingSummon = tmpl ? findStackableSummonUnit(st, act.side, tmpl.id, 'summoned', hex) : null;
     const hoveredExisting = Boolean(
       existingSummon && getUnitOccupiedHexes(existingSummon).some((h) => hexEquals(h, hex)),
     );

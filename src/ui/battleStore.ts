@@ -58,6 +58,7 @@ import type {
 } from '@core/types';
 import {
   createReimuVsMarisaBattle,
+  PLAYABLE_FACTION_META,
   TOUHOU_CATALOG,
   type LineupVariant,
   type PlayableFactionId,
@@ -1534,6 +1535,10 @@ export const useBattleStore = defineStore('battle', () => {
     const st = battleState.value;
     const act = activeUnit.value;
 
+    if (st.pendingOniThrow && isHumanTurn.value) {
+      handleClickHex(hex);
+      return;
+    }
     // 1. 若当前已锁定近战敌军，且玩家轻触其周围高亮的金色候选落脚格，则切换至该落脚方位
     if (
       act &&
@@ -1659,6 +1664,10 @@ export const useBattleStore = defineStore('battle', () => {
       return;
     }
 
+    if (st.pendingOniThrow) {
+      void executeCommand({ type: 'THROW', unitId: act.id, to: hex });
+      return;
+    }
     if ((selectedSpellId.value || declaringSpellCard.value || areaRangedAimMode.value) && activePeaceRestriction.value) {
       const reason = activePeaceRestriction.value.reason;
       clearTargeting();
@@ -1851,6 +1860,11 @@ export const useBattleStore = defineStore('battle', () => {
     }
   }
 
+  function skipThrow(): void {
+    const pending = battleState.value.pendingOniThrow;
+    if (pending && isHumanTurn.value) void executeCommand({ type: 'THROW', unitId: pending.attackerId });
+  }
+
   function castWindmill(rotation: 'clockwise' | 'counterclockwise'): void {
     const act = activeUnit.value;
     const center = windmillCenter.value;
@@ -2021,12 +2035,8 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function switchLineupVariant(variant: LineupVariant): void {
-    const alreadyActive =
-      lineupVariant.value === variant &&
-      (variant !== 'C' || leftFaction.value === 'nature' || rightFaction.value === 'nature');
-    if (alreadyActive) return;
-    // 自然专属「C 阵 · 八大召唤测试阵」：若当前左右均非自然阵营，一键将左翼切换为翠岚灵境方便直测
-    if (variant === 'C' && leftFaction.value !== 'nature' && rightFaction.value !== 'nature') {
+    if (lineupVariant.value === variant) return;
+    if (variant === 'C' && !PLAYABLE_FACTION_META[leftFaction.value].variantCName && !PLAYABLE_FACTION_META[rightFaction.value].variantCName) {
       restartBattle(undefined, undefined, 'C', 'nature', undefined);
       return;
     }
@@ -2141,6 +2151,7 @@ export const useBattleStore = defineStore('battle', () => {
     clearTargeting,
     windmillCenter,
     castWindmill,
+    skipThrow,
     cycleGridMode,
     restartBattle,
     switchLineupVariant,

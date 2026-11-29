@@ -87,6 +87,8 @@ export const PLAYABLE_FACTION_META: Record<
     name: '魔导结社',
     heroName: '雾雨魔理沙',
     themeColor: '#f6c945',
+    variantCName: '丝偶工坊',
+    variantCSummary: '魔理沙率炉灰火鼠、机动人形、秘法师和密偶大师出战，武装人形协同冲阵。',
     variantAName: '魔导巨像',
     variantBName: '法界魔龙',
     variantASummary: '雾雨魔理沙率魔导巨像全扫 / 梦境兽震慑 / 武装人形格挡强突',
@@ -109,6 +111,8 @@ export const PLAYABLE_FACTION_META: Record<
     name: '武艺旧都',
     heroName: '星熊勇仪',
     themeColor: '#e87a3e',
+    variantCName: '鬼王鼓阵',
+    variantCSummary: '勇仪率太鼓手、山蜘蛛、赤链武者和四臂鬼王出战，以蛛丝、链钩与投掷控制阵形。',
     variantAName: '鬼阵轰雷',
     variantBName: '血祭熔岩',
     variantASummary: '星熊勇仪率掷山大力鬼全环投岩 / 赤雷巨鹏稳定天罚 / 狂战士死斗与巡回猎犬折返强袭',
@@ -145,8 +149,8 @@ export const LINEUP_VARIANT_META: Record<
   },
   C: {
     short: '阵C',
-    title: 'C 阵 · 翠岚八大召唤测试阵',
-    summary: '自然专属第三编排：茨木华扇携带全套八大式神召唤物（座敷童子 / 溪谷河童 / 青岚风灵 / 磐岳岩灵 / 业火炎灵 / 沧澜水灵 / 荆棘妖花 / 大天狗），其他阵营沿用 B 阵满编出战',
+    title: 'C 阵 · 阵营特色编队',
+    summary: '混沌丝偶工坊、力量鬼王鼓阵、自然万象式神，其余阵营使用 B 阵。',
   },
 };
 
@@ -167,6 +171,12 @@ export function buildFactionArmySlots(
   side: SideId,
   variant: LineupVariant,
 ): ArmyPlacementSlot[] {
+  if (variant === 'C' && (faction === 'chaos' || faction === 'might')) {
+    const replacements: Record<string, string> = faction === 'chaos'
+      ? { forest_shadow_imp: 'cinder_mouse', grimoire_familiar: 'mobile_doll', miasma_nightmare: 'arcane_hexer', arcane_colossus: 'puppet_master' }
+      : { might_berserker: 'taiko_drummer', might_roaming_hound: 'mountain_spider', might_mountain_thrower: 'red_chain_warrior', might_crimson_thunderbird: 'four_arm_oni' };
+    return buildFactionArmySlots(faction, side, 'A').map(slot => ({ ...slot, defId: replacements[slot.defId] ?? slot.defId }));
+  }
   if (faction === 'life') {
     if (side === 'left') {
       return variant === 'A'
@@ -297,7 +307,7 @@ export function buildFactionArmySlots(
       ];
   }
 
-  // 武艺旧都 · 力量系（星熊勇仪率 8 兵种 A/B 双路线满编）
+  // 武艺旧都 · 星熊勇仪领队，C 阵沿用 A 阵的部署格。
   if (faction === 'might') {
     if (side === 'left') {
       return variant === 'A'

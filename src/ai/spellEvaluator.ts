@@ -9,7 +9,6 @@ import {
   canPlaceFootprintAt,
   checkSpellLineOfSight,
   evaluateIllusionSpell,
-  findStackableSummonUnit,
   getAvailableCorpseHp,
   getEffectiveSpellManaCost,
   getEffectiveSpellRange,
@@ -47,10 +46,13 @@ import {
   type HexCoord,
 } from '@core/hex';
 import { getPoisonTickDamage } from '@core/combat/damage';
-import { computeUnitStats } from '@core/modifiers';
+import { computeUnitStats, getDamageAfterPuppetGuard, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
-import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionHealing, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
+import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, getStackableSummonUnits, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionHealing, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
 import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
+import { getStarfallDamageFactor } from '@core/spells/starfall';
+import { getPuppetRepairHp } from '@core/spells/puppets';
+import { recallLanding } from '@core/combat/displacement';
 import {
   computeAnimateAllyPlan,
   computeEnemyCorpseConversionPlan,
@@ -110,7 +112,7 @@ function estimateNetSpellDamage(
   dmg *= Math.max(0, 1 - targetProfile.stats.magicResistance);
   // 估算擦弹折减期望（擦弹按约 40% 减伤）
   dmg *= 1 - Math.min(0.45, targetProfile.stats.grazeChance * 0.35);
-  return Math.max(0, Math.round(dmg));
+  return getDamageAfterPuppetGuard(target, Math.max(0, Math.round(dmg)));
 }
 
 /** 同类毒素只保留较强者，估算补施后每轮新增的伤害。 */
@@ -331,7 +333,7 @@ export function evaluateBestSpellAction(
 ): ScoredAiCommand | null {
   if (unit.isIllusion) return null;
   if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) return null;
-  if (unit.knownSpellIds.length === 0 || (unit.mana ?? 0) <= 0) return null;
+  if (unit.knownSpellIds.length === 0) return null;
 
   const { profile, personality, allies, enemies } = intel;
   const casterStats = intel.activeProfile.stats;
@@ -394,7 +396,7 @@ export function evaluateBestSpellAction(
   for (const spellId of unit.knownSpellIds) {
     const spell = catalog.spells[spellId];
     if (!spell || spell.isAdventureOnly || spell.targetType === 'adventure') continue;
-    if (spell.level > profile.maxSpellLevel) continue;
+    if (spell.level > profile.maxSpellLevel && !unit.abilities.puppeteer) continue;
 
     const manaCost = getEffectiveSpellManaCost(state, unit, spell, catalog.advancedClasses);
     if (currentMana < manaCost) continue;
@@ -403,7 +405,7 @@ export function evaluateBestSpellAction(
     const effRange = getEffectiveSpellRange(state, unit, spell);
 
     // 寻常（初级）难度下关闭高阶复杂原型，仅保留基础伤害/治疗/简单单 Buff/Debuff
-    if (!profile.enableAdvancedSpells) {
+    if (!profile.enableAdvancedSpells && !unit.abilities.puppeteer && eff !== 'spider_web') {
       const isSimple =
         eff === 'standard' ||
         eff === 'bless' ||
@@ -1065,8 +1067,12 @@ function evaluateHexAoeSpell(
         }
         for (const move of moves) {
           for (const mark of marks) {
-            const change = Number(hexDistance(move.to, mark.center) <= mark.radius) - Number(hexDistance(move.unit.pos, mark.center) <= mark.radius);
-            score += change * (move.unit.side === unit.side ? -1 : 1) * Math.min(mark.power, intel.getProfile(move.unit.id)?.totalHp ?? mark.power);
+            const hp = intel.getProfile(move.unit.id)?.totalHp ?? mark.power;
+            const damageAt = (pos: HexCoord) => {
+              const distance = minHexSetDistance(getFootprintHexes(pos, move.unit.footprint), [mark.center]);
+              return Math.min(hp, mark.power * getStarfallDamageFactor(distance, mark.radius));
+            };
+            score += (damageAt(move.to) - damageAt(move.unit.pos)) * (move.unit.side === unit.side ? -1 : 1);
           }
         }
         if (score >= 40 && (!best || score > best.score)) best = { center, rotation, score };
@@ -1125,16 +1131,19 @@ function evaluateHexAoeSpell(
     if (effRange > 0 && hexDistance(unit.pos, center) > effRange) continue;
     if (!spell.ignoreLos && !checkSpellLineOfSight(state, unit, [center]).canCast) continue;
 
-    const areaHexes = getHexRange(center, radius).filter((h) =>
-      eff === 'fire_ring' ? hexDistance(center, h) === 1 : true,
-    );
-    const areaKeys = new Set(areaHexes.map(hexKey));
+    const factorAt = (target: BattleUnit) => {
+      const cells = getUnitOccupiedHexes(target);
+      if (eff === 'fire_ring') return Number(cells.some(h => hexDistance(center, h) === 1));
+      const distance = minHexSetDistance(cells, [center]);
+      return eff === 'starfall' ? getStarfallDamageFactor(distance, radius) : Number(distance <= radius);
+    };
 
     let totalScore = 0;
     let affectedCount = 0;
     for (const e of enemies) {
       if (e.abilities.magicImmune || e.statusEffects?.sanctuary) continue;
-      if (!getUnitOccupiedHexes(e).some((h) => areaKeys.has(hexKey(h)))) continue;
+      const factor = factorAt(e);
+      if (!factor) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
 
@@ -1143,18 +1152,19 @@ function evaluateHexAoeSpell(
         affectedCount += 1;
         totalScore += ep.threatScore * 0.82;
       } else {
-        const netDmg = estimateNetSpellDamage(e, ep, spell, rawPower);
+        const netDmg = estimateNetSpellDamage(e, ep, spell, rawPower * factor);
         if (netDmg <= 0) continue;
-        affectedCount += 1;
+        affectedCount += factor;
         totalScore += scoreDamageOnEnemy(state, ep, netDmg, intel);
       }
     }
 
     if (eff === 'starfall') {
       for (const ally of intel.allies) {
-        if (!getUnitOccupiedHexes(ally).some((h) => areaKeys.has(hexKey(h)))) continue;
+        const factor = factorAt(ally);
+        if (!factor) continue;
         const ap = intel.getProfile(ally.id);
-        if (ap) totalScore -= scoreDamageOnEnemy(state, ap, estimateNetSpellDamage(ally, ap, spell, rawPower), intel);
+        if (ap) totalScore -= scoreDamageOnEnemy(state, ap, estimateNetSpellDamage(ally, ap, spell, rawPower * factor), intel);
       }
       totalScore *= 0.7;
     }
@@ -1191,13 +1201,14 @@ function evaluateSummonSpell(
   if (!tmpl) return null;
 
   const { calcPower } = createSpellCastPowerContext(state, unit, spell, catalog);
-  const { count } = computeSummonCreaturePlan(spell, tmpl, calcPower);
-  const summonedHp = count * tmpl.baseStats.maxHp;
+  const stacks = getStackableSummonUnits(state, unit.side, tmpl.id, 'summoned');
+  const existingSummon = stacks.find(s => effRange <= 0 || getUnitMinDistance(unit, s) <= effRange);
+  const unitMaxHp = existingSummon ? computeUnitStats(existingSummon, state, catalog).maxHp : tmpl.baseStats.maxHp;
+  const { count, hpPool: summonedHp } = computeSummonCreaturePlan(spell, tmpl, calcPower, unit.count, unitMaxHp);
   const summonDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * count;
 
   // 若己方场上已有同种存活召唤单位且在射程内，直接叠加强化该堆叠（无需再找空地）
-  const existingSummon = findStackableSummonUnit(state, unit.side, tmpl.id, 'summoned');
-  if (existingSummon && (effRange <= 0 || getUnitMinDistance(unit, existingSummon) <= effRange)) {
+  if (existingSummon) {
     const baseValue = summonedHp * 0.78 + summonDps * 1.2 + 24;
     return { anchor: existingSummon.pos, score: baseValue * intel.personality.summonBias };
   }
@@ -1516,6 +1527,18 @@ function evaluateSingleUnitSpell(
   const sp = intel.activeProfile.stats.spellPower;
   const isEnemy = target.side !== unit.side;
 
+  if (eff === 'spider_web') return target.statusEffects.spiderWeb ? 0 : tp.expectedDps * (target.abilities.ranged ? 0.55 : 1) + 32;
+  if (eff === 'puppet_control') return tp.expectedDps * (intel.enemies.some(e => getUnitMinDistance(target, e) <= tp.stats.speed + 1) ? 1.35 : 0.25);
+  if (eff === 'puppet_repair') return Math.min(target.maxCount * tp.stats.maxHp - tp.totalHp, getPuppetRepairHp(unit.count, tp.stats.maxHp));
+  if (eff === 'puppet_swap') {
+    const danger = intel.getFootprintDanger(unit.pos, unit.footprint);
+    const afterSwap = intel.getFootprintDanger(target.pos, unit.footprint);
+    return Math.max(0, danger - afterSwap * (1 - PUPPET_SWAP_REDUCTION_PERCENT / 100));
+  }
+  if (eff === 'puppet_recall') {
+    const dest = recallLanding(state, unit, target);
+    return dest ? Math.max(0, intel.getFootprintDanger(target.pos, target.footprint) - intel.getFootprintDanger(dest, target.footprint)) : 0;
+  }
   // 敌方挂有贤者折光或天生折光魔镜时，单体攻击法术会被反弹 50% 给施法者
   const mirrorRiskPenalty = (rawDmg: number) =>
     isEnemy && (target.statusEffects?.magicMirror || target.abilities.magicMirror) && !unit.abilities.magicImmune

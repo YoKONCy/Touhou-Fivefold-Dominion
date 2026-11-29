@@ -1,8 +1,12 @@
 /**
- * 武艺旧都 · 力量阵营 9 位单位（星熊勇仪 + 8 城镇兵种）64×72 精雕像素绘谱聚合索引
+ * 武艺旧都 · 星熊勇仪与力量阵营十二种城镇兵的像素绘谱。
  */
 
 import type { SpriteRigSpec } from '../../voxelSprites';
+import { fourArmOni } from './fourArmOni';
+import { mountainSpider } from './mountainSpider';
+import { redChainWarrior } from './redChainWarrior';
+import { taikoDrummer } from './taikoDrummer';
 import { berserkerSpec } from './berserker';
 import { crimsonThunderbirdSpec } from './crimsonThunderbird';
 import { HERO_YUUGI_RIG_SPEC } from './heroYuugi';
@@ -14,6 +18,10 @@ import { redPriestSpec } from './redPriest';
 import { roamingHoundSpec } from './roamingHound';
 
 export const HD_MIGHT_FACTION_RIG_SPECS: Record<string, SpriteRigSpec> = {
+  creature_taiko_drummer: taikoDrummer,
+  creature_mountain_spider: mountainSpider,
+  creature_red_chain_warrior: redChainWarrior,
+  creature_four_arm_oni: fourArmOni,
   hero_yuugi: HERO_YUUGI_RIG_SPEC,
   creature_might_berserker: berserkerSpec,
   creature_might_javelineer: javelineerSpec,

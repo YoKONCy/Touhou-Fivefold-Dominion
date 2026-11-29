@@ -44,9 +44,9 @@ function createFlatTiles(width = 14, height = 10): Record<string, HexTile> {
   return tiles;
 }
 
-describe('武艺旧都 · 力量阵营 8 兵种与星熊勇仪基础规格', () => {
-  it('应完整注册 8 种力量兵种与星熊勇仪，且左右 A/B 阵预设全部合法无重叠', () => {
-    expect(Object.keys(MIGHT_CREATURES)).toHaveLength(8);
+describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => {
+  it('应完整注册 12 种力量兵种与星熊勇仪，且左右 A/B 阵预设全部合法无重叠', () => {
+    expect(Object.keys(MIGHT_CREATURES)).toHaveLength(12);
     expect(MIGHT_CREATURES.might_berserker.name).toBe('狂战士');
     expect(MIGHT_CREATURES.might_javelineer.name).toBe('标枪手');
     expect(MIGHT_CREATURES.might_oni_vanguard.name).toBe('鬼族先锋');

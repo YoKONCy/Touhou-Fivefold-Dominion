@@ -11,6 +11,8 @@
 
 import { isEngagedInMelee, type CombatContentCatalog } from '@core/combatEngine';
 import type { BattleState, CombatCommand } from '@core/types';
+import { getThrowLandings } from '@core/combat/displacement';
+import { getFootprintHexes, minHexSetDistance } from '@core/hex';
 import { evaluateBestAttackAction } from './combatEvaluator';
 import { evaluateBestMoveOrDefend, evaluateTacticalWait } from './planning';
 import {
@@ -49,6 +51,22 @@ export function chooseTacticalAiCommand(
   const unit = state.units[state.activeUnitId];
   if (!unit || unit.status !== 'alive') return null;
 
+  if (state.pendingOniThrow) {
+    const target = state.units[state.pendingOniThrow.targetId];
+    let best: Extract<CombatCommand, { type: 'THROW' }> = { type: 'THROW', unitId: unit.id };
+    let highest = 0;
+    for (const pos of getThrowLandings(state, unit, target)) {
+      let score = 0;
+      for (const other of Object.values(state.units)) {
+        if (other.id === unit.id || other.status !== 'alive' || other.statusEffects.sanctuary) continue;
+        if (other !== target && minHexSetDistance([pos], getFootprintHexes(other.pos, other.footprint)) > 1) continue;
+        score += (other.side === unit.side ? -1 : 1) * Math.min(state.pendingOniThrow.damage * 0.3,
+          (other.count - 1) * other.baseStats.maxHp + other.currentHp);
+      }
+      if (score > highest) { highest = score; best = { type: 'THROW', unitId: unit.id, to: pos }; }
+    }
+    return best;
+  }
   const profile = AI_DIFFICULTY_PROFILES[options?.difficulty ?? 'master'];
   const intel = buildBattlefieldIntel(state, unit, catalog, profile);
   if (intel.enemies.length === 0) return null;
@@ -83,7 +101,7 @@ export function chooseTacticalAiCommand(
   // 攻击只有在净收益不是灾难性送头时才进入直选池（残局已贴身僵持的近战兵种主动搏命，避免无限对峙）
   const attackFloor = unit.kind === 'creature' && isEngagedInMelee(state, unit) && state.round >= 8 ? -95 : -20;
   if (attackAction && attackAction.score > attackFloor) candidates.push(attackAction);
-  if (waitAction) candidates.push(waitAction);
+  if (waitAction && state.controlledPuppetId !== unit.id) candidates.push(waitAction);
 
   if (candidates.length > 0) {
     candidates.sort((a, b) => b.score - a.score);

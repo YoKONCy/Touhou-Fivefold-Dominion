@@ -9,6 +9,7 @@ import type { SpellBranchOutcome, SpellCastContext } from './context';
 import { getQuicksandLimit, validateQuicksandPath } from './quicksand';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import { previewWindmill } from './windmill';
+import { moveThroughEmbers } from '../combat/creatureTactics';
 import { untieBells } from './bellBond';
 import {
   canPlaceFootprintAt,
@@ -34,7 +35,7 @@ export function executeTeleportSpell(ctx: SpellCastContext): SpellBranchOutcome 
   if (!dest || !canPlaceFootprintAt(state, dest, tUnit.footprint, tUnit.id, Boolean(tUnit.abilities.flying))) {
     return { ok: false, error: '目标落点不可通行或已被占据', events: [] };
   }
-  tUnit.pos = { ...dest };
+  moveThroughEmbers(state, tUnit, [tUnit.pos, dest], ctx.catalog, ctx.events, { forced: true, spellMovement: true });
   ctx.targetHex = dest;
   ctx.affectedUnitIds.push(tUnit.id);
   ctx.displacedUnits.push({ unitId: tUnit.id, to: { ...dest } });
@@ -163,8 +164,10 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
     }
     const moves = previewWindmill(state, center, command.rotation, radius);
     if (!moves.length) return { ok: false, error: '这个方向没有可移动的单位', events: [] };
-    for (const { unit: moved, to } of moves) {
-      moved.pos = { ...to };
+    const movements = moves.map(move => ({ ...move, from: move.unit.pos }));
+    for (const move of movements) move.unit.pos = { ...move.to };
+    for (const { unit: moved, from, to } of movements) {
+      moveThroughEmbers(state, moved, [from, to], catalog, events, { forced: true, spellMovement: true });
       ctx.affectedUnitIds.push(moved.id);
       ctx.displacedUnits.push({ unitId: moved.id, to: { ...to } });
     }

@@ -425,7 +425,8 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     const reimu = Object.values(state.units).find((u) => u.defId === 'hero_reimu')!;
     expect(reimu.skills.life_magic).toBe(5);
     expect([...reimu.knownSpellIds].sort()).toEqual([
-      ...ALL_H4_COMBAT_SPELL_IDS.filter((id) => H4_SPELLS[id].alignment === 'life'), 'life_bell_bond',
+      ...ALL_H4_COMBAT_SPELL_IDS.filter((id) => H4_SPELLS[id].alignment === 'life'),
+      'life_bell_bond', 'life_soul_slash',
     ].sort());
 
     // 5 个大地图法术即便解锁，在战斗棋盘上也应被优雅拒绝

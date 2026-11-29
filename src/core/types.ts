@@ -6,6 +6,7 @@
 import type { Alignment } from './alignment';
 import type { FootprintSize, HexCoord, HexTile, MovementDomain } from './hex';
 import type { RngState } from './rng';
+import type { ArcaneHex } from './spells/arcaneHex';
 
 /** 阵营归属（支持双人与未来多人热座/联机） */
 export type SideId = 'left' | 'right';
@@ -81,6 +82,15 @@ export interface ComputedUnitStats {
 
 /** 单位通用特技标签（完整覆盖 H4 本体 + 两部资料片经典特技体系） */
 export interface UnitAbilities {
+  emberTrail?: boolean;
+  puppet?: boolean;
+  puppeteer?: boolean;
+  puppetConversion?: boolean;     // 密偶化：亲自击杀后在倒下处造出武装人形
+  taiko?: boolean;
+  preventReturnFire?: boolean;
+  arcaneShot?: boolean;
+  chainHook?: boolean;
+  oniThrow?: boolean;
   firstStrike?: boolean;          // 先攻（近战交锋时优先削减敌军反击兵力）
   rangedFirstStrike?: boolean;    // 远程先攻（远程互射与远程反击时优先结算，削减敌方还击兵力）
   negateFirstStrike?: boolean;    // 破先攻（无效化敌方先攻，强制拉回同时交锋）
@@ -93,7 +103,7 @@ export interface UnitAbilities {
   noObstaclePenalty?: boolean;    // 无视障碍射击（穿透普通掩体不降级）
   unlimitedShots?: boolean;       // 无限弹药（射击与远程反击永不耗弹）
   noMelee?: boolean;              // 近战禁手（正面特技：被贴身时主动攻击仍可照常发动远程射击，遭近战打击时仍会进行衰减近战反击）
-  noRanged?: boolean;             // 远程禁手（封锁远程攻击与远程反击）
+  noRanged?: boolean;             // 射击封印，封锁自身远程攻击与远程回击
   noMeleePenalty?: boolean;       // 近战无衰减（射手贴身肉搏伤害不打折）
   flying?: boolean;               // 飞行（无视城墙以外地形、障碍与减速）
   teleport?: boolean;             // 瞬间移动（受移动距离限制，无视中间全部地形障碍、城墙、流沙与单位阻挡直达合法陆地空位）
@@ -154,6 +164,11 @@ export interface UnitAbilities {
 
 /** 单位受控异常与法术附魔状态（完整覆盖 HoMM4 五系 142 法术全机制！） */
 export interface UnitStatusEffects {
+  spiderWeb?: boolean;
+  hookSlow?: boolean;
+  puppetSwapGuard?: boolean;
+  arcaneHexExpiresRound?: number;
+  arcaneHex?: ArcaneHex;
   bellBond?: { partnerId: string; rounds: number; healing: number; lastRound: number };
   manaOverload?: { rounds: number; charges: number };
   grazeEmber?: { rounds: number; casterId: string; power: number; lastRound?: number };
@@ -508,6 +523,7 @@ export type SpellSpecialEffect =
   | 'necromancy_ward'
   | 'summon_creature'
   | 'rabbit_transform'
+  | 'spider_web' | 'puppet_control' | 'puppet_recall' | 'puppet_repair' | 'puppet_swap'
   | 'adventure_only';
 
 export interface SpellDef {
@@ -681,7 +697,7 @@ export interface CreatureDefinition {
   /** 按法术编号配置的兵种威力加成，0.1 表示提升 10%。 */
   specificSpellBonusPct?: Record<string, number>;
   /** H4 阵营科技线标记（t1_a / t1_b / a / b / neutral） */
-  branchTag?: 't1_a' | 't1_b' | 'a' | 'b' | 'neutral';
+  branchTag?: 't1_a' | 't1_b' | 't1_c' | 'a' | 'b' | 'c' | 'neutral';
   voxelBlueprintId: string;
   themeColor: string;
   accentColor: string;
@@ -689,6 +705,7 @@ export interface CreatureDefinition {
 
 /** 战场运行时单位实体（英雄与兵种统一置于 7 格编队） */
 export interface BattleUnit {
+  lastPuppetControlRound?: number;
   id: string;
   defId: string;
   kind: 'hero' | 'creature';
@@ -701,7 +718,7 @@ export interface BattleUnit {
   footprint: FootprintSize;
   facing: 'right' | 'left';
   status: 'alive' | 'knocked_out' | 'dead';
-  /** 等待下次实际行动时落下的星陨，威力在施法时确定。 */
+  /** 下次行动开始时落星，记录施法时的全额伤害半径与威力。 */
   pendingStarfall?: { center: HexCoord; radius: number; power: number };
   /** 数量与生命（英雄固定 count=1，兵种可堆叠） */
   count: number;
@@ -803,6 +820,8 @@ export interface ActiveFieldAura {
 
 /** 单场战斗的完整确定性状态树 */
 export interface BattleState {
+  controlledPuppetId?: string;
+  pendingOniThrow?: { attackerId: string; targetId: string; damage: number };
   battleId: string;
   mapWidth: number;
   mapHeight: number;
@@ -825,6 +844,7 @@ export interface BattleState {
     manaFlareSides?: Partial<Record<SideId, boolean>>;
     necromancyWardActive: boolean;
     quicksandHexKeys: string[];
+    embers?: Array<{ key: string; sourceId: string; side: SideId; power: number; expiresRound: number }>;
     riftMirrors?: Partial<Record<SideId, { pos: HexCoord; expiresRound: number }>>;
   };
   /** 符卡收取荣誉记录 */
@@ -845,6 +865,7 @@ export interface BattleState {
 
 /** 玩家/AI 派发至引擎的确定性指令 */
 export type CombatCommand =
+  | { type: 'THROW'; unitId: string; to?: HexCoord }
   | { type: 'MOVE'; unitId: string; to: HexCoord }
   | { type: 'ATTACK'; unitId: string; targetId: string; moveTo?: HexCoord; forceMelee?: boolean }
   | { type: 'ATTACK_HEX'; unitId: string; targetHex: HexCoord }
@@ -870,7 +891,7 @@ export interface SecondaryHitReport {
   targetId: string;
   damage: number;
   kills: number;
-  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash';
+  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash' | 'arcane_shot';
   blocked?: boolean;
 }
 
@@ -957,7 +978,7 @@ export type CombatEvent =
       kind: 'good' | 'bad';
       morale: number;
     }
-  | { type: 'UNIT_MOVED'; unitId: string; path: HexCoord[] }
+  | { type: 'UNIT_MOVED'; unitId: string; path: HexCoord[]; leavesEmbers?: boolean; chainPullSourceId?: string }
   | {
       type: 'COMBAT_EXCHANGE';
       attackerId: string;

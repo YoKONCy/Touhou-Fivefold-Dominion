@@ -6,7 +6,8 @@ import { staticAssetCache } from './scripts/staticAssetCache';
 
 // Vite 与 Vitest 统一构建配置（生产环境自动适配 GitHub Pages 子路径）
 export default defineConfig(({ command, isPreview }) => ({
-  base: process.env.VITE_BASE_PATH ?? (command === 'build' || isPreview ? '/Touhou-Fivefold-Dominion/' : '/'),
+  // 开发模块和热更新使用项目子路径，避免同端口的其他项目标签页误载本项目模块。
+  base: process.env.VITE_BASE_PATH ?? (command === 'build' || isPreview ? '/Touhou-Fivefold-Dominion/' : '/Touhou-H4/'),
   plugins: [vue(), tailwindcss(), staticAssetCache()],
   resolve: {
     alias: {

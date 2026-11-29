@@ -1,25 +1,47 @@
-/**
- * 死亡系 Death 全部 25 个法术专属 24×24 手雕像素图标
- * 母题：白玉楼幽冥、西行妖冥樱、彼岸花、铃兰猛毒、黄泉鬼手、绯红吸血、白骨招魂
- */
+/** 死亡系法术图标。以骨色、幽紫和魂火表现招魂与诅咒。 */
 
 import type { SpellIconDrawFn } from './spellIconCore';
+import { drawSummonPortrait } from './spellSummonPortraits';
 
 export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  // 吊灯下的魂火映亮灯格，蝶翼从右侧振起。
   death_corpse_lantern: (p) => {
-    p.ring(9, 6, 3, '#c8a8c6');
-    p.poly([[5, 8], [13, 8], [14, 16], [9, 20], [4, 16]], '#865374');
-    p.diamond(9, 13, 3, 5, '#ffbbcf');
-    p.ellipse(16, 7, 2, 3, '#df8be4');
-    p.ellipse(20, 6, 2, 3, '#eba9dc');
-    p.line(17, 10, 19, 6, '#5d3b61');
+    p.glow(8, 12, 9, '#c176a6', 0.53);
+    p.stamp(3, 3, [
+      '....gg......u....',
+      '...g..G....UPu.u.',
+      '...g..G....UpuUP.',
+      '..gGyyGg....urru.',
+      '.gGGGGGGg..pVRV..',
+      '.guUPPug...uV.V..',
+      '.guPYYug.........',
+      '.guYPPug.........',
+      '.guPpRug.........',
+      '..gGuGG..........',
+      '...ggg...........',
+      '....R............',
+      '...RpR...........',
+    ]);
   },
+  // 送魂钟外的暗紫帷幕向两侧揭开。
   death_farewell: (p) => {
-    p.ring(12, 5, 2, '#ba9a9d');
-    p.poly([[9, 7], [15, 7], [17, 14], [20, 17], [4, 17], [7, 14]], '#a17d97');
-    p.line(9, 8, 7, 15, '#f9d9df');
-    p.hline(4, 17, 17, '#ead0c5');
-    p.circle(12, 19, 2, '#d27f86');
+    p.glow(12, 13, 9, '#856383', 0.5);
+    p.stamp(4, 3, [
+      'Vu.....gg.....uV',
+      'uUV...g..g...VUu',
+      'VuV...gGGg...VuV',
+      'Vu...GyYYyG...uV',
+      'V....GyYGGG....V',
+      '....GyYyGGg.....',
+      '....GyYyGGg.....',
+      '...GyYyGGGgg....',
+      '..gYyyGGGGGGg...',
+      '..YyyyyyGGGGY...',
+      '...gGGGGGGGg....',
+      '.......G........',
+      '......Gyg.......',
+      '.......g........',
+    ]);
   },
   // 1. 蚀符「蚀灵消咒」Cancellation：漆紫蚀骨涡流吞噬金色光环
   death_cancellation: (p) => {
@@ -30,6 +52,17 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(18, 5, 5, 18, '#281047', 2);
     p.circle(11.5, 11.5, 3, '#b878ff');
     p.px(11.5, 11.5, '#120821');
+    p.stamp(6, 7, [
+      '....ggGyy....',
+      '..gGyy..yGg..',
+      '.gGy...vVYGg.',
+      'gG....vVu..Gg',
+      '.g..vVUV...g.',
+      '...vVUu......',
+      '.uVUUv...yg..',
+      '.uVv...gyG...',
+      '......GGg....',
+    ]);
   },
 
   // 2. 祟符「厄祟缠身」Curse：紫黑不祥咒札 + 缠绕的暗紫诅咒眼印
@@ -41,6 +74,17 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.px(11.5, 11.5, '#140821');
     p.sparkle(5, 6, '#b878ff', 1);
     p.sparkle(18, 17, '#ff5c8a', 1);
+    p.stamp(7, 5, [
+      '..VuVVVuV..',
+      '..UvvvVvU..',
+      '..V.uuu.V..',
+      '..VuPpPuv..',
+      '.VppRkRppV.',
+      '..VupppuV..',
+      '..V.VuV.V..',
+      '..V..v..V..',
+      '..uVVVVVu..',
+    ]);
   },
 
   // 3. 骨符「腐骨阴线」Disrupting Ray：幽绿紫射线击穿碎裂的铁甲盾牌
@@ -62,59 +106,62 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(3, 16, 20, 7, '#7ef5d4', 1);
     p.px(14, 13, '#140c21');
     p.px(15, 14, '#140c21');
+    p.stamp(7, 6, [
+      'yGGGGGGGGg..',
+      'cIccBBBcBg..',
+      'iccccBBbBg..',
+      'icBBbBBBjg..',
+      'iBcBBbjtJ...',
+      'BcBBjTtB....',
+      '.BJTtJBb....',
+      '.jTtBCB.....',
+      'tt..BB......',
+    ]);
   },
 
-  // 4. 毒符「铃兰剧毒」Poison：优雅低垂的雪白铃兰花枝 + 滴落的翠绿剧毒液滴
+  // 成串的铃兰花下垂着一滴荧绿毒液。
   death_poison: (p) => {
-    p.glow(12, 13, 9, '#52e67a', 0.55);
-    // 翠绿弯茎
-    p.line(6, 18, 8, 7, '#34a85a', 1);
-    p.line(8, 7, 15, 5, '#4be07a', 1);
-    // 三朵倒挂铃兰白花铃
-    p.ellipse(11, 9, 2.2, 2.6, '#f5fff8');
-    p.ellipse(15.5, 8, 2.2, 2.6, '#ffffff');
-    p.ellipse(15.5, 13, 2, 2.2, '#dfffe8');
-    // 下坠发光剧毒液滴
-    p.poly(
-      [
-        [15.5, 16],
-        [17.5, 19.5],
-        [13.5, 19.5],
-      ],
-      '#6bff52',
-    );
-    p.px(15, 18, '#ffffff');
+    p.glow(11, 12, 9, '#789b52', 0.57);
+    p.stamp(4, 3, [
+      '.....nNNNa......',
+      '...nNaN..aNa....',
+      '..nNa..N..NN....',
+      '..NN...N...N....',
+      '..N...iIi..NN...',
+      '.iIi..IIIi..N...',
+      '.IIIi.iiSii.iI..',
+      'iISiI..S.S.iIIi.',
+      '.S.S.......iSiI.',
+      '...a........S.S.',
+      '..aAa...........',
+      '.aAAa...........',
+      '.NaN............',
+      '..N.............',
+    ]);
   },
 
-  // 5. 骨符「招魂·白骨」Raise Skeletons：泛着冥火的苍白骷髅武士头盔
   death_raise_skeletons: (p) => {
-    p.glow(11.5, 11, 9, '#b8a8ff', 0.5);
-    // 武士阵笠/头骨轮廓
-    p.circle(11.5, 10, 5.5, '#e6e2f0');
-    p.rect(8, 14, 7, 4, '#d0c9e0');
-    // 幽冥双目与鼻孔
-    p.rect(8, 9, 2, 2, '#180d2b');
-    p.rect(13, 9, 2, 2, '#180d2b');
-    p.px(9, 9, '#6bffea');
-    p.px(14, 9, '#6bffea');
-    p.px(11.5, 12, '#2a1847');
-    // 牙齿刻缝
-    p.vline(9.5, 15, 3, '#3b245e');
-    p.vline(11.5, 15, 3, '#3b245e');
-    p.vline(13.5, 15, 3, '#3b245e');
+    drawSummonPortrait(p, 'corpse_husk', 'grave');
   },
 
-  // 6. 返魂「反魂起尸」Animate Dead：破土伸出的幽绿苍白招魂之手 + 盘旋青魂
+  // 裹着破布的手从翻起的土中撑起半个上身。
   death_animate_dead: (p) => {
-    p.glow(11.5, 12, 9, '#56e6d8', 0.52);
-    p.hline(4, 19, 16, '#594278');
-    // 破土手腕与五指
-    p.rect(9, 13, 5, 6, '#d6d4e6');
-    p.vline(8, 7, 7, '#eef0ff');
-    p.vline(10, 5, 8, '#eef0ff');
-    p.vline(12, 6, 7, '#eef0ff');
-    p.vline(14, 8, 6, '#eef0ff');
-    p.sparkle(17, 7, '#6bffea', 2);
+    p.glow(12, 14, 9, '#7e60a9', 0.5);
+    p.stamp(4, 4, [
+      '......i...i.....',
+      '....i.iS.iS.....',
+      '..i.iSiSiSi.....',
+      '..iSiSiSiS..i...',
+      '...SiSiSiS.iS...',
+      '....iIIIiSiS....',
+      '....SiIIiSi.....',
+      '....SVuViS......',
+      '.....iISi.......',
+      '.....uVuV.......',
+      '....WuVuV.W.....',
+      '..WeEWWWeWWW....',
+      '.WeeWWwWWwwWe...',
+    ]);
   },
 
   // 7. 倦符「冥雾倦怠」Fatigue：倾倒失衡的沉重沙漏 + 灰紫拖曳冥雾
@@ -149,23 +196,38 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
       ],
       '#cfa6ff',
     );
+    p.stamp(7, 6, [
+      'eeeEEEEee..',
+      '.gVVuuVg...',
+      '..VUUuV....',
+      '...uuV.....',
+      '....u......',
+      '...uVu.....',
+      '..VuUuV....',
+      '.gVuuuVg...',
+      'eEeeEeee...',
+    ]);
   },
 
-  // 8. 樱符「冥樱吸魂」Life Drain：盛开的西行妖粉紫冥樱枝 + 飞旋吸魂赤灵
+  // 冥樱的花瓣从魂火上方卷走一缕灵气。
   death_life_drain: (p) => {
-    p.massAura('#ff78b8', '#b878ff');
-    // 墨色樱枝
-    p.line(4, 18, 17, 6, '#4a2654', 2);
-    // 粉紫五瓣冥樱
-    p.circle(11.5, 10.5, 2.5, '#ff8fc4');
-    p.circle(9, 8.5, 2, '#ffb8dc');
-    p.circle(14, 8.5, 2, '#ffb8dc');
-    p.circle(9.5, 13, 2, '#e663a8');
-    p.circle(13.5, 13, 2, '#e663a8');
-    p.circle(11.5, 10.5, 1.3, '#ffe073');
-    // 飘散灵瓣
-    p.px(5, 7, '#ffb8dc');
-    p.px(18, 15, '#ff5c8a');
+    p.massAura('#874870', '#ffc5cf');
+    p.line(5, 18, 10, 20, '#8a5b9b');
+    p.stamp(4, 4, [
+      '........pPp.....',
+      '....pPp.pPp.....',
+      '....PpRppR..p...',
+      '.....RpgpPpPp...',
+      '....ppgYgRpp....',
+      '...PpRgpRpp.....',
+      '....pPp.RR......',
+      '...u..R.........',
+      '..Uu.....t......',
+      '.Uu....TtJ......',
+      '.Uu...TtJ.......',
+      '..uV..tJ........',
+      '...VuuJ.........',
+    ]);
   },
 
   // 9. 途符「三途泥沼」Mire（大地图）：深陷暗紫泥潭的足印与迷雾波纹
@@ -178,27 +240,37 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.circle(9, 5, 1, '#c7b8e6');
     p.circle(11, 4.5, 1, '#c7b8e6');
     p.circle(13, 5.5, 1, '#c7b8e6');
+    p.stamp(5, 6, [
+      '.....sS........',
+      '....SiiS.......',
+      '....ivuS.......',
+      '....iVS........',
+      '..VuSSuV.......',
+      '.uVVVuVVVV.....',
+      'VuvvvvvVVuuu...',
+      '.uVvVuuuvuV....',
+      '..vVVvvvVv.....',
+    ]);
   },
 
-  // 10. 哀符「彼岸悲歌」Sorrow：幽暗中垂落晶莹泪珠的曼珠沙华彼岸花
+  // 垂落的彼岸花与一颗将落的露珠。
   death_sorrow: (p) => {
-    p.glow(11.5, 11, 8, '#e63966', 0.48);
-    p.vline(11.5, 11, 9, '#3d705c');
-    // 彼岸花放射赤蕊
-    p.line(11.5, 11, 6, 6, '#ff4d79', 1);
-    p.line(11.5, 11, 9, 5, '#ff6b8f', 1);
-    p.line(11.5, 11, 14, 5, '#ff6b8f', 1);
-    p.line(11.5, 11, 17, 6, '#ff4d79', 1);
-    p.circle(11.5, 11, 2.4, '#d9264e');
-    // 晶蓝泪滴
-    p.poly(
-      [
-        [16.5, 13],
-        [18.5, 17],
-        [14.5, 17],
-      ],
-      '#70c4ff',
-    );
+    p.glow(12, 9, 8, '#a84471', 0.54);
+    p.stamp(4, 4, [
+      '...pp....p.......',
+      '..p..p..Pp..pp...',
+      '...p.R.pp..p.....',
+      'R...Rrpp..R...p..',
+      '.RR.RpRR.R..pR...',
+      '...rRpRrRpRR.....',
+      '.RpRRggRrRp......',
+      '...r.gG.r........',
+      '.....Wg...c......',
+      '.....W....Ci.....',
+      '.....n....ic.....',
+      '.....N.....c.....',
+      '....nNN..........',
+    ]);
   },
 
   // 11. 幽曲「反魂幽曲」Unholy Song（全敌）：漆黑琵琶 + 飘浮的幽冥紫音符
@@ -213,6 +285,17 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.circle(16, 15, 1.8, '#6bffea');
     p.vline(17, 11, 5, '#6bffea');
     p.hline(17, 11, 3, '#ffffff');
+    p.stamp(6, 6, [
+      '.......iii...',
+      '.....GyyGS...',
+      '....Gyyg.....',
+      '...Gyg.......',
+      '..GyG........',
+      '.gyG..t..t...',
+      '.Gg..JTtJTt..',
+      '.R..tJtJtJ...',
+      'Rr..JjJJj....',
+    ]);
   },
 
   // 12. 衰符「幽冥蚀力」Weakness：被紫雾拦腰折断的残剑
@@ -226,6 +309,19 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(14, 11, 19, 8, '#68738c', 1);
     // 裂口紫光
     p.sparkle(11.5, 11.5, '#c770ff', 2);
+    p.stamp(5, 6, [
+      '.........YS...',
+      '........Ii....',
+      '.......IS.....',
+      '......Si......',
+      '.....Sii......',
+      '.....S........',
+      '...B..S.......',
+      '..gG.S........',
+      '.GgyG.........',
+      '..eg..G.......',
+      '.Ww...........',
+    ]);
   },
 
   // 13. 怖符「幽冥威慑」Aura of Fear：双目燃着鬼火的狰狞和风般若鬼面
@@ -258,20 +354,36 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.hline(8, 15, 8, '#180c29');
     p.px(9, 15, '#ffffff');
     p.px(14, 15, '#ffffff');
+    p.stamp(6, 6, [
+      'g.........g..',
+      'Gy..SSS..yG..',
+      '.GiuiiiiuG...',
+      '..iiSSSii....',
+      '.iIVVSVViS...',
+      '.iSppSpVS....',
+      '..iiSVSii....',
+      '..iiSkSii....',
+      '...SiSiS.....',
+    ]);
   },
 
-  // 14. 噬符「噬灵魔蛭」Magic Leech：紧咬蓝色魔力水晶吸干灵气的紫红魔蛭
+  // 环节分明的魔蛭咬住一颗蓝色灵珠。
   death_magic_leech: (p) => {
-    p.glow(11.5, 11.5, 9, '#66b8ff', 0.5);
-    // 蓝水晶
-    p.diamond(15, 11.5, 4, 6.5, '#52a8ff');
-    p.diamond(15, 11.5, 2, 4, '#c2f0ff');
-    // 弯曲吸附的暗紫魔蛭
-    p.line(4, 16, 7, 10, '#8f38cc', 2);
-    p.line(7, 10, 12, 11, '#c94dff', 2);
-    p.circle(12, 11, 2, '#ff4d79');
-    p.px(6, 7, '#70e0ff');
-    p.px(4, 11, '#70e0ff');
+    p.glow(12, 12, 9, '#7355b1', 0.56);
+    p.stamp(4, 5, [
+      '...vVuuV........',
+      '..VuUUuuV.......',
+      '.VuV..VuuV...c..',
+      '.Uv...VuV..ccIC.',
+      '.u...VuV..cICccB',
+      '....Vuu..cCccBBb',
+      '...UuVV..cCcBBBb',
+      '..uUVv....cBBb..',
+      '..UV......bb....',
+      '.uV...ugGg......',
+      '.V...VVYYg......',
+      '..VVVv..........',
+    ]);
   },
 
   // 15. 绝法「幽冥剥法」Mass Cancellation（全敌）：破碎飘散的金色链环与幽黑漩涡
@@ -284,6 +396,18 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(18, 6, 15, 4, '#ffe073', 1);
     p.line(5, 17, 8, 19, '#ffe073', 1);
     p.line(18, 17, 15, 19, '#ffe073', 1);
+    p.stamp(6, 6, [
+      '....UUu....',
+      '..uUVVVu...',
+      '.uUu..uVU..',
+      'UUV...Uuu..',
+      'UV..gYguV..',
+      'UV..YkY.V..',
+      '.Vu.gYg.Vu.',
+      '..Vu...VU..',
+      '...VVuuV...',
+      '.....Vv....',
+    ]);
   },
 
   // 16. 百鬼「百鬼厄祟」Mass Curse（全敌）：三尊品字形幽紫鬼魂环绕巨型厄印
@@ -299,43 +423,40 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.px(15.5, 14, '#1a0c2e');
     p.px(17.5, 14, '#1a0c2e');
     p.diamond(11.5, 12, 2.2, 2.2, '#ff3d68');
+    p.stamp(5, 7, [
+      '..uUu..uUu...',
+      '.UUIuVuUIUu..',
+      '.UVpVvVpVVU..',
+      '..VV...VVu...',
+      '....uUu......',
+      '...uUIUU.....',
+      '...UVpVU.....',
+      '....VVV......',
+    ]);
   },
 
-  // 17. 瘴符「黄泉瘴疫」Plague（禁术）：翻涌毒绿瘴云中浮现的死亡骷髅
+  // 瘟疫香炉从镂空的骷髅盖中冒出三股瘴气。
   death_plague: (p) => {
-    p.massAura('#52e67a', '#b86bff');
-    p.circle(8, 13, 5, '#2b7a48');
-    p.circle(15, 13, 5, '#2b7a48');
-    p.circle(11.5, 10, 5.5, '#46b868');
-    // 毒雾中心骷髅
-    p.circle(11.5, 11, 3.6, '#d9ffbf');
-    p.px(10, 10.5, '#13291b');
-    p.px(13, 10.5, '#13291b');
-    p.hline(10, 14, 3, '#13291b');
-    p.sparkle(5, 6, '#8cff66', 1);
-    p.sparkle(18, 6, '#8cff66', 1);
+    p.massAura('#729349', '#b9e990');
+    p.stamp(4, 3, [
+      '....a....t.....',
+      '...Na..a.Tt....',
+      '..aN..aN..tJ...',
+      '..N...N....J...',
+      '...NN.aN..J....',
+      '....gGggGg.....',
+      '..GyuuiiuyG....',
+      '.GyuVSuSVuyG...',
+      '.gUVkVukVVug...',
+      '..uVvSvVVuV....',
+      '..wWGGGGWWw....',
+      '...gGyGygG.....',
+      '....gg.gg......',
+    ]);
   },
 
-  // 18. 亡灵「招魂·怨灵」Raise Ghost：青蓝荧光漂浮幽冥怨灵 + 尾焰鬼火
   death_raise_ghost: (p) => {
-    p.glow(11.5, 11, 10, '#5ce8e0', 0.6);
-    p.circle(11.5, 9, 5, '#b8fff9');
-    p.poly(
-      [
-        [6.5, 10],
-        [16.5, 10],
-        [17, 19],
-        [14, 16],
-        [11.5, 20],
-        [9, 16],
-        [6, 19],
-      ],
-      '#78e8e6',
-    );
-    p.rect(9, 8, 2, 2, '#181030');
-    p.rect(13, 8, 2, 2, '#181030');
-    p.px(9, 8, '#ffffff');
-    p.px(13, 8, '#ffffff');
+    drawSummonPortrait(p, 'wraith_spirit', 'grave');
   },
 
   // 19. 冥唤「黄泉呼唤」Death Call（4级）：裂开的黄泉石门中涌出苍蓝亡魂旋流
@@ -348,6 +469,17 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.circle(11.5, 11.5, 3.2, '#6bffea');
     p.circle(11.5, 11.5, 1.6, '#ffffff');
     p.line(11.5, 15, 11.5, 19, '#b88aff', 2);
+    p.stamp(6, 5, [
+      'GyyGyyGyyyG..',
+      '.gVuuuuuGg...',
+      '.gU.....ug...',
+      '.gU..T..ug...',
+      '.gu.TTt.ug...',
+      '.guTtttJug...',
+      '.gV.tJ..Vg...',
+      '.gV..J..Vg...',
+      '.G......Gg...',
+    ]);
   },
 
   // 20. 冥哀「万灵悲恸」Mass Sorrow（4级全敌）：飘零彼岸花瓣雨 + 苍白哭泣面具
@@ -362,6 +494,16 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.hline(10, 15, 4, '#23163d');
     p.px(5, 6, '#ff4d79');
     p.px(18, 8, '#ff4d79');
+    p.stamp(7, 6, [
+      '...SiIIiS...',
+      '..iIIiiIiS..',
+      '.iIsSSSSSiS.',
+      '.iSSuuSSuSS.',
+      '.iSISciIccS.',
+      '..Si.ciS.cS.',
+      '...i.ccc.c..',
+      '....iiSS....',
+    ]);
   },
 
   // 21. 枯荣「枯荣凋零」Mass Weakness（4级全敌）：化作灰紫碎叶凋落的一半枯木
@@ -377,6 +519,16 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.rect(16, 11, 2, 2, '#a87d4a');
     p.rect(7, 15, 2, 2, '#8c6842');
     p.rect(15, 16, 2, 2, '#c99a5b');
+    p.stamp(6, 6, [
+      '......g.......',
+      '.eW..yGg..We..',
+      'Wg.WyGggWg..W.',
+      '.g..GGGg...g..',
+      '..S.WWw..SS...',
+      '..s.G..g.Ss...',
+      '..S.G..g.S....',
+      '...gG..Gg.....',
+    ]);
   },
 
   // 22. 红符「绯红吸血」Vampiric Touch（4级）：晶莹锐利的雪白双吸血獠牙 + 猩红血滴
@@ -406,56 +558,42 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.circle(8, 17.5, 1.8, '#ff2449');
     p.circle(15, 17.5, 1.8, '#ff2449');
     p.px(7.5, 17, '#ffb3c0');
+    p.stamp(6, 6, [
+      'RppppRRppppR.',
+      '.rIIpRrPIIr..',
+      '..IIS..SII...',
+      '..iIS..SiI...',
+      '..iI....II...',
+      '...I....I....',
+      '...R....R....',
+      '..Rp...Rp....',
+      '...r....r....',
+    ]);
   },
 
-  // 23. 死符「冥府勾魂」Hand of Death（5级禁咒）：笼罩死光的苍白巨爪 + 漆黑死神镰弧
+  // 钩镰弯刃围住将离体的魂火。
   death_hand_of_death: (p) => {
-    p.glow(11.5, 11.5, 10, '#b85cff', 0.68);
-    // 弧形死神巨镰刃
-    p.poly(
-      [
-        [4, 6],
-        [17, 4],
-        [19, 8],
-        [10, 9],
-      ],
-      '#e8e4f5',
-    );
-    p.line(16, 6, 7, 19, '#6e4299', 2);
-    // 中心夺命魂火
-    p.circle(12.5, 13.5, 3.6, '#ff3366');
-    p.circle(12.5, 13.5, 1.8, '#ffffff');
-    p.sparkle(17, 16, '#b878ff', 2);
+    p.glow(11, 12, 9, '#9870b1', 0.45);
+    p.stamp(3, 3, [
+      '.....gGGGyyyGg...',
+      '...gGyiIIiSSSyG..',
+      '..GyiSS....SSiIG.',
+      '.GyS.........SiIG',
+      '.gS...........SiG',
+      '...............SG',
+      '..............SSI',
+      '.............SS..',
+      '......T....SS....',
+      '.....TtJ...e.....',
+      '....TtTJ..eW.....',
+      '....tTJ..eW......',
+      '.....J..eW.......',
+      '.......gW........',
+    ]);
   },
 
-  // 24. 红夜「招魂·绯红」Raise Vampires（5级）：血月映衬下展翼飞翔的绯红吸血蝙蝠王
   death_raise_vampires: (p) => {
-    p.glow(11.5, 11, 10, '#ff3355', 0.65);
-    // 背后猩红血月
-    p.circle(11.5, 10, 7, '#9e1933');
-    p.circle(11.5, 10, 5.5, '#e62e4d');
-    // 展开的漆黑绯边蝠翼
-    p.poly(
-      [
-        [11.5, 12],
-        [3, 7],
-        [4, 14],
-        [8, 13],
-      ],
-      '#1e0c29',
-    );
-    p.poly(
-      [
-        [11.5, 12],
-        [20, 7],
-        [19, 14],
-        [15, 13],
-      ],
-      '#1e0c29',
-    );
-    p.circle(11.5, 11.5, 2.4, '#2e103d');
-    p.px(10.5, 11, '#ffeb66');
-    p.px(12.5, 11, '#ffeb66');
+    drawSummonPortrait(p, 'crimson_vampire', 'grave');
   },
 
   // 25. 祭符「彼岸献祭」Sacrifice（5级）：盛满炽血的祭坛圣杯 + 升腾的黄金苏生火凤
@@ -485,20 +623,22 @@ export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     );
     p.diamond(11.5, 9, 2, 3.2, '#ffe894');
     p.px(11.5, 9, '#ffffff');
+    p.stamp(6, 5, [
+      '......R......',
+      '.....Rp......',
+      '...p.RPp.R...',
+      '...PRpYPpR...',
+      '...RPGYYR....',
+      '.GggyYYyGGg..',
+      '.YyyyGGyyyG..',
+      '..gGuVVugG...',
+      '....gYYg.....',
+      '....GyyG.....',
+      '..ggGyyGgg...',
+    ]);
   },
 
-  // 26. 魔召「深渊冰魔召唤」（深渊隙间恶魔专属）：深渊暗红隙间中伸展的冰晶双角与寒霜菱星
   death_summon_ice_demon: (p) => {
-    p.glow(11.5, 11.5, 10, '#66d9ff', 0.65);
-    // 深渊紫红裂隙圆环
-    p.circle(11.5, 12.5, 7, '#4d144a');
-    p.circle(11.5, 12.5, 5.2, '#992266');
-    // 透亮冰晶双角
-    p.poly([[7, 10], [4, 4], [10, 7]], '#80ebff');
-    p.poly([[16, 10], [19, 4], [13, 7]], '#80ebff');
-    // 中心冰魔晶核与雪花闪光
-    p.diamond(11.5, 12.5, 3.2, 4.4, '#b8f4ff');
-    p.px(11.5, 11.5, '#ffffff');
-    p.sparkle(11.5, 6, '#e0f8ff', 2);
+    drawSummonPortrait(p, 'abyss_ice_demon', 'grave');
   },
 };

@@ -239,6 +239,9 @@ export function getUnitReachableMap(
   catalog: CombatContentCatalog,
 ) {
   // 大天狗「天狗风缚」（螳螂定身）：持续期间无法移动（若施缚者已阵亡或不再相邻则即时解缚）
+  if (unit.statusEffects.spiderWeb) {
+    return { costs: new Map([[hexKey(unit.pos), 0]]), cameFrom: new Map<string, HexCoord | null>([[hexKey(unit.pos), null]]) };
+  }
   if ((unit.statusEffects?.boundRounds ?? 0) > 0) {
     const binderId = unit.statusEffects.boundByUnitId;
     let stillBound = true;

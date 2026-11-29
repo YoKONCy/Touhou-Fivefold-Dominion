@@ -11,9 +11,9 @@
  * - 100% 兼容无头 Node / Vitest 环境（无 AudioContext 时安全降级记录，零报错）
  */
 
-import pressureUrl from '../../public/assets/audio/battle_bgm.mp3?url';
-import quantizedPressureUrl from '../../public/assets/audio/battle_bgm_quantized_pressure.mp3?url';
-import battleOneUrl from '../../public/assets/audio/battle_bgm_battle_1.mp3?url';
+import pressureUrl from '/assets/audio/battle_bgm.mp3?url';
+import quantizedPressureUrl from '/assets/audio/battle_bgm_quantized_pressure.mp3?url';
+import battleOneUrl from '/assets/audio/battle_bgm_battle_1.mp3?url';
 import {
   buildPhysicalSoundBank,
   createBrownNoiseBuffer,

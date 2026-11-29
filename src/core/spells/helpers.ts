@@ -3,7 +3,9 @@
  */
 
 import type { Alignment } from '../alignment';
+import { getOccupiedHexKeys } from '../combat/spatial';
 import { untieBells } from './bellBond';
+import { canControlPuppet, canPlaceFootprintAt, canSwapPuppetPositions, recallLanding } from '../combat/displacement';
 import type { CombatContentCatalog } from '../combatEngine';
 import {
   DARK_MAGIC_VULNERABILITY_MULT,
@@ -29,11 +31,12 @@ import {
   getFootprintHexes,
   getHexRange,
   hexDistance,
+  hexEquals,
   hexKey,
   type FootprintSize,
   type HexCoord,
 } from '../hex';
-import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
+import { computeUnitStats, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
 import { getSpellCastTraitContext } from '../traits';
 import type {
@@ -83,7 +86,7 @@ export function getDivineInterventionHealing(state: BattleState, target: BattleU
 }
 
 export function getBanishMultiplier(target: BattleUnit): number {
-  if (target.isIllusion) return 3.2;
+  if (target.isIllusion) return 9.8;
   if (target.summonKind === 'raised') return 3.8;
   if (target.isSummoned) return target.alignment === 'death' ? 3.8 : 3.4;
   return 0.35;
@@ -257,6 +260,12 @@ export function validateCorpseSpellTarget(
   const isAllyInPlaceRevive =
     (eff === 'animate_dead' || eff === 'death_call') && target.side === caster.side;
 
+  if (isAllyInPlaceRevive && target.status === 'dead') {
+    const occupied = getOccupiedHexKeys(state);
+    if (getFootprintHexes(target.pos, target.footprint).some(h => occupied.has(hexKey(h)))) {
+      return { ok: false, reason: '原地复生需要为这支部队留出落脚空间', shortLabel: '复生位置受阻' };
+    }
+  }
   if (isAllyInPlaceRevive && target.abilities.magicImmune) {
     return {
       ok: false,
@@ -460,6 +469,7 @@ export function getEffectiveSpellManaCost(
   spell: SpellDef,
   advancedClasses: Record<string, AdvancedClassDef> = H4_ADVANCED_CLASSES,
 ): number {
+  if (spell.manaCost === 0) return 0;
   let cost = spell.manaCost;
   if (caster.kind === 'hero') {
     const activeCls = resolveActiveHeroClass(
@@ -551,6 +561,21 @@ export function validateSpellUnitTarget(
   if (eff === 'mana_overload' && (target.isIllusion || !target.knownSpellIds.length || computeUnitStats(target, state, catalog).maxMana <= 0)) {
     return { ok: false, reason: '魔力过载需要有灵力的友方施法者', shortLabel: '需要施法者' };
   }
+  if (eff === 'puppet_control' || eff === 'puppet_recall' || eff === 'puppet_repair' || eff === 'puppet_swap') {
+    if (!target.abilities.puppet) return { ok: false, reason: '请选择友军人形', shortLabel: '仅限人形' };
+    if (eff === 'puppet_control' && !canControlPuppet(state, target)) {
+      return { ok: false, reason: '该人形本轮已受操纵或当前无法行动', shortLabel: '无法操纵' };
+    }
+    if (eff === 'puppet_swap' && !canSwapPuppetPositions(state, caster, target)) {
+      return { ok: false, reason: '双方需要能在对方的位置落脚', shortLabel: '无法换位' };
+    }
+    if (eff === 'puppet_recall' && !recallLanding(state, caster, target)) {
+      return { ok: false, reason: '大师身后没有可用落点', shortLabel: '退路受阻' };
+    }
+    if (eff === 'puppet_repair' && target.count === target.maxCount && target.currentHp >= computeUnitStats(target, state, catalog).maxHp) {
+      return { ok: false, reason: '人形已经完好', shortLabel: '无需修缮' };
+    }
+  }
   if (eff === 'farewell' && target.kind !== 'creature') {
     return { ok: false, reason: '亡者谢幕只可施于友军兵队', shortLabel: '仅限兵队' };
   }
@@ -618,32 +643,7 @@ export function validateSpellUnitTarget(
   return { ok: true };
 }
 
-/** 校验多格体积是否可合法放置于目标锚格（无障碍、不越界、无存活单位占位） */
-export function canPlaceFootprintAt(
-  state: BattleState,
-  anchor: HexCoord,
-  footprint: FootprintSize,
-  ignoreUnitId?: string,
-  flying = false,
-): boolean {
-  const cells = getFootprintHexes(anchor, footprint);
-  const occupied = new Set<string>();
-  for (const u of Object.values(state.units)) {
-    if (u.status !== 'alive' || u.id === ignoreUnitId) continue;
-    for (const h of getFootprintHexes(u.pos, u.footprint)) {
-      occupied.add(hexKey(h));
-    }
-  }
-  for (const c of cells) {
-    const k = hexKey(c);
-    const tile = state.tiles[k];
-    if (!tile) return false;
-    if (tile.terrain === 'wall') return false;
-    if (!flying && tile.blocksGround) return false;
-    if (occupied.has(k)) return false;
-  }
-  return true;
-}
+export { canPlaceFootprintAt } from '../combat/displacement';
 
 /** 寻找距离中心点最近的可落位空锚格（供召唤、招魂、镜像分身使用） */
 export function findNearestOpenAnchor(
@@ -689,6 +689,10 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.stunnedRounds > 0) { se.stunnedRounds = 0; removed++; }
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
   if (se.fearShotSeal) { delete se.fearShotSeal; removed++; }
+  delete se.arcaneHexExpiresRound;
+  for (const key of ['spiderWeb', 'hookSlow', 'arcaneHex'] as const) {
+    if (se[key]) { delete se[key]; removed++; }
+  }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
   if (se.boundRounds) {
     se.boundRounds = 0;
@@ -727,6 +731,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
 /** 消除单位身上的全部正面法术效果（魔力消除 Cancellation / 驱散 Dispel） */
 export function cleansePositiveEffects(target: BattleUnit, state?: BattleState): StatModifier[] {
   untieBells(target, state);
+  delete target.statusEffects.puppetSwapGuard;
   delete target.statusEffects.grazeEmber;
   delete target.statusEffects.manaOverload;
   delete target.statusEffects.farewell;
@@ -790,24 +795,22 @@ export function cleansePositiveEffects(target: BattleUnit, state?: BattleState):
  * - 'raised'：匹配己方存活、同 defId、非幻象且 isSummoned && summonKind === 'raised' 的招魂堆
  * - 'illusion'：匹配己方存活、同 defId 且 isIllusion === true 的幻象堆
  */
+export function getStackableSummonUnits(
+  state: BattleState, side: SideId, defId: string, summonKind: 'summoned' | 'raised' | 'illusion',
+): BattleUnit[] {
+  return Object.values(state.units).filter(u => {
+    if (u.status !== 'alive' || u.kind !== 'creature' || u.side !== side || u.defId !== defId) return false;
+    if (summonKind === 'illusion') return Boolean(u.isIllusion);
+    return u.isSummoned && !u.isIllusion && (u.summonKind ?? 'summoned') === summonKind;
+  });
+}
+
 export function findStackableSummonUnit(
-  state: BattleState,
-  side: SideId,
-  defId: string,
-  summonKind: 'summoned' | 'raised' | 'illusion',
+  state: BattleState, side: SideId, defId: string, summonKind: 'summoned' | 'raised' | 'illusion', preferredHex?: HexCoord,
 ): BattleUnit | null {
-  for (const u of Object.values(state.units)) {
-    if (u.status !== 'alive' || u.kind !== 'creature') continue;
-    if (u.side !== side || u.defId !== defId) continue;
-    if (summonKind === 'illusion') {
-      if (u.isIllusion) return u;
-    } else if (summonKind === 'raised') {
-      if (u.isSummoned && !u.isIllusion && u.summonKind === 'raised') return u;
-    } else {
-      if (u.isSummoned && !u.isIllusion && (u.summonKind ?? 'summoned') === 'summoned') return u;
-    }
-  }
-  return null;
+  const stacks = getStackableSummonUnits(state, side, defId, summonKind);
+  const selected = preferredHex && stacks.find(u => getFootprintHexes(u.pos, u.footprint).some(h => hexEquals(h, preferredHex)));
+  return selected ?? stacks[0] ?? null;
 }
 
 /**
@@ -1055,10 +1058,12 @@ export function computeAndApplySpellDamage(
     dmg *= 0.75;
   }
   const finalDmg = Math.max(1, Math.round(dmg));
+  const recipient = getDamageRecipient(state, target);
+  const damage = recipient.statusEffects.sanctuary ? 0 : getDamageAfterPuppetGuard(recipient, finalDmg);
   const kills = deps.applyDamageToUnit(state, target, finalDmg, catalog, events, caster);
   if (grazed) deps.grantGrazeReward(state, target, 3, catalog, caster, events);
   deps.handlePostKillRewards(state, caster, target, kills);
-  return { damage: finalDmg, kills, grazed };
+  return { damage, kills, grazed };
 }
 
 /**

@@ -15,6 +15,7 @@ import {
 import { computeUnitStats } from '../modifiers';
 import type { AreaRangedPreview, AttackPreview, BattleState, BattleUnit } from '../types';
 import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel, isRangedSealed } from './actionRestrictions';
+import { hookLanding } from './displacement';
 import {
   calculateDamageRange,
   canUnitRetaliateThisRound,
@@ -139,6 +140,7 @@ export function previewAttack(
       const atkStatsHyp = computeUnitStats(attacker, state, catalog);
       const hypWillRet =
         !attacker.abilities.noRetaliation &&
+        !(hypotheticalRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id) &&
         canUnitRetaliateThisRound(defender) &&
         (!hypotheticalRanged || Boolean(defender.abilities.ranged && !isRangedSealed(defender) && defHasAmmoHyp));
       const hypRet = hypWillRet
@@ -216,7 +218,8 @@ export function previewAttack(
   let retaliationTarget: BattleUnit = attacker;
   let retaliationInterceptedBy: BattleUnit | null = null;
   let retRange = { minDamage: 0, maxDamage: 0, highGroundBonus: false, notes: [] as string[] };
-  if (!attacker.abilities.noRetaliation && !fearSuppressRetaliation && defenderRetaliationReady && !(useRanged && attacker.abilities.areaRanged)) {
+  const suppressReply = useRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id;
+  if (!suppressReply && !attacker.abilities.noRetaliation && !fearSuppressRetaliation && defenderRetaliationReady && !(useRanged && attacker.abilities.areaRanged)) {
     if (!useRanged) {
       if (!isLongWeaponPoke) {
         willRetaliate = true;
@@ -255,6 +258,16 @@ export function previewAttack(
     ? Boolean(defender.abilities.rangedFirstStrike)
     : Boolean(defender.abilities.firstStrike);
   const notes = [...atkRange.notes];
+  if (suppressReply) notes.push(useRanged ? '远程禁手（敌方无法回击）' : '操纵近战禁手（敌方无法反击）');
+  if (useRanged && attacker.abilities.arcaneShot && defStats.magicResistance < 1 && !defender.abilities.magicImmune) {
+    notes.push('秘法咒弹（物伤的 25% 作为魔法附伤，附加一项随机诅咒，持续 2 轮）');
+  }
+  if (useRanged && attacker.abilities.chainHook && rangedCheck.distance <= attacker.baseStats.range) {
+    notes.push(hookLanding(state, attacker, defender) ? '赤链命中将拉至身后，移动力减半' : '链钩落点受阻');
+  }
+  if (!useRanged && attacker.abilities.oniThrow && defender.footprint !== '2x2') {
+    notes.push('命中后可投掷存活目标，落点一圈敌我受到 30% 伤害');
+  }
   if (!useRanged && attacker.statusEffects.soulSlashRounds && !defender.abilities.magicImmune) {
     notes.push(`封魔斩魂（物伤的${isUndeadUnit(defender) || defender.abilities.darkNature ? 30 : 15}%作为魔法附伤）`);
   }

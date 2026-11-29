@@ -14,10 +14,16 @@ import { setNodeAnim } from './unitNodeRenderer';
 export async function animateCombatExchange(
   ctx: StageAnimationContext,
   ev: Extract<CombatEvent, { type: 'COMBAT_EXCHANGE' }>,
+  pullsTarget = false,
 ): Promise<void> {
   const atkNode = ctx.unitNodes.get(ev.attackerId);
   const defNode = ctx.unitNodes.get(ev.defenderId);
   if (!atkNode || !defNode) return;
+  const shotImpactMs = (node: UnitVisualNode, seconds: number, hitFraction: number) => {
+    const shot = resolveUnitRangedProjectile(ctx.getCurrentState()?.units[node.unitId]?.defId, node.blueprintId);
+    return Math.round(seconds * 1000 * (shot.kind === 'chain_hook' ? 1 : hitFraction));
+  };
+  const holdFirstShot = pullsTarget && (!ev.attackerStrike?.followUpStrike || ev.attackerStrike.followUpStrike.blocked);
   // 若触发远程反击前卫替伤，反击弹道与受击反馈均指向实际替伤前卫单位
   const retTargetNode =
     (ev.retaliationTargetId ? ctx.unitNodes.get(ev.retaliationTargetId) : undefined) ?? atkNode;
@@ -516,6 +522,8 @@ export async function animateCombatExchange(
             `⚡ 赤雷 -${sub.damage}${!subNode.isHero && sub.kills > 0 ? ` (-${sub.kills}☠)` : ''}`,
             '#7be8ff',
           );
+        } else if (sub.kind === 'arcane_shot') {
+          ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 36 * subNode.spriteScale, `秘法 -${sub.damage}`, '#ddbdff');
         } else if (sub.kind === 'soul_slash') {
           ctx.fxBridge.spawnEffect('sword_slash', subNode.baseX, subNode.baseY - 12, { paletteKey: 'shrine_gold' });
           ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 36 * subNode.spriteScale, `斩魂 -${sub.damage}`, '#ffe990');
@@ -587,8 +595,8 @@ export async function animateCombatExchange(
     setNodeAnim(atkNode, 'attack', 12, false);
     if (followRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode), atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.0 });
-      const dur = ctx.spawnUnitRangedShot(atkNode, defNode);
-      await sleep(Math.round(dur * 880));
+      const dur = ctx.spawnUnitRangedShot(atkNode, defNode, pullsTarget && !follow.blocked);
+      await sleep(shotImpactMs(atkNode, dur, 0.88));
     } else {
       soundEngine.playAtStageX('attack_melee_slash', atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.05 });
       atkNode.offsetX = nx * 11;
@@ -668,9 +676,9 @@ export async function animateCombatExchange(
     if (isRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode), atkNode.baseX, VIRTUAL_WIDTH);
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(defNode), defNode.baseX, VIRTUAL_WIDTH, { delay: 0.04 });
-      const d1 = ctx.spawnUnitRangedShot(atkNode, defNode);
+      const d1 = ctx.spawnUnitRangedShot(atkNode, defNode, holdFirstShot);
       const d2 = ctx.spawnUnitRangedShot(defNode, retTargetNode);
-      await sleep(Math.round(Math.max(d1, d2) * 920));
+      await sleep(Math.max(shotImpactMs(atkNode, d1, 0.92), shotImpactMs(defNode, d2, 0.92)));
     } else {
       const atkHeavy = atkNode.footprint === '2x2';
       soundEngine.playAtStageX(
@@ -740,8 +748,8 @@ export async function animateCombatExchange(
 
     if (step.strike.isRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(step.from), step.from.baseX, VIRTUAL_WIDTH);
-      const shotDur = ctx.spawnUnitRangedShot(step.from, step.to);
-      await sleep(Math.round(shotDur * 900));
+      const shotDur = ctx.spawnUnitRangedShot(step.from, step.to, holdFirstShot && step.from === atkNode);
+      await sleep(shotImpactMs(step.from, shotDur, 0.9));
     } else {
       const heavy = step.from.footprint === '2x2';
       soundEngine.playAtStageX(heavy ? 'attack_melee_heavy' : 'attack_melee_slash', step.from.baseX, VIRTUAL_WIDTH);

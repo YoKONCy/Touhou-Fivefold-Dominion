@@ -9,6 +9,7 @@
  *   同步清理对应的 `statusEffects` 旗标或 `unit.modifiers` 与临时赋予特技，绝不遗留幽灵数值！
  */
 
+import { ARCANE_HEXES } from './spells/arcaneHex';
 import { untieBells } from './spells/bellBond';
 import type { BattleState, BattleUnit, StatModifier, UnitStatusEffects } from './types';
 
@@ -44,10 +45,17 @@ export function markStatusEffectOrder(
 /** 枚举 statusEffects 上全部当前激活的独立状态槽位 */
 const STATUS_FLAG_DETECTORS: Array<{
   key: string;
-  label: string;
+  label: string | ((se: UnitStatusEffects) => string);
   isActive: (se: UnitStatusEffects) => boolean;
   clear: (unit: BattleUnit, state?: BattleState) => void;
 }> = [
+  { key: 'spiderWeb', label: '缚足蛛丝', isActive: se => Boolean(se.spiderWeb), clear: u => { delete u.statusEffects.spiderWeb; } },
+  { key: 'hookSlow', label: '链钩减速', isActive: se => Boolean(se.hookSlow), clear: u => { delete u.statusEffects.hookSlow; } },
+  { key: 'arcaneHex', label: se => ARCANE_HEXES[se.arcaneHex!].name, isActive: se => Boolean(se.arcaneHex), clear: u => {
+    delete u.statusEffects.arcaneHex;
+    delete u.statusEffects.arcaneHexExpiresRound;
+  } },
+  { key: 'puppetSwapGuard', label: '丝偶易位', isActive: se => Boolean(se.puppetSwapGuard), clear: u => { delete u.statusEffects.puppetSwapGuard; } },
   { key: 'bellBond', label: '缘结双铃', isActive: (se) => Boolean(se.bellBond), clear: untieBells },
   { key: 'fearShotSeal', label: '死灵恐惧', isActive: (se) => Boolean(se.fearShotSeal), clear: (u) => { delete u.statusEffects.fearShotSeal; } },
   { key: 'yesterdayAnchor', label: '昨日坐标', isActive: (se) => Boolean(se.yesterdayAnchor), clear: (u) => { delete u.statusEffects.yesterdayAnchor; } },
@@ -350,7 +358,7 @@ export function listActiveUnitStatusSlots(unit: BattleUnit): ActiveStatusSlotRec
       records.push({
         key: det.key,
         kind: 'status_flag',
-        label: det.label,
+        label: typeof det.label === 'string' ? det.label : det.label(se),
         order: orderMap[det.key] ?? 0,
         evictable: true,
       });

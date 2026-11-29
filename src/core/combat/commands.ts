@@ -32,10 +32,10 @@ import type {
 } from '../types';
 import {
   applyBonusKills,
-  applyDamageToUnit,
+  dealDamageToUnit,
   applyMagicDamageToUnit,
   applyHitStatusEffect,
-  clearBindingsFromSource,
+
   computeLightningStrikeDamage,
   getPoisonAttackPower,
   getPoisonTickDamage,
@@ -64,6 +64,8 @@ import {
 import { advanceTurn } from './turnFlow';
 import { consumeActiveUnitTurn, syncMidRoundMorale } from './turnQueue';
 import { getPeaceRestriction } from './actionRestrictions';
+import { applyArcaneShot, moveThroughEmbers, pullWithChain, resolveOniThrow } from './creatureTactics';
+import { getThrowLandings } from './displacement';
 import type { CombatContentCatalog } from './types';
 
 /** 唯一入口：执行任意确定性战斗指令，返回校验结果与结构化演出事件流 */
@@ -85,6 +87,18 @@ export function dispatchCombatCommand(
   }
 
   const events: CombatEvent[] = [];
+  if (state.pendingOniThrow || command.type === 'THROW') {
+    if (command.type !== 'THROW' || !resolveOniThrow(state, unit, command.to, catalog, events)) {
+      return { ok: false, error: '请选择合法投掷落点，或放弃投掷', events: [] };
+    }
+    state.commandSeq++;
+    consumeActiveUnitTurn(state, unit, events, catalog, 'ATTACK');
+    advanceTurn(state, catalog, events);
+    return { ok: true, events };
+  }
+  if (state.controlledPuppetId === unit.id && command.type === 'WAIT') {
+    return { ok: false, error: '操纵行动须立即执行', events: [] };
+  }
   state.commandSeq += 1;
 
   // ====== 1. 移动指令 ======
@@ -95,19 +109,17 @@ export function dispatchCombatCommand(
       return { ok: false, error: '目标格子不可到达', events: [] };
     }
     const prevQ = unit.pos.q;
-    unit.pos = { ...command.to };
-    clearBindingsFromSource(state, unit.id);
-    if (command.to.q !== prevQ) {
-      unit.facing = command.to.q > prevQ ? 'right' : 'left';
+    moveThroughEmbers(state, unit, path, catalog, events);
+    if (unit.pos.q !== prevQ) {
+      unit.facing = unit.pos.q > prevQ ? 'right' : 'left';
     }
-    events.push({ type: 'UNIT_MOVED', unitId: unit.id, path });
     state.hasCombatStarted = true;
     state.actionLog.push(
       unit.abilities.teleport || unit.abilities.globalTeleport
-        ? `✦ ${unit.name} 瞬移至 (${command.to.q}, ${command.to.r})。`
-        : `${unit.name} 移动至 (${command.to.q}, ${command.to.r})。`,
+        ? `✦ ${unit.name} 瞬移至 (${unit.pos.q}, ${unit.pos.r})。`
+        : `${unit.name} 移动至 (${unit.pos.q}, ${unit.pos.r})。`,
     );
-    consumeActiveUnitTurn(state, unit, events, command.type);
+    consumeActiveUnitTurn(state, unit, events, catalog, command.type);
     advanceTurn(state, catalog, events);
     return { ok: true, events };
   }
@@ -172,7 +184,7 @@ export function dispatchCombatCommand(
     unit.isDefending = true;
     state.actionLog.push(`${unit.name} 进入防御姿态（护甲 +35%）。`);
     events.push({ type: 'UNIT_DEFENDING', unitId: unit.id });
-    consumeActiveUnitTurn(state, unit, events, command.type);
+    consumeActiveUnitTurn(state, unit, events, catalog, command.type);
     advanceTurn(state, catalog, events);
     return { ok: true, events };
   }
@@ -221,7 +233,7 @@ function executeAreaRangedCommand(
       1,
     );
     if (!strike.blocked) {
-      strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical', unit);
+      strike.kills = applyPhysicalStrike(state, unit, victim, strike, catalog, events);
       if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog, unit, events);
       if (victim.side !== unit.side) {
         handlePostKillRewards(state, unit, victim, strike.kills);
@@ -260,7 +272,7 @@ function executeAreaRangedCommand(
   });
 
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit, events, 'ATTACK_HEX');
+  consumeActiveUnitTurn(state, unit, events, catalog, 'ATTACK_HEX');
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }
@@ -278,9 +290,8 @@ export function performAttackResolution(
   const didMove = Boolean(preview.moveTo && preview.movePath && preview.movePath.length > 1);
   const chargeSteps = !preview.isRanged && didMove && preview.movePath ? preview.movePath.length - 1 : 0;
   if (preview.moveTo && preview.movePath && preview.movePath.length > 1) {
-    unit.pos = { ...preview.moveTo };
-    clearBindingsFromSource(state, unit.id);
-    events.push({ type: 'UNIT_MOVED', unitId: unit.id, path: preview.movePath });
+    moveThroughEmbers(state, unit, preview.movePath, catalog, events);
+    if (unit.status !== 'alive') return;
   }
   if (unit.statusEffects?.sanctuary) {
     unit.statusEffects.sanctuary = false;
@@ -307,12 +318,15 @@ export function performAttackResolution(
   ) => {
     if (strike.blocked) return;
 
-    strike.kills = applyPhysicalStrike(state, striker, victim, strike, catalog, events);
+    strike.kills = applyPhysicalStrike(state, striker, victim, strike, catalog, events, undefined, strikerCountOverride);
     if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog, striker, events);
     handlePostKillRewards(state, striker, victim, strike.kills);
     resolveStoneGazeOnHit(state, striker, victim, strike, catalog, events, strikerCountOverride);
     applyHitStatusEffect(state, victim, strike.appliedStatus, striker);
 
+    if (striker.abilities.arcaneShot && strike.isRanged && victim.status === 'alive') {
+      applyArcaneShot(state, striker, victim, strike, catalog, events);
+    }
     const strikerHeroCls =
       striker.kind === 'hero'
         ? resolveActiveHeroClass(
@@ -331,9 +345,9 @@ export function performAttackResolution(
       !victim.abilities.magicImmune
     ) {
       const power = getPoisonAttackPower(striker, victim, catalog, strikerCountOverride);
-      const pDmg = getPoisonTickDamage(power, getUnitEffectiveMagicResistance(victim, state, catalog));
-      if (pDmg > 0) {
-        const pKills = applyDamageToUnit(state, victim, pDmg, catalog, events, true, 'magic', striker);
+      const incoming = getPoisonTickDamage(power, getUnitEffectiveMagicResistance(victim, state, catalog));
+      if (incoming > 0) {
+        const { damage: pDmg, kills: pKills } = dealDamageToUnit(state, victim, incoming, catalog, events, true, 'magic', striker);
         strike.poisonInstantDamage = pDmg;
         strike.poisonInstantKills = pKills;
         handlePostKillRewards(state, striker, victim, pKills);
@@ -358,9 +372,9 @@ export function performAttackResolution(
       victim.status === 'alive' &&
       !victim.abilities.magicImmune
     ) {
-      const lDmg = computeLightningStrikeDamage(striker, victim, state, catalog, strikerCountOverride);
-      if (lDmg > 0) {
-        const lKills = applyDamageToUnit(state, victim, lDmg, catalog, events, true, 'magic', striker);
+      const incoming = computeLightningStrikeDamage(striker, victim, state, catalog, strikerCountOverride);
+      if (incoming > 0) {
+        const { damage: lDmg, kills: lKills } = dealDamageToUnit(state, victim, incoming, catalog, events, true, 'magic', striker);
         strike.lightningDamage = lDmg;
         strike.lightningKills = lKills;
         strike.secondaryHits = strike.secondaryHits ?? [];
@@ -406,8 +420,8 @@ export function performAttackResolution(
           ? 0.35
           : 0;
       if (mirrorRatio > 0) {
-        const refDmg = Math.max(1, Math.round(strike.damage * mirrorRatio));
-        const refKills = applyDamageToUnit(state, striker, refDmg, catalog, events, true, 'magic', victim);
+        const incoming = Math.max(1, Math.round(strike.damage * mirrorRatio));
+        const { damage: refDmg, kills: refKills } = dealDamageToUnit(state, striker, incoming, catalog, events, true, 'magic', victim);
         strike.secondaryHits = strike.secondaryHits ?? [];
         strike.secondaryHits.push({
           targetId: striker.id,
@@ -622,15 +636,19 @@ export function performAttackResolution(
     defenderStrike,
   });
 
+  const hookHit = attackerStrike?.blocked ? attackerStrike.followUpStrike : attackerStrike;
+  if (unit.abilities.chainHook && rangedCheck && rangedCheck.distance <= unit.baseStats.range &&
+      hookHit && !hookHit.blocked && target.status === 'alive' && unit.status === 'alive') {
+    pullWithChain(state, unit, target, catalog, events);
+  }
+
   // 连击共用一次击退，在交锋结束后按双方实际接触格推动目标。
   if (preview.fearKnockback && target.status === 'alive' && attackerStrike &&
       (!attackerStrike.blocked || (attackerStrike.followUpStrike && !attackerStrike.followUpStrike.blocked))) {
     const { fromHex, toHex } = findClosestHexPair(getUnitOccupiedHexes(unit), getUnitOccupiedHexes(target));
-    const { path, destination } = traceKnockback(state, target, fromHex, toHex);
+    const { path } = traceKnockback(state, target, fromHex, toHex);
     if (path.length > 1) {
-      target.pos = destination;
-      clearBindingsFromSource(state, target.id);
-      events.push({ type: 'UNIT_MOVED', unitId: target.id, path });
+      moveThroughEmbers(state, target, path, catalog, events, { forced: true });
     }
     target.statusEffects.fearShotSeal = true;
     markStatusEffectOrder(target, state, 'fearShotSeal');
@@ -679,13 +697,8 @@ export function performAttackResolution(
     unit.statusEffects.terrifiedRounds === 0 &&
     !findUnitAtHex(state, originPos, false)
   ) {
-    unit.pos = { ...originPos };
+    moveThroughEmbers(state, unit, [...preview.movePath].reverse(), catalog, events);
     unit.facing = target.pos.q >= unit.pos.q ? 'right' : 'left';
-    events.push({
-      type: 'UNIT_MOVED',
-      unitId: unit.id,
-      path: [...preview.movePath].reverse(),
-    });
     state.actionLog.push(`🐕 ${unit.name} 发动「巡回突袭」，扑咬后疾速折返原位！`);
   }
 }
@@ -722,7 +735,17 @@ function executeAttackCommand(
 
   performAttackResolution(state, unit, target, preview, catalog, events);
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit, events, command.type);
+  if (unit.abilities.oniThrow && !preview.isRanged && unit.status === 'alive' && target.status === 'alive' &&
+      target.footprint !== '2x2' && getThrowLandings(state, unit, target).length) {
+    const exchange = events.find(e => e.type === 'COMBAT_EXCHANGE' && e.attackerId === unit.id && e.defenderId === target.id);
+    const primary = exchange?.type === 'COMBAT_EXCHANGE' ? exchange.attackerStrike : null;
+    const hit = primary?.blocked ? primary.followUpStrike : primary;
+    if (hit && !hit.blocked && hit.damage > 0) {
+      state.pendingOniThrow = { attackerId: unit.id, targetId: target.id, damage: hit.damage };
+      return { ok: true, events };
+    }
+  }
+  consumeActiveUnitTurn(state, unit, events, catalog, command.type);
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }
@@ -823,7 +846,7 @@ function executeSpellCardCommand(
         dmg *= 0.75;
       }
       const finalDmg = Math.max(1, Math.round(dmg));
-      const kills = applyDamageToUnit(
+      const { damage, kills } = dealDamageToUnit(
         state,
         candidate,
         finalDmg,
@@ -833,7 +856,7 @@ function executeSpellCardCommand(
         isMightPhysicalCard ? 'physical' : 'magic', unit,
       );
       if (grazed) grantGrazeReward(state, candidate, 4, catalog, unit, events);
-      damageMap[candidate.id] = { damage: finalDmg, kills, grazed };
+      damageMap[candidate.id] = { damage, kills, grazed };
       handlePostKillRewards(state, unit, candidate, kills);
     }
     if (card.id === 'remilia_gungnir' && unit.status === 'alive') {
@@ -894,7 +917,7 @@ function executeSpellCardCommand(
   });
 
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit, events, command.type);
+  consumeActiveUnitTurn(state, unit, events, catalog, command.type);
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }

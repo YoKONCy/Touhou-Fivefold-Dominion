@@ -229,11 +229,38 @@ export async function animateAbyssSpaceTearTeleport(
   }
 }
 
+/** 被链钩拖动时沿受力方向滑到真实落点，经过武者身侧时抬起。 */
+export async function animateChainPull(ctx: StageAnimationContext, unitId: string, destination: HexCoord): Promise<void> {
+  const node = ctx.unitNodes.get(unitId);
+  const state = ctx.getCurrentState();
+  if (!node || !state) return;
+  const fromX = node.baseX, fromY = node.baseY;
+  const end = getFootprintCenterPixel(destination, node.footprint, state.tiles);
+  const dx = end.x - fromX, dy = end.y + 4 - fromY;
+  setNodeAnim(node, 'hit', 9, false);
+  const steps = Math.max(10, Math.min(19, Math.ceil(Math.hypot(dx, dy) / 8)));
+  for (let i = 1; i <= steps && !node.container.destroyed; i++) {
+    const t = i / steps;
+    const slide = t * t * (3 - 2 * t);
+    node.baseX = fromX + dx * slide;
+    node.baseY = fromY + dy * slide;
+    node.offsetY = -Math.sin(Math.PI * slide) * 6;
+    node.container.position.set(node.baseX, node.baseY + node.offsetY);
+    node.container.zIndex = Math.round(node.baseY);
+    await sleep(16);
+  }
+  if (!node.container.destroyed) {
+    node.offsetY = 0;
+    setNodeAnim(node, 'idle', 6.5, true);
+  }
+}
+
 /** 驱动单位沿路径执行瞬移、飞行或陆地步进演出 */
 export async function animateUnitMove(
   ctx: StageAnimationContext,
   unitId: string,
   path: HexCoord[],
+  leaveHex?: (hex: HexCoord) => void,
 ): Promise<void> {
   const node = ctx.unitNodes.get(unitId);
   const state = ctx.getCurrentState();
@@ -270,6 +297,7 @@ export async function animateUnitMove(
   try {
     // 有限距离瞬移（Teleport）与魔王深渊全图瞬移（Global Teleport）：魔王触发专属三段式「撕裂空间瞬移」！
     if (state.units[unitId]?.abilities.teleport || state.units[unitId]?.abilities.globalTeleport) {
+      if (leaveHex) path.slice(0, -1).forEach(leaveHex);
       const isAbyssTp = Boolean(state.units[unitId]?.abilities.globalTeleport);
       if (isAbyssTp) {
         await animateAbyssSpaceTearTeleport(ctx, node, startCenter, endCenter);
@@ -365,9 +393,14 @@ export async function animateUnitMove(
         });
       }
 
+      let departed = 0;
       for (let s = 1; s <= flightSteps; s++) {
         const t = s / flightSteps;
         const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        if (leaveHex) {
+          const crossed = Math.round(ease * (path.length - 1));
+          while (departed < crossed) leaveHex(path[departed++]);
+        }
         const baseAlt = Math.sin(t * Math.PI) * peakHeight;
         // 扑腾翅膀加振翅拍击脉冲起伏；灵团加柔和双波浪漂浮起伏；英雄保持平滑弧线
         const extraWave = isWingFlapFlight
@@ -465,6 +498,7 @@ export async function animateUnitMove(
       const steps = 8;
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
+        if (s === steps / 2) leaveHex?.(path[i - 1]);
         const stepBounce = Math.sin(t * Math.PI) * 2.5;
         node.baseX = fromPos.x + (toPos.x - fromPos.x) * t;
         node.baseY = fromPos.y + (toPos.y - fromPos.y) * t + 4;

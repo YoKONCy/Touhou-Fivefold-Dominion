@@ -1,4 +1,4 @@
-import { clearBindingsFromSource } from '../combat/damage';
+import { moveThroughEmbers } from '../combat/creatureTactics';
 import { traceKnockback } from '../combat/spatial';
 import { hexEquals } from '../hex';
 import type { BattleState, BattleUnit } from '../types';
@@ -19,13 +19,12 @@ export function applyRedStarRam(ctx: SpellCastContext, target: BattleUnit, boltP
   ctx.damageMap[target.id] = primary;
   let reflectedBase = boltPower * RED_STAR_POWER.impact;
   if (target.status === 'alive') {
-    const { destination, collision, bystander } = traceRedStarPush(state, ctx.castOrigin, target);
+    const { path, destination, collision, bystander } = traceRedStarPush(state, ctx.castOrigin, target);
     if (!hexEquals(target.pos, destination)) {
-      target.pos = { ...destination };
-      clearBindingsFromSource(state, target.id);
+      moveThroughEmbers(state, target, path, catalog, events, { forced: true, spellMovement: true });
       ctx.displacedUnits.push({ unitId: target.id, to: target.pos });
     }
-    if (collision) {
+    if (collision && target.status === 'alive') {
       const extra = hit(target, RED_STAR_POWER.collision);
       primary.damage += extra.damage;
       primary.kills += extra.kills;

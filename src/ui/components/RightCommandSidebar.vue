@@ -521,7 +521,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
         <!-- 结界防御 -->
         <button
           class="lacquer-plaque-btn group flex h-8 items-center justify-center gap-1.5 px-2 disabled:opacity-32"
-          :disabled="!store.isHumanTurn || store.isAnimating"
+          :disabled="!store.isHumanTurn || store.isAnimating || Boolean(store.battleState.pendingOniThrow)"
           title="防御姿态 (+35% 防御)"
           @click="store.defendTurn()"
         >
@@ -539,7 +539,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
         <!-- 伺机等待 -->
         <button
           class="lacquer-plaque-btn group flex h-8 items-center justify-center gap-1.5 px-2 disabled:opacity-32"
-          :disabled="!store.isHumanTurn || store.isAnimating || Boolean(store.activeUnit?.hasWaitedThisRound)"
+          :disabled="!store.isHumanTurn || store.isAnimating || Boolean(store.activeUnit?.hasWaitedThisRound || store.battleState.controlledPuppetId || store.battleState.pendingOniThrow)"
           title="等待（延迟至本巡末尾行动）"
           @click="store.waitTurn()"
         >

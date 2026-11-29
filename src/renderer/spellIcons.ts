@@ -1,11 +1,4 @@
-/**
- * 148 个东方化 HoMM4 法术专属 24×24 像素图标统一调度与缓存中心
- *
- * 完整覆盖：
- * - 35 生命系 + 27 秩序系 + 25 死亡系 + 29 混沌系 + 32 自然系 = 148 个术式
- * - 懒加载离屏光栅化 + Map<string, string> DataURL 缓存，零重复渲染开销
- * - 提供纯内存像素哈希校验接口 computeSpellIconPixelHash()，供 Vitest 证明 148 术图标 100% 零重复撞脸！
- */
+/** 英雄与兵种法术共用的 24×24 像素图标注册表与按需渲染缓存。 */
 
 import { SPELLS } from '@data/definitions';
 import {
@@ -18,16 +11,17 @@ import {
 import { CHAOS_SPELL_ICON_DRAWERS } from './spellIconsChaos';
 import { DEATH_SPELL_ICON_DRAWERS } from './spellIconsDeath';
 import { LIFE_SPELL_ICON_DRAWERS } from './spellIconsLife';
+import { MIGHT_SPELL_ICON_DRAWERS } from './spellIconsMight';
 import { NATURE_SPELL_ICON_DRAWERS } from './spellIconsNature';
 import { ORDER_SPELL_ICON_DRAWERS } from './spellIconsOrder';
 
-/** 全部 148 个术式的专属手绘绘制函数映射表 */
 export const SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
   ...LIFE_SPELL_ICON_DRAWERS,
   ...ORDER_SPELL_ICON_DRAWERS,
   ...DEATH_SPELL_ICON_DRAWERS,
   ...CHAOS_SPELL_ICON_DRAWERS,
   ...NATURE_SPELL_ICON_DRAWERS,
+  ...MIGHT_SPELL_ICON_DRAWERS,
 };
 
 export const ALL_SPELL_ICON_IDS: string[] = Object.keys(SPELL_ICON_DRAWERS);
@@ -74,7 +68,7 @@ export function getSpellIconPixels(spellId: string): Uint8ClampedArray | null {
   return pixels;
 }
 
-/** 计算指定法术图标的 64 位像素哈希（供单元测试严格断言 148 术图标 100% 互不相同） */
+/** 计算指定法术图标的 64 位像素哈希。 */
 export function computeSpellIconPixelHash(spellId: string): string | null {
   const pixels = getSpellIconPixels(spellId);
   return pixels ? hashPixelBuffer(pixels) : null;

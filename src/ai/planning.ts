@@ -276,7 +276,7 @@ export function evaluateBestMoveOrDefend(
   }
   // 若原地已经比任何移动都更安全/更有优势（如后排英雄已稳坐安全高台），则直接 WAIT 或 DEFEND 绝不乱跑！
   const canDefend = !intel.starfall?.attackReturn || intel.starfall.allows(intel.starfall.attackReturn);
-  const canWait = !unit.hasWaitedThisRound && (intel.anyEnemyPendingThisRound || !canDefend);
+  const canWait = state.controlledPuppetId !== unit.id && !unit.hasWaitedThisRound && (intel.anyEnemyPendingThisRound || !canDefend);
   const canStay = !intel.starfall?.mustLeave && (canDefend || canWait);
   if (!bestMove || (canStay && stayScore >= bestMove.score + (isBacklineHero || isRangedRole ? 4 : 18))) {
     if (canWait) {

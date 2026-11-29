@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { normalizePath, type Plugin, type ResolvedConfig } from 'vite';
+
+const publicAudioImport = /^\/assets\/audio\/[\w.-]+\.mp3\?url$/;
 
 export function staticAssetCache(): Plugin {
   let config: ResolvedConfig;
@@ -23,16 +25,20 @@ export function staticAssetCache(): Plugin {
         next();
       });
     },
+    resolveId(id) {
+      // 公开音频导入生成地址模块；实际音频仍由公开目录提供。
+      if (publicAudioImport.test(id)) return '\0' + id;
+    },
     load(id) {
       // 开发时只缓存实际图片和音频，模块请求继续交给 Vite 热更新。
       if (!/\.(webp|mp3)(\?url)?$/.test(id)) return;
-      const file = id.split('?')[0];
-      const path = normalizePath(relative(config.root, file));
-      const isPublicAudio = path.startsWith('public/assets/audio/') && id.endsWith('.mp3?url');
-      if (!isPublicAudio && !(config.command === 'serve' && path.startsWith('src/assets/'))) return;
+      const isPublicAudio = id.startsWith('\0') && publicAudioImport.test(id.slice(1));
+      const source = (isPublicAudio ? id.slice(1) : id).split('?')[0];
+      const file = isPublicAudio ? join(config.publicDir, source.slice(1)) : source;
+      const assetPath = isPublicAudio ? source.slice(1) : normalizePath(relative(config.root, file));
+      if (!isPublicAudio && !(config.command === 'serve' && assetPath.startsWith('src/assets/'))) return;
       const revision = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
       // 保留公开音轨的原地址，文件替换后仅更新版本参数。
-      const assetPath = isPublicAudio ? path.slice('public/'.length) : path;
       const versionedPath = `${assetPath}?rev=${revision}`;
       const url = config.base + versionedPath;
       if (isPublicAudio) publicMedia.set(assetPath, versionedPath);

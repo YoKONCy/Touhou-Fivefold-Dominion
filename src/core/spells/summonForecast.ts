@@ -5,6 +5,7 @@
  * 幻象实力门槛与同种叠堆合并算法，确保悬浮提示/战场瞄准数字与实战结算 100% 一致。
  */
 
+import { getPuppetRepairHp, getPuppetSummonHp } from './puppets';
 import { getUnitMinDistance } from '../combat/spatial';
 import type { CombatContentCatalog } from '../combat/types';
 import { computeHeroSpellEffectivenessMultiplier, resolveActiveHeroClass } from '../h4Skills';
@@ -26,6 +27,8 @@ import {
   validateCorpseSpellTarget,
 } from './helpers';
 
+export { getPuppetRepairHp } from './puppets';
+
 export type HeroSpellCategory =
   | 'damage'
   | 'heal'
@@ -45,7 +48,7 @@ export interface SpellSummonMergePreview {
 }
 
 export interface SpellSummonForecast {
-  kind: 'summon' | 'raise_undead' | 'animate_ally' | 'animate_enemy' | 'illusion';
+  kind: 'summon' | 'raise_undead' | 'animate_ally' | 'animate_enemy' | 'illusion' | 'repair';
   unitName: string;
   count: number;
   currentHp: number;
@@ -177,12 +180,18 @@ export function computeSummonCreaturePlan(
   spell: SpellDef,
   template: CreatureDefinition,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
+  casterCount = 1,
+  unitMaxHp = template.baseStats.maxHp,
 ) {
+  if (spell.id === 'puppet_summon' || spell.id === 'puppet_summon_armed') {
+    const hpPool = getPuppetSummonHp(casterCount, unitMaxHp);
+    return { budgetHp: hpPool, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
+  }
   const natureFactor = 0.8832 * (template.tier === 4 ? 0.85 : 1);
   const schoolFactor = spell.alignment === 'nature' ? natureFactor : 1;
   const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25) * schoolFactor;
   const count = Math.max(1, Math.round(budgetHp / Math.max(10, template.baseStats.maxHp)));
-  return { budgetHp, count };
+  return { budgetHp, count, hpPool: count * unitMaxHp, currentHp: unitMaxHp };
 }
 
 /** 计算死亡招魂在残骸充足时可唤起的生命上限。 */
@@ -294,25 +303,25 @@ function forecastSummonCreature(
   spell: SpellDef,
   catalog: CombatContentCatalog,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
+  targetUnit?: BattleUnit,
 ): SpellSummonForecast | null {
   const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
   if (!template) return null;
 
-  const { count } = computeSummonCreaturePlan(spell, template, calcPower);
   const baseMaxHp = template.baseStats.maxHp;
-  const existing = findStackableSummonUnit(state, caster.side, template.id, 'summoned');
+  const existing = findStackableSummonUnit(state, caster.side, template.id, 'summoned', targetUnit?.pos);
 
+  const effUnitMaxHp = existing ? Math.max(1, computeUnitStats(existing, state, catalog).maxHp) : baseMaxHp;
+  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, caster.count, effUnitMaxHp);
   if (existing) {
-    const effUnitMaxHp = Math.max(1, computeUnitStats(existing, state, catalog).maxHp);
-    const addedHpPool = count * effUnitMaxHp;
-    const merge = buildMergePreview(state, existing, addedHpPool, catalog);
+    const merge = buildMergePreview(state, existing, hpPool, catalog);
     return {
       kind: 'summon',
       unitName: template.name,
       count,
       currentHp: merge.nextCurrentHp,
       unitMaxHp: effUnitMaxHp,
-      hpPool: addedHpPool,
+      hpPool,
       mergedIntoExisting: {
         existingUnitId: merge.existingUnitId,
         existingName: merge.existingName,
@@ -324,24 +333,24 @@ function forecastSummonCreature(
       shortLabel: `叠加召唤·${existing.name} +${merge.addedCount}`,
       hoverDetail: `直接并入场上 ${existing.name}：+${merge.addedCount} 只 · 数量 ${existing.count} → ${merge.nextCount}`,
       tooltipLines: [
-        `当前法强预计召唤：${template.name} ×${count}，共 ${addedHpPool} HP`,
+        `预计召唤：${template.name} ×${count}，共 ${hpPool} HP`,
         `战场已有同种单位：直接并入 ${existing.name}，总数 ${existing.count} → ${merge.nextCount}`,
       ],
     };
   }
 
-  const totalHp = count * baseMaxHp;
+  const healthDetail = currentHp < baseMaxHp ? `队首 ${currentHp}/${baseMaxHp} HP` : `单体 ${baseMaxHp} HP`;
   return {
     kind: 'summon',
     unitName: template.name,
     count,
-    currentHp: baseMaxHp,
+    currentHp,
     unitMaxHp: baseMaxHp,
-    hpPool: totalHp,
+    hpPool,
     shortLabel: `召唤·${template.name} ×${count}`,
-    hoverDetail: `预计召唤 ${template.name} ×${count} · 单体 ${baseMaxHp} HP · 总计 ${totalHp} HP`,
+    hoverDetail: `预计召唤 ${template.name} ×${count} · ${healthDetail} · 总计 ${hpPool} HP`,
     tooltipLines: [
-      `当前法强预计召唤：${template.name} ×${count}，单体 ${baseMaxHp} HP · 共 ${totalHp} HP`,
+      `预计召唤：${template.name} ×${count}，${healthDetail} · 共 ${hpPool} HP`,
     ],
   };
 }
@@ -742,13 +751,24 @@ export function previewSpellSummonForecast(
 ): SpellSummonForecast | null {
   if (!caster || caster.isIllusion) return null;
   const eff = spell.specialEffect ?? 'standard';
+  if (eff === 'puppet_repair') {
+    if (!targetUnit?.abilities.puppet || targetUnit.side !== caster.side || targetUnit.status !== 'alive') return null;
+    const unitMaxHp = computeUnitStats(targetUnit, state, catalog).maxHp;
+    const hp = getPuppetRepairHp(caster.count, unitMaxHp);
+    const repair = computeReviveAndHealProjection(targetUnit, hp, unitMaxHp);
+    const detail = `恢复 ${repair.healedHp} 生命 · 数量 ${targetUnit.count} → ${repair.nextCount} · 队首 ${repair.nextCurrentHp}/${unitMaxHp} HP`;
+    return {
+      kind: 'repair', unitName: targetUnit.name, count: repair.revivedCount, currentHp: repair.nextCurrentHp,
+      unitMaxHp, hpPool: repair.healedHp, shortLabel: `修缮·${targetUnit.name}`, hoverDetail: detail, tooltipLines: [detail],
+    };
+  }
   const isSummon = eff === 'summon_creature';
   const isNecro = eff === 'raise_undead' || eff === 'animate_dead' || eff === 'death_call';
   const isIllusion = eff === 'create_illusion' || eff === 'phantom_image';
   if (!isSummon && !isNecro && !isIllusion) return null;
 
   const { castHook, calcPower } = createSpellCastPowerContext(state, caster, spell, catalog);
-  if (isSummon) return forecastSummonCreature(state, caster, spell, catalog, calcPower);
+  if (isSummon) return forecastSummonCreature(state, caster, spell, catalog, calcPower, targetUnit);
   if (isNecro) return forecastNecromancy(state, caster, spell, catalog, calcPower, targetUnit);
   return forecastIllusion(state, caster, spell, catalog, castHook.damageMultiplier, targetUnit);
 }

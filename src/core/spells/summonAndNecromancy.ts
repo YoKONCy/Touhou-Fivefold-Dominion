@@ -30,8 +30,9 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
   const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
   if (!template) return { ok: false, error: '未找到召唤生物模板', events: [] };
 
-  const existing = findStackableSummonUnit(state, unit.side, template.id, 'summoned');
-  const { count } = computeSummonCreaturePlan(spell, template, calcPower);
+  const existing = findStackableSummonUnit(state, unit.side, template.id, 'summoned', command.targetHex);
+  const unitMaxHp = existing ? Math.max(1, computeUnitStats(existing, state, catalog).maxHp) : template.baseStats.maxHp;
+  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, unit.count, unitMaxHp);
 
   if (existing) {
     const reqHex = command.targetHex;
@@ -48,8 +49,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
         return { ok: false, error: '召唤位置超出施法范围', events: [] };
       }
     }
-    const unitMaxHp = Math.max(1, computeUnitStats(existing, state, catalog).maxHp);
-    const merged = mergeHpPoolIntoExistingStack(state, existing, count * unitMaxHp, catalog);
+    const merged = mergeHpPoolIntoExistingStack(state, existing, hpPool, catalog);
     ctx.targetHex = existing.pos;
     ctx.summonedUnitIds.push(existing.id);
     ctx.affectedUnitIds.push(existing.id);
@@ -74,6 +74,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
     return { ok: false, error: '目标区域空间不足，无法容纳该召唤生物', events: [] };
   }
   const spawned = spawnSummonedStack(state, unit.side, template, count, spawnAnchor, {
+    initialCurrentHp: currentHp,
     isSummoned: true,
     summonKind: 'summoned',
   });

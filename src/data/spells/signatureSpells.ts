@@ -11,6 +11,41 @@ import { DISINTEGRATE_POWER, FIRE_BOLT_BASE } from './chaos';
 
 /** 东方专属兵种术式与经典兼容法术 */
 export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
+  spider_web: {
+    id: 'spider_web', name: '缚足蛛丝', alignment: 'might', level: 2, manaCost: 3,
+    range: 5, fixedRange: true, targetType: 'enemy_unit', specialEffect: 'spider_web', isCreatureOnly: true,
+    vfxKey: 'death_curse', description: '束缚 5 格内的敌军，直到其下次行动结束。目标无法移动，可以射击和施法，射击伤害降低 35%。',
+  },
+  puppet_control: {
+    id: 'puppet_control', name: '丝偶操演', alignment: 'chaos', level: 3, manaCost: 0,
+    range: 0, targetType: 'ally_unit', specialEffect: 'puppet_control', ignoreLos: true, isCreatureOnly: true,
+    vfxKey: 'order_bless', description: '大师交出本次行动，指挥友军人形额外行动一次。此次伤害与防御提高 50%，忽略目标 30% 防御，主动近战封锁反击。每队人形每轮至多受操纵一次。',
+  },
+  puppet_recall: {
+    id: 'puppet_recall', name: '丝引归阵', alignment: 'chaos', level: 2, manaCost: 0,
+    range: 0, targetType: 'ally_unit', specialEffect: 'puppet_recall', ignoreLos: true, isCreatureOnly: true,
+    vfxKey: 'order_bless', description: '消耗大师的行动，从全图召回一队友军人形至身后。正后方受阻时选用侧后方，人形保留自己的行动。',
+  },
+  puppet_swap: {
+    id: 'puppet_swap', name: '丝偶易位', alignment: 'chaos', level: 2, manaCost: 4,
+    range: 0, targetType: 'ally_unit', specialEffect: 'puppet_swap', ignoreLos: true, isCreatureOnly: true,
+    vfxKey: 'order_bless', description: '与全图任意一队存活的友军人形交换位置。换位后，大师受到的所有伤害降低 66%，持续到大师下次行动开始。',
+  },
+  puppet_repair: {
+    id: 'puppet_repair', name: '丝线修缮', alignment: 'chaos', level: 2, manaCost: 4,
+    range: 12, targetType: 'ally_unit', specialEffect: 'puppet_repair', isCreatureOnly: true,
+    vfxKey: 'life_heal', description: '修缮一队存活的友军人形，每位大师可修复相当于 3.5 只目标人形的生命，补回损毁人形，最多补至该队原有数量。',
+  },
+  puppet_summon: {
+    id: 'puppet_summon', name: '召唤机动人形', alignment: 'chaos', level: 3, manaCost: 6,
+    range: 10, targetType: 'hex_empty', specialEffect: 'summon_creature', summonTemplateId: 'mobile_doll',
+    ignoreLos: true, isCreatureOnly: true, vfxKey: 'star_burst', description: '每位大师召来相当于 2.7 只机动人形的生命，立即接入友军丝线。同类召唤人形合为一队。',
+  },
+  puppet_summon_armed: {
+    id: 'puppet_summon_armed', name: '召唤武装人形', alignment: 'chaos', level: 3, manaCost: 6,
+    range: 10, targetType: 'hex_empty', specialEffect: 'summon_creature', summonTemplateId: 'hourai_doll',
+    ignoreLos: true, isCreatureOnly: true, vfxKey: 'star_burst', description: '每位大师召来相当于 2.7 只武装人形的生命，立即接入友军丝线。同类召唤人形合为一队。',
+  },
   life_soul_slash: {
     id: 'life_soul_slash', name: '封魔斩魂', spellCardPrefix: '斩符', alignment: 'life', level: 4, manaCost: 8,
     targetType: 'self', range: 0, ignoreLos: true, massScope: 'all_allies', buffDuration: 5,

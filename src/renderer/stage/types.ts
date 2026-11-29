@@ -48,6 +48,7 @@ export interface StageOverlayHints {
   /** 当前选定法术是否无视视线阻挡 */
   spellIgnoreLos: boolean;
   aoeRadius: number;
+  aoeCoreRadius?: number;
   aoeRingOnly?: boolean;
   lineLength: number;
   lineWidth?: 1 | 2;
@@ -192,7 +193,7 @@ export interface StageAnimationContext {
   callbacks: BattleStageCallbacks;
   getCurrentState: () => BattleState | null;
   getUnitRangedShotSound: (node: UnitVisualNode) => ReturnType<typeof resolveRangedShotSound>;
-  spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode) => number;
+  spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull?: boolean) => number;
   spawnProjectile: (
     fromX: number,
     fromY: number,

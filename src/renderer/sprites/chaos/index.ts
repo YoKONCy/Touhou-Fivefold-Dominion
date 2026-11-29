@@ -1,7 +1,7 @@
 /**
- * 魔导结社 · 混沌阵营全量 9 套 64×72 新一代精雕像素绘谱聚合入口
+ * 魔导结社 · 混沌阵营像素绘谱聚合入口
  *
- * 完整覆盖混沌阵营全部 9 个模型蓝图：
+ * 英雄及 A、B 阵模型如下，C 阵另含炉灰火鼠、机动人形、秘法师、密偶大师。
  * 1. hero_marisa              — 雾雨魔理沙（混沌英雄 · 1×1 飞行远程）
  * 2. creature_shadow_imp      — 夜影使魔（混沌 T1-A · 1×1 潜行暗系刺客）
  * 3. creature_broom_caster    — 魔法使（混沌 T1-B · 1×1 短程施法游击小魔女）
@@ -14,6 +14,10 @@
  */
 
 import type { SpriteRigSpec } from '../../voxelSprites';
+import { arcaneHexer } from './arcaneHexer';
+import { cinderMouse } from './cinderMouse';
+import { mobileDoll } from './mobileDoll';
+import { puppetMaster } from './puppetMaster';
 import { CREATURE_ARCANE_COLOSSUS_RIG_SPEC } from './arcaneColossus';
 import { CREATURE_BROOM_CASTER_RIG_SPEC } from './broomCaster';
 import { CREATURE_CRIMSON_DRAGON_RIG_SPEC } from './crimsonDragon';
@@ -26,6 +30,10 @@ import { CREATURE_SHADOW_IMP_RIG_SPEC } from './shadowImp';
 
 /** 混沌阵营全量 HD 像素精灵配置映射表 */
 export const HD_CHAOS_FACTION_RIG_SPECS: Record<string, SpriteRigSpec> = {
+  creature_cinder_mouse: cinderMouse,
+  creature_mobile_doll: mobileDoll,
+  creature_arcane_hexer: arcaneHexer,
+  creature_puppet_master: puppetMaster,
   hero_marisa: HERO_MARISA_RIG_SPEC,
   creature_shadow_imp: CREATURE_SHADOW_IMP_RIG_SPEC,
   creature_broom_caster: CREATURE_BROOM_CASTER_RIG_SPEC,

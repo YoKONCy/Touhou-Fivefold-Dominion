@@ -177,7 +177,7 @@ describe('灭世天罚与吸收护盾', () => {
     expect(cmd?.type).toBe('MOVE');
     const result = dispatchCombatCommand(state, cmd!, catalog);
     expect(result.ok, result.error).toBe(true);
-    expect(getUnitOccupiedHexes(archers).every((h) => hexDistance(center, h) > radius && hexDistance(other, h) > radius)).toBe(true);
+    expect(getUnitOccupiedHexes(archers).every((h) => hexDistance(center, h) > radius + 2 && hexDistance(other, h) > radius + 2)).toBe(true);
     const impact = result.events.find((e) => e.type === 'SPELL_CAST' && e.phase === 'impact');
     expect(impact).toBeDefined();
     if (impact?.type === 'SPELL_CAST') expect(impact.affectedUnitIds).not.toContain(archers.id);
@@ -201,7 +201,7 @@ describe('灭世天罚与吸收护盾', () => {
 
   it('圈外近战部队不会为了追击走进落点', () => {
     const { state, fur, eirin, remilia, maiden, dog } = battle();
-    const center = { q: fur.pos.q - 4, r: fur.pos.r };
+    const center = { q: fur.pos.q - 6, r: fur.pos.r };
     eirin.pos = center;
     remilia.pos = { q: center.q - 1, r: center.r };
     maiden.pos = { q: center.q, r: center.r - 1 };
@@ -211,7 +211,46 @@ describe('灭世天罚与吸收护盾', () => {
     state.turnQueue = [eirin.id];
     const cmd = chooseTacticalAiCommand(state, catalog, { difficulty: 'casual' });
     expect(dispatchCombatCommand(state, cmd!, catalog).ok).toBe(true);
-    expect(getUnitOccupiedHexes(fur).every((h) => hexDistance(center, h) > 3)).toBe(true);
+    expect(getUnitOccupiedHexes(fur).every((h) => hexDistance(center, h) > 5)).toBe(true);
+  });
+
+  it('落星前走不出六圈时，射手优先从全伤区撤到两成伤害的外圈', () => {
+    const { state, archers, eirin } = battle();
+    const center = { q: archers.pos.q - 4, r: archers.pos.r };
+    archers.baseStats.speed = 1;
+    eirin.pendingStarfall = { center, radius: 4, power: 200 };
+    state.activeUnitId = archers.id;
+    state.turnQueue = [eirin.id];
+    eirin.hasActedThisRound = false;
+    const cmd = chooseTacticalAiCommand(state, catalog);
+    expect(cmd?.type).toBe('MOVE');
+    expect(dispatchCombatCommand(state, cmd!, catalog).ok).toBe(true);
+    expect(hexDistance(center, archers.pos)).toBe(5);
+  });
+
+  it.each([
+    { anchor: -5, ally: false, factor: 1 },
+    { anchor: 5, ally: false, factor: 0.2 },
+    { anchor: -7, ally: true, factor: 0.2 },
+    { anchor: 7, ally: true, factor: 0 },
+  ])('双格单位按最近占地格受伤一次（锚点偏移 $anchor，友军 $ally）', ({ anchor, ally, factor }) => {
+    const { state, eirin, dog, archers } = battle();
+    const target = ally ? dog : archers;
+    const center = offsetToAxial(12, 10);
+    target.pos = { q: center.q + anchor, r: center.r };
+    target.footprint = '2x1';
+    target.baseStats.grazeChance = 0;
+    target.baseStats.magicResistance = 0.25;
+    const resistance = computeUnitStats(target, state, catalog).magicResistance;
+    eirin.pendingStarfall = { center, radius: spell.aoeRadius!, power: 200 };
+    eirin.hasActedThisRound = false;
+    state.turnQueue = [eirin.id];
+    const events: CombatEvent[] = [];
+    advanceTurn(state, catalog, events);
+    const impact = events.find(e => e.type === 'SPELL_CAST' && e.phase === 'impact');
+    if (impact?.type !== 'SPELL_CAST') throw new Error('缺少落星事件');
+    expect(impact.affectedUnitIds.filter(id => id === target.id)).toHaveLength(factor ? 1 : 0);
+    expect(impact.damageMap?.[target.id]?.damage ?? 0).toBe(Math.round(200 * factor * (1 - resistance)));
   });
 
   it('无法移动与完全魔免的射手仍能在预警区开火', () => {
@@ -266,7 +305,7 @@ describe('灭世天罚与吸收护盾', () => {
     eirin.statusEffects.stunnedRounds = 1;
     expect(startCasterTurn().some((e) => e.type === 'UNIT_SKIPPED_TURN' && e.unitId === eirin.id)).toBe(true);
     expect(eirin.pendingStarfall?.center).toEqual(center);
-    archers.pos = { q: center.q + 5, r: center.r };
+    archers.pos = { q: center.q + 7, r: center.r };
     dog.footprint = '2x1';
     dog.pos = { q: center.q - 5, r: center.r };
     maiden.pos = { ...center };
@@ -622,7 +661,7 @@ describe('英雄伤害法术平衡', () => {
     ['自然召唤物', 'nature', true, false, 'summoned', 3.4],
     ['死亡召唤物', 'death', true, false, 'summoned', 3.8],
     ['原地招魂', 'life', false, false, 'raised', 3.8],
-    ['死亡系幻象', 'death', true, true, 'illusion', 3.2],
+    ['死亡系幻象', 'death', true, true, 'illusion', 9.8],
   ] as const)('放逐正确识别%s', (_, alignment, isSummoned, isIllusion, summonKind, multiplier) => {
     const { state, eirin, archers } = battle();
     Object.assign(archers, { alignment, isSummoned, isIllusion, summonKind, pos: { q: eirin.pos.q + 1, r: eirin.pos.r } });

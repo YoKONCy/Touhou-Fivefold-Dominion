@@ -1,5 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import { soundEngine } from '@audio/index';
+import { getStarfallOuterRadius } from '@core/spells/starfall';
 import { getHexRange, hexKey, hexToPixel, type HexCoord } from '@core/hex';
 import type { BattleState } from '@core/types';
 import { SPELLS } from '@data/definitions';
@@ -117,7 +118,8 @@ export async function animateStarfall(
 ): Promise<boolean> {
   if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return false;
   const { x, y } = hexToPixel(center, STAGE_PROJECTION, state.tiles[hexKey(center)]?.elevation ?? 1);
-  const radius = state.units[casterId]?.pendingStarfall?.radius ?? SPELLS.chaos_starfall.aoeRadius!;
+  const coreRadius = state.units[casterId]?.pendingStarfall?.radius ?? SPELLS.chaos_starfall.aoeRadius!;
+  const radius = getStarfallOuterRadius(coreRadius);
   const layer = ctx.projectileLayer.addChild(new Container());
   layer.eventMode = 'none';
   let debrisLayer: Container | undefined;
@@ -141,8 +143,9 @@ export async function animateStarfall(
       const cells = getHexRange(center, r).filter((h) => state.tiles[hexKey(h)]);
       const keys = new Set(cells.map(hexKey));
       const ring = layer.addChild(new Graphics());
-      drawHexSetBoundary(ring, cells, keys, state, 0xd64451, 0.56, 4);
-      drawHexSetBoundary(ring, cells, keys, state, 0xffdb91, 1, 1.3);
+      const outer = r > coreRadius;
+      drawHexSetBoundary(ring, cells, keys, state, 0xd64451, outer ? 0.28 : 0.56, outer ? 2 : 4);
+      drawHexSetBoundary(ring, cells, keys, state, 0xffdb91, outer ? 0.52 : 1, 1.3);
       ring.alpha = 0;
       rings.push(ring);
     }
@@ -158,7 +161,7 @@ export async function animateStarfall(
         eclipse.position.set(x, y - 27 - (1 - t) ** 2 * 12);
         eclipse.alpha = fade;
         rings.forEach((ring, i) => {
-          const reveal = Math.min(1, Math.max(0, (t - i * 0.16) * 6));
+          const reveal = Math.min(1, Math.max(0, (t - i * 0.64 / radius) * 6));
           ring.alpha = reveal * fade;
         });
       });

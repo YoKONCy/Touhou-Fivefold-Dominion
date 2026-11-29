@@ -9,7 +9,8 @@ import { computeUnitStats } from '../modifiers';
 import type { BattleState, CombatEvent } from '../types';
 import { performAttackResolution } from './commands';
 import { applyPhysicalStrike } from './strikeEffects';
-import { applyDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
+import { moveThroughEmbers } from './creatureTactics';
+import { dealDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
 import { resolveStarfall } from '../spells/starfall';
 import { buildRoundTurnQueue, checkVictory, consumeActiveUnitTurn } from './turnQueue';
@@ -75,12 +76,13 @@ export function advanceTurn(
           label = '迷乱魔雾';
           se.confusionRounds = Math.max(0, (se.confusionRounds ?? 1) - 1);
         }
-        consumeActiveUnitTurn(state, nextUnit, events);
+        consumeActiveUnitTurn(state, nextUnit, events, catalog);
         events.push({ type: 'UNIT_SKIPPED_TURN', unitId: nextId, reason });
         state.actionLog.push(`${nextUnit.name} 处于「${label}」，跳过本巡行动！`);
         continue;
       }
 
+      delete se.puppetSwapGuard;
       const startsWithStarfall = Boolean(nextUnit.pendingStarfall);
       if (startsWithStarfall) {
         state.activeUnitId = nextId;
@@ -114,7 +116,7 @@ export function advanceTurn(
         } else {
           events.push({ type: 'UNIT_SKIPPED_TURN', unitId: nextId, reason: 'berserk' });
         }
-        consumeActiveUnitTurn(state, nextUnit, events);
+        consumeActiveUnitTurn(state, nextUnit, events, catalog);
         if (checkVictory(state, events)) return;
         continue;
       }
@@ -152,11 +154,11 @@ export function advanceTurn(
               const path = reconstructHexPath(reachable, bestHex);
               if (path && path.length > 1) {
                 const prevQ = nextUnit.pos.q;
-                nextUnit.pos = { ...bestHex };
+                moveThroughEmbers(state, nextUnit, path, catalog, events);
                 if (bestHex.q !== prevQ) {
                   nextUnit.facing = bestHex.q > prevQ ? 'right' : 'left';
                 }
-                events.push({ type: 'UNIT_MOVED', unitId: nextUnit.id, path });
+
                 state.actionLog.push(`🔥 ${nextUnit.name} 狂暴追击宿敌 ${duelTarget.name}，疾步逼近！`);
               }
             } else {
@@ -175,7 +177,7 @@ export function advanceTurn(
             }
           }
           state.hasCombatStarted = true;
-          consumeActiveUnitTurn(state, nextUnit, events);
+          consumeActiveUnitTurn(state, nextUnit, events, catalog);
           if (checkVictory(state, events)) return;
           continue;
         }
@@ -226,6 +228,9 @@ export function advanceTurn(
 
     // 本巡全员已行动完毕 → 进入新回合
     state.round += 1;
+    if (state.battleSpellFlags.embers) {
+      state.battleSpellFlags.embers = state.battleSpellFlags.embers.filter(e => e.expiresRound > state.round);
+    }
     const mirrors = state.battleSpellFlags.riftMirrors;
     for (const side of ['left', 'right'] as const) {
       if (mirrors?.[side] && mirrors[side].expiresRound <= state.round) delete mirrors[side];
@@ -255,6 +260,10 @@ export function advanceTurn(
         };
       }
       const { statusEffects } = unit;
+      if (statusEffects.arcaneHex && (statusEffects.arcaneHexExpiresRound ?? state.round) <= state.round) {
+        delete statusEffects.arcaneHex;
+        delete statusEffects.arcaneHexExpiresRound;
+      }
       if (statusEffects.bellBond && --statusEffects.bellBond.rounds <= 0) delete statusEffects.bellBond;
       if (statusEffects.manaOverload && --statusEffects.manaOverload.rounds <= 0) delete statusEffects.manaOverload;
       if (statusEffects.grazeEmber && --statusEffects.grazeEmber.rounds <= 0) delete statusEffects.grazeEmber;
@@ -355,10 +364,10 @@ export function advanceTurn(
         }
         const poisonPart = getPoisonTickDamage(se.poisonPower ?? 0, stats.magicResistance);
         const plaguePart = getPoisonTickDamage(se.plaguePower ?? 0, stats.magicResistance);
-        const dotDmg = poisonPart + plaguePart;
-        if (dotDmg > 0 && !unit.abilities.magicImmune && !se.sanctuary) {
+        const incoming = poisonPart + plaguePart;
+        if (incoming > 0 && !unit.abilities.magicImmune && !se.sanctuary) {
           const sourceId = poisonPart >= plaguePart ? se.poisonSourceId : se.plagueSourceId;
-          const dotKills = applyDamageToUnit(state, unit, dotDmg, catalog, events, true, 'magic', sourceId ? state.units[sourceId] : undefined);
+          const { damage: dotDmg, kills: dotKills } = dealDamageToUnit(state, unit, incoming, catalog, events, true, 'magic', sourceId ? state.units[sourceId] : undefined);
           events.push({
             type: 'STATUS_DOT_TICK',
             unitId: unit.id,

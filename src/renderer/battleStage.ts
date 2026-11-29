@@ -30,7 +30,9 @@ import {
 } from './rangedProjectileFx';
 import { animateAreaRangedAttack, animateCombatExchange } from './stage/combatAnimations';
 import { sleep } from './stage/geometry';
-import { animateUnitMove } from './stage/moveAnimations';
+import { animateChainPull, animateUnitMove } from './stage/moveAnimations';
+import { ChainHookShot } from './stage/chainHookShot';
+import { EmberTrailLayer } from './stage/emberTrail';
 import {
   computeHoverOverlaySignature,
   computeStaticOverlaySignature,
@@ -120,6 +122,8 @@ export class BattleStage {
   private ambientMotes: AmbientMote[] = [];
   private floatingLabels: FloatingLabel[] = [];
   private projectiles: ProjectileTrail[] = [];
+  private readonly chains = new Set<ChainHookShot>();
+  private readonly emberTrail = new EmberTrailLayer();
 
   private currentState: BattleState | null = null;
   private currentTilesMap = new Map<string, HexTile>();
@@ -189,7 +193,7 @@ export class BattleStage {
       callbacks: this.callbacks,
       getCurrentState: () => this.currentState,
       getUnitRangedShotSound: (node) => this.getUnitRangedShotSound(node),
-      spawnUnitRangedShot: (fromNode, toNode) => this.spawnUnitRangedShot(fromNode, toNode),
+      spawnUnitRangedShot: (fromNode, toNode, hold) => this.spawnUnitRangedShot(fromNode, toNode, hold),
       spawnProjectile: (fromX, fromY, toX, toY, color, opts) =>
         this.spawnProjectile(fromX, fromY, toX, toY, color, opts),
       spawnFloatingText: (x, y, message, color) => this.spawnFloatingText(x, y, message, color),
@@ -249,6 +253,7 @@ export class BattleStage {
       this.gridLayer,
       this.magicCircle.container,
       this.staticOverlayGraphics,
+      this.emberTrail.container,
       this.hoverOverlayGraphics,
       this.unitLayer,
       this.lightLayer,
@@ -693,6 +698,8 @@ export class BattleStage {
   public syncState(state: BattleState): void {
     this.currentState = state;
     this.currentTilesMap = new Map(Object.entries(state.tiles));
+    this.emberTrail.sync(state);
+    for (const chain of this.chains) chain.release();
 
     // 首次烘焙五层景深暗夜实景大地 + 极淡贴地六边形网格 + 可深度混排的竹林/玄石碑
     if (!this.environmentSprite) {
@@ -804,10 +811,13 @@ export class BattleStage {
   public async playEvents(events: CombatEvent[], finalState: BattleState): Promise<void> {
     const animCtx = this.getAnimationContext();
 
-    for (const ev of events) {
+    let round = this.currentState?.round ?? finalState.round;
+    for (const [index, ev] of events.entries()) {
       if (this.destroyed) return;
 
       if (ev.type === 'ROUND_STARTED') {
+        round = ev.round;
+        this.emberTrail.expire(finalState, round);
         if (ev.round > 1) {
           soundEngine.play('ui_round_bell');
         }
@@ -933,9 +943,22 @@ export class BattleStage {
           await sleep(300);
         }
       } else if (ev.type === 'UNIT_MOVED') {
-        await animateUnitMove(animCtx, ev.unitId, ev.path);
+        if (ev.chainPullSourceId) {
+          try {
+            await animateChainPull(animCtx, ev.unitId, ev.path[ev.path.length - 1]);
+          } finally {
+            for (const chain of this.chains) {
+              if (chain.wielder.unitId === ev.chainPullSourceId && chain.target.unitId === ev.unitId) chain.release();
+            }
+          }
+        } else {
+          const leave = ev.leavesEmbers ? (hex: HexCoord) => this.emberTrail.leave(finalState, ev.unitId, hex, round) : undefined;
+          await animateUnitMove(animCtx, ev.unitId, ev.path, leave);
+        }
       } else if (ev.type === 'COMBAT_EXCHANGE') {
-        await animateCombatExchange(animCtx, ev);
+        const next = events[index + 1];
+        const pullsTarget = next?.type === 'UNIT_MOVED' && next.chainPullSourceId === ev.attackerId && next.unitId === ev.defenderId;
+        await animateCombatExchange(animCtx, ev, pullsTarget);
       } else if (ev.type === 'AREA_RANGED_ATTACK') {
         await animateAreaRangedAttack(animCtx, ev);
       } else if (ev.type === 'DUEL_LOCKED') {
@@ -1012,7 +1035,7 @@ export class BattleStage {
       }
     }
 
-    this.syncState(finalState);
+    if (!this.destroyed) this.syncState(finalState);
   }
 
   /** 按攻击者远程弹道原型解析对应的物理建模发射音效 ID */
@@ -1022,10 +1045,17 @@ export class BattleStage {
     return resolveRangedShotSound(proj.kind);
   }
 
-  /** 按攻击者身份自动发射五大经典远程弹道（箭矢 / 光球 / 暗球 / 魔法冲击波 / 爆裂弹），返回飞行时长 */
-  private spawnUnitRangedShot(fromNode: UnitVisualNode, toNode: UnitVisualNode): number {
+  /** 按兵种发射对应的弹道，返回到达目标所需的秒数。 */
+  private spawnUnitRangedShot(fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull = false): number {
+    if (this.destroyed) return 0;
     const unit = this.currentState?.units[fromNode.unitId];
     const proj = resolveUnitRangedProjectile(unit?.defId, fromNode.blueprintId);
+    if (proj.kind === 'chain_hook') {
+      const chain = new ChainHookShot(fromNode, toNode, proj, holdForPull);
+      this.projectileLayer.addChild(chain.container);
+      this.chains.add(chain);
+      return chain.flightSeconds;
+    }
     this.spawnProjectile(
       fromNode.baseX,
       fromNode.baseY - 16,
@@ -1128,6 +1158,7 @@ export class BattleStage {
 
     // 2. 更新盘面符卡结界旋转大阵
     this.magicCircle.update(dt);
+    this.emberTrail.update(this.globalTime);
 
     // 3. 驱动全角色多状态骨骼像素帧动画、脚底旋转法阵光环、幻象虚化与头顶剑菱指针
     tickUnitVisualNodes(
@@ -1148,6 +1179,13 @@ export class BattleStage {
       if (m.y < 24) m.y = VIRTUAL_HEIGHT - 16;
       m.sprite.position.set(Math.round(m.x), Math.round(m.y));
       m.sprite.alpha = 0.3 + Math.abs(Math.sin(this.globalTime * 1.8 + m.phase)) * 0.65;
+    }
+
+    const now = performance.now() / 1000;
+    for (const chain of this.chains) {
+      if (chain.update(now)) continue;
+      chain.destroy();
+      this.chains.delete(chain);
     }
 
     // 5. 更新五类远程弹道轨迹（按抛物线切线精确旋转朝向 + 能量核脉冲呼吸）
@@ -1194,7 +1232,11 @@ export class BattleStage {
   }
 
   public destroy(): void {
+    if (this.destroyed) return;
     this.destroyed = true;
+    for (const chain of this.chains) chain.destroy();
+    this.chains.clear();
+    this.emberTrail.destroy();
     this.clearTouchHoldTimer();
     if (this.pendingResizeTimer !== null) {
       window.clearTimeout(this.pendingResizeTimer);

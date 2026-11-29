@@ -2,6 +2,7 @@
  * 单位实时 Buff / Debuff、地形加成与结界光环状态徽章构造器
  */
 
+import { ARCANE_HEXES } from '@core/spells/arcaneHex';
 import { ALIGNMENT_META } from '@core/alignment';
 import { isUnitOnHighlandPlatform } from '@core/h4SpellExecutor';
 import { getPoisonTickDamage } from '@core/combat/damage';
@@ -118,6 +119,16 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
+  if (se.spiderWeb) pushStatus('st_spider_web', 'bindOnHit', '缚足', '缚足蛛丝', '至下次行动结束',
+    ['无法移动，远程射击伤害降低 35%。'], false, 'spider_web');
+  if (se.hookSlow) pushStatus('st_chain_slow', 'bindOnHit', '减速', '赤链钩索', '至下次行动结束', ['移动力降低 50%。'], false);
+  if (se.arcaneHex) {
+    const { name, spellId, description } = ARCANE_HEXES[se.arcaneHex];
+    const rounds = Math.max(1, (se.arcaneHexExpiresRound ?? state.round + 1) - state.round);
+    pushStatus('st_arcane_hex', 'spell_debuff', name, name, `剩余 ${rounds} 轮`, [description], false, spellId, String(rounds));
+  }
+  if (se.puppetSwapGuard) pushStatus('st_puppet_swap', 'spell_buff', '减伤 66%', '丝偶易位', '至大师下次行动开始',
+    ['受到的所有伤害降低 66%，再由护盾吸收。'], true, 'puppet_swap');
   if (se.fearShotSeal) {
     pushStatus('st_fear_shot_seal', 'fearAttack', '禁射', '死灵恐惧', '至下次行动结束',
       ['无法射击或远程反击。等待会保留禁射，移动、近战或施法等行动结束后解除。'], false);

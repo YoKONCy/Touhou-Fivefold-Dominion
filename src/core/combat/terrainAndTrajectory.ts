@@ -845,7 +845,7 @@ export function evaluateRangedRetaliation(
 
   const hasAmmo = Boolean(defender.abilities.unlimitedShots) || defender.ammo > 0;
   const canShootWhileEngaged = Boolean(defender.abilities.noMelee);
-  if (!defender.abilities.ranged || isRangedSealed(defender) || !hasAmmo) {
+  if (attacker.abilities.preventReturnFire || !defender.abilities.ranged || isRangedSealed(defender) || !hasAmmo) {
     return {
       canRetaliate: false,
       actualTarget: attacker,

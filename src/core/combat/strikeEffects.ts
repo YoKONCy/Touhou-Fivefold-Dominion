@@ -4,7 +4,7 @@
 
 import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale, isUndeadUnit } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
-import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
+import { computeUnitStats, getDamageRecipient, getUnitEffectiveMagicResistance } from '../modifiers';
 import { computeAndApplySpellDamage } from '../spells/helpers';
 import { ringGrazeBells } from '../spells/bellBond';
 import { nextInt, nextRandom } from '../rng';
@@ -19,7 +19,7 @@ import type {
   StrikeReport,
 } from '../types';
 import {
-  applyDamageToUnit,
+  dealDamageToUnit,
   applyMagicDamageToUnit,
   calculateDamageRange,
   onUnitDefeated,
@@ -86,6 +86,7 @@ export function rollStrikeDamage(
     rangePenalty,
     catalog,
     chargeSteps,
+    false,
   );
   const atkStats = computeUnitStats(attacker, state, catalog);
   const defStats = computeUnitStats(defender, state, catalog);
@@ -260,11 +261,11 @@ export function resolveStoneGazeOnHit(
 
   // 英雄目标触发石化：直接造成 阈值 - 阈值 × 魔抗比例 的石化伤害
   const victimMr = getUnitEffectiveMagicResistance(victim, state, catalog);
-  const heroDmg = computeStoneGazeHeroDamage(threshold, victimMr);
-  if (heroDmg <= 0) return;
+  const incoming = computeStoneGazeHeroDamage(threshold, victimMr);
+  if (incoming <= 0) return;
   if (nextRandom(state.rng) >= STONE_GAZE_TRIGGER_CHANCE) return;
 
-  applyDamageToUnit(state, victim, heroDmg, catalog, events, true, 'magic', striker);
+  const { damage: heroDmg } = dealDamageToUnit(state, victim, incoming, catalog, events, true, 'magic', striker);
   strike.petrifyDamage = heroDmg;
   state.actionLog.push(
     `🪨 ${striker.name} 触发「魔眼石化」（阈值 ${threshold}，魔抗 ${Math.round(victimMr * 100)}%），对 ${victim.name} 造成 ${heroDmg} 点石化伤害！`,
@@ -283,8 +284,7 @@ export function applyBonusKills(
 ): number {
   if (target.status !== 'alive' || target.kind !== 'creature' || bonusKills <= 0) return 0;
   const actual = Math.min(target.count, bonusKills);
-  target.count -= actual;
-  if (target.count <= 0) {
+  if (actual === target.count) {
     if (
       target.abilities.rebirth &&
       !target.statusEffects?.rebirthUsed &&
@@ -311,6 +311,8 @@ export function applyBonusKills(
       );
       return actual;
     }
+    const maxHp = catalog ? computeUnitStats(target, state, catalog).maxHp : target.baseStats.maxHp;
+    const lostHp = (actual - 1) * maxHp + target.currentHp;
     target.count = 0;
     target.currentHp = 0;
     target.status = 'dead';
@@ -319,9 +321,10 @@ export function applyBonusKills(
     state.actionLog.push(`${target.name} 在魔眼石化下全军化作雕像！`);
     clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
     clearBindingsFromSource(state, target.id);
-    if (catalog) onUnitDefeated(state, target, source, catalog, events);
-  } else if (resetTopHpToMax && resetTopHpToMax > 0) {
-    target.currentHp = resetTopHpToMax;
+    if (catalog) onUnitDefeated(state, target, source, catalog, events, lostHp);
+  } else {
+    target.count -= actual;
+    if (resetTopHpToMax && resetTopHpToMax > 0) target.currentHp = resetTopHpToMax;
   }
   return actual;
 }
@@ -425,8 +428,8 @@ export function resolveFireShield(
     defender.id !== attacker.statusEffects.duelTargetUnitId
       ? 0.9
       : 1;
-  const fsDamage = Math.max(1, Math.round(strike.damage * 0.22 * fireResistMult * duelMult));
-  const fsKills = applyDamageToUnit(state, attacker, fsDamage, catalog, events, true, 'magic', defender);
+  const incoming = Math.max(1, Math.round(strike.damage * 0.22 * fireResistMult * duelMult));
+  const { damage: fsDamage, kills: fsKills } = dealDamageToUnit(state, attacker, incoming, catalog, events, true, 'magic', defender);
   strike.secondaryHits = strike.secondaryHits ?? [];
   strike.secondaryHits.push({
     targetId: attacker.id,
@@ -511,18 +514,17 @@ export function handlePostKillRewards(
 /** 先结算物理打击，再以承伤单位实际损失的生命计算斩魂附伤。 */
 export function applyPhysicalStrike(
   state: BattleState, attacker: BattleUnit, target: BattleUnit, strike: StrikeReport,
-  catalog: CombatContentCatalog, events: CombatEvent[], secondaryHits?: SecondaryHitReport[],
+  catalog: CombatContentCatalog, events: CombatEvent[], secondaryHits?: SecondaryHitReport[], attackerCount = attacker.count,
 ): number {
   if (strike.blocked) return 0;
-  if (strike.isRanged || !attacker.statusEffects.soulSlashRounds) {
-    return applyDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker);
-  }
-  const guard = state.units[target.statusEffects.martyrProtectedByUnitId ?? ''];
-  const victim = guard?.status === 'alive' && guard.side === target.side ? guard : target;
-  const maxHp = computeUnitStats(victim, state, catalog).maxHp;
+  const victim = getDamageRecipient(state, target);
+  const soulSlash = !strike.isRanged && attacker.statusEffects.soulSlashRounds;
+  const maxHp = soulSlash ? computeUnitStats(victim, state, catalog).maxHp : 0;
   const previousCount = victim.count;
   const previousHp = victim.currentHp;
-  const kills = applyDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker);
+  const { damage, kills } = dealDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker, attackerCount);
+  strike.damage = damage;
+  if (!soulSlash) return kills;
   const lostHp = Math.min(strike.damage, (previousCount - victim.count) * maxHp + previousHp - victim.currentHp);
   if (victim.status === 'alive' && lostHp > 0) {
     const ratio = isUndeadUnit(victim) || victim.abilities.darkNature ? 0.30 : 0.15;

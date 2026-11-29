@@ -816,7 +816,7 @@ export function appendCreatureTypeAndCasterBadges(unit: BattleUnit, ab: UnitAbil
         badges: [{ label: '幻象生物', icon: 'illusion', color: m.color, bg: m.bg, border: m.border }],
         summary: '由秩序魔法幻化投影的虚实分身。',
         lines: [
-          '幻象分身无法施放任何法术；免疫心智魔法、活体生理效果及一切治愈与复活；遭受秩序魔法放逐虚境时承受 3.2 倍重创，战后自动消散。',
+          '幻象分身无法施放任何法术；免疫心智魔法、活体生理效果及一切治愈与复活；遭受秩序魔法放逐虚境时承受 9.8 倍重创，战后自动消散。',
         ],
       },
     });

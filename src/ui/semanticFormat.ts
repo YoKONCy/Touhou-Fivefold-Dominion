@@ -114,6 +114,7 @@ const UTILITY_EFFECTS = new Set([
 ]);
 
 const HEAL_EFFECTS = new Set([
+  'puppet_repair',
   'regeneration',
   'divine_intervention',
   'guardian_angel',

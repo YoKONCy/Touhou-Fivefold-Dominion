@@ -262,7 +262,10 @@ describe('电影级物理建模音效引擎 (SoundEngine)', () => {
       'battle_1_yokoncy',
     ]);
     for (const track of DEFAULT_BGM_PLAYLIST) {
-      const relPath = new URL(track.url, 'http://localhost').pathname.replace(/^\/+/, '');
+      const url = new URL(track.url, 'http://localhost');
+      expect(url.pathname.startsWith(import.meta.env.BASE_URL + 'assets/audio/')).toBe(true);
+      expect(url.searchParams.get('rev')).toMatch(/^[a-f0-9]{16}$/);
+      const relPath = url.pathname.slice(import.meta.env.BASE_URL.length);
       const fullPath = resolve(process.cwd(), 'public', relPath);
       expect(existsSync(fullPath), `缺少 BGM 文件：${fullPath}`).toBe(true);
     }

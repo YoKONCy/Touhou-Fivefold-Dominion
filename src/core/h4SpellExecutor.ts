@@ -18,7 +18,7 @@ import {
   isImmuneToMindSpells,
   isMindSpellDef,
 } from './creatureTypes';
-import { computeUnitStats } from './modifiers';
+import { computeUnitStats, getDamageAfterPuppetGuard, getDamageRecipient } from './modifiers';
 import {
   enforceUnitStatusSlotCap,
   markStatusEffectOrder,
@@ -265,9 +265,11 @@ export function executeH4CastSpell(
   if (unit.statusEffects?.spellShacklePower && unit.statusEffects.spellShacklePower > 0 && unit.status === 'alive') {
     const shackleDmg = Math.max(1, Math.round(unit.statusEffects.spellShacklePower * Math.max(1, effectiveCost / 3)));
     const sourceId = unit.statusEffects.spellShackleCasterId;
-    deps.applyDamageToUnit(state, unit, shackleDmg, catalog, events, sourceId ? state.units[sourceId] : undefined);
-    ctx.damageMap[unit.id] = { damage: shackleDmg, kills: 0, grazed: false };
-    state.actionLog.push(`⛓ 「咒缚反噬」灼伤施法者 ${unit.name}，造成 ${shackleDmg} 点法力反噬！`);
+    const recipient = getDamageRecipient(state, unit);
+    const damage = recipient.statusEffects.sanctuary ? 0 : getDamageAfterPuppetGuard(recipient, shackleDmg);
+    const kills = deps.applyDamageToUnit(state, unit, shackleDmg, catalog, events, sourceId ? state.units[sourceId] : undefined);
+    ctx.damageMap[unit.id] = { damage, kills, grazed: false };
+    state.actionLog.push(`⛓ 「咒缚反噬」灼伤施法者 ${unit.name}，造成 ${damage} 点法力反噬！`);
   }
 
   events.push({
@@ -289,7 +291,14 @@ export function executeH4CastSpell(
     noteText: ctx.noteText,
   });
 
-  deps.consumeActiveUnitTurn(state, unit, events, command.type);
-  deps.advanceTurn(state, catalog, events);
+  deps.consumeActiveUnitTurn(state, unit, events, catalog, command.type);
+  const doll = eff === 'puppet_control' && command.targetUnitId ? state.units[command.targetUnitId] : undefined;
+  if (doll?.status === 'alive' && unit.status === 'alive') {
+    state.controlledPuppetId = doll.id;
+    state.activeUnitId = doll.id;
+    events.push({ type: 'TURN_STARTED', unitId: doll.id });
+  } else {
+    deps.advanceTurn(state, catalog, events);
+  }
   return { ok: true, events };
 }
