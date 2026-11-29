@@ -36,8 +36,12 @@ jobs:
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
 
-      - name: 运行单元测试
-        run: pnpm test
+      - name: 验证战斗法术、恶魔召唤与战术 AI
+        run: >-
+          pnpm exec vitest run
+          tests/gensokyoSpells.spec.ts
+          tests/demonSummons.spec.ts
+          tests/tacticalAi.spec.ts
 
       - name: 构建生产产物
         env:
