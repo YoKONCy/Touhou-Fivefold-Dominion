@@ -248,33 +248,41 @@ export const COMBAT_SFX_CATALOG: Record<CombatSoundId, SoundRecipe> = {
     reverbSend: 0.14,
     pitchJitter: 0.07,
     render: (env, p) => {
-      // 通用默认远程发射：真实物理拨弦弹射 + 迅捷破空尾风
+      // 通用默认远程发射：重弓木骨回弹松弦 + 箭羽破空疾啸（去除了长延音乐音拨弦）
       const out = createVoiceInput(env, {
         pan: p.pan,
         gain: p.gain,
         reverbSend: 0.14,
-        drive: 1.4,
+        drive: 1.45,
+        lowpassHz: 9400,
       });
       scheduleBufferHit(env.ctx, out, env.bank.bowTwang, p.now, {
-        playbackRate: 1.18 * p.pitchScale,
-        duration: 0.18,
+        playbackRate: 1.06 * p.pitchScale,
+        playbackRateEnd: 0.76 * p.pitchScale,
+        duration: 0.125,
         peak: 0.72,
+        decayTail: true,
+        filterType: 'bandpass',
+        filterFreq: 850,
+        filterEndFreq: 260,
+        filterQ: 0.85,
       });
       scheduleWhoosh(env, out, p.now, {
-        duration: 0.13,
-        peakTimeRatio: 0.24,
-        freqStart: 950,
-        freqPeak: 3100,
-        freqEnd: 980,
-        q: 2.2,
-        peak: 0.58,
-        airMix: 0.45,
+        delay: 0.006,
+        duration: 0.16,
+        peakTimeRatio: 0.2,
+        freqStart: 1200,
+        freqPeak: 3300,
+        freqEnd: 780,
+        q: 1.6,
+        peak: 0.74,
+        airMix: 0.58,
       });
       schedulePunchKick(env.ctx, out, p.now, {
-        startHz: 190,
-        endHz: 74,
-        duration: 0.055,
-        peak: 0.34,
+        startHz: 152,
+        endHz: 46,
+        duration: 0.05,
+        peak: 0.42,
       });
     },
   },
@@ -284,43 +292,81 @@ export const COMBAT_SFX_CATALOG: Record<CombatSoundId, SoundRecipe> = {
   shot_arrow: {
     bus: 'sfx',
     cooldownMs: 48,
-    defaultGain: 0.62,
+    defaultGain: 0.64,
     reverbSend: 0.14,
     pitchJitter: 0.06,
     render: (env, p) => {
-      // 【1. 箭矢】Karplus-Strong 真实硬弓绷弦震鸣 + 弓弰扣弦轻响 + 羽箭破空尖啸！
+      // 【1. 箭矢】硬木弓臂震颤回弹 + 护指扣弦干脆闷响 + 羽箭擦弓破空高速风啸（彻底告别弹琴感）
       const out = createVoiceInput(env, {
         pan: p.pan,
         gain: p.gain,
         reverbSend: 0.14,
-        drive: 1.3,
-        lowpassHz: 9600,
+        drive: 1.45,
+        lowpassHz: 9800,
       });
-      // 瞬态：硬木弓弰回弹
+      // 瞬态：实木弓臂闷敲回弹 + 护指极短后坐震击
       scheduleBufferHit(env.ctx, out, env.bank.woodTap, p.now, {
-        playbackRate: 1.55 * p.pitchScale,
+        playbackRate: 0.88 * p.pitchScale,
         duration: 0.032,
+        peak: 0.36,
+        decayTail: true,
+        filterType: 'bandpass',
+        filterFreq: 860,
+        filterQ: 1.1,
+      });
+      schedulePunchKick(env.ctx, out, p.now, {
+        startHz: 138,
+        endHz: 42,
+        duration: 0.048,
         peak: 0.44,
       });
-      // 实体：Karplus-Strong 物理粗弓弦震动
+      // 实体：硬弓急速泄力松弦“噗啪”物理震波（音高下坠、迅速阻尼）
       scheduleBufferHit(env.ctx, out, env.bank.bowTwang, p.now, {
-        playbackRate: 1.04 * p.pitchScale,
-        duration: 0.25,
-        peak: 0.88,
-        filterType: 'lowpass',
-        filterFreq: 3400,
+        playbackRate: 1.02 * p.pitchScale,
+        playbackRateEnd: 0.72 * p.pitchScale,
+        duration: 0.125,
+        peak: 0.82,
+        decayTail: true,
+        filterType: 'bandpass',
+        filterFreq: 760,
+        filterEndFreq: 210,
+        filterQ: 0.8,
       });
-      // 尾音：羽箭撕裂空气的高速风啸
+      // 离弦一瞬：箭羽擦过弓台的高频气流撕裂刷声
+      scheduleNoiseBurst(env, out, p.now, {
+        delay: 0.002,
+        color: 'white',
+        filterType: 'bandpass',
+        freqStart: 4200,
+        freqEnd: 1450,
+        q: 1.2,
+        duration: 0.046,
+        peak: 0.56,
+      });
+      // 尾音：主体羽箭高速破空疾啸 + 箭羽高频风切（多普勒急速划过）
       scheduleWhoosh(env, out, p.now, {
-        delay: 0.012,
-        duration: 0.17,
+        delay: 0.008,
+        color: 'pink',
+        duration: 0.175,
+        peakTimeRatio: 0.18,
+        freqStart: 1350,
+        freqPeak: 3550,
+        freqEnd: 740,
+        q: 1.55,
+        peak: 0.9,
+        airMix: 0.72,
+      });
+      scheduleWhoosh(env, out, p.now, {
+        delay: 0.016,
+        color: 'white',
+        duration: 0.13,
         peakTimeRatio: 0.22,
-        freqStart: 1250,
-        freqPeak: 3750,
-        freqEnd: 1380,
-        q: 2.5,
-        peak: 0.62,
-        airMix: 0.52,
+        freqStart: 3200,
+        freqPeak: 4900,
+        freqEnd: 1500,
+        q: 2.3,
+        peak: 0.46,
+        airMix: 0.6,
       });
     },
   },

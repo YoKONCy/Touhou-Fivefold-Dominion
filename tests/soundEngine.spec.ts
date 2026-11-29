@@ -169,6 +169,16 @@ describe('电影级物理建模音效引擎 (SoundEngine)', () => {
     for (const [key, buf] of Object.entries(bank)) {
       checkBuffer(`bank.${key}`, buf, 1);
     }
+    // 弓射采样应为短促泄力衰减（尾段 90ms~155ms 能量显著低于前段瞬态，绝不拖出长延音弹琴声）
+    const bowSamples = bank.bowTwang.getChannelData(0);
+    const splitSample = Math.floor(0.09 * bank.bowTwang.sampleRate);
+    let headEnergy = 0;
+    for (let i = 0; i < splitSample; i++) headEnergy += bowSamples[i] * bowSamples[i];
+    let tailEnergy = 0;
+    for (let i = splitSample; i < bowSamples.length; i++) tailEnergy += bowSamples[i] * bowSamples[i];
+    const headRms = Math.sqrt(headEnergy / splitSample);
+    const tailRms = Math.sqrt(tailEnergy / Math.max(1, bowSamples.length - splitSample));
+    expect(tailRms, 'bowTwang 尾段不应残存长乐音').toBeLessThan(headRms * 0.22);
     checkBuffer('brownNoise', brown, 1);
     checkBuffer('roomIr', roomIr, 2);
     checkBuffer('hallIr', hallIr, 2);

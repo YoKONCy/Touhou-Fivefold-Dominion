@@ -116,6 +116,84 @@ export function renderKarplusStringBuffer(
   return buffer;
 }
 
+/**
+ * 1B. 硬弓松弦与弓臂回弹声学模型（非乐器弹奏型弓箭物理采样）
+ *
+ * 彻底区分于古筝/吉他等乐器拨弦：
+ * - 护指脱弦瞬态（0–14ms）：干脆革制擦弦爆裂瞬态，零乐音延音
+ * - 弓臂木骨急坠回弹（0–75ms）：高频向低频急速跌落（195→60Hz）并高速阻尼衰减，呈现真实硬木“噗啪”闷响
+ * - 粗麻弓弦短促泄力抖动（2–80ms）：非固定音高急坠粗振 + 高频气擦嘶声，从根源杜绝“弹琴”乐音感
+ */
+export function renderBowReleaseBuffer(
+  ctx: AudioContext,
+  opts: {
+    durationSec?: number;
+    seed?: number;
+  } = {},
+): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const durationSec = Math.max(0.09, opts.durationSec ?? 0.155);
+  const length = Math.max(64, Math.floor(sr * durationSec));
+  const buffer = ctx.createBuffer(1, length, sr);
+  const out = buffer.getChannelData(0);
+  const rnd = makePrng(opts.seed ?? 0x4b7e29a1);
+  const twoPiOverSr = (Math.PI * 2) / sr;
+
+  let woodPh = 0;
+  let woodOverPh = 0;
+  let stringPh = 0;
+  let stringLp = 0;
+  let prevWhite = 0;
+  let featherLp = 0;
+
+  for (let i = 0; i < length; i++) {
+    const t = i / sr;
+    const atk = i < 16 ? i / 16 : 1;
+
+    // 1. 护指/箭扣脱弦瞬态（短促干脆革绳弹裂）
+    const white = rnd() * 2 - 1;
+    const crisp = white - prevWhite * 0.65;
+    prevWhite = white;
+    const snapEnv = Math.exp(-t * 240);
+
+    // 2. 硬木弓臂弯折回弹低闷木震（音高 195Hz -> 60Hz 急速下坠并快速阻尼）
+    const fWood = 60 + 135 * Math.exp(-t * 68);
+    woodPh += fWood * twoPiOverSr;
+    woodOverPh += fWood * 2.57 * twoPiOverSr;
+    const woodEnv = Math.exp(-t * 48);
+    const woodBody =
+      (Math.sin(woodPh) * 0.85 + Math.sin(woodOverPh) * 0.32 * Math.exp(-t * 45)) * woodEnv;
+
+    // 3. 粗麻弓弦泄力短振（音高 210Hz -> 56Hz 下滑，叠加粗糙非谐波颤音，75ms 内彻底收敛）
+    const fString = 56 + 154 * Math.exp(-t * 58);
+    stringPh += fString * twoPiOverSr;
+    stringLp += (white - stringLp) * 0.14;
+    const stringEnv = Math.exp(-t * 36);
+    const stringFlutter =
+      (Math.sin(stringPh) * 0.52 +
+        Math.sin(stringPh * 2.41 + 0.7) * 0.24 +
+        stringLp * 0.85) *
+      stringEnv;
+
+    // 4. 箭羽擦过弓台/初段离弦空气嘶声
+    featherLp += (crisp - featherLp) * 0.38;
+    const airEnv = Math.exp(-t * 28) * Math.min(1, t / 0.004);
+
+    // 尾部 20ms 平滑收口
+    const tailFade = i > length - sr * 0.02 ? (length - i) / (sr * 0.02) : 1;
+    out[i] =
+      (crisp * 0.72 * snapEnv +
+        woodBody * 0.78 +
+        stringFlutter * 0.44 +
+        featherLp * 0.34 * airEnv) *
+      atk *
+      Math.max(0, tailFade);
+  }
+
+  normalizeBufferData(out, 0.88);
+  return buffer;
+}
+
 /** 实测物理材料的多模态共振参数表（非谐波频率比、相对振幅、衰减速率倍率） */
 const MODAL_PROFILES: Record<
   ModalMaterial,
@@ -381,7 +459,7 @@ export function createSpatialImpulseResponse(
 
 /** 预烘焙物理建模样本库（引擎启动 unlock 时一次性合成缓存，毫秒级耗时、播放零计算开销！） */
 export interface PhysicalSoundBank {
-  /** 硬弓绷弦发箭（150Hz 厚实弓弦） */
+  /** 硬弓木骨回弹与麻弦短促泄力（非乐音物理弓射） */
   bowTwang: AudioBuffer;
   /** 东方和风古筝/清弦（523Hz C5） */
   kotoPluck: AudioBuffer;
@@ -408,12 +486,8 @@ export interface PhysicalSoundBank {
 /** 一次性预烘焙全套 11 组高精度物理建模与拟音 PCM 采样 */
 export function buildPhysicalSoundBank(ctx: AudioContext): PhysicalSoundBank {
   return {
-    bowTwang: renderKarplusStringBuffer(ctx, {
-      freq: 152,
-      durationSec: 0.28,
-      damping: 0.34,
-      brightness: 0.62,
-      pluckPos: 0.22,
+    bowTwang: renderBowReleaseBuffer(ctx, {
+      durationSec: 0.155,
       seed: 101,
     }),
     kotoPluck: renderKarplusStringBuffer(ctx, {
