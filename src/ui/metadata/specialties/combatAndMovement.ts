@@ -3,6 +3,7 @@
  */
 
 import { getRangedSealLabel } from '@core/combat/actionRestrictions';
+import { PUPPET_CONVERSION_PERCENT } from '@core/spells/puppets';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
 import type { BattleUnit } from '@core/types';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
@@ -329,7 +330,7 @@ const CREATURE_TACTIC_BADGES = [
   ['emberTrail', 'fireShield', '余烬', '炉灰余烬', '走过的最后五格留火两轮，每只火鼠提供 5 点基础火伤。同一队敌军单次移动只会被同一火鼠队灼伤一次。'],
   ['puppet', 'mechanical', '人形', '机关人形', '接受友军密偶大师的连线、操纵、召回、换位和修缮。'],
   ['puppeteer', 'spell_heal', '丝线', '密偶连线', '全场友军人形获得 10 个百分点擦弹率，攻击、防御和移动力各加 2。大师攻击机械增伤 25%。'],
-  ['puppetConversion', 'mechanical', '密偶化', '密偶化', '大师本人攻击或反击时，若该次命中的最高伤害足以消灭整队，则必定打出最高伤害。亲自击倒非元素、非幻象单位时，在倒下处生成己方武装人形。人形总生命取最后一击实际扣除生命的 66%，每位参战大师最多提供 2.7 只武装人形的生命预算。'],
+  ['puppetConversion', 'mechanical', '密偶化', '密偶化', `大师本人攻击或反击时，若该次命中的最高伤害足以消灭整队，则必定打出最高伤害。亲自击倒非元素、非幻象单位时，在倒下处生成己方武装人形。人形总生命取最后一击实际扣除生命的 ${PUPPET_CONVERSION_PERCENT}%，每位参战大师最多提供 2.7 只武装人形的生命预算。`],
   ['preventReturnFire', 'ranged', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
   ['arcaneShot', 'spell_debuff', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
   ['taiko', 'morale', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],

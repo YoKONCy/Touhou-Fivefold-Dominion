@@ -178,7 +178,7 @@ describe('混沌与力量第三兵种线', () => {
     expect(doll).toMatchObject({ count: 8, currentHp: 46 });
   });
 
-  it('丝偶易位交换全图双方落点，只有大师减伤 66%，到自己下次行动开始解除', () => {
+  it('丝偶易位交换全图双方落点，只有大师减伤 80%，到自己下次行动开始解除', () => {
     const { state, get, turn, cast } = battle([['puppet_master', 3, 10, 1], ['hourai_doll', 18, 10]], [['kedama', 12, 5]]);
     const master = get('puppet_master'), doll = get('hourai_doll'), enemy = get('kedama');
     const masterPos = { ...master.pos }, dollPos = { ...doll.pos };
@@ -202,9 +202,9 @@ describe('混沌与力量第三兵种线', () => {
     ] });
     master.statusEffects.tempShieldHp = 12;
     for (const category of ['physical', 'magic', 'other'] as const) {
-      expect(dealDamageToUnit(state, master, 100, catalog, [], true, category).damage).toBe(34);
+      expect(dealDamageToUnit(state, master, 100, catalog, [], true, category).damage).toBe(20);
     }
-    expect(master.currentHp).toBe(185 - 90);
+    expect(master.currentHp).toBe(165 - 48);
     expect(dealDamageToUnit(state, doll, 20, catalog, []).damage).toBe(20);
     state.turnQueue = [master.id];
     master.hasActedThisRound = false;
@@ -216,9 +216,9 @@ describe('混沌与力量第三兵种线', () => {
 
   it.each([
     [1, 200, 124, 3, 32],
-    [2, 200, 132, 3, 40],
+    [2, 200, 180, 4, 42],
     [2, 400, 248, 6, 18],
-    [8, 50, 33, 1, 33],
+    [8, 50, 45, 1, 45],
   ])('%i 位大师击杀剩余 %i 生命的机械单位，按最后一击与召唤上限造偶', (masters, health, pool, count, currentHp) => {
     const { state, get } = battle([['puppet_master', 3, 10, masters]], [['hourai_doll', 8, 10, 10]]);
     const master = get('puppet_master'), victim = get('hourai_doll');
@@ -272,7 +272,7 @@ describe('混沌与力量第三兵种线', () => {
     expect(hero.status).toBe('knocked_out');
     const cast = events.find(e => e.type === 'SPELL_CAST');
     expect(cast?.type === 'SPELL_CAST' && state.units[cast.summonedUnitIds![0]]).toMatchObject({
-      defId: 'hourai_doll', side: master.side, pos: hero.pos, count: 1, currentHp: 33,
+      defId: 'hourai_doll', side: master.side, pos: hero.pos, count: 1, currentHp: 45,
     });
   });
 
@@ -289,13 +289,13 @@ describe('混沌与力量第三兵种线', () => {
     expect(small).toMatchObject({ pos: first.pos, currentHp: 1 });
     dealDamageToUnit(state, second, 1000, catalog, [], true, 'magic', master);
     const large = Object.values(state.units).find(u => u.defId === 'hourai_doll' && u.id !== small.id)!;
-    expect(large).toMatchObject({ pos: second.pos, count: 1, currentHp: 16 });
+    expect(large).toMatchObject({ pos: second.pos, count: 1, currentHp: 22 });
     const spell = catalog.spells.puppet_summon_armed;
     expect(previewSpellSummonForecast(state, master, spell, catalog, large)?.mergedIntoExisting?.existingUnitId).toBe(large.id);
     turn(master);
     expect(run({ type: 'CAST_SPELL', unitId: master.id, spellId: spell.id, targetHex: large.pos }).ok).toBe(true);
     expect(small).toMatchObject({ count: 1, currentHp: 1 });
-    expect(large).toMatchObject({ count: 4, currentHp: 2 });
+    expect(large).toMatchObject({ count: 4, currentHp: 8 });
     expect(master.mana).toBe(18);
   });
 

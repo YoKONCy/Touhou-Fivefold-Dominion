@@ -4,6 +4,8 @@ import type { BattleState, BattleUnit, CombatEvent } from '../types';
 import type { CombatContentCatalog } from '../combat/types';
 import { allocateHpPoolToStack, canPlaceFootprintAt, findNearestOpenAnchor, spawnSummonedStack } from './helpers';
 
+export const PUPPET_CONVERSION_PERCENT = 90;
+
 /** 主动召唤与密偶化共用每位大师 2.7 只人形的生命预算。 */
 export function getPuppetSummonHp(masterCount: number, unitMaxHp: number): number {
   return Math.round(masterCount * 27 * unitMaxHp / 10);
@@ -24,7 +26,7 @@ export function convertDefeatedUnitToPuppets(
 
   const doll = catalog.creatures.hourai_doll;
   const maxHp = doll.baseStats.maxHp;
-  const hpPool = Math.min(Math.round(lostHp * 66 / 100), getPuppetSummonHp(masterCount, maxHp));
+  const hpPool = Math.min(Math.round(lostHp * PUPPET_CONVERSION_PERCENT / 100), getPuppetSummonHp(masterCount, maxHp));
   const { count, currentHp } = allocateHpPoolToStack(hpPool, maxHp);
   if (count <= 0) return;
 

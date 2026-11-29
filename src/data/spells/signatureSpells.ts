@@ -2,6 +2,7 @@
  * 东方专属兵种术式、招牌兼容法术与英雄专属符卡宣言数据表
  */
 
+import { PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { SpellCardDef, SpellDef } from '@core/types';
 import { CHAOS_SPELL_COPY } from '../spellCopy/chaos';
 import { ORDER_SPELL_COPY } from '../spellCopy/order';
@@ -29,7 +30,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   puppet_swap: {
     id: 'puppet_swap', name: '丝偶易位', alignment: 'chaos', level: 2, manaCost: 4,
     range: 0, targetType: 'ally_unit', specialEffect: 'puppet_swap', ignoreLos: true, isCreatureOnly: true,
-    vfxKey: 'order_bless', description: '与全图任意一队存活的友军人形交换位置。换位后，大师受到的所有伤害降低 66%，持续到大师下次行动开始。',
+    vfxKey: 'order_bless', description: `与全图任意一队存活的友军人形交换位置。换位后，大师受到的所有伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，持续到大师下次行动开始。`,
   },
   puppet_repair: {
     id: 'puppet_repair', name: '丝线修缮', alignment: 'chaos', level: 2, manaCost: 4,

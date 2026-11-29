@@ -11,7 +11,7 @@ import {
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
 import { hexEquals, hexKey, hexLine, hexRay } from '../hex';
-import { computeUnitStats } from '../modifiers';
+import { computeUnitStats, PUPPET_SWAP_REDUCTION_PERCENT } from '../modifiers';
 import { nextRandom } from '../rng';
 import { getPoisonTickDamage } from '../combat/damage';
 import { recallLanding } from '../combat/displacement';
@@ -102,7 +102,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     moveThroughEmbers(state, tUnit, [dollOrigin, masterOrigin], catalog, events, moveOptions);
     ctx.displacedUnits.push({ unitId: unit.id, to: dollOrigin }, { unitId: tUnit.id, to: masterOrigin });
     ctx.affectedUnitIds.push(unit.id);
-    ctx.noteText = '丝偶易位 · 大师减伤 66%';
+    ctx.noteText = `丝偶易位 · 大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%`;
   } else if (eff === 'puppet_repair') {
     ctx.reviveMap[tUnit.id] = reviveAndHealUnit(state, tUnit, getPuppetRepairHp(unit.count, tStats.maxHp), catalog);
     ctx.noteText = '人形修缮';

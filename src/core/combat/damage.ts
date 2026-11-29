@@ -17,7 +17,7 @@ import {
   resolveActiveHeroClass,
 } from '../h4Skills';
 import { getFootprintHexes, hexKey, type HexCoord } from '../hex';
-import { computeUnitStats, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
+import { computeUnitStats, PUPPET_SWAP_REDUCTION_PERCENT, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
 import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
 import { getUnitOccupiedHexes } from './spatial';
@@ -549,7 +549,7 @@ export function calculateDamageRange(
   }
   const recipient = getDamageRecipient(state, defender);
   if (recipient.statusEffects.puppetSwapGuard) {
-    hookCtx.notes.push('丝偶易位（所受伤害降低 66%）');
+    hookCtx.notes.push(`丝偶易位（所受伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%）`);
     if (forPreview) {
       minDamage = getDamageAfterPuppetGuard(recipient, minDamage);
       maxDamage = getDamageAfterPuppetGuard(recipient, maxDamage);

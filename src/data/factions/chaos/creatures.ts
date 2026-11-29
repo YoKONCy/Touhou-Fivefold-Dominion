@@ -2,6 +2,7 @@
  * 魔导结社 · 混沌系一至四阶兵种定义。
  */
 
+import { PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { CreatureDefinition } from '@core/types';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
 
@@ -38,9 +39,9 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
   },
   puppet_master: {
     id: 'puppet_master', name: '密偶大师', tier: 4, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
-    description: '近战拥有先攻，对机械增伤 25%。存活时与全场友军人形连线，令其擦弹率 +10 个百分点、攻击和防御各 +2、移动力 +2。可操纵、召回人形，隔障修缮全图友军人形，召唤机动或武装人形。与友军人形换位后，大师受到的所有伤害降低 66%，直到自己下次行动开始。「密偶化」使大师本人在单次攻击的最高伤害足以消灭整队时必取最高伤害；亲自击杀的非元素、非幻象单位可转为己方武装人形。',
+    description: `近战拥有先攻，对机械增伤 25%。存活时与全场友军人形连线，令其擦弹率 +10 个百分点、攻击和防御各 +2、移动力 +2。可操纵、召回人形，隔障修缮全图友军人形，召唤机动或武装人形。与友军人形换位后，大师受到的所有伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，直到自己下次行动开始。「密偶化」使大师本人在单次攻击的最高伤害足以消灭整队时必取最高伤害。亲自击杀的非元素、非幻象单位可转为己方武装人形。`,
     baseStats: {
-      attack: 27, defense: 24, minDamage: 34, maxDamage: 53, maxHp: 185,
+      attack: 27, defense: 24, minDamage: 33, maxDamage: 55, maxHp: 165,
       speed: 7, initiative: 12, range: 1, ammo: 0, morale: 1, luck: 2, magicResistance: 0.2, grazeChance: 0.1,
       spellPower: 6, maxMana: 24,
     },
