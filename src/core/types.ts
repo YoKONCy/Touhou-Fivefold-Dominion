@@ -85,7 +85,7 @@ export interface UnitAbilities {
   emberTrail?: boolean;
   puppet?: boolean;
   puppeteer?: boolean;
-  puppetConversion?: boolean;     // 密偶化：亲自击杀后在倒下处造出武装人形
+  puppetConversion?: boolean;     // 密偶化：可灭队时取本击最高伤害，亲自击杀后在倒下处造偶
   taiko?: boolean;
   preventReturnFire?: boolean;
   arcaneShot?: boolean;

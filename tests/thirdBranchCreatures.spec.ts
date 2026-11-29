@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as rng from '@core/rng';
 import { createBattleState, dispatchCombatCommand, getUnitOccupiedHexes, getUnitReachableMap, previewAttack } from '@core/combatEngine';
-import { dealDamageToUnit } from '@core/combat/damage';
+import { dealDamageToUnit, rollStrikeDamage } from '@core/combat/damage';
 import { createSpellCastPowerContext, previewSpellSummonForecast } from '@core/spells/summonForecast';
 import { getActivePoison } from '@core/spells/poison';
 import { cleanseNegativeEffects } from '@core/spells/helpers';
 import { getThrowLandings, recallLanding } from '@core/combat/displacement';
+import { checkSpellLineOfSight } from '@core/combat/terrainAndTrajectory';
 import { advanceTurn } from '@core/combat/turnFlow';
 import { chooseTacticalAiCommand } from '@ai/tacticalAi';
 import { hexKey, offsetToAxial } from '@core/hex';
@@ -104,12 +105,16 @@ describe('混沌与力量第三兵种线', () => {
     const summoned = get('mobile_doll');
     expect(summoned.isSummoned).toBe(true);
     expect(stats(summoned).attack).toBe(18);
-    doll.pos = at(5, 5);
+    doll.pos = at(19, 10);
+    Object.assign(state.tiles[hexKey(at(12, 10))], { terrain: 'wall', elevation: 3, losObstruction: 'full' });
+    expect(checkSpellLineOfSight(state, master, [doll.pos], doll).canCast).toBe(false);
     doll.count = 3;
     doll.currentHp = 1;
     turn(master);
+    const manaBeforeRepair = master.mana ?? 0;
     const repair = cast(master, 'puppet_repair', doll);
     expect(repair.ok, repair.error).toBe(true);
+    expect(master.mana).toBe(manaBeforeRepair - 4);
     expect(doll.count).toBeGreaterThan(3);
     expect(doll.count).toBeLessThanOrEqual(doll.maxCount);
     doll.pos = at(18, 9);
@@ -294,9 +299,61 @@ describe('混沌与力量第三兵种线', () => {
     expect(master.mana).toBe(18);
   });
 
-  it('同时交锋互相击倒时，密偶大师的反击仍按出手兵力在对方倒下处造偶', () => {
+  it.each([false, true])('大师亲自近战，反击为 %s 时抢先命中；最高伤害恰好穿盾灭队时必取上限', defending => {
+    const { state, get, stats, turn, run } = battle([['puppet_master', 4, 10, 1]], [['taiko_drummer', 5, 10, 100]]);
+    const master = get('puppet_master'), enemy = get('taiko_drummer');
+    const actor = defending ? enemy : master, target = defending ? master : enemy;
+    turn(actor);
+    const initial = previewAttack(state, actor.id, target.id, catalog);
+    const max = defending ? initial.retaliationMaxDamage : initial.expectedMaxDamage;
+    const min = defending ? initial.retaliationMinDamage : initial.expectedMinDamage;
+    expect(max).toBeGreaterThan(min + 1);
+    const hp = stats(enemy).maxHp;
+    enemy.count = Math.ceil((max - 1) / hp);
+    enemy.currentHp = (max - 1) - (enemy.count - 1) * hp;
+    enemy.statusEffects.tempShieldHp = 2;
+    const shielded = previewAttack(state, actor.id, target.id, catalog);
+    expect(defending ? shielded.retaliationMinDamage : shielded.expectedMinDamage).toBe(min);
+    enemy.statusEffects.tempShieldHp = 1;
+    const mode = defending ? 'defender_first' : 'attacker_first';
+    const preview = previewAttack(state, actor.id, target.id, catalog);
+    expect(preview.exchangeMode).toBe(mode);
+    expect(defending ? preview.retaliationMinDamage : preview.expectedMinDamage).toBe(max);
+    const roll = vi.spyOn(rng, 'nextInt').mockImplementation((_rng, low) => low);
+    try {
+      const result = withRoll(0.99, () => run({ type: 'ATTACK', unitId: actor.id, targetId: target.id }));
+      const hit = result.events.find(e => e.type === 'COMBAT_EXCHANGE');
+      expect(hit).toMatchObject({ mode, [defending ? 'attackerStrike' : 'defenderStrike']: null,
+        [defending ? 'defenderStrike' : 'attackerStrike']: { damage: max, luckyCrit: false } });
+      expect(enemy.status).toBe('dead');
+      expect(get('hourai_doll').pos).toEqual(enemy.pos);
+    } finally { roll.mockRestore(); }
+  });
+
+  it('密偶化按实际幸运结果判断伤害上限，格挡与护命仍然有效', () => {
+    const { state, get } = battle([['puppet_master', 4, 10, 1]], [['taiko_drummer', 5, 10, 1]]);
+    const master = get('puppet_master'), target = get('taiko_drummer');
+    target.baseStats = { ...target.baseStats, maxHp: 500, luck: 0 };
+    target.currentHp = 500;
+    const { expectedMinDamage: min, expectedMaxDamage: max } = previewAttack(state, master.id, target.id, catalog);
+    target.currentHp = max + 1;
+    const hit = (roll: number) => withRoll(roll, () => rollStrikeDamage(state, master, target, false, false, 1, 'clear', 1, catalog));
+    const lowRoll = vi.spyOn(rng, 'nextInt').mockImplementation((_rng, low) => low);
+    try {
+      expect(hit(0.99)).toMatchObject({ luckyCrit: false, damage: min });
+      expect(hit(0)).toMatchObject({ luckyCrit: true, damage: Math.round(max * 1.5) });
+      target.statusEffects.guardianAngelLives = 1;
+      expect(hit(0)).toMatchObject({ damage: Math.round(min * 1.5) });
+      delete target.statusEffects.guardianAngelLives;
+      target.abilities = { ...target.abilities, block: true };
+      expect(hit(0)).toMatchObject({ blocked: true, damage: 0 });
+    } finally { lowRoll.mockRestore(); }
+  });
+
+  it('双方都有先攻且同时交锋互相击倒时，密偶大师的反击仍按出手兵力造偶', () => {
     const { state, get, turn, run } = battle([['taiko_drummer', 5, 10, 1]], [['puppet_master', 6, 10, 1]]);
     const enemy = get('taiko_drummer'), master = get('puppet_master');
+    enemy.abilities = { ...enemy.abilities, firstStrike: true };
     enemy.currentHp = master.currentHp = 1;
     turn(enemy);
     const result = run({ type: 'ATTACK', unitId: enemy.id, targetId: master.id });

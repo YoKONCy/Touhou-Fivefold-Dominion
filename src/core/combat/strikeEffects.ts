@@ -23,6 +23,8 @@ import {
   dealDamageToUnit,
   applyMagicDamageToUnit,
   calculateDamageRange,
+  canRebirth,
+  canStrikeDefeatUnit,
   onUnitDefeated,
   clearBindingsFromSource,
   clearDuelLocksOnTarget,
@@ -110,7 +112,7 @@ export function rollStrikeDamage(
     };
   }
 
-  let damage = Math.max(1, Math.round(nextInt(state.rng, range.minDamage, range.maxDamage) * extraMult));
+  const rolledDamage = nextInt(state.rng, range.minDamage, range.maxDamage);
 
   const atkRates = computeMoraleLuckRates(
     atkStats.morale,
@@ -129,11 +131,9 @@ export function rollStrikeDamage(
   let unluckyHit = false;
   if (atkRates.attackLuckChance > 0 && nextRandom(state.rng) < atkRates.attackLuckChance) {
     luckyCrit = true;
-    damage = Math.max(1, Math.round(damage * 1.5));
     range.notes.push('幸运暴击 ×1.5');
   } else if (atkRates.attackBadLuckChance > 0 && nextRandom(state.rng) < atkRates.attackBadLuckChance) {
     unluckyHit = true;
-    damage = Math.max(1, Math.round(damage * 0.5));
     range.notes.push('厄运减半 ×0.5');
   }
 
@@ -141,11 +141,9 @@ export function rollStrikeDamage(
   let defenderUnlucky = false;
   if (defRates.defenseLuckChance > 0 && nextRandom(state.rng) < defRates.defenseLuckChance) {
     defenderLucky = true;
-    damage = Math.max(1, Math.round(damage * 0.5));
     range.notes.push('幸运护身 ×0.5');
   } else if (defRates.defenseBadLuckChance > 0 && nextRandom(state.rng) < defRates.defenseBadLuckChance) {
     defenderUnlucky = true;
-    damage = Math.max(1, Math.round(damage * 1.25));
     range.notes.push('厄运破防 ×1.25');
   }
 
@@ -154,8 +152,24 @@ export function rollStrikeDamage(
   if (isRanged && defStats.grazeChance > 0) {
     if (nextRandom(state.rng) < defStats.grazeChance) {
       grazed = true;
-      damage = Math.max(1, Math.round(damage * 0.75));
       grazeManaGain = 3;
+    }
+  }
+
+  // 实际掷出的幸运和擦弹同时作用于普通伤害和上限，逐段取整与攻击结算一致。
+  const resolveRoll = (base: number) => {
+    let result = Math.max(1, Math.round(base * extraMult));
+    if (luckyCrit || unluckyHit) result = Math.max(1, Math.round(result * (luckyCrit ? 1.5 : 0.5)));
+    if (defenderLucky || defenderUnlucky) result = Math.max(1, Math.round(result * (defenderLucky ? 0.5 : 1.25)));
+    if (grazed) result = Math.max(1, Math.round(result * 0.75));
+    return result;
+  };
+  let damage = resolveRoll(rolledDamage);
+  if (attacker.abilities.puppetConversion) {
+    const maximum = resolveRoll(range.maxDamage);
+    if (canStrikeDefeatUnit(state, defender, maximum, catalog)) {
+      damage = maximum;
+      range.notes.push('密偶化（本击可灭队，取最高伤害）');
     }
   }
 
@@ -286,12 +300,7 @@ export function applyBonusKills(
   if (target.status !== 'alive' || target.kind !== 'creature' || bonusKills <= 0) return 0;
   const actual = Math.min(target.count, bonusKills);
   if (actual === target.count) {
-    if (
-      target.abilities.rebirth &&
-      !target.statusEffects?.rebirthUsed &&
-      !target.statusEffects?.disintegrated &&
-      !target.isIllusion
-    ) {
+    if (canRebirth(target)) {
       target.statusEffects.rebirthUsed = true;
       const rebornCount = Math.max(1, Math.ceil(target.maxCount * 0.5));
       target.count = rebornCount;

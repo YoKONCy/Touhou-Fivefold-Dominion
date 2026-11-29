@@ -216,6 +216,21 @@ export function getPoisonAttackPower(
   return dmg;
 }
 
+export function canRebirth(unit: BattleUnit): boolean {
+  return unit.kind === 'creature' && Boolean(unit.abilities.rebirth) && !unit.statusEffects.rebirthUsed
+    && !unit.statusEffects.disintegrated && !unit.isIllusion;
+}
+
+/** 密偶化比较的是实际承伤者的整队生命与护盾。护命或重生可保住该队。 */
+export function canStrikeDefeatUnit(state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog): boolean {
+  const recipient = getDamageRecipient(state, target);
+  if (target.status !== 'alive' || target.statusEffects.sanctuary || recipient.statusEffects.sanctuary ||
+      (recipient.statusEffects.guardianAngelLives ?? 0) > 0 || canRebirth(recipient)) return false;
+  const maxHp = computeUnitStats(recipient, state, catalog).maxHp;
+  const totalHp = (recipient.count - 1) * maxHp + recipient.currentHp;
+  return getDamageAfterPuppetGuard(recipient, damage) >= totalHp + getUnitShield(recipient).hp;
+}
+
 /** 计算一次打击的期望伤害区间（纯函数，用于攻击预测与正式结算） */
 export function calculateDamageRange(
   state: BattleState,
@@ -528,6 +543,10 @@ export function calculateDamageRange(
     hookCtx.notes.push('厄祟(低伤)');
   }
 
+  if (forPreview && attacker.abilities.puppetConversion && canStrikeDefeatUnit(state, defender, maxDamage, catalog)) {
+    minDamage = maxDamage;
+    hookCtx.notes.push('密偶化（本击可灭队，取最高伤害）');
+  }
   const recipient = getDamageRecipient(state, defender);
   if (recipient.statusEffects.puppetSwapGuard) {
     hookCtx.notes.push('丝偶易位（所受伤害降低 66%）');
@@ -678,13 +697,7 @@ function applyResolvedDamage(
     }
 
     // 炽焰不死鸟「浴火重生」：每战限 1 次，全灭时自灰烬涅槃复活一半初始兵力（向上取整，满血并清负面）
-    if (
-      target.kind === 'creature' &&
-      target.abilities.rebirth &&
-      !target.statusEffects?.rebirthUsed &&
-      !target.statusEffects?.disintegrated &&
-      !target.isIllusion
-    ) {
+    if (canRebirth(target)) {
       target.statusEffects.rebirthUsed = true;
       const rebornCount = Math.max(1, Math.ceil(target.maxCount * 0.5));
       target.count = rebornCount;

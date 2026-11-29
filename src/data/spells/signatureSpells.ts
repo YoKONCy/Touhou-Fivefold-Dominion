@@ -33,8 +33,8 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   puppet_repair: {
     id: 'puppet_repair', name: '丝线修缮', alignment: 'chaos', level: 2, manaCost: 4,
-    range: 12, targetType: 'ally_unit', specialEffect: 'puppet_repair', isCreatureOnly: true,
-    vfxKey: 'life_heal', description: '修缮一队存活的友军人形，每位大师可修复相当于 3.5 只目标人形的生命，补回损毁人形，最多补至该队原有数量。',
+    range: 0, ignoreLos: true, targetType: 'ally_unit', specialEffect: 'puppet_repair', isCreatureOnly: true,
+    vfxKey: 'life_heal', description: '可修缮全图任意一队存活的友军人形，无视障碍物。每位大师可修复相当于 3.5 只目标人形的生命，补回损毁人形，最多补至该队原有数量。',
   },
   puppet_summon: {
     id: 'puppet_summon', name: '召唤机动人形', alignment: 'chaos', level: 3, manaCost: 6,
