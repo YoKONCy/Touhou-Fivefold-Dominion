@@ -67,7 +67,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       resurrection_skill: 3,
       melee: 2,
       archery: 2,
-      magic_resistance: 3,
+      magic_resistance: 2,
     },
     initialSelectedClassId: 'paladin',
     initialPotions: [
