@@ -4,6 +4,7 @@
 
 import {
   evaluateLineOfSight,
+  findClosestHexPair,
   hexDistance,
   hexEquals,
   hexKey,
@@ -133,27 +134,6 @@ export function getTerrainTacticalInfo(tile: HexTile): {
         summary: '开阔平地，无移动惩罚，远程与法术弹道均可自由穿透。',
       };
   }
-}
-
-/** 获取两组六边形间距离最近的一对起止格 */
-function findClosestHexPair(
-  fromHexes: readonly HexCoord[],
-  toHexes: readonly HexCoord[],
-): { fromHex: HexCoord; toHex: HexCoord } {
-  let bestFrom = fromHexes[0] ?? { q: 0, r: 0 };
-  let bestTo = toHexes[0] ?? { q: 0, r: 0 };
-  let bestDist = Infinity;
-  for (const a of fromHexes) {
-    for (const b of toHexes) {
-      const d = hexDistance(a, b);
-      if (d < bestDist) {
-        bestDist = d;
-        bestFrom = a;
-        bestTo = b;
-      }
-    }
-  }
-  return { fromHex: bestFrom, toHex: bestTo };
 }
 
 /** 解析视线结果中的具体阻挡体清单（精确识别高耸玄石碑、城墙、灵竹林、敌方单位、友军单位） */

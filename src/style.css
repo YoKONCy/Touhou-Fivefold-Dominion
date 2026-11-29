@@ -92,11 +92,16 @@ body,
   }
 }
 
-/* 严格保持像素画布与像素立绘锐利无模糊 */
+/* 严格保持像素画布与低分辨率像素立绘锐利无模糊 */
 canvas,
 .pixel-art {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+/* 高分可爱像素头像（256×256 WebP）在任意 UI 框尺寸下采用高质量平滑降采样，避免非整数倍抽点锯齿 */
+.hd-avatar-art {
+  image-rendering: auto;
 }
 
 /* ==================== 排版层级（古典典籍衬线 × 雕刻等宽数字 × 清晰正文） ==================== */

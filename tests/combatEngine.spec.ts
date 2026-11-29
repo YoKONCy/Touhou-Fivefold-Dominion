@@ -120,7 +120,7 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
 
   it('HoMM4 远程四阶衰减（1x / 1/2 / 1/4 / 1/8）：普通障碍降级而不阻挡，高耸障碍与任意单位同时阻挡远程与施法', () => {
     const map = buildShrineNightBattleMap();
-    // 沿 row=12 空旷直线测试：向日葵妖精（range=7, maxMana=16）与博丽灵梦，中间穿行或置入普通障碍/单位/高耸障碍
+    // 沿第 12 行测试向日葵妖精的 9 格射程，并验证单位与地形对射击和施法的遮挡。
     const { state } = createBattleState(
       {
         mapWidth: map.width,
@@ -146,14 +146,14 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
     expect(fairy.baseStats.maxMana).toBeGreaterThan(0);
     expect(fairy.mana).toBe(fairy.baseStats.maxMana);
 
-    // 1. 距离 5 格 ≤ range(7) 且无障碍：默认全伤 1x
+    // 1. 距离 5 格，在 9 格射程内且无遮挡，造成全额伤害。
     const pFull = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
     expect(pFull.valid).toBe(true);
     expect(pFull.isRanged).toBe(true);
     expect(pFull.rangedPenaltyTier).toBe('full');
     expect(pFull.rangedMultiplier).toBe(1);
 
-    // 2. 距离 11 格 (7 < 11 ≤ 14) 且无障碍：半伤衰减 1/2
+    // 2. 距离 11 格，超过基础射程但在两倍射程内，伤害减半。
     target.pos = offsetToAxial(14, 12);
     const pHalf = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
     expect(pHalf.valid).toBe(true);
@@ -161,8 +161,8 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
     expect(pHalf.rangedMultiplier).toBe(0.5);
     expect(pHalf.expectedMaxDamage).toBeLessThan(pFull.expectedMaxDamage);
 
-    // 3. 距离 16 格 (> 14) 且无障碍：距离衰减至 1/4
-    target.pos = offsetToAxial(19, 12);
+    // 3. 距离 19 格，超过两倍射程，伤害降至四分之一。
+    target.pos = offsetToAxial(22, 12);
     const pQuarter = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
     expect(pQuarter.valid).toBe(true);
     expect(pQuarter.rangedPenaltyTier).toBe('quarter');
@@ -897,9 +897,7 @@ describe('东方特色擦弹减伤机制', () => {
     const specialGraze: Record<string, number> = {
       might_roaming_hound: 0.25,
       nature_sprite: 0.3,
-      summon_sprite: 0.3,
       nature_tiger_spirit: 0.15,
-      summon_white_tiger: 0.15,
     };
     for (const def of Object.values(TOUHOU_CATALOG.creatures)) {
       if (def.id === 'forest_shadow_imp') {

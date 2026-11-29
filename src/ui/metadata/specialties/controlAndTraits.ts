@@ -544,7 +544,9 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         accent: '#c299ff',
         badges: [SPEC_BADGE_CONTROL],
         summary: '抽离生命精气的幽冥寒手。',
-        lines: ['近战命中活体目标时 35% 概率触发 3 回合衰老：攻击 -25%、防御 -20%、移速与先手减半。'],
+        lines: [
+          `近战命中非魔免活体目标时${ab.agingOnHit === 'guaranteed' ? '必定' : '有 35% 概率'}使其衰老 3 回合。攻击 -25%、防御 -20%，移速与先手减半。`,
+        ],
       },
     });
   }
@@ -563,8 +565,8 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         tag: '进攻特技',
         accent: '#ff6680',
         badges: [SPEC_BADGE_OFFENSE],
-        summary: '群鸦俯冲同时撕裂正面与两翼的扇形顺劈。',
-        lines: ['主动近战命中主目标时，同时横扫与自身和主目标共同相邻的左右侧敌军，副目标免反击。'],
+        summary: '群鸦俯冲时向两翼展开，沿扁弧横扫敌阵。',
+        lines: ['主动近战时，朝主目标横扫近排 3 格与外沿 5 格。弧内每支敌方副目标按 100% 伤害倍率结算一次，无法反击。'],
       },
     });
   }

@@ -14,7 +14,7 @@ import { computeUnitStats } from '@core/modifiers';
 import type { PrimarySkillId, SkillRank, SpellDef } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getSpellIconDataUrl } from '@renderer/spellIcons';
-import { getVoxelPortraitFrames } from '@renderer/voxelSprites';
+import { getVoxelPortraitFrames, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import HudHoverTooltip from '@ui/components/HudHoverTooltip.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
@@ -487,7 +487,12 @@ function confirmTouchInspector(): void {
                   class="sacred-mirror-frame overflow-hidden rounded-full"
                   :class="isTinyHeight ? 'h-[54px] w-[54px]' : 'h-[80px] w-[80px]'"
                 >
-                  <img :src="portraitUrl" :alt="hero.name" class="pixel-art h-full w-full object-cover" />
+                  <img
+                    :src="portraitUrl"
+                    :alt="hero.name"
+                    class="h-full w-full object-cover"
+                    :class="hasCustomAvatar(hero.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
+                  />
                 </div>
 
                 <div

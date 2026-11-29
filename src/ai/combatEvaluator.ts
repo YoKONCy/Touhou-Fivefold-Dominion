@@ -16,6 +16,8 @@ import {
   computeStoneGazeHeroDamage,
   computeStoneGazeThreshold,
   findUnitAtHex,
+  getMeleeCleaveDamageMultiplier,
+  getMeleeCleaveTargets,
   getUnitOccupiedHexes,
   hasDoubleStrikeForMode,
   isEngagedInMelee,
@@ -69,20 +71,10 @@ function evaluateAreaMeleeBonus(
     }
   };
 
-  if (unit.abilities.multipleAttack) {
-    for (const other of intel.enemies) {
-      if (other.id === primaryTarget.id) continue;
-      if (minHexSetDistance(atkHexes, getUnitOccupiedHexes(other)) <= 1) {
-        scoreSecondaryHit(other, 0.85);
-      }
-    }
-  } else if (unit.abilities.threeHeadedAttack) {
-    for (const other of intel.enemies) {
-      if (other.id === primaryTarget.id) continue;
-      const otherHexes = getUnitOccupiedHexes(other);
-      if (minHexSetDistance(atkHexes, otherHexes) <= 1 && minHexSetDistance(tgtHexes, otherHexes) <= 1) {
-        scoreSecondaryHit(other, 0.85);
-      }
+  if (unit.abilities.multipleAttack || unit.abilities.threeHeadedAttack) {
+    const damageMultiplier = getMeleeCleaveDamageMultiplier(unit);
+    for (const other of getMeleeCleaveTargets(state, unit, atkHexes, primaryTarget)) {
+      scoreSecondaryHit(other, damageMultiplier);
     }
   }
 
@@ -576,15 +568,7 @@ export function evaluateBestAttackAction(
         }
         if (profile.enableAreaMeleeOptimization) {
           if (unit.abilities.multipleAttack || unit.abilities.threeHeadedAttack) {
-            for (const other of enemies) {
-              if (other.id === enemy.id) continue;
-              const oHexes = intel.occupiedHexesByUnitId.get(other.id) ?? getUnitOccupiedHexes(other);
-              if (minHexSetDistance(ra.foot, oHexes) <= 1) {
-                if (unit.abilities.multipleAttack || minHexSetDistance(defHexes, oHexes) <= 1) {
-                  hScore += 55;
-                }
-              }
-            }
+            hScore += 55 * getMeleeCleaveTargets(state, unit, ra.foot, enemy).length;
           }
           if (unit.abilities.breathAttack || unit.abilities.flameBreath3) {
             hScore += evaluateAreaMeleeBonus(state, unit, enemy, ra.anchor, ep.expectedDps * 0.4, intel) * 0.6;

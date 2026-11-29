@@ -4,7 +4,7 @@
  * 玄漆流金横带 + 巨大墨迹底纹篆字 + 朱砂竖印 + 切角铜镜立绘特写
  */
 import { computed } from 'vue';
-import { getVoxelPortraitDataUrl } from '@renderer/voxelSprites';
+import { getVoxelPortraitDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 
@@ -56,7 +56,12 @@ const cutInPortrait = computed(() => {
           <img
             :src="cutInPortrait"
             :alt="store.spellCardBanner.name"
-            class="pixel-art h-full w-full object-cover"
+            class="h-full w-full object-cover"
+            :class="
+              store.spellCardBanner.casterBlueprintId && hasCustomAvatar(store.spellCardBanner.casterBlueprintId)
+                ? 'hd-avatar-art'
+                : 'pixel-art'
+            "
           />
         </div>
 

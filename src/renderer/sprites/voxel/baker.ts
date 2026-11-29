@@ -11,6 +11,7 @@ import { HD_MIGHT_FACTION_RIG_SPECS } from '../../hdMightFactionSprites';
 import { HD_NATURE_FACTION_RIG_SPECS } from '../../hdNatureFactionSprites';
 import { HD_ORDER_FACTION_RIG_SPECS } from '../../hdOrderFactionSprites';
 import { RIG_SPECS } from './coreBlueprints';
+import { getCustomAvatarUrl } from './customAvatars';
 import {
   buildPoseSequence,
   canvasToNearestTexture,
@@ -76,6 +77,9 @@ function getIdleBodyCanvases(blueprintId: string): HTMLCanvasElement[] {
  * 彻底杜绝浏览器二次近邻降采样造成的大小眼、断线与像素畸变！
  */
 export function getVoxelPortraitFrames(blueprintId: string, outSize = 112): string[] {
+  const customUrl = getCustomAvatarUrl(blueprintId);
+  if (customUrl) return [customUrl];
+
   const cacheKey = `${blueprintId}@${outSize}`;
   const cached = portraitFramesCache.get(cacheKey);
   if (cached) return cached;
@@ -127,6 +131,9 @@ export function getVoxelPortraitDataUrl(blueprintId: string, outSize = 144): str
  * 支持指定输出尺寸（32 / 40 / 64 / 80 / 96），确保与 CSS 像素盒 1:1 整数倍完美对齐！
  */
 export function getVoxelAvatarDataUrl(blueprintId: string, outSize = 64): string {
+  const customUrl = getCustomAvatarUrl(blueprintId);
+  if (customUrl) return customUrl;
+
   const cacheKey = `${blueprintId}@${outSize}`;
   const cached = avatarDataCache.get(cacheKey);
   if (cached) return cached;

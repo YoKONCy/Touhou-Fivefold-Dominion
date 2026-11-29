@@ -3,7 +3,7 @@
  */
 
 import * as PIXI from 'pixi.js';
-import { computeUnitStats } from '@core/modifiers';
+import { computeUnitStats, isStealthDeepened } from '@core/modifiers';
 import { resolveUnitSummonKind, type BattleState, type BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getBakedVoxelSpriteSet, type SpriteAnimState } from '../voxelSprites';
@@ -80,7 +80,9 @@ export function createUnitVisualNode(
   const mpBarFill = new PIXI.Graphics();
   badgeContainer.addChild(hpBarBg, hpBarFill, mpBarBg, mpBarFill, badgeBg, badgeText);
 
-  container.addChild(shadow, activeHalo, baseRing, illusionGhostSprite, bodySprite, glowSprite, flashSprite);
+  const modelLayer = new PIXI.Container();
+  modelLayer.addChild(illusionGhostSprite, bodySprite, glowSprite, flashSprite);
+  container.addChild(shadow, activeHalo, baseRing, modelLayer);
   ctx.unitLayer.addChild(container);
   ctx.badgeLayer.addChild(badgeContainer);
 
@@ -118,6 +120,7 @@ export function createUnitVisualNode(
     spriteScale,
     visualHeadHeight: baked.visualHeadHeight,
     container,
+    modelLayer,
     shadow,
     activeHalo,
     baseRing,
@@ -249,6 +252,8 @@ export function updateUnitVisualNode(
   const summonKind = resolveUnitSummonKind(unit);
   const isIllusion = summonKind === 'illusion';
   node.isIllusion = isIllusion;
+  // 夜影使魔深潜时淡化模型各层，脚底标记和血条保持清晰。
+  node.modelLayer.alpha = unit.defId === 'forest_shadow_imp' && isStealthDeepened(unit, state) ? 0.5 : 1;
 
   // 英雄倒地低对比压暗处理；幻象分身启用柔焦虚化滤镜 + 半透明冰青闪烁 + 后置漂移残影 + 淡化脚影！
   if (unit.status === 'knocked_out') {

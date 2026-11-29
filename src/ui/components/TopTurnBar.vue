@@ -5,7 +5,7 @@
  * - 直接复用纯代码精雕像素立绘头像（零静态资源，画风 100% 一体化）
  */
 import { resolveUnitSummonKind } from '@core/types';
-import { getVoxelAvatarDataUrl } from '@renderer/voxelSprites';
+import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 import { SUMMON_KIND_HP_THEME } from '@ui/semanticFormat';
@@ -81,8 +81,11 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
             <img
               :src="getVoxelAvatarDataUrl(item.unit.voxelBlueprintId, item.isCurrent ? 40 : 32)"
               :alt="item.unit.name"
-              class="pixel-art h-full w-full object-cover"
-              :class="item.unit.isIllusion ? 'opacity-72' : ''"
+              class="h-full w-full object-cover"
+              :class="[
+                hasCustomAvatar(item.unit.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art',
+                item.unit.isIllusion ? 'opacity-72' : '',
+              ]"
               :style="item.unit.isIllusion ? { filter: 'blur(0.65px) drop-shadow(0 0 4px rgba(72, 240, 255, 0.75))' } : undefined"
             />
             <!-- 底端阵营朱砂/青金珐琅细条（召唤/幻象/复生单位在左侧附加对应身份色小点标识） -->

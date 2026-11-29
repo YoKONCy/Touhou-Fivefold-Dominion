@@ -590,6 +590,9 @@ export function renderHoverOverlay(
       drawHexOn(g, state, cand, 0xffe484, 0.08, 0xffe484, 0.36, 1);
     }
   }
+  for (const h of hints.attackPreview?.threeWingArcHexes ?? []) {
+    drawHexOn(g, state, h, 0xff6b35, 0.3, 0xffe066, 0.92, 1.45);
+  }
   if (hints.meleeApproachHex && hints.meleeTargetHex && activeUnit) {
     for (const h of getFootprintHexes(hints.meleeApproachHex, activeUnit.footprint)) {
       drawHexOn(g, state, h, 0xffe484, 0.28, 0xfff3b8, 0.98, 1.8);

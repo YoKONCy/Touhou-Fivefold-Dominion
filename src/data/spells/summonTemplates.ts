@@ -1,44 +1,24 @@
 /**
- * 自然式神召请（16 种）幻想乡灵境生物实战模板
- * 8 种自然城镇兵种召请与「翠岚灵境」正式兵种完全同步，另含 4 种山林野生召请与 4 大自然元素。
+ * 自然召请共可唤来 8 种城镇兵种、4 种山林生物与 4 种元素。
  */
 
 import type { CreatureDefinition } from '@core/types';
+import { NATURE_CREATURES } from '../factions/nature/creatures';
 
-/** 全部自然式神召请实战模板 */
-export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
-  summon_sprite: {
-    id: 'summon_sprite',
-    name: '小妖精',
-    tier: 1,
-    alignment: 'nature',
-    footprint: '1x1',
-    description: '自然 1 阶召请精灵：轻盈振翅的翠岚小妖精，具备飞行与「不受反击」特技。',
-    baseStats: {
-      attack: 10, defense: 10, minDamage: 3, maxDamage: 4, maxHp: 13,
-      speed: 11, initiative: 12, range: 1, ammo: 0, morale: 1, luck: 2, magicResistance: 0.05, grazeChance: 0.3,
-    },
-    abilities: { flying: true, noRetaliation: true },
-    voxelBlueprintId: 'creature_nature_sprite',
-    themeColor: '#6be6a8',
-    accentColor: '#ffe073',
-  },
-  summon_wolf: {
-    id: 'summon_wolf',
-    name: '白狼哨',
-    tier: 1,
-    alignment: 'nature',
-    footprint: '1x1',
-    description: '自然 1 阶召请灵兽：妖怪之山的迅猛巡山白狼群，拥有「双重攻击」连咬。',
-    baseStats: {
-      attack: 10, defense: 10, minDamage: 3, maxDamage: 5, maxHp: 17,
-      speed: 8, initiative: 11, range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
-    },
-    abilities: { doubleStrike: true },
-    voxelBlueprintId: 'creature_nature_white_wolf',
-    themeColor: '#dce8f2',
-    accentColor: '#56d8a6',
-  },
+/** 旧编队使用的召唤编号对应的正式城镇兵种。 */
+export const LEGACY_NATURE_SUMMON_IDS = {
+  summon_sprite: 'nature_sprite',
+  summon_wolf: 'nature_white_wolf',
+  summon_elf: 'nature_wind_ranger',
+  summon_white_tiger: 'nature_tiger_spirit',
+  summon_griffin: 'nature_sky_eagle',
+  summon_unicorn: 'nature_bai_ze',
+  summon_faerie_dragon: 'nature_faerie_spirit',
+  summon_phoenix: 'nature_phoenix',
+} as const;
+
+/** 自然召请专属的 4 种山林生物与 4 种元素，也供战场预设编队使用。 */
+export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = {
   summon_leprechaun: {
     id: 'summon_leprechaun',
     name: '座敷童子',
@@ -57,22 +37,6 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     themeColor: '#8ae89c',
     accentColor: '#ffe466',
   },
-  summon_elf: {
-    id: 'summon_elf',
-    name: '风神游侠',
-    tier: 2,
-    alignment: 'nature',
-    footprint: '1x1',
-    description: '自然 2 阶召请射手：翠岚灵境精锐风神弓手，拥有「双重连射」与「无视障碍物」特技。',
-    baseStats: {
-      attack: 14, defense: 12, minDamage: 5, maxDamage: 8, maxHp: 29,
-      speed: 6, initiative: 12, range: 8, ammo: 16, morale: 2, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
-    },
-    abilities: { ranged: true, doubleStrike: true, noObstaclePenalty: true },
-    voxelBlueprintId: 'creature_nature_wind_ranger',
-    themeColor: '#52d99b',
-    accentColor: '#ffe478',
-  },
   summon_satyr: {
     id: 'summon_satyr',
     name: '溪谷河童',
@@ -90,22 +54,6 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     voxelBlueprintId: 'creature_nature_satyr',
     themeColor: '#7be098',
     accentColor: '#f5d273',
-  },
-  summon_white_tiger: {
-    id: 'summon_white_tiger',
-    name: '虎灵兽',
-    tier: 2,
-    alignment: 'nature',
-    footprint: '2x1',
-    description: '自然 2 阶召请灵兽：驰骋雪岭的仙山白虎，具备凌厉的「先攻」扑杀。',
-    baseStats: {
-      attack: 16, defense: 14, minDamage: 8, maxDamage: 12, maxHp: 41,
-      speed: 8, initiative: 13, range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.05, grazeChance: 0.15,
-    },
-    abilities: { firstStrike: true },
-    voxelBlueprintId: 'creature_nature_tiger_spirit',
-    themeColor: '#e8f5ff',
-    accentColor: '#5de0b8',
   },
   summon_air_elemental: {
     id: 'summon_air_elemental',
@@ -131,8 +79,8 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     footprint: '2x2',
     description: '自然 3 阶元素精魂：远古山岩凝聚的沉重守护者，坐拥高额护甲与 50% 魔法抗性。',
     baseStats: {
-      attack: 19, defense: 23, minDamage: 16, maxDamage: 22, maxHp: 95,
-      speed: 2, initiative: 6, range: 1, ammo: 0, morale: 0, luck: 0, magicResistance: 0.5, grazeChance: 0.05,
+      attack: 20, defense: 23, minDamage: 16, maxDamage: 22, maxHp: 105,
+      speed: 3, initiative: 6, range: 1, ammo: 0, morale: 0, luck: 0, magicResistance: 0.5, grazeChance: 0.05,
     },
     abilities: { elemental: true },
     voxelBlueprintId: 'creature_nature_earth_elem',
@@ -148,7 +96,7 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     description: '自然 3 阶元素精魂：地底业焰化成的炽烈灵体，具备「无限弹药」远程烈焰弹幕、飞行、炽焰抗性与元素体质。',
     baseStats: {
       attack: 17, defense: 16, minDamage: 14, maxDamage: 19, maxHp: 66,
-      speed: 5, initiative: 11, range: 8, ammo: 0, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
+      speed: 5, initiative: 11, range: 10, ammo: 0, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
     },
     abilities: { ranged: true, flying: true, unlimitedShots: true, fireResistant: true, elemental: true },
     voxelBlueprintId: 'creature_nature_fire_elem',
@@ -163,8 +111,8 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     footprint: '1x2',
     description: '自然 3 阶元素精魂：深山灵泉化成的近战施法精魂，拥有 26 MP、寒冰抗性与元素体质，精通极寒冰瀑、时计缓流、幽冥蚀力与泥沼陷地。',
     baseStats: {
-      attack: 12, defense: 15, minDamage: 11, maxDamage: 16, maxHp: 55,
-      speed: 4, initiative: 10, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
+      attack: 11, defense: 15, minDamage: 9, maxDamage: 11, maxHp: 55,
+      speed: 6, initiative: 10, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
       spellPower: 7, maxMana: 26,
     },
     abilities: { coldResistant: true, elemental: true, spellcaster: true },
@@ -172,38 +120,6 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     voxelBlueprintId: 'creature_nature_water_elem',
     themeColor: '#52b8ff',
     accentColor: '#c2f0ff',
-  },
-  summon_griffin: {
-    id: 'summon_griffin',
-    name: '苍岚天鹰',
-    tier: 3,
-    alignment: 'nature',
-    footprint: '2x2',
-    description: '自然 3 阶召请神禽：展翼巡山的苍岚天鹰，具备高速飞行与「无限反击」护翼！',
-    baseStats: {
-      attack: 21, defense: 18, minDamage: 16, maxDamage: 22, maxHp: 96,
-      speed: 10, initiative: 13, range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
-    },
-    abilities: { flying: true, unlimitedRetaliation: true },
-    voxelBlueprintId: 'creature_nature_sky_eagle',
-    themeColor: '#5ec8e8',
-    accentColor: '#ffe07d',
-  },
-  summon_unicorn: {
-    id: 'summon_unicorn',
-    name: '圣林白泽',
-    tier: 3,
-    alignment: 'nature',
-    footprint: '2x2',
-    description: '自然 3 阶召请瑞兽：自带 25% 魔法抗性的圣林白泽，近战灵角命中可触发「圣光致盲」！',
-    baseStats: {
-      attack: 21, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 118,
-      speed: 8, initiative: 12, range: 1, ammo: 0, morale: 3, luck: 2, magicResistance: 0.25, grazeChance: 0.05,
-    },
-    abilities: { blindOnHit: true },
-    voxelBlueprintId: 'creature_nature_bai_ze',
-    themeColor: '#edf8ff',
-    accentColor: '#78f0c8',
   },
   summon_waspwort: {
     id: 'summon_waspwort',
@@ -213,37 +129,13 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     footprint: '1x2',
     description: '自然 3 阶召请妖植：扎根战场的固定妖花（移动力 1），可无视障碍物发射远程荆棘花刺，命中活体必触发「虚弱攻击」（4 回合伤害 -25%）。',
     baseStats: {
-      attack: 19, defense: 17, minDamage: 15, maxDamage: 21, maxHp: 65,
-      speed: 1, initiative: 10, range: 10, ammo: 18, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
+      attack: 19, defense: 17, minDamage: 17, maxDamage: 23, maxHp: 65,
+      speed: 1, initiative: 10, range: 15, ammo: 18, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
     },
     abilities: { ranged: true, noObstaclePenalty: true, weaknessOnHit: true },
     voxelBlueprintId: 'creature_nature_waspwort',
     themeColor: '#78e652',
     accentColor: '#ffeb66',
-  },
-  summon_faerie_dragon: {
-    id: 'summon_faerie_dragon',
-    name: '道法灵仙',
-    tier: 4,
-    alignment: 'nature',
-    footprint: '1x2',
-    description: '自然 4 阶终极召请：御风飞行的道法灵仙，自带「折光魔镜」并掌握妖精龙标准五系攻控术式！',
-    baseStats: {
-      attack: 18, defense: 23, minDamage: 24, maxDamage: 36, maxHp: 195,
-      speed: 10, initiative: 14, range: 1, ammo: 0, morale: 2, luck: 3, magicResistance: 0.1, grazeChance: 0.05,
-      spellPower: 4, maxMana: 38,
-    },
-    abilities: { flying: true, magicMirror: true, spellcaster: true },
-    knownSpellIds: [
-      'chaos_confusion',
-      'chaos_lightning',
-      'chaos_fireball',
-      'chaos_fire_ring',
-      'chaos_chain_lightning',
-    ],
-    voxelBlueprintId: 'creature_nature_faerie_spirit',
-    themeColor: '#88f0cc',
-    accentColor: '#ffe082',
   },
   summon_mantis: {
     id: 'summon_mantis',
@@ -261,20 +153,12 @@ export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
     themeColor: '#36465c',
     accentColor: '#ff6e66',
   },
-  summon_phoenix: {
-    id: 'summon_phoenix',
-    name: '炽焰不死鸟',
-    tier: 4,
-    alignment: 'nature',
-    footprint: '2x2',
-    description: '自然 4 阶终极召请：极速飞行的炽焰不死鸟，兼具火抗、直线三格全额穿透火焰吐息与浴火重生！',
-    baseStats: {
-      attack: 26, defense: 26, minDamage: 34, maxDamage: 48, maxHp: 245,
-      speed: 11, initiative: 17, range: 1, ammo: 0, morale: 3, luck: 2, magicResistance: 0.05, grazeChance: 0.05,
-    },
-    abilities: { flying: true, fireResistant: true, flameBreath3: true, rebirth: true },
-    voxelBlueprintId: 'creature_nature_phoenix',
-    themeColor: '#ff7038',
-    accentColor: '#fff08a',
-  },
+};
+
+/** 兼容旧模板编号的查询入口，城镇生物直接引用正式定义。 */
+export const H4_SUMMON_TEMPLATES: Record<string, CreatureDefinition> = {
+  ...NATURE_SUMMON_ONLY_CREATURES,
+  ...Object.fromEntries(Object.entries(LEGACY_NATURE_SUMMON_IDS).map(
+    ([oldId, townId]) => [oldId, NATURE_CREATURES[townId]],
+  )),
 };

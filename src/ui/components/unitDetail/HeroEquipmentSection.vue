@@ -5,6 +5,7 @@
  * 包含立绘光环、重伤倒地标牌、HP/MP/P 点/符卡充能读数、组合神器套装共鸣徽章与 5 部位装备槽。
  */
 import type { ArtifactDef, ArtifactSetDef, BattleUnit, ComputedUnitStats } from '@core/types';
+import { hasCustomAvatar } from '@renderer/voxelSprites';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
@@ -61,8 +62,11 @@ const { isTinyHeight } = useViewportInput();
           <img
             :src="props.portraitUrl"
             :alt="props.unit.name"
-            class="pixel-art h-full w-full object-cover transition"
-            :class="props.unit.isIllusion ? 'opacity-72 blur-[0.75px] saturate-125 brightness-110' : ''"
+            class="h-full w-full object-cover transition"
+            :class="[
+              hasCustomAvatar(props.unit.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art',
+              props.unit.isIllusion ? 'opacity-72 blur-[0.75px] saturate-125 brightness-110' : '',
+            ]"
             :style="
               props.unit.isIllusion
                 ? { filter: 'blur(0.75px) drop-shadow(0 0 6px rgba(72, 240, 255, 0.7)) hue-rotate(8deg)' }

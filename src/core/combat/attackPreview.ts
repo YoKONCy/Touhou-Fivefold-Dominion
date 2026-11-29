@@ -26,6 +26,7 @@ import {
 } from './damage';
 import {
   findBestMeleeApproachHex,
+  getThreeWingArcHexes,
   getUnitOccupiedHexes,
   getUnitReachableMap,
 } from './spatial';
@@ -201,10 +202,9 @@ export function previewAttack(
   const totalMinDmg = atkRange.minDamage * strikeCountMult;
   const totalMaxDmg = atkRange.maxDamage * strikeCountMult;
 
-  const finalMeleeDist = minHexSetDistance(
-    getFootprintHexes(finalAtkPos, attacker.footprint),
-    getUnitOccupiedHexes(defender),
-  );
+  const finalAtkHexes = getFootprintHexes(finalAtkPos, attacker.footprint);
+  const defenderHexes = getUnitOccupiedHexes(defender);
+  const finalMeleeDist = minHexSetDistance(finalAtkHexes, defenderHexes);
   const defenderMeleeReach = defender.abilities.longWeapon ? 2 : 1;
   const isLongWeaponPoke = !useRanged && finalMeleeDist > defenderMeleeReach;
 
@@ -334,6 +334,9 @@ export function previewAttack(
     rangedPenaltyTier: useRanged ? rangedCheck.penaltyTier : 'full',
     rangedMultiplier: useRanged ? rangedCheck.rangePenalty : 1,
     moveTo: hexEquals(finalAtkPos, attacker.pos) ? undefined : finalAtkPos,
+    threeWingArcHexes: !useRanged && attacker.abilities.threeHeadedAttack && !attacker.abilities.multipleAttack
+      ? getThreeWingArcHexes(state.tiles, finalAtkHexes, defenderHexes)
+      : undefined,
     movePath,
     exchangeMode,
     expectedMinDamage: totalMinDmg,

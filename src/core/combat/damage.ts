@@ -100,6 +100,11 @@ export function canUnitRetaliateThisRound(unit: BattleUnit): boolean {
   return Boolean(unit.abilities.unlimitedRetaliation) || !unit.hasRetaliatedThisRound;
 }
 
+/** 顺劈副目标伤害倍率：周身全扫为 85%，三翼裂袭为全额。 */
+export function getMeleeCleaveDamageMultiplier(unit: Pick<BattleUnit, 'abilities'>): number {
+  return unit.abilities.multipleAttack ? 0.85 : 1;
+}
+
 /** 判定单位在当前攻击模式（近战 / 远程）下是否触发二段连击（兼容近战宗师与射击宗师各自独立双打） */
 export function hasDoubleStrikeForMode(
   unit: Pick<BattleUnit, 'abilities'>,

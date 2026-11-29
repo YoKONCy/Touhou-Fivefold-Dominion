@@ -21,8 +21,9 @@ import {
   calculateDamageRange,
   clearBindingsFromSource,
   clearDuelLocksOnTarget,
+  getMeleeCleaveDamageMultiplier,
 } from './damage';
-import { findUnitAtHex, getUnitOccupiedHexes } from './spatial';
+import { findUnitAtHex, getMeleeCleaveTargets, getUnitOccupiedHexes } from './spatial';
 import { computeMoraleLuckRates } from './turnQueue';
 import type { CombatContentCatalog } from './types';
 
@@ -181,7 +182,10 @@ export function rollStrikeDamage(
       if (nextRandom(state.rng) < stunChance) {
         appliedStatus = 'stunned';
       }
-    } else if (!appliedStatus && !isRanged && attacker.abilities.agingOnHit && nextRandom(state.rng) < 0.35) {
+    } else if (
+      !appliedStatus && !isRanged && attacker.abilities.agingOnHit &&
+      (attacker.abilities.agingOnHit === 'guaranteed' || nextRandom(state.rng) < 0.35)
+    ) {
       appliedStatus = 'aged';
     } else if (!appliedStatus && attacker.abilities.weaknessOnHit) {
       appliedStatus = 'weakened';
@@ -484,52 +488,24 @@ export function resolveAreaMeleeEffects(
   if (strike.isRanged) return;
   const secondaryHits: SecondaryHitReport[] = strike.secondaryHits ?? [];
 
-  if (attacker.abilities.multipleAttack) {
-    const atkHexes = getUnitOccupiedHexes(attacker);
-    for (const candidate of Object.values(state.units)) {
-      if (candidate.status !== 'alive' || candidate.side === attacker.side || candidate.id === primaryTarget.id) {
-        continue;
-      }
-      if (minHexSetDistance(atkHexes, getUnitOccupiedHexes(candidate)) <= 1) {
-        const sub = rollStrikeDamage(state, attacker, candidate, false, false, 1, 'clear', 1, catalog, chargeSteps, 0.85);
-        const kills = sub.blocked ? 0 : applyDamageToUnit(state, candidate, sub.damage, catalog, events, true, 'physical');
-        secondaryHits.push({
-          targetId: candidate.id,
-          damage: sub.damage,
-          kills,
-          kind: 'cleave',
-          blocked: sub.blocked,
-        });
-        if (!sub.blocked) {
-          handlePostKillRewards(state, attacker, candidate, kills);
-          resolveFireShield(state, attacker, candidate, { ...sub, secondaryHits }, catalog, events);
-        }
-      }
-    }
-  }
-
-  if (attacker.abilities.threeHeadedAttack && !attacker.abilities.multipleAttack) {
-    const atkHexes = getUnitOccupiedHexes(attacker);
-    const tgtHexes = getUnitOccupiedHexes(primaryTarget);
-    for (const candidate of Object.values(state.units)) {
-      if (candidate.status !== 'alive' || candidate.side === attacker.side || candidate.id === primaryTarget.id) {
-        continue;
-      }
-      const candHexes = getUnitOccupiedHexes(candidate);
-      if (minHexSetDistance(atkHexes, candHexes) <= 1 && minHexSetDistance(tgtHexes, candHexes) <= 1) {
-        const sub = rollStrikeDamage(state, attacker, candidate, false, false, 1, 'clear', 1, catalog, chargeSteps, 0.85);
-        const kills = sub.blocked ? 0 : applyDamageToUnit(state, candidate, sub.damage, catalog, events, true, 'physical');
-        secondaryHits.push({
-          targetId: candidate.id,
-          damage: sub.damage,
-          kills,
-          kind: 'cleave',
-          blocked: sub.blocked,
-        });
-        if (!sub.blocked) {
-          handlePostKillRewards(state, attacker, candidate, kills);
-          resolveFireShield(state, attacker, candidate, { ...sub, secondaryHits }, catalog, events);
-        }
+  if (attacker.abilities.multipleAttack || attacker.abilities.threeHeadedAttack) {
+    const targets = getMeleeCleaveTargets(state, attacker, getUnitOccupiedHexes(attacker), primaryTarget);
+    const damageMultiplier = getMeleeCleaveDamageMultiplier(attacker);
+    for (const candidate of targets) {
+      // 更早受击的单位可能已将伤害转移给当前副目标。
+      if (candidate.status !== 'alive') continue;
+      const sub = rollStrikeDamage(state, attacker, candidate, false, false, 1, 'clear', 1, catalog, chargeSteps, damageMultiplier);
+      const kills = sub.blocked ? 0 : applyDamageToUnit(state, candidate, sub.damage, catalog, events, true, 'physical');
+      secondaryHits.push({
+        targetId: candidate.id,
+        damage: sub.damage,
+        kills,
+        kind: 'cleave',
+        blocked: sub.blocked,
+      });
+      if (!sub.blocked) {
+        handlePostKillRewards(state, attacker, candidate, kills);
+        resolveFireShield(state, attacker, candidate, { ...sub, secondaryHits }, catalog, events);
       }
     }
   }

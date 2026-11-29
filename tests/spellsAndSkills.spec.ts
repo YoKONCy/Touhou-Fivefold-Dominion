@@ -594,7 +594,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     const phoenixSpot = offsetToAxial(3, 8);
     const phRes = castAsReimu({ spellId: 'nature_summon_phoenix', targetHex: phoenixSpot });
     expect(phRes.ok, phRes.error).toBe(true);
-    const phoenix = Object.values(state.units).find((u) => u.defId === 'summon_phoenix');
+    const phoenix = Object.values(state.units).find((u) => u.defId === 'nature_phoenix' && u.summonKind === 'summoned');
     expect(phoenix).toBeDefined();
     expect(phoenix!.abilities.flying).toBe(true);
 

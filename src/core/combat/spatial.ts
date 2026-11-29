@@ -5,7 +5,9 @@
 import { isSpecialNonLivingUnit } from '../creatureTypes';
 import {
   computeReachableHexes,
+  findClosestHexPair,
   getFootprintHexes,
+  HEX_DIRECTIONS,
   hexEquals,
   hexKey,
   minHexSetDistance,
@@ -37,6 +39,46 @@ export function buildTileMap(state: BattleState): Map<string, HexTile> {
 /** 获取单个单位当前占据的全部六边形坐标 */
 export function getUnitOccupiedHexes(unit: BattleUnit): HexCoord[] {
   return getFootprintHexes(unit.pos, unit.footprint);
+}
+
+/** 从双方最近的接触格向前扫出扁弧，近排 3 格、外沿 5 格。 */
+export function getThreeWingArcHexes(
+  tiles: BattleState['tiles'],
+  attackerHexes: readonly HexCoord[],
+  targetHexes: readonly HexCoord[],
+): HexCoord[] {
+  const { fromHex, toHex } = findClosestHexPair(attackerHexes, targetHexes);
+  const facing = HEX_DIRECTIONS.findIndex(d => fromHex.q + d.q === toHex.q && fromHex.r + d.r === toHex.r);
+  if (facing < 0) return [];
+
+  const forward = HEX_DIRECTIONS[facing];
+  const left = HEX_DIRECTIONS[(facing + 1) % 6];
+  const right = HEX_DIRECTIONS[(facing + 5) % 6];
+  const step = (hex: HexCoord, dir: HexCoord) => ({ q: hex.q + dir.q, r: hex.r + dir.r });
+  const leftWing = step(fromHex, left);
+  const rightWing = step(fromHex, right);
+  return [
+    leftWing, toHex, rightWing,
+    step(leftWing, left), step(toHex, left), step(toHex, forward), step(toHex, right), step(rightWing, right),
+  ].filter(h => tiles[hexKey(h)] && !attackerHexes.some(a => hexEquals(a, h)));
+}
+
+/** 按单位筛选顺劈副目标，多格敌军只计一次。 */
+export function getMeleeCleaveTargets(
+  state: BattleState,
+  attacker: BattleUnit,
+  attackerHexes: readonly HexCoord[],
+  primaryTarget: BattleUnit,
+): BattleUnit[] {
+  if (!attacker.abilities.multipleAttack && !attacker.abilities.threeHeadedAttack) return [];
+  const arc = attacker.abilities.multipleAttack
+    ? null
+    : new Set(getThreeWingArcHexes(state.tiles, attackerHexes, getUnitOccupiedHexes(primaryTarget)).map(hexKey));
+  return Object.values(state.units).filter(unit => {
+    if (unit.status !== 'alive' || unit.side === attacker.side || unit.id === primaryTarget.id) return false;
+    const occupied = getUnitOccupiedHexes(unit);
+    return arc ? occupied.some(h => arc.has(hexKey(h))) : minHexSetDistance(attackerHexes, occupied) <= 1;
+  });
 }
 
 /** 计算两支单位所有占据格之间的最小六边形距离 */

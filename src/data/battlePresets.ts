@@ -28,11 +28,13 @@ import {
   SPELL_CARDS,
   SPELLS,
 } from './definitions';
+import { LEGACY_NATURE_SUMMON_IDS } from './spells/summonTemplates';
 
 export const TOUHOU_CATALOG: CombatContentCatalog = {
   ...GAME_DATA_REGISTRY,
   heroes: HERO_DEFINITIONS,
   creatures: CREATURE_DEFINITIONS,
+  creatureIdAliases: LEGACY_NATURE_SUMMON_IDS,
   spells: SPELLS,
   spellCards: SPELL_CARDS,
   potions: POTIONS,

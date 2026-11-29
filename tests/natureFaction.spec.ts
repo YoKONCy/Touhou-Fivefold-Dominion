@@ -1,5 +1,5 @@
 /**
- * 翠岚灵境 · 自然派系（茨木华扇 + 8 城镇兵种 + 16 召唤模板）全机制与编队单元测试
+ * 翠岚灵境 · 自然派系（茨木华扇与 16 种可召请生物）全机制与编队单元测试
  */
 import { describe, expect, it } from 'vitest';
 import { chooseTacticalAiCommand } from '@ai/tacticalAi';
@@ -11,7 +11,7 @@ import {
   getUnitReachableMap,
   previewAttack,
 } from '@core/combatEngine';
-import { hexKey } from '@core/hex';
+import { hexKey, offsetToAxial } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
 import {
   createReimuVsMarisaBattle,
@@ -19,10 +19,65 @@ import {
   TOUHOU_CATALOG,
 } from '@data/battlePresets';
 import { buildShrineNightBattleMap } from '@data/definitions';
+import { H4_SUMMON_TEMPLATES } from '@data/h4Spells';
 import { getVoxelSpriteSpecForAudit } from '@renderer/sprites/voxel/baker';
+import { castSpellAsUnit, flattenAllMapTiles } from './helpers/testUtils';
+
+const townSummons = [
+  ['nature_sprite', 'summon_sprite'],
+  ['nature_white_wolf', 'summon_wolf'],
+  ['nature_wind_ranger', 'summon_elf'],
+  ['nature_tiger_spirit', 'summon_white_tiger'],
+  ['nature_sky_eagle', 'summon_griffin'],
+  ['nature_bai_ze', 'summon_unicorn'],
+  ['nature_faerie_spirit', 'summon_faerie_dragon'],
+  ['nature_phoenix', 'summon_phoenix'],
+] as const;
 
 describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召唤生物）', () => {
-  it('应完整注册阵营元数据、茨木华扇、8 城镇兵种、16 召唤模板及全部 17 款 HD 像素精灵蓝图', () => {
+  it.each(townSummons)('%s 的旧编队与召请应使用同一兵种，再次召请应补充召唤队', (townId, oldId) => {
+    const { creatures, spells } = TOUHOU_CATALOG;
+    const spell = spells[`nature_${oldId}`];
+    expect(spell.summonTemplateId).toBe(townId);
+    expect(creatures[oldId]).toBeUndefined();
+    expect(H4_SUMMON_TEMPLATES[oldId]).toBe(creatures[townId]);
+
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 1);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [
+        { kind: 'hero', defId: 'hero_kasen', col: 4, row: 10 },
+        { kind: 'creature', defId: oldId, count: 3, col: 3, row: 7 },
+      ],
+      rightSlots: [{ kind: 'creature', defId: 'kedama', count: 20, col: 16, row: 10 }],
+      controllers: { left: 'human', right: 'human' },
+    }, TOUHOU_CATALOG);
+    const caster = Object.values(state.units).find(u => u.kind === 'hero')!;
+    const townUnit = Object.values(state.units).find(u => u.defId === townId)!;
+    const cast = () => castSpellAsUnit(state, caster, {
+      spellId: spell.id, targetHex: offsetToAxial(7, 10),
+    }, { ensureKnown: true });
+    const summoned = () => Object.values(state.units).filter(u => u.summonKind === 'summoned');
+
+    const first = cast();
+    expect(first.ok, first.error).toBe(true);
+    expect(summoned()).toHaveLength(1);
+    const stack = summoned()[0];
+    expect(stack.defId).toBe(townId);
+    expect(stack.baseStats).toEqual(townUnit.baseStats);
+    expect(stack.abilities).toEqual(townUnit.abilities);
+    expect(stack.knownSpellIds).toEqual(townUnit.knownSpellIds);
+
+    const count = stack.count;
+    const second = cast();
+    expect(second.ok, second.error).toBe(true);
+    expect(summoned().map(unit => unit.id)).toEqual([stack.id]);
+    expect(stack.count).toBe(count * 2);
+    expect(townUnit.count).toBe(3);
+  });
+
+  it('应完整注册阵营元数据、茨木华扇、16 种可召请生物及全部 17 款 HD 像素精灵蓝图', () => {
     expect(PLAYABLE_FACTION_META.nature.name).toBe('翠岚灵境');
     expect(PLAYABLE_FACTION_META.nature.heroName).toBe('茨木华扇');
 
@@ -34,17 +89,7 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     expect(kasen.signatureSpellCardId).toBe('kasen_dragon_roar');
     expect(TOUHOU_CATALOG.spellCards.kasen_dragon_roar).toBeDefined();
 
-    const expectedTownIds = [
-      'nature_sprite',
-      'nature_white_wolf',
-      'nature_tiger_spirit',
-      'nature_wind_ranger',
-      'nature_sky_eagle',
-      'nature_bai_ze',
-      'nature_phoenix',
-      'nature_faerie_spirit',
-    ];
-    for (const id of expectedTownIds) {
+    for (const [id] of townSummons) {
       const def = TOUHOU_CATALOG.creatures[id];
       expect(def, `缺少自然城镇兵种 ${id}`).toBeDefined();
       expect(def.alignment).toBe('nature');
@@ -64,22 +109,6 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     expect(Boolean(TOUHOU_CATALOG.creatures.nature_phoenix.abilities.firstStrike)).toBe(false);
     expect(TOUHOU_CATALOG.creatures.nature_faerie_spirit.abilities.magicMirror).toBe(true);
 
-    // 校验自然 8 城镇兵种与对应召唤模板的同步数值平衡调整
-    for (const [townId, sumId] of [
-      ['nature_sprite', 'summon_sprite'],
-      ['nature_white_wolf', 'summon_wolf'],
-      ['nature_tiger_spirit', 'summon_white_tiger'],
-      ['nature_wind_ranger', 'summon_elf'],
-      ['nature_sky_eagle', 'summon_griffin'],
-      ['nature_bai_ze', 'summon_unicorn'],
-      ['nature_phoenix', 'summon_phoenix'],
-      ['nature_faerie_spirit', 'summon_faerie_dragon'],
-    ] as const) {
-      expect(TOUHOU_CATALOG.creatures[sumId].baseStats).toEqual(TOUHOU_CATALOG.creatures[townId].baseStats);
-      expect(Boolean(TOUHOU_CATALOG.creatures[sumId].abilities.firstStrike)).toBe(
-        Boolean(TOUHOU_CATALOG.creatures[townId].abilities.firstStrike),
-      );
-    }
     expect(TOUHOU_CATALOG.creatures.nature_white_wolf.baseStats.attack).toBe(10);
     expect(TOUHOU_CATALOG.creatures.nature_sprite.baseStats).toMatchObject({
       maxHp: 13,
@@ -88,7 +117,7 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
       speed: 11,
       grazeChance: 0.3,
     });
-    expect(TOUHOU_CATALOG.creatures.nature_wind_ranger.baseStats.maxHp).toBe(29);
+    expect(TOUHOU_CATALOG.creatures.nature_wind_ranger.baseStats).toMatchObject({ maxHp: 29, range: 15 });
     expect(TOUHOU_CATALOG.creatures.nature_tiger_spirit.baseStats).toMatchObject({
       maxHp: 41,
       defense: 14,
@@ -113,7 +142,9 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     });
     expect(TOUHOU_CATALOG.creatures.nature_faerie_spirit.baseStats).toMatchObject({
       attack: 18,
-      magicResistance: 0.1,
+      minDamage: 14,
+      maxDamage: 19,
+      magicResistance: 0.2,
       speed: 10,
       maxMana: 38,
     });
@@ -125,14 +156,15 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
       'chaos_chain_lightning',
     ]);
 
-    // 校验 16 召唤模板命名、大天狗螳螂规格、四大元素、荆棘妖花与独立 HD 蓝图
+    // 校验专属召唤生物的命名、属性与蓝图
     expect(TOUHOU_CATALOG.creatures.summon_leprechaun.name).toBe('座敷童子');
     expect(TOUHOU_CATALOG.creatures.summon_satyr.name).toBe('溪谷河童');
     expect(TOUHOU_CATALOG.creatures.summon_waspwort.name).toBe('荆棘妖花');
     expect(TOUHOU_CATALOG.creatures.summon_waspwort.baseStats).toMatchObject({
       defense: 17,
-      minDamage: 15,
-      maxDamage: 21,
+      minDamage: 17,
+      maxDamage: 23,
+      range: 15,
       maxHp: 65,
       speed: 1,
     });
@@ -174,10 +206,12 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     expect(TOUHOU_CATALOG.creatures.summon_water_elemental.name).toBe('沧澜水灵');
     expect(Boolean(TOUHOU_CATALOG.creatures.summon_water_elemental.abilities.ranged)).toBe(false);
     expect(TOUHOU_CATALOG.creatures.summon_water_elemental.baseStats).toMatchObject({
-      attack: 12,
+      attack: 11,
       defense: 15,
+      minDamage: 9,
+      maxDamage: 11,
       maxHp: 55,
-      speed: 4,
+      speed: 6,
       spellPower: 7,
       maxMana: 26,
     });
@@ -189,12 +223,12 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     ]);
     expect(TOUHOU_CATALOG.creatures.summon_earth_elemental.name).toBe('磐岳岩灵');
     expect(TOUHOU_CATALOG.creatures.summon_earth_elemental.baseStats).toMatchObject({
-      attack: 19,
+      attack: 20,
       defense: 23,
       minDamage: 16,
       maxDamage: 22,
-      maxHp: 95,
-      speed: 2,
+      maxHp: 105,
+      speed: 3,
       magicResistance: 0.5,
     });
 
@@ -435,7 +469,7 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     }
     expect(blindedTriggered).toBe(true);
 
-    // 4. 风神游侠远程射击：穿障（障碍不降级），但不带精准（超 8 格后应出现距离衰减 1/2）
+    // 4. 风神游侠穿障射击在 15 格内为全伤，16 格开始减半。
     const { state: sRanger } = createBattleState(
       {
         battleId: 'test_wind_ranger_range',
@@ -444,13 +478,17 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
         mapHeight: map.height,
         tiles: map.tiles,
         leftSlots: [{ kind: 'creature', defId: 'nature_wind_ranger', count: 10, col: 2, row: 10 }],
-        rightSlots: [{ kind: 'creature', defId: 'kedama', count: 20, col: 14, row: 10 }],
+        rightSlots: [{ kind: 'creature', defId: 'kedama', count: 20, col: 17, row: 10 }],
         controllers: { left: 'human', right: 'human' },
       },
       TOUHOU_CATALOG,
     );
     const ranger = Object.values(sRanger.units).find((u) => u.defId === 'nature_wind_ranger')!;
     const farKedama = Object.values(sRanger.units).find((u) => u.defId === 'kedama')!;
+    expect(checkRangedCapability(sRanger, ranger, farKedama, TOUHOU_CATALOG)).toMatchObject({
+      canRanged: true, distance: 15, penaltyTier: 'full', rangePenalty: 1,
+    });
+    farKedama.pos = offsetToAxial(18, 10);
     const rangedCap = checkRangedCapability(sRanger, ranger, farKedama, TOUHOU_CATALOG);
     expect(rangedCap.canRanged).toBe(true);
     expect(rangedCap.penaltyTier).toBe('half');

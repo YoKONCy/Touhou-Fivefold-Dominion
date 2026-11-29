@@ -17,6 +17,8 @@ import type {
 export interface CombatContentCatalog extends GameDataRegistry {
   heroes: Record<string, HeroDefinition>;
   creatures: Record<string, CreatureDefinition>;
+  /** 旧编队使用的兵种编号到正式编号的映射。 */
+  creatureIdAliases?: Readonly<Record<string, string>>;
   spells: Record<string, SpellDef>;
   spellCards: Record<string, SpellCardDef>;
   potions: Record<string, PotionDef>;

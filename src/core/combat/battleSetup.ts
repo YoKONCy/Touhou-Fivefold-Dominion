@@ -175,7 +175,7 @@ export function createBattleState(
         if (!def) throw new Error(`未找到英雄定义: ${slot.defId}`);
         units[id] = createHeroUnit(id, side, def, pos, catalog);
       } else {
-        const def = catalog.creatures[slot.defId];
+        const def = catalog.creatures[catalog.creatureIdAliases?.[slot.defId] ?? slot.defId];
         if (!def) throw new Error(`未找到兵种定义: ${slot.defId}`);
         units[id] = createCreatureUnit(id, side, def, Math.max(1, slot.count ?? 1), pos);
       }

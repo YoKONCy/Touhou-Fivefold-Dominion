@@ -71,16 +71,6 @@ const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
     impactPalette: 'reimu_crimson',
     impactLight: 1.42,
   },
-  summon_elf: {
-    kind: 'arrow',
-    primaryColor: 0x7dff9e,
-    accentColor: 0xfff0a6,
-    arcHeight: 7,
-    duration: 0.18,
-    impactFx: 'thrust',
-    impactPalette: 'nature_emerald',
-    impactLight: 1.4,
-  },
   nature_wind_ranger: {
     kind: 'arrow',
     primaryColor: 0x6ef5a8,
@@ -347,7 +337,7 @@ const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
     impactPalette: 'thunder_violet',
     impactLight: 1.62,
   },
-  summon_faerie_dragon: {
+  nature_faerie_spirit: {
     kind: 'magic_wave',
     primaryColor: 0xd978ff,
     accentColor: 0x8cf5c4,

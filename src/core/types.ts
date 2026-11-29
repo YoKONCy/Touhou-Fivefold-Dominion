@@ -111,8 +111,8 @@ export interface UnitAbilities {
   skeletal?: boolean;             // 骸骨体质（承受远程打击时有效防御 +100%）
   insubstantial?: boolean;        // 虚无体质（承受近战与远程物理打击时有效防御 +100%）
   manaLeech?: boolean;            // 魔力吸取（每回合行动前自动从敌方施法者窃取灵力并输送给己方施法者）
-  agingOnHit?: boolean;           // 衰老触碰（近战命中概率施加衰老：攻 -25%、防 -20%、速/先 -50%）
-  threeHeadedAttack?: boolean;    // 三翼裂袭（主动近战同时横扫与自身和主目标共同相邻的左右侧敌军）
+  agingOnHit?: boolean | 'guaranteed'; // 衰老触碰（普通为 35%，怨灵必定触发）
+  threeHeadedAttack?: boolean;    // 三翼裂袭（主动近战横扫前方扁弧，近排 3 格、外沿 5 格）
   lifeDraining?: boolean;         // 吸血复苏（近战伤害的 50% 转化为自身治疗并复活同堆叠阵亡兵力）
   poisonAttack?: boolean;         // 剧毒喷射（远程或近战命中活体目标时附加持续剧毒流血）
   weaknessOnHit?: boolean;        // 虚弱攻击（远程或近战命中活体非魔免目标时必定施加 4 回合虚弱：伤害 -25%）
@@ -1031,6 +1031,8 @@ export interface AttackPreview {
   /** 远程衰减倍率（1 / 0.5 / 0.25 / 0.125） */
   rangedMultiplier: number;
   moveTo?: HexCoord;
+  /** 从实际近战落脚点出手时，三翼裂袭覆盖的战场格。 */
+  threeWingArcHexes?: HexCoord[];
   movePath?: HexCoord[];
   exchangeMode: 'simultaneous' | 'attacker_first' | 'defender_first' | 'one_way';
   expectedMinDamage: number;

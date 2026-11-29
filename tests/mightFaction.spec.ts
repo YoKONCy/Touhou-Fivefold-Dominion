@@ -80,7 +80,7 @@ describe('武艺旧都 · 力量阵营 8 兵种与星熊勇仪基础规格', () 
     expect(MIGHT_CREATURES.might_roaming_hound.baseStats.grazeChance).toBeCloseTo(0.25, 4);
     expect(MIGHT_CREATURES.might_mountain_thrower.baseStats.minDamage).toBe(17);
     expect(MIGHT_CREATURES.might_mountain_thrower.baseStats.maxDamage).toBe(23);
-    expect(MIGHT_CREATURES.might_mountain_thrower.baseStats.range).toBe(10);
+    expect(MIGHT_CREATURES.might_mountain_thrower.baseStats.range).toBe(12);
     expect(MIGHT_CREATURES.might_red_priest.baseStats.attack).toBe(21);
     expect(MIGHT_CREATURES.might_red_priest.baseStats.magicResistance).toBeCloseTo(0.3, 4);
     expect(MIGHT_CREATURES.might_lava_behemoth.baseStats.defense).toBe(26);
@@ -329,7 +329,7 @@ describe('掷山大力鬼「完全 2 环 AOE 投岩」与超射程瞄空避友',
     expect(state.physicalDamageTakenThisRound?.right ?? 0).toBeGreaterThan(0);
     expect(state.physicalDamageTakenThisRound?.left ?? 0).toBeGreaterThan(0);
 
-    // 超射程（>10 格，如距离 13 格）依然可选敌人附近空地作为落点，按常规距离衰减 1/2 命中 2 环内敌军
+    // 超过 12 格射程仍可瞄准敌军附近空地，距离 13 格时伤害减半。
     const { state: longState } = createBattleState(
       {
         mapWidth: 18,
@@ -344,7 +344,7 @@ describe('掷山大力鬼「完全 2 环 AOE 投岩」与超射程瞄空避友',
     );
     const longThrower = Object.values(longState.units).find((u) => u.defId === 'might_mountain_thrower')!;
     const farKedama = Object.values(longState.units).find((u) => u.defId === 'kedama')!;
-    const farEmptyNearEnemy = offsetToAxial(14, 4); // 距 2×2 大力鬼右侧边缘 13 格（超射程 10），距敌军 2 格（2 环边界内）
+    const farEmptyNearEnemy = offsetToAxial(14, 4); // 距大力鬼边缘 13 格，距敌军 2 格。
     const farPrev = previewAreaRangedAttack(longState, longThrower.id, farEmptyNearEnemy, TOUHOU_CATALOG);
     expect(farPrev.valid).toBe(true);
     expect(farPrev.rangedPenaltyTier).toBe('half');

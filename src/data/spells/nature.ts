@@ -34,13 +34,13 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   nature_summon_sprite: {
     id: 'nature_summon_sprite', name: '召请·小妖精', spellCardPrefix: '妖符', enName: 'Summon Sprite',
     alignment: 'nature', level: 1, manaCost: 2, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_sprite', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_sprite', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
     description: '自然 1 级式神召请：在指定空地召请一队「小妖精」（飞行、不受反击）！',
   },
   nature_summon_wolf: {
     id: 'nature_summon_wolf', name: '召请·白狼哨', spellCardPrefix: '兽符', enName: 'Summon Wolf',
     alignment: 'nature', level: 1, manaCost: 2, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_wolf', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_white_wolf', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
     description: '自然 1 级式神召请：在指定空地召请一队「白狼哨」（双重攻击连咬）！',
   },
   nature_summon_leprechaun: {
@@ -84,7 +84,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   nature_summon_elf: {
     id: 'nature_summon_elf', name: '召请·风神游侠', spellCardPrefix: '弓符', enName: 'Summon Elf',
     alignment: 'nature', level: 2, manaCost: 3, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_elf', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_wind_ranger', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
     description: '自然 2 级式神召请：在指定空地召请一队「风神游侠」（远程双重连射、无视障碍物）！',
   },
   nature_summon_satyr: {
@@ -96,7 +96,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   nature_summon_white_tiger: {
     id: 'nature_summon_white_tiger', name: '召请·虎灵兽', spellCardPrefix: '虎符', enName: 'Summon White Tiger',
     alignment: 'nature', level: 2, manaCost: 3, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_white_tiger', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_tiger_spirit', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
     description: '自然 2 级式神召请：在指定空地召请一队「虎灵兽」（先攻扑杀）！',
   },
   nature_wasp_swarm: {
@@ -169,13 +169,13 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   nature_summon_griffin: {
     id: 'nature_summon_griffin', name: '召请·苍岚天鹰', spellCardPrefix: '天鹰', enName: 'Summon Griffin',
     alignment: 'nature', level: 4, manaCost: 8, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_griffin', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_sky_eagle', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
     description: '自然 4 级式神召请：在指定空地召请飞行且「无限反击」的「苍岚天鹰」！',
   },
   nature_summon_unicorn: {
     id: 'nature_summon_unicorn', name: '召请·圣林白泽', spellCardPrefix: '圣兽', enName: 'Summon Unicorn',
     alignment: 'nature', level: 4, manaCost: 8, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_unicorn', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_bai_ze', vfxKey: 'holy_heal', specialEffect: 'summon_creature',
     description: '自然 4 级式神召请：在指定空地召请 25% 魔抗带圣光致盲的瑞兽「圣林白泽」！',
   },
   nature_summon_waspwort: {
@@ -193,7 +193,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   nature_summon_faerie_dragon: {
     id: 'nature_summon_faerie_dragon', name: '召请·道法灵仙', spellCardPrefix: '仙符', enName: 'Summon Faerie Dragon',
     alignment: 'nature', level: 5, manaCost: 12, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_faerie_dragon', vfxKey: 'mana_burst', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_faerie_spirit', vfxKey: 'mana_burst', specialEffect: 'summon_creature',
     description: '自然 5 级终极召请：召请飞行、天生魔镜并掌握妖精龙五系术式的「道法灵仙」降临战阵！',
   },
   nature_summon_mantis: {
@@ -205,7 +205,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   nature_summon_phoenix: {
     id: 'nature_summon_phoenix', name: '召请·炽焰不死鸟', spellCardPrefix: '不死', enName: 'Summon Phoenix',
     alignment: 'nature', level: 5, manaCost: 12, targetType: 'hex_empty', range: 12, ignoreLos: true,
-    summonTemplateId: 'summon_phoenix', vfxKey: 'star_burst', specialEffect: 'summon_creature',
+    summonTemplateId: 'nature_phoenix', vfxKey: 'star_burst', specialEffect: 'summon_creature',
     description: '自然 5 级终极召请：召请极速飞行、三格全额穿透火息、火抗且可浴火重生的「炽焰不死鸟」降临战阵！',
   },
 };

@@ -19,7 +19,9 @@ import {
   STONE_GAZE_TRIGGER_CHANCE,
 } from '@core/combatEngine';
 import { isDarkMagicVulnerable } from '@core/creatureTypes';
-import { hexDistance, hexKey, offsetToAxial } from '@core/hex';
+import { calculateDamageRange } from '@core/combat/damage';
+import { getThreeWingArcHexes } from '@core/combat/spatial';
+import { hexDistance, hexKey, offsetToAxial, type HexCoord } from '@core/hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance, isStealthDeepened } from '@core/modifiers';
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
 import { buildShrineNightBattleMap } from '@data/definitions';
@@ -930,6 +932,78 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(rabbit.abilities.firstStrike).toBe(false);
   });
 
+  it('三翼裂袭的近三远五格弧面可旋转六向，并裁去战场外格子', () => {
+    const { tiles } = buildShrineNightBattleMap();
+    const front = offsetToAxial(10, 10);
+    let offsets: HexCoord[] = [
+      { q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: 1 },
+      { q: 2, r: -2 }, { q: 2, r: -1 }, { q: 2, r: 0 }, { q: 1, r: 1 }, { q: 0, r: 2 },
+    ];
+    for (let turn = 0; turn < 6; turn++) {
+      const expected = offsets.map(h => ({ q: front.q + h.q, r: front.r + h.r }));
+      const direction = offsets[0];
+      const bodyExtendsLeft = 2 * direction.q + direction.r > 0;
+      const otherFoot = { q: front.q + (bodyExtendsLeft ? -1 : 1), r: front.r };
+      const arc = getThreeWingArcHexes(tiles, [otherFoot, front], [expected[0]]);
+      expect(arc.map(hexKey).sort()).toEqual(expected.map(hexKey).sort());
+      offsets = offsets.map(({ q, r }) => ({ q: q + r, r: -q }));
+    }
+
+    const target = { q: front.q + 1, r: front.r };
+    const edgeTiles = { [hexKey(front)]: tiles[hexKey(front)], [hexKey(target)]: tiles[hexKey(target)] };
+    expect(getThreeWingArcHexes(edgeTiles, [front], [target])).toEqual([target]);
+  });
+
+  it('三翼裂袭从实际落脚点对每个副目标造成一次全额近战伤害', () => {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 1);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [
+        { kind: 'creature', defId: 'hell_raven', count: 6, col: 4, row: 10 },
+        { kind: 'creature', defId: 'koakuma_imp', count: 6, col: 10, row: 11 },
+      ],
+      rightSlots: [
+        { kind: 'creature', defId: 'kedama', count: 1, col: 11, row: 10 },
+        { kind: 'creature', defId: 'broom_caster', count: 20, col: 12, row: 10 },
+        { kind: 'creature', defId: 'ofuda_archer', count: 20, col: 11, row: 8 },
+        { kind: 'creature', defId: 'bone_dragon', count: 2, col: 11, row: 11 },
+        { kind: 'creature', defId: 'exorcist_blade', count: 5, col: 13, row: 10 },
+        { kind: 'creature', defId: 'corpse_husk', count: 5, col: 8, row: 10 },
+      ],
+      controllers: { left: 'human', right: 'human' },
+    }, TOUHOU_CATALOG);
+    const units = Object.values(state.units);
+    const raven = units.find(u => u.defId === 'hell_raven')!;
+    const primary = units.find(u => u.defId === 'kedama')!;
+    const landing = offsetToAxial(9, 10);
+    raven.baseStats.maxDamage = raven.baseStats.minDamage;
+    for (const unit of units) unit.baseStats.luck = 0;
+    state.activeUnitId = raven.id;
+    const preview = previewAttack(state, raven.id, primary.id, TOUHOU_CATALOG, landing);
+    expect(preview.moveTo).toEqual(landing);
+    const arc = new Set(preview.threeWingArcHexes?.map(hexKey));
+    const predicted = units.filter(u => u.side !== raven.side && u !== primary &&
+      getUnitOccupiedHexes(u).some(h => arc.has(hexKey(h))));
+    expect(predicted.map(u => u.defId).sort()).toEqual(['bone_dragon', 'broom_caster', 'ofuda_archer']);
+    const fullDamage = new Map(predicted.map(target => {
+      const range = calculateDamageRange(state, raven, target, landing, false, 1, 1, TOUHOU_CATALOG);
+      expect(range.minDamage).toBe(range.maxDamage);
+      return [target.id, range.minDamage] as const;
+    }));
+    const result = dispatchCombatCommand(state, {
+      type: 'ATTACK', unitId: raven.id, targetId: primary.id, moveTo: landing,
+    }, TOUHOU_CATALOG);
+    expect(result.ok, result.error).toBe(true);
+    const exchange = result.events.find(e => e.type === 'COMBAT_EXCHANGE');
+    const hits = exchange?.attackerStrike?.secondaryHits ?? [];
+    expect(hits.map(hit => hit.targetId).sort()).toEqual(predicted.map(u => u.id).sort());
+    for (const hit of hits) {
+      expect(hit.kind).toBe('cleave');
+      expect(hit.damage).toBe(fullDamage.get(hit.targetId));
+    }
+  });
+
   it('幽冥公馆·死亡系全 8 兵种 + 深渊冰魔 + 蕾米莉亚：暗系归属、全图瞬移、吸蓝诅咒、冰魔召唤、三翼裂袭与四阵营满编收敛', () => {
     // 1. 核验死亡系 8 城镇兵种 + 深渊冰魔的精确暗系/体型/特技归属
     expect(TOUHOU_CATALOG.heroes.hero_remilia.alignment).toBe('death');
@@ -947,7 +1021,7 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
 
     expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.undead).toBe(true);
     expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.insubstantial).toBe(true);
-    expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.agingOnHit).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.agingOnHit).toBe('guaranteed');
     expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.darkNature).toBeFalsy();
 
     expect(TOUHOU_CATALOG.creatures.hell_raven.footprint).toBe('2x1');
@@ -1122,8 +1196,8 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(TOUHOU_CATALOG.creatures.crimson_star_dragon.baseStats.attack).toBe(36);
     expect(TOUHOU_CATALOG.creatures.crimson_star_dragon.baseStats.speed).toBe(11);
     expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.defense).toBe(26);
-    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.minDamage).toBe(32);
-    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.maxDamage).toBe(49);
+    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.minDamage).toBe(34);
+    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.maxDamage).toBe(51);
     expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.magicResistance).toBeCloseTo(0.35, 4);
     expect(TOUHOU_CATALOG.creatures.bone_dragon.baseStats.maxHp).toBe(275);
     expect(TOUHOU_CATALOG.creatures.abyss_gap_devil.baseStats.maxHp).toBe(215);
@@ -1161,10 +1235,8 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
       arcane_colossus: 0.35,
       might_red_priest: 0.3,
       nature_bai_ze: 0.25,
-      nature_faerie_spirit: 0.1,
-      summon_unicorn: 0.25,
+      nature_faerie_spirit: 0.2,
       summon_earth_elemental: 0.5,
-      summon_faerie_dragon: 0.1,
     };
 
     for (const [id, def] of Object.entries(TOUHOU_CATALOG.creatures)) {

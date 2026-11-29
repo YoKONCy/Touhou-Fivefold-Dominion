@@ -21,7 +21,7 @@ export const RESERVE_CREATURES: Record<string, CreatureDefinition> = {
       maxHp: 22,
       speed: 6,
       initiative: 11,
-      range: 7,
+      range: 9,
       ammo: 12,
       morale: 1,
       luck: 2,

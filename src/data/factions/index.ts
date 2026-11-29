@@ -3,7 +3,7 @@
  */
 
 import type { CreatureDefinition } from '@core/types';
-import { H4_SUMMON_TEMPLATES } from '../spells/summonTemplates';
+import { NATURE_SUMMON_ONLY_CREATURES } from '../spells/summonTemplates';
 import { CHAOS_CREATURES } from './chaos/creatures';
 import { DEATH_CREATURES } from './death/creatures';
 import { LIFE_CREATURES } from './life/creatures';
@@ -24,7 +24,7 @@ export { ORDER_CREATURES } from './order/creatures';
 export const CREATURE_DEFINITIONS: Record<string, CreatureDefinition> = {
   ...LIFE_CREATURES,
   ...CHAOS_CREATURES,
-  ...H4_SUMMON_TEMPLATES,
+  ...NATURE_SUMMON_ONLY_CREATURES,
   ...ORDER_CREATURES,
   ...DEATH_CREATURES,
   ...MIGHT_CREATURES,

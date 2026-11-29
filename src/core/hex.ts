@@ -86,6 +86,27 @@ export function hexDistance(a: HexCoord, b: HexCoord): number {
   return (Math.abs(dq) + Math.abs(dr) + Math.abs(ds)) / 2;
 }
 
+/** 获取两组六边形间距离最近的一对起止格 */
+export function findClosestHexPair(
+  fromHexes: readonly HexCoord[],
+  toHexes: readonly HexCoord[],
+): { fromHex: HexCoord; toHex: HexCoord } {
+  let bestFrom = fromHexes[0] ?? { q: 0, r: 0 };
+  let bestTo = toHexes[0] ?? { q: 0, r: 0 };
+  let bestDist = Infinity;
+  for (const a of fromHexes) {
+    for (const b of toHexes) {
+      const d = hexDistance(a, b);
+      if (d < bestDist) {
+        bestDist = d;
+        bestFrom = a;
+        bestTo = b;
+      }
+    }
+  }
+  return { fromHex: bestFrom, toHex: bestTo };
+}
+
 /** 获取某个六边形的全部 6 个邻格 */
 export function getHexNeighbors(coord: HexCoord): HexCoord[] {
   return HEX_DIRECTIONS.map((d) => ({ q: coord.q + d.q, r: coord.r + d.r }));

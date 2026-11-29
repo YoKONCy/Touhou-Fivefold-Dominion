@@ -71,7 +71,7 @@ export function syncHeroDerivedState(
   // 2. 格斗·射击子技能 & 游侠职业（1 阶解锁远程、2 阶无视障碍、3 阶精准射击、4 阶远程先攻、5 阶远程双重攻击）
   if ((sub.archery ?? 0) >= 1 || p?.grantRanged) {
     nextAb.ranged = true;
-    hero.baseStats.range = Math.max(hero.baseStats.range, 8);
+    hero.baseStats.range = Math.max(hero.baseStats.range, 10);
     if (hero.maxAmmo < 16) {
       hero.maxAmmo = 16;
       hero.ammo = Math.max(hero.ammo, 16);

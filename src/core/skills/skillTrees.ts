@@ -257,7 +257,7 @@ export const SECONDARY_SKILL_META: Record<SecondarySkillId, SecondarySkillMeta> 
     short: '射击',
     h4Name: 'Archery',
     desc: '精通弹幕远射技艺，赋予英雄远程能力、无视掩体与距离衰减并逐阶穿透兵种天然防御。',
-    combatEffect: '1 阶解锁 8 格远程弹幕与 16 发备弹；远程攻击力依次 +0/+5/+10/+20/+20；2至5 阶兵种天然防御除以 1.5/2/2/2 下限保底 10；2 阶无视障碍、3 阶精准射击、4 阶远程先攻、5 阶远程双重攻击。',
+    combatEffect: '1 阶解锁 10 格远程弹幕与 16 发备弹；远程攻击力依次 +0/+5/+10/+20/+20；2至5 阶兵种天然防御除以 1.5/2/2/2 下限保底 10；2 阶无视障碍、3 阶精准射击、4 阶远程先攻、5 阶远程双重攻击。',
   },
   magic_resistance: {
     id: 'magic_resistance',

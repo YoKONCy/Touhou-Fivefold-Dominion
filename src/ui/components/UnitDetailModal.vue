@@ -10,7 +10,7 @@ import { ALIGNMENT_META } from '@core/alignment';
 import { MAX_UNIT_BUFF_SLOTS } from '@core/statusCap';
 import type { ArtifactDef, PrimarySkillId, SecondarySkillId, SkillRank } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
-import { getVoxelPortraitFrames } from '@renderer/voxelSprites';
+import { getVoxelPortraitFrames, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import HudHoverTooltip from '@ui/components/HudHoverTooltip.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
@@ -286,8 +286,11 @@ function handleReturnToPrep(): void {
             <img
               :src="portraitUrl"
               :alt="unit.name"
-              class="pixel-art h-full w-full object-cover transition"
-              :class="unit.isIllusion ? 'opacity-72 blur-[0.75px] saturate-125 brightness-110' : ''"
+              class="h-full w-full object-cover transition"
+              :class="[
+                hasCustomAvatar(unit.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art',
+                unit.isIllusion ? 'opacity-72 blur-[0.75px] saturate-125 brightness-110' : '',
+              ]"
               :style="
                 unit.isIllusion
                   ? { filter: 'blur(0.75px) drop-shadow(0 0 6px rgba(72, 240, 255, 0.7)) hue-rotate(8deg)' }

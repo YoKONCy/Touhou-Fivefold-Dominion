@@ -18,7 +18,7 @@ import {
 import { computeUnitStats } from '@core/modifiers';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getSpellIconDataUrl } from '@renderer/spellIcons';
-import { getVoxelAvatarDataUrl } from '@renderer/voxelSprites';
+import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
@@ -809,7 +809,8 @@ function inspectDisplayUnit(e: MouseEvent): void {
               <img
                 :src="atkAvatarLeft"
                 alt=""
-                class="pixel-art h-5 w-5 shrink-0 border border-[#d44252]/70 bg-[#0d0a10]"
+                class="h-5 w-5 shrink-0 border border-[#d44252]/70 bg-[#0d0a10] object-cover"
+                :class="hasCustomAvatar(atkCtx.attacker.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
               />
               <span class="font-display truncate text-[9.5px] text-[#e6d3b3]">
                 {{ atkCtx.attacker.name }}
@@ -834,7 +835,8 @@ function inspectDisplayUnit(e: MouseEvent): void {
               <img
                 :src="atkAvatarRight"
                 alt=""
-                class="pixel-art h-5 w-5 shrink-0 border border-[#5e9ae0]/70 bg-[#0d0a10]"
+                class="h-5 w-5 shrink-0 border border-[#5e9ae0]/70 bg-[#0d0a10] object-cover"
+                :class="hasCustomAvatar(atkCtx.defender.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
               />
               <span class="font-display truncate text-[9.5px] text-[#c7d8ee]">
                 {{ atkCtx.defender.name }}
@@ -927,7 +929,8 @@ function inspectDisplayUnit(e: MouseEvent): void {
               v-if="displayPortraitUrl"
               :src="displayPortraitUrl"
               :alt="displayUnit.name"
-              class="pixel-art h-full w-full object-cover"
+              class="h-full w-full object-cover"
+              :class="hasCustomAvatar(displayUnit.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
             />
           </button>
 

@@ -28,3 +28,5 @@ export {
   getVoxelPortraitFrames,
   getVoxelSpriteSpecForAudit,
 } from './sprites/voxel/baker';
+
+export { getCustomAvatarUrl, hasCustomAvatar } from './sprites/voxel/customAvatars';

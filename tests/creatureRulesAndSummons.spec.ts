@@ -194,6 +194,39 @@ describe('士气、双向幸运与厄运核心机制', () => {
 });
 
 describe('HoMM4 五大生物类型与东方暗系规则', () => {
+  it.each([
+    ['kedama', false, 3],
+    ['kedama', true, 3],
+    ['corpse_husk', false, 0],
+    ['crimson_star_dragon', false, 0],
+  ] as const)('怨灵衰老触碰对 %s 的结算（反击 %s，持续 %i 回合）', (targetId, retaliation, rounds) => {
+    const map = buildShrineNightBattleMap();
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [{ kind: 'creature', defId: 'wraith_spirit', count: 5, col: 5, row: 12 }],
+      rightSlots: [{ kind: 'creature', defId: targetId, count: 20, col: 6, row: 12 }],
+      controllers: { left: 'human', right: 'human' },
+    }, TOUHOU_CATALOG);
+
+    const wraith = Object.values(state.units).find(u => u.defId === 'wraith_spirit')!;
+    const target = Object.values(state.units).find(u => u.side === 'right')!;
+    expect(wraith.baseStats).toMatchObject({ attack: 13, maxHp: 37 });
+    expect(wraith.currentHp).toBe(37);
+    const attackerId = retaliation ? target.id : wraith.id;
+    const defenderId = retaliation ? wraith.id : target.id;
+    for (let seed = 0; seed < 8; seed++) {
+      const battle = structuredClone(state);
+      battle.rng.seed = seed;
+      battle.activeUnitId = attackerId;
+      battle.turnQueue = [attackerId, defenderId];
+      const result = dispatchCombatCommand(battle, {
+        type: 'ATTACK', unitId: attackerId, targetId: defenderId,
+      }, TOUHOU_CATALOG);
+      expect(result.ok, result.error).toBe(true);
+      expect(battle.units[target.id].statusEffects.agedRounds ?? 0).toBe(rounds);
+    }
+  });
+
   it('HoMM4 五大生物类型对齐（活体/机械/不死/元素/幻象）与不死友军 -2 士气光环、免疫矩阵应严格生效', () => {
     // 1. 静态图鉴配置校验：全图鉴由原混沌三暗系 + 幽冥公馆四暗系（小恶魔/血族眷属/深渊隙间恶魔/深渊冰魔）持有 darkNature
     const darkIds = Object.values(TOUHOU_CATALOG.creatures)
@@ -1140,7 +1173,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     });
     expect(sum1.ok, sum1.error).toBe(true);
     const wolvesAfter1 = Object.values(state.units).filter(
-      (u) => u.side === 'left' && u.defId === 'summon_wolf' && u.summonKind === 'summoned',
+      (u) => u.side === 'left' && u.defId === 'nature_white_wolf' && u.summonKind === 'summoned',
     );
     expect(wolvesAfter1).toHaveLength(1);
     const wolfStack = wolvesAfter1[0];
@@ -1185,7 +1218,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     });
     expect(sum2.ok, sum2.error).toBe(true);
     const wolvesAfter2 = Object.values(state.units).filter(
-      (u) => u.side === 'left' && u.defId === 'summon_wolf' && u.summonKind === 'summoned',
+      (u) => u.side === 'left' && u.defId === 'nature_white_wolf' && u.summonKind === 'summoned',
     );
     expect(wolvesAfter2).toHaveLength(1);
     expect(wolvesAfter2[0].id).toBe(wolfStack.id);
@@ -1348,7 +1381,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     const sum1 = castSpellAsUnit(state, remilia, { spellId: wolfSpell.id, targetHex: wolfAnchor });
     expect(sum1.ok, sum1.error).toBe(true);
     const wolfStack = Object.values(state.units).find(
-      (u) => u.side === 'left' && u.defId === 'summon_wolf' && u.summonKind === 'summoned',
+      (u) => u.side === 'left' && u.defId === 'nature_white_wolf' && u.summonKind === 'summoned',
     )!;
     expect(wolfStack.count).toBe(wolfForecast1.count);
 
