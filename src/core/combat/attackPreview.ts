@@ -2,7 +2,7 @@
  * 攻击预估器（悬停敌方单位时实时计算精确伤害、弹道阻挡诊断与反击风险）
  */
 
-import { isImmuneToLivingEffects } from '../creatureTypes';
+import { isImmuneToLivingEffects, isUndeadUnit } from '../creatureTypes';
 import {
   getFootprintHexes,
   getHexRange,
@@ -254,6 +254,9 @@ export function previewAttack(
     ? Boolean(defender.abilities.rangedFirstStrike)
     : Boolean(defender.abilities.firstStrike);
   const notes = [...atkRange.notes];
+  if (!useRanged && attacker.statusEffects.soulSlashRounds && !defender.abilities.magicImmune) {
+    notes.push(`封魔斩魂（物伤的${isUndeadUnit(defender) || defender.abilities.darkNature ? 30 : 15}%作为魔法附伤）`);
+  }
   if (fearSuppressRetaliation) {
     notes.push(attacker.abilities.fearAttack ? '死灵恐惧(免反击)' : '幽冥威慑(免反击)');
   }

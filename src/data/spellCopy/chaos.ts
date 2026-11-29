@@ -5,6 +5,10 @@
 import type { SpellCopyEntry } from './types';
 
 export const CHAOS_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  chaos_red_star_ram: {
+    summary: '以赤星炮击退敌军，借地形和部队引爆撞击。',
+    effect: '对敌军造成「七曜火矢」80% 威力的火伤，沿来弹方向击退最多 2 格。撞到场边、城墙、三级高耸障碍或部队时，主目标追加承受 50% 威力的火伤。被撞部队无论敌我，承受 120% 威力的火伤。',
+  },
   chaos_bloodlust: {
     summary: '激荡狂烈战意的鬼神加持。',
     effect: '使一名友军的近战伤害提升 25%，持续 6 回合，不加成远程射击。',

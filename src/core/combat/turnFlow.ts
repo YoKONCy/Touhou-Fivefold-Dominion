@@ -8,6 +8,7 @@ import { getFootprintHexes, hexEquals, minHexSetDistance, reconstructHexPath } f
 import { computeUnitStats } from '../modifiers';
 import type { BattleState, CombatEvent } from '../types';
 import { performAttackResolution } from './commands';
+import { applyPhysicalStrike } from './strikeEffects';
 import { applyDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
 import { resolveStarfall } from '../spells/starfall';
@@ -97,7 +98,7 @@ export function advanceTurn(
         if (nearest) {
           const strike = rollStrikeDamage(state, nextUnit, nearest, false, false, 1, 'clear', 1, catalog);
           if (!strike.blocked) {
-            strike.kills = applyDamageToUnit(state, nearest, strike.damage, catalog, events, true, 'physical', nextUnit);
+            strike.kills = applyPhysicalStrike(state, nextUnit, nearest, strike, catalog, events);
           }
           events.push({
             type: 'COMBAT_EXCHANGE',
@@ -286,6 +287,7 @@ export function advanceTurn(
       if (se.bloodlustRounds && se.bloodlustRounds > 0) {
         se.bloodlustRounds = Math.max(0, se.bloodlustRounds - 1);
       }
+      if (se.soulSlashRounds && --se.soulSlashRounds === 0) delete se.soulSlashRounds;
       if (se.bloodSacrificeShieldRounds && se.bloodSacrificeShieldRounds > 0) {
         se.bloodSacrificeShieldRounds = Math.max(0, se.bloodSacrificeShieldRounds - 1);
         if (se.bloodSacrificeShieldRounds === 0 && (se.bloodSacrificeShieldHp ?? 0) > 0) {

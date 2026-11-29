@@ -14,7 +14,8 @@ import { hexEquals, hexKey, hexRay } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
 import { getPoisonTickDamage } from '../combat/damage';
-import { createSpellCastPowerContext } from './summonForecast';
+import { getFireBoltPower } from './summonForecast';
+import { applyRedStarRam } from './redStarRam';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
@@ -78,8 +79,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     touchStatusFlag(tUnit, 'manaOverload');
     ctx.noteText = '魔力过载 ×2';
   } else if (eff === 'graze_ember') {
-    const bolt = catalog.spells.chaos_fire_bolt;
-    const power = createSpellCastPowerContext(state, unit, bolt, catalog, false).calcPower(bolt.damageBase!, 0.5);
+    const power = getFireBoltPower(state, unit, catalog, false);
     tUnit.statusEffects.grazeEmber = { rounds: spell.buffDuration!, casterId: unit.id, power, lastRound: tUnit.statusEffects.grazeEmber?.lastRound };
     touchStatusFlag(tUnit, 'grazeEmber');
     ctx.noteText = '擦火还礼';
@@ -194,6 +194,9 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     touchStatusFlag(tUnit, 'bloodlustRounds');
     ctx.noteText = '鬼神狂战+25%!';
     state.actionLog.push(`🔥 ${unit.name} 为 ${tUnit.name} 施加「鬼神狂战」，持续 6 回合近战伤害 +25%！`);
+  } else if (eff === 'red_star_ram') {
+    const reflectedBase = applyRedStarRam(ctx, tUnit, getFireBoltPower(state, unit, catalog, true));
+    triggerMagicMirror(reflectedBase);
   } else if (eff === 'displacement') {
     const awayRay = hexRay(unit.pos, tUnit.pos, deps.getUnitMinDistance(unit, tUnit) + 3, (c) => Boolean(state.tiles[hexKey(c)]));
     const tIdx = awayRay.findIndex((h) => hexEquals(h, tUnit.pos));

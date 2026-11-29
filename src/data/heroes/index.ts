@@ -55,7 +55,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     },
     innateTraitIds: ['reimu_floating_maiden'],
     // 正统生命系巫女：默认仅掌握生命派系战斗法术（不跨系全解锁、不加战术光环以免干扰兵种基础数值）
-    knownSpellIds: [...LIFE_COMBAT_SPELL_IDS, 'life_bell_bond'],
+    knownSpellIds: [...LIFE_COMBAT_SPELL_IDS, 'life_bell_bond', 'life_soul_slash'],
     signatureSpellCardId: 'reimu_fantasy_nature',
     initialSkills: {
       life_magic: 5,
@@ -120,6 +120,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
         'chaos_hell_windmill',
         'chaos_mana_overload',
         'chaos_graze_ember',
+        'chaos_red_star_ram',
         ...CHAOS_COMBAT_SPELL_IDS,
         'death_curse',
         'order_slow',

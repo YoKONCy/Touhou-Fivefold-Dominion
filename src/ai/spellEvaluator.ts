@@ -57,9 +57,11 @@ import {
   computeRaiseUndeadPlan,
   computeSummonCreaturePlan,
   createSpellCastPowerContext,
+  getFireBoltPower,
 } from '@core/spells/summonForecast';
 import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
 import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { RED_STAR_POWER, traceRedStarPush } from '@core/spells/redStarRam';
 import { canReachDirectSpellTarget, canUseRiftMirror, getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import type { BattlefieldIntel, UnitThreatProfile } from './threatMap';
 import { deterministicScoreJitter, type ScoredAiCommand } from './types';
@@ -693,13 +695,19 @@ function evaluateSelfOrMassSpell(
     return val * personality.debuffNecroBias;
   }
 
-  if (eff === 'mass_bloodlust') {
+  if (eff === 'mass_bloodlust' || eff === 'soul_slash') {
+    const seal = eff === 'soul_slash';
+    const bonus = seal
+      ? enemies.reduce((sum, e) => sum + (isUndeadUnit(e) || e.abilities.darkNature ? 0.30 : 0.15) *
+        (e.abilities.magicImmune ? 0 : 1 - (intel.getProfile(e.id)?.stats.magicResistance ?? 0)), 0) / Math.max(1, enemies.length)
+      : 0.25;
     let val = 0;
     for (const a of allies) {
-      if (a.abilities.magicImmune || a.abilities.noMelee || (a.statusEffects?.bloodlustRounds ?? 0) > 1) continue;
+      const rounds = seal ? a.statusEffects.soulSlashRounds : a.statusEffects.bloodlustRounds;
+      if (a.abilities.magicImmune || a.abilities.noMelee || (rounds ?? 0) > 1) continue;
       const ap = intel.getProfile(a.id);
       if (!ap || ap.isActiveRanged) continue;
-      val += ap.expectedDps * 0.45;
+      val += ap.expectedDps * 1.8 * bonus;
     }
     return val * personality.buffBias;
   }
@@ -1557,6 +1565,25 @@ function evaluateSingleUnitSpell(
       if (eff === 'spell_shackle' && (target.statusEffects?.spellShacklePower ?? 0) > 0) return 0;
       const base = target.kind === 'hero' ? 125 : 75;
       return (base + Math.min(55, (target.mana ?? 0) * 1.2)) * personality.debuffNecroBias;
+    }
+    if (eff === 'red_star_ram') {
+      const power = getFireBoltPower(state, unit, catalog, true);
+      let raw = power * RED_STAR_POWER.impact;
+      let net = estimateNetSpellDamage(target, tp, spell, raw);
+      let collateral = 0;
+      if (net < tp.totalHp) {
+        const { collision, bystander } = traceRedStarPush(state, origin, target);
+        if (collision) {
+          raw += power * RED_STAR_POWER.collision;
+          net += estimateNetSpellDamage(target, tp, spell, power * RED_STAR_POWER.collision);
+        }
+        const profile = bystander && intel.getProfile(bystander.id);
+        if (bystander && profile) {
+          const damage = estimateNetSpellDamage(bystander, profile, spell, power * RED_STAR_POWER.bystander);
+          collateral = scoreDamageOnEnemy(state, profile, damage, intel) * (bystander.side === unit.side ? -1 : 1);
+        }
+      }
+      return Math.max(0, scoreDamageOnEnemy(state, tp, net, intel) + collateral - mirrorRiskPenalty(raw)) * personality.nukeBias;
     }
     if (eff === 'displacement') {
       // 将贴脸压制我方脆皮射手/英雄的敌方近战震开！

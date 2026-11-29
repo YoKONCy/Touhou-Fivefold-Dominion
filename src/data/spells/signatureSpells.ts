@@ -7,10 +7,21 @@ import { CHAOS_SPELL_COPY } from '../spellCopy/chaos';
 import { ORDER_SPELL_COPY } from '../spellCopy/order';
 import { DEATH_SPELL_COPY } from '../spellCopy/death';
 import { LIFE_SPELL_COPY } from '../spellCopy/life';
-import { DISINTEGRATE_POWER } from './chaos';
+import { DISINTEGRATE_POWER, FIRE_BOLT_BASE } from './chaos';
 
 /** 东方专属兵种术式与经典兼容法术 */
 export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
+  life_soul_slash: {
+    id: 'life_soul_slash', name: '封魔斩魂', spellCardPrefix: '斩符', alignment: 'life', level: 4, manaCost: 8,
+    targetType: 'self', range: 0, ignoreLos: true, massScope: 'all_allies', buffDuration: 5,
+    specialEffect: 'soul_slash', vfxKey: 'holy_ward',
+    summary: LIFE_SPELL_COPY.life_soul_slash.summary, description: LIFE_SPELL_COPY.life_soul_slash.effect,
+  },
+  chaos_red_star_ram: {
+    id: 'chaos_red_star_ram', name: '赤星叩关', spellCardPrefix: '炮符', alignment: 'chaos', level: 3, manaCost: 5,
+    targetType: 'enemy_unit', range: 17, damageBase: FIRE_BOLT_BASE, isFireSpell: true, specialEffect: 'red_star_ram', vfxKey: 'marisa_bolt',
+    summary: CHAOS_SPELL_COPY.chaos_red_star_ram.summary, description: CHAOS_SPELL_COPY.chaos_red_star_ram.effect,
+  },
   life_bell_bond: {
     id: 'life_bell_bond', name: '缘结双铃', spellCardPrefix: '缘符', alignment: 'life', level: 2, manaCost: 3,
     targetType: 'ally_to_ally', range: 16, ignoreLos: true, specialEffect: 'bell_bond', vfxKey: 'holy_heal',

@@ -275,6 +275,9 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
   if (se?.bloodlustRounds && se.bloodlustRounds > 0) {
     pushStatus('st_bloodlust', 'chaos_magic', '狂战', '鬼符「鬼神狂战」', `剩余 ${se.bloodlustRounds} 回合`, ['仅近战攻击伤害 +25%，不加成远程射击。'], true, 'chaos_bloodlust', `${se.bloodlustRounds}`);
   }
+  if (se?.soulSlashRounds) {
+    pushStatus('st_soul_slash', 'life_magic', '斩魂', '斩符「封魔斩魂」', `剩余 ${se.soulSlashRounds} 轮`, ['近战命中追加 15% 生命系魔法伤害，对亡灵或暗系提升至 30%。'], true, 'life_soul_slash', `${se.soulSlashRounds}`);
+  }
   if (se?.rabbitFormRounds && se.rabbitFormRounds > 0) {
     pushStatus(
       'st_rabbit_form',

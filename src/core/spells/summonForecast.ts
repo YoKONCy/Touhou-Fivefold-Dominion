@@ -166,6 +166,12 @@ export function createSpellCastPowerContext(
   };
 }
 
+/** 取施法者的七曜火矢威力，被动还击不消耗魔力过载。 */
+export function getFireBoltPower(state: BattleState, caster: BattleUnit, catalog: CombatContentCatalog, activeCast: boolean) {
+  const bolt = catalog.spells.chaos_fire_bolt;
+  return createSpellCastPowerContext(state, caster, bolt, catalog, activeCast).calcPower(bolt.damageBase!, 0.5);
+}
+
 /** 计算召唤类术式的生命预算与基础生成数量 */
 export function computeSummonCreaturePlan(
   spell: SpellDef,

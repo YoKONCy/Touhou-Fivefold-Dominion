@@ -6,6 +6,12 @@
 import type { SpellIconDrawFn } from './spellIconCore';
 
 export const CHAOS_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  chaos_red_star_ram: (p) => {
+    p.vline(20, 4, 16, '#b78786');
+    p.poly([[2, 15], [11, 6], [9, 10], [16, 8], [19, 12], [15, 16], [9, 14]], '#ee4631');
+    p.line(5, 15, 16, 11, '#ffa847', 2);
+    p.sparkle(18, 11, '#fff1a0', 2);
+  },
   chaos_hell_windmill: (p) => {
     p.glow(12, 12, 9, '#e43924', 0.65);
     p.poly([[12, 12], [5, 10], [5, 5], [10, 7]], '#ff8241');

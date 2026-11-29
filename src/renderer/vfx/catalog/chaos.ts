@@ -5,6 +5,11 @@
 import type { SpellVfxChoreography } from './types';
 
 export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  chaos_red_star_ram: {
+    casterFx: 'spell_charge', casterPalette: 'hell_inferno', travel: 'bolt', travelColor: 0xff5529,
+    impactFx: 'fireball', impactPalette: 'hell_inferno', perTargetFx: 'hit_spark', perTargetPalette: 'phoenix_flame',
+    sound: 'spell_star_bolt', shake: 4.5, light: 1.5,
+  },
   chaos_hell_windmill: {
     casterFx: 'spirit_flame', casterPalette: 'hell_inferno', impactFx: 'star_danmaku_spiral',
     impactPalette: 'hell_inferno', sound: 'spell_buff', shake: 2.8,

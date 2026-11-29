@@ -6,6 +6,7 @@
 import type { SpellDef } from '@core/types';
 
 export const DISINTEGRATE_POWER = { damageBase: 85, damageSpellPowerFactor: 1 } as const;
+export const FIRE_BOLT_BASE = 32;
 
 export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
   chaos_bloodlust: {
@@ -59,7 +60,7 @@ export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
   chaos_fire_bolt: {
     id: 'chaos_fire_bolt', name: '七曜火矢', spellCardPrefix: '火符', enName: 'Fire Bolt',
     alignment: 'chaos', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
-    damageBase: 32, isFireSpell: true, vfxKey: 'marisa_bolt', specialEffect: 'standard',
+    damageBase: FIRE_BOLT_BASE, isFireSpell: true, vfxKey: 'marisa_bolt', specialEffect: 'standard',
     description: '混沌 2 级火系：凝聚七曜火之魔导轰出烈焰飞矢灼烧单个敌军（火抗减半）。',
   },
   chaos_first_strike: {

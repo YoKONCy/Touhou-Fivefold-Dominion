@@ -258,6 +258,11 @@ const atkAvatarLeft = computed(() =>
 const atkAvatarRight = computed(() =>
   atkCtx.value ? getVoxelAvatarDataUrl(atkCtx.value.defender.voxelBlueprintId, 36) : '',
 );
+const retaliationGuard = computed(() => {
+  const ctx = atkCtx.value;
+  const id = ctx?.preview.retaliationTargetId;
+  return ctx?.preview.willRetaliate && id && id !== ctx.attacker.id ? store.battleState.units[id] : null;
+});
 
 const atkPenaltyBadge = computed(() => {
   const p = atkCtx.value?.preview;
@@ -855,15 +860,13 @@ function inspectDisplayUnit(e: MouseEvent): void {
               </span>
             </div>
             <div class="font-num mt-1 text-[13px] font-black leading-none text-[#ffe28a]">
+              <span class="text-[9px] font-normal">攻击伤害</span>
               {{ atkCtx.preview.expectedMinDamage }}–{{ atkCtx.preview.expectedMaxDamage }}
             </div>
-            <div class="font-num mt-0.5 text-[9.5px] text-[#f0a5ad]">
-              <template v-if="atkCtx.defender.kind === 'creature'">
-                预计折损 {{ atkCtx.preview.expectedMinKills }}–{{ atkCtx.preview.expectedMaxKills }}
-              </template>
-              <template v-else>
-                对英雄伤害
-              </template>
+            <div v-if="atkCtx.attacker.kind === 'creature'" class="font-num mt-0.5 text-[9.5px] text-[#f0a5ad]">
+              受反击折损
+              <template v-if="atkCtx.preview.willRetaliate && !retaliationGuard">{{ atkCtx.preview.retaliationMinKills }}–{{ atkCtx.preview.retaliationMaxKills }}</template>
+              <template v-else>0</template>
             </div>
           </div>
 
@@ -880,26 +883,28 @@ function inspectDisplayUnit(e: MouseEvent): void {
                 {{ atkCtx.defender.name }}
               </span>
             </div>
-            <template v-if="atkCtx.preview.willRetaliate">
-              <div class="font-num mt-1 text-[13px] font-black leading-none text-[#ff8798]">
-                {{ atkCtx.preview.retaliationMinDamage }}–{{ atkCtx.preview.retaliationMaxDamage }}
+            <div v-if="atkCtx.preview.willRetaliate" class="font-num mt-1 text-[13px] font-black leading-none text-[#ff8798]">
+              <span class="text-[9px] font-normal">反击伤害</span>
+              {{ atkCtx.preview.retaliationMinDamage }}–{{ atkCtx.preview.retaliationMaxDamage }}
+            </div>
+            <div v-else class="font-display mt-1.5 text-[11px] font-bold text-[#7ce8be]">无反击</div>
+            <div v-if="atkCtx.defender.kind === 'creature'" class="font-num mt-0.5 text-[9.5px] text-[#d6a3ab]">
+              受击折损 {{ atkCtx.preview.expectedMinKills }}–{{ atkCtx.preview.expectedMaxKills }}
+            </div>
+          </div>
+          <div v-if="retaliationGuard" class="col-span-2 flex items-center gap-1.5 border border-[#99763a]/40 bg-[#140f17] p-1.5">
+            <img
+              :src="getVoxelAvatarDataUrl(retaliationGuard.voxelBlueprintId, 36)"
+              alt=""
+              class="h-5 w-5 shrink-0 object-cover"
+              :class="hasCustomAvatar(retaliationGuard.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
+            />
+            <div>
+              <div class="font-display text-[#e6d3b3]">{{ retaliationGuard.name }} · 前卫替伤</div>
+              <div v-if="retaliationGuard.kind === 'creature'" class="font-num text-[9.5px] text-[#f0a5ad]">
+                受反击折损 {{ atkCtx.preview.retaliationMinKills }}–{{ atkCtx.preview.retaliationMaxKills }}
               </div>
-              <div class="font-num mt-0.5 truncate text-[9.5px] text-[#d6a3ab]">
-                <template v-if="atkCtx.preview.retaliationTargetName">
-                  替伤：{{ atkCtx.preview.retaliationTargetName }}
-                </template>
-                <template v-else-if="atkCtx.attacker.kind === 'creature'">
-                  反击折损 {{ atkCtx.preview.retaliationMinKills }}–{{ atkCtx.preview.retaliationMaxKills }}
-                </template>
-                <template v-else>
-                  敌方反击伤害
-                </template>
-              </div>
-            </template>
-            <template v-else>
-              <div class="font-display mt-1.5 text-[11px] font-bold text-[#7ce8be]">无反击</div>
-              <div v-if="atkCtx.preview.valid" class="mt-0.5 text-[9px] text-[#84a89a]">安全出手</div>
-            </template>
+            </div>
           </div>
         </div>
 

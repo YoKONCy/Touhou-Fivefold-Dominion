@@ -5,6 +5,10 @@
 import type { SpellCopyEntry } from './types';
 
 export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  life_soul_slash: {
+    summary: '为全军兵刃附上斩魂灵光。',
+    effect: '持续 5 轮。友军每次近战命中，按实际物理伤害的 15% 追加生命系魔法伤害，对亡灵或暗系目标提升至 30%。近战反击与多段攻击均可触发。',
+  },
   life_bell_bond: {
     summary: '为两名活体友军各系一铃。',
     effect: '持续 4 轮。任一方成功擦弹后，双方各恢复生命，每对铃每轮最多触发一次。治疗不复活阵亡士兵，重新系铃会解除旧连结。',

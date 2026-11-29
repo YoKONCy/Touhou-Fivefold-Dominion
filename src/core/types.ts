@@ -224,6 +224,7 @@ export interface UnitStatusEffects {
   precisionRounds?: number;
   /** 鬼神狂战 / 百鬼狂潮（Bloodlust / Bloodfrenzy）：剩余回合内仅近战伤害 +25%，绝不加成远程 */
   bloodlustRounds?: number;
+  soulSlashRounds?: number;
   /** 兔化变身剩余回合（竹林妖怪兔专属：持续期间切换为妖兔真身模型并获得先攻，到期或驱散后自动还原） */
   rabbitFormRounds?: number;
   /** 兔化变身前的原始模型蓝图 ID（用于还原形态） */
@@ -489,6 +490,8 @@ export type SpellSpecialEffect =
   | 'hell_windmill'
   | 'mana_overload'
   | 'graze_ember'
+  | 'soul_slash'
+  | 'red_star_ram'
   | 'starfall'
   | 'armageddon'
   | 'chain_lightning'
@@ -861,7 +864,7 @@ export interface SecondaryHitReport {
   targetId: string;
   damage: number;
   kills: number;
-  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning';
+  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash';
   blocked?: boolean;
 }
 

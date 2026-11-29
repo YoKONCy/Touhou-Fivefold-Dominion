@@ -144,6 +144,15 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     }
     ctx.noteText = '不动如山+50%!';
     state.actionLog.push(`🛡 ${unit.name} 施放「不动如山」，全队防御姿态护甲额外 +50%！`);
+  } else if (eff === 'soul_slash') {
+    for (const ally of allies) {
+      if (ally.abilities.magicImmune) continue;
+      ally.statusEffects.soulSlashRounds = spell.buffDuration!;
+      touchStatusFlag(ally, 'soulSlashRounds');
+      ctx.affectedUnitIds.push(ally.id);
+    }
+    ctx.noteText = '封魔斩魂';
+    state.actionLog.push(`${unit.name}为全军施加「封魔斩魂」，持续 ${spell.buffDuration} 轮。`);
   } else if (eff === 'mass_bless') {
     for (const a of allies) {
       if (a.abilities.magicImmune) continue;

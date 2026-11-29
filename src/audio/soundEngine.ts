@@ -76,21 +76,21 @@ const STORAGE_KEY = 'touhou_h4_audio_settings_v1';
 export const DEFAULT_BGM_PLAYLIST: readonly BgmTrack[] = [
   {
     id: 'pixelized_pressure',
-    title: 'Pixelized Pressure',
+    title: 'Fivefold-Dominion',
     artist: 'yokoncy',
     durationText: '03:32',
     url: pressureUrl,
   },
   {
     id: 'quantized_pressure',
-    title: 'Quantized Pressure',
+    title: 'Fight to the Death',
     artist: 'yokoncy',
     durationText: '03:12',
     url: quantizedPressureUrl,
   },
   {
     id: 'battle_1_yokoncy',
-    title: 'Battle I',
+    title: 'Confrontation',
     artist: 'yokoncy · Paul Romero 等原曲',
     durationText: '03:14',
     url: battleOneUrl,

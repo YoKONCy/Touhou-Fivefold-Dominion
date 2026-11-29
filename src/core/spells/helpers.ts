@@ -747,6 +747,7 @@ export function cleansePositiveEffects(target: BattleUnit, state?: BattleState):
   se.blur = false;
   se.precisionRounds = 0;
   se.bloodlustRounds = 0;
+  delete se.soulSlashRounds;
   if (se.rabbitFormRounds && se.rabbitFormRounds > 0) {
     se.rabbitFormRounds = 0;
     se.rabbitFormGrantedFirstStrike = false;

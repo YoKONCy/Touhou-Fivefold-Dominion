@@ -357,18 +357,18 @@ describe('电影级物理建模音效引擎 (SoundEngine)', () => {
       expect(engine.startBgm()).toBe(true);
       expect(latestAudio).not.toBeNull();
       expect(latestAudio!.loop).toBe(false);
-      expect(engine.getCurrentBgmTrack().id).toBe('pixelized_pressure');
+      expect(engine.getCurrentBgmTrack()).toMatchObject({ id: 'pixelized_pressure', title: 'Fivefold-Dominion' });
 
-      // 第 1 首播毕 -> 自动切到第 2 首（Quantized Pressure）
+      // 第一首播毕后自动切到第二首
       latestAudio!.emit('ended');
       expect(engine.getBgmTrackIndex()).toBe(1);
-      expect(engine.getCurrentBgmTrack().id).toBe('quantized_pressure');
+      expect(engine.getCurrentBgmTrack()).toMatchObject({ id: 'quantized_pressure', title: 'Fight to the Death' });
       expect(latestAudio!.src).toContain('battle_bgm_quantized_pressure.mp3');
 
-      // 第 2 首播毕 -> 自动切到第 3 首（Battle I）
+      // 第二首播毕后自动切到第三首
       latestAudio!.emit('ended');
       expect(engine.getBgmTrackIndex()).toBe(2);
-      expect(engine.getCurrentBgmTrack().id).toBe('battle_1_yokoncy');
+      expect(engine.getCurrentBgmTrack()).toMatchObject({ id: 'battle_1_yokoncy', title: 'Confrontation' });
       expect(latestAudio!.src).toContain('battle_bgm_battle_1.mp3');
 
       // 第 3 首播毕 -> 自动回绕至第 1 首（顺序循环）

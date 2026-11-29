@@ -2,7 +2,7 @@
  * 随机打击掷骰、命中控场与异常、烈焰反伤、周身全扫/三翼裂袭/贯穿吐息与击杀/擦弹奖励子模块
  */
 
-import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale } from '../creatureTypes';
+import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale, isUndeadUnit } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { computeAndApplySpellDamage } from '../spells/helpers';
@@ -508,6 +508,35 @@ export function handlePostKillRewards(
   }
 }
 
+/** 先结算物理打击，再以承伤单位实际损失的生命计算斩魂附伤。 */
+export function applyPhysicalStrike(
+  state: BattleState, attacker: BattleUnit, target: BattleUnit, strike: StrikeReport,
+  catalog: CombatContentCatalog, events: CombatEvent[], secondaryHits?: SecondaryHitReport[],
+): number {
+  if (strike.blocked) return 0;
+  if (strike.isRanged || !attacker.statusEffects.soulSlashRounds) {
+    return applyDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker);
+  }
+  const guard = state.units[target.statusEffects.martyrProtectedByUnitId ?? ''];
+  const victim = guard?.status === 'alive' && guard.side === target.side ? guard : target;
+  const maxHp = computeUnitStats(victim, state, catalog).maxHp;
+  const previousCount = victim.count;
+  const previousHp = victim.currentHp;
+  const kills = applyDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker);
+  const lostHp = Math.min(strike.damage, (previousCount - victim.count) * maxHp + previousHp - victim.currentHp);
+  if (victim.status === 'alive' && lostHp > 0) {
+    const ratio = isUndeadUnit(victim) || victim.abilities.darkNature ? 0.30 : 0.15;
+    const hit = computeAndApplySpellDamage(state, attacker, victim, catalog.spells.life_soul_slash, lostHp * ratio,
+      catalog, events, { applyDamageToUnit: applyMagicDamageToUnit, grantGrazeReward, handlePostKillRewards }, 0);
+    if (hit.damage > 0) {
+      const hits = secondaryHits ?? (strike.secondaryHits ??= []);
+      hits.push({ targetId: victim.id, damage: hit.damage, kills: hit.kills, kind: 'soul_slash' });
+      state.actionLog.push(`${attacker.name}的「封魔斩魂」对${victim.name}追加 ${hit.damage} 点生命系魔法伤害。`);
+    }
+  }
+  return kills;
+}
+
 /** 结算主动近战附带的「周身全扫」「三翼裂袭」与「贯穿吐息」 */
 export function resolveAreaMeleeEffects(
   state: BattleState,
@@ -528,7 +557,7 @@ export function resolveAreaMeleeEffects(
       // 更早受击的单位可能已将伤害转移给当前副目标。
       if (candidate.status !== 'alive') continue;
       const sub = rollStrikeDamage(state, attacker, candidate, false, false, 1, 'clear', 1, catalog, chargeSteps, damageMultiplier);
-      const kills = sub.blocked ? 0 : applyDamageToUnit(state, candidate, sub.damage, catalog, events, true, 'physical', attacker);
+      const kills = applyPhysicalStrike(state, attacker, candidate, sub, catalog, events, secondaryHits);
       secondaryHits.push({
         targetId: candidate.id,
         damage: sub.damage,
@@ -583,7 +612,7 @@ export function resolveAreaMeleeEffects(
         hitUnitIds.add(behind.id);
         const fireMult = behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0;
         const sub = rollStrikeDamage(state, attacker, behind, false, false, 1, 'clear', 1, catalog, 0, fireMult);
-        const kills = sub.blocked ? 0 : applyDamageToUnit(state, behind, sub.damage, catalog, events, true, 'physical', attacker);
+        const kills = applyPhysicalStrike(state, attacker, behind, sub, catalog, events, secondaryHits);
         secondaryHits.push({
           targetId: behind.id,
           damage: sub.damage,
@@ -629,7 +658,7 @@ export function resolveAreaMeleeEffects(
         hitUnitIds.add(behind.id);
         const fireMult = behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0;
         const sub = rollStrikeDamage(state, attacker, behind, false, false, 1, 'clear', 1, catalog, 0, fireMult);
-        const kills = sub.blocked ? 0 : applyDamageToUnit(state, behind, sub.damage, catalog, events, true, 'physical', attacker);
+        const kills = applyPhysicalStrike(state, attacker, behind, sub, catalog, events, secondaryHits);
         secondaryHits.push({
           targetId: behind.id,
           damage: sub.damage,

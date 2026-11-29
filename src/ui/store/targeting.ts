@@ -20,12 +20,14 @@ import {
 import { previewWindmill } from '@core/spells/windmill';
 import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
 import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { traceRedStarPush } from '@core/spells/redStarRam';
 import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
 import { getPeaceRestriction } from '@core/combat/actionRestrictions';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
 import {
   getFootprintHexes,
+  hexDistance,
   hexEquals,
   hexKey,
   hexToPixel,
@@ -540,6 +542,13 @@ export function computeHoverSpellContext(params: {
 
   const canCast = validCheck.ok && !outOfRange && !losBlocked;
   const splash = canCast && findRearSplash(st, origin, spell, targetUnit, TOUHOU_CATALOG);
+  let ramDetail: string | undefined;
+  if (canCast && spell.specialEffect === 'red_star_ram') {
+    const { destination, collision, bystander } = traceRedStarPush(st, origin, targetUnit);
+    ramDetail = `击退 ${hexDistance(targetUnit.pos, destination)} 格`;
+    if (collision) ramDetail += ` · ${collision === 'unit' ? '撞击部队' : collision === 'edge' ? '撞到场边' : '撞墙'}，主目标追加 50% 火伤`;
+    if (bystander) ramDetail += ` · ${bystander.side === act.side ? '友军' : '敌军'}${bystander.name}承受 120% 火伤`;
+  }
   const forecast = canCast
     ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, targetUnit)
     : null;
@@ -563,7 +572,7 @@ export function computeHoverSpellContext(params: {
     canCast,
     reason,
     shortLabel,
-    forecastDetail: splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : forecast?.hoverDetail,
+    forecastDetail: ramDetail ?? (splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : forecast?.hoverDetail),
     trajectory: traj,
   };
 }

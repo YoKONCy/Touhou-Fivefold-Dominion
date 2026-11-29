@@ -15,6 +15,7 @@ import { executeH4CastSpell } from '../h4SpellExecutor';
 import { hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
+import { applyPhysicalStrike } from './strikeEffects';
 import {
   enforceUnitStatusSlotCap,
   markStatusEffectOrder,
@@ -305,7 +306,7 @@ export function performAttackResolution(
   ) => {
     if (strike.blocked) return;
 
-    strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical', striker);
+    strike.kills = applyPhysicalStrike(state, striker, victim, strike, catalog, events);
     if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog, striker, events);
     handlePostKillRewards(state, striker, victim, strike.kills);
     resolveStoneGazeOnHit(state, striker, victim, strike, catalog, events, strikerCountOverride);

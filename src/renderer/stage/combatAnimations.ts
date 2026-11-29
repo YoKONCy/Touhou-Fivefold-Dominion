@@ -516,6 +516,9 @@ export async function animateCombatExchange(
             `⚡ 赤雷 -${sub.damage}${!subNode.isHero && sub.kills > 0 ? ` (-${sub.kills}☠)` : ''}`,
             '#7be8ff',
           );
+        } else if (sub.kind === 'soul_slash') {
+          ctx.fxBridge.spawnEffect('sword_slash', subNode.baseX, subNode.baseY - 12, { paletteKey: 'shrine_gold' });
+          ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 36 * subNode.spriteScale, `斩魂 -${sub.damage}`, '#ffe990');
         } else if (sub.kind === 'fire_shield') {
           soundEngine.playAtStageX('spell_aoe', subNode.baseX, VIRTUAL_WIDTH, { volume: 0.65 });
           ctx.fxBridge.spawnEffect('fire_ring', subNode.baseX, subNode.baseY - 10, {

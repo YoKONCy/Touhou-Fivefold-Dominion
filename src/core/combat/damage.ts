@@ -21,7 +21,7 @@ import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
 import { getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
-import { rollStrikeDamage, grantGrazeReward } from './strikeEffects';
+import { applyPhysicalStrike, rollStrikeDamage, grantGrazeReward } from './strikeEffects';
 import { getUnitShield } from './shields';
 import { untieBells } from '../spells/bellBond';
 
@@ -36,12 +36,17 @@ export function onUnitDefeated(state: BattleState, target: BattleUnit, source: B
   const echo = { ...target, count: farewell.count };
   const strike = rollStrikeDamage(state, echo, source, Boolean(target.abilities.ranged), true, 1, 'clear', 1, catalog);
   if (!strike.blocked) {
-    strike.kills = applyDamageToUnit(state, source, strike.damage, catalog, events, true, 'physical', target);
+    strike.kills = applyPhysicalStrike(state, target, source, strike, catalog, events);
     if (strike.grazed) grantGrazeReward(state, source, strike.grazeManaGain, catalog);
   }
+  const damageMap = { [source.id]: { damage: strike.damage, kills: strike.kills, grazed: strike.grazed } };
+  for (const hit of strike.secondaryHits ?? []) {
+    const total = damageMap[hit.targetId] ??= { damage: 0, kills: 0, grazed: false };
+    total.damage += hit.damage;
+    total.kills += hit.kills;
+  }
   events.push({ type: 'SPELL_CAST', casterId: target.id, spellId: 'death_farewell', spellName: '亡者谢幕',
-    vfxKey: 'soul_rise', targetHex: source.pos, affectedUnitIds: [source.id],
-    damageMap: { [source.id]: { damage: strike.damage, kills: strike.kills, grazed: strike.grazed } } });
+    vfxKey: 'soul_rise', targetHex: source.pos, affectedUnitIds: Object.keys(damageMap), damageMap });
   state.actionLog.push(`「亡者谢幕」令${target.name}以 ${farewell.count} 名兵力向${source.name}还击，造成 ${strike.damage} 点伤害。`);
 }
 

@@ -44,6 +44,114 @@ function nextRound(state: BattleState) {
   return events;
 }
 
+describe('封魔斩魂与赤星叩关', () => {
+  it('封魔斩魂覆盖友军，重施刷新到五轮，并可被驱散', () => {
+    const { state, eirin, dog, maiden, fur } = battle();
+    maiden.abilities.magicImmune = true;
+    const cast = () => {
+      fur.hasActedThisRound = false;
+      state.turnQueue = [fur.id];
+      return castSpellAsUnit(state, eirin, { spellId: 'life_soul_slash' }, { ensureKnown: true });
+    };
+    expect(cast().ok).toBe(true);
+    expect([eirin, dog].map(u => u.statusEffects.soulSlashRounds)).toEqual([5, 5]);
+    expect([maiden, fur].map(u => u.statusEffects.soulSlashRounds)).toEqual([undefined, undefined]);
+    nextRound(state);
+    expect(dog.statusEffects.soulSlashRounds).toBe(4);
+    expect(cast().ok).toBe(true);
+    expect(dog.statusEffects.soulSlashRounds).toBe(5);
+    state.turnQueue = [dog.id];
+    dog.hasActedThisRound = false;
+    expect(castSpellAsUnit(state, eirin, { spellId: 'order_dispel', targetUnitId: dog.id }, { ensureKnown: true }).ok).toBe(true);
+    expect(dog.statusEffects.soulSlashRounds).toBeUndefined();
+    for (let round = 0; round < 4; round++) nextRound(state);
+    expect(eirin.statusEffects.soulSlashRounds).toBe(1);
+    nextRound(state);
+    expect(eirin.statusEffects.soulSlashRounds).toBeUndefined();
+  });
+
+  it.each([
+    { undead: false, dark: false, ratio: 0.15 },
+    { undead: true, dark: false, ratio: 0.30 },
+    { undead: false, dark: true, ratio: 0.30 },
+    { undead: true, dark: true, ratio: 0.30 },
+  ])('近战双击与反击分别结算斩魂，亡灵 $undead、暗系 $dark', ({ undead, dark, ratio }) => {
+    const { state, dog, fur } = battle();
+    dog.pos = { q: fur.pos.q - 1, r: fur.pos.r };
+    dog.abilities = { doubleStrike: true };
+    fur.abilities = { undead, darkNature: dark };
+    for (const unit of [dog, fur]) {
+      unit.statusEffects.soulSlashRounds = 5;
+      unit.count = 1;
+      unit.currentHp = unit.baseStats.maxHp = 2000;
+      unit.baseStats.minDamage = unit.baseStats.maxDamage = 100;
+      unit.baseStats.grazeChance = 0;
+      unit.baseStats.magicResistance = 0.2;
+    }
+    fur.statusEffects.tempShieldHp = 10;
+    state.activeUnitId = dog.id;
+    const result = dispatchCombatCommand(state, { type: 'ATTACK', unitId: dog.id, targetId: fur.id }, catalog);
+    expect(result.ok, result.error).toBe(true);
+    const exchange = result.events.find(e => e.type === 'COMBAT_EXCHANGE')!;
+    const attack = exchange.attackerStrike!, counter = exchange.defenderStrike!;
+    const magic = (damage: number) => Math.round(damage * ratio * (dark ? 1.1 : 1) * 0.8);
+    expect(attack.secondaryHits?.map(h => h.damage)).toEqual([magic(attack.damage - 10), magic(attack.followUpStrike!.damage)]);
+    expect(counter.secondaryHits).toMatchObject([{ kind: 'soul_slash', damage: Math.round(counter.damage * 0.15 * 0.8) }]);
+  });
+
+  it.each(['远程', '全额护盾', '魔免'] as const)('封魔斩魂在%s情形不会造成附伤', (scenario) => {
+    const { state, archers, dog } = battle();
+    const ranged = scenario === '远程';
+    archers.pos = { q: dog.pos.q + (ranged ? 4 : 1), r: dog.pos.r };
+    archers.statusEffects.soulSlashRounds = 5;
+    dog.currentHp = dog.baseStats.maxHp = 5000;
+    if (scenario === '全额护盾') dog.statusEffects.tempShieldHp = 100000;
+    if (scenario === '魔免') dog.abilities.magicImmune = true;
+    state.activeUnitId = archers.id;
+    const result = dispatchCombatCommand(state, { type: 'ATTACK', unitId: archers.id, targetId: dog.id, forceMelee: !ranged }, catalog);
+    expect(result.ok, result.error).toBe(true);
+    const strike = result.events.find(e => e.type === 'COMBAT_EXCHANGE')!.attackerStrike!;
+    expect(strike.isRanged).toBe(ranged);
+    expect(strike.damage).toBeGreaterThan(0);
+    expect(strike.secondaryHits?.some(hit => hit.kind === 'soul_slash') ?? false).toBe(false);
+  });
+
+  it.each(['空地', '城墙', '三级高耸障碍', '场边', '友军', '敌军'] as const)('赤星叩关击退多格飞行单位，逐段结算%s碰撞', (scenario) => {
+    const { state, eirin, archers, dog, fur } = battle();
+    archers.footprint = '2x1';
+    archers.abilities = { flying: true };
+    archers.pos = offsetToAxial(14, 8);
+    eirin.pos = { q: archers.pos.q - 3, r: archers.pos.r };
+    const frontQ = Math.max(...getUnitOccupiedHexes(archers).map(h => h.q));
+    const second = { q: frontQ + 2, r: archers.pos.r };
+    const tile = state.tiles[hexKey(second)];
+    const bystander = scenario === '友军' ? dog : scenario === '敌军' ? fur : undefined;
+    if (bystander) bystander.pos = second;
+    if (scenario === '场边') delete state.tiles[hexKey(second)];
+    if (scenario === '城墙') tile.terrain = 'wall';
+    if (scenario === '三级高耸障碍') Object.assign(tile, { elevation: 3, blocksGround: true, losObstruction: 'full' });
+    for (const u of [archers, dog, fur]) {
+      u.currentHp = u.baseStats.maxHp = 2000;
+      u.baseStats.grazeChance = u.baseStats.magicResistance = 0;
+    }
+    if (bystander) bystander.abilities = { fireResistant: scenario === '敌军' };
+    const bolt = catalog.spells.chaos_fire_bolt;
+    const power = createSpellCastPowerContext(state, eirin, bolt, catalog).calcPower(bolt.damageBase!, 0.5);
+    const start = { ...archers.pos };
+    const result = castSpellAsUnit(state, eirin, { spellId: 'chaos_red_star_ram', targetUnitId: archers.id }, { ensureKnown: true });
+    expect(result.ok, result.error).toBe(true);
+    const impact = result.events.find(e => e.type === 'SPELL_CAST')!;
+    const crash = scenario !== '空地';
+    expect(archers.pos).toEqual({ q: start.q + (crash ? 1 : 2), r: start.r });
+    expect(impact.damageMap?.[archers.id].damage).toBe(Math.round(power * 0.8) + (crash ? Math.round(power * 0.5) : 0));
+    if (bystander) {
+      const damage = Math.round(power * 1.2 * (bystander.abilities.fireResistant ? 0.5 : 1));
+      expect(impact.damageMap?.[bystander.id].damage).toBe(damage);
+      expect(bystander.currentHp).toBe(2000 - damage);
+    }
+  });
+});
+
 describe('灭世天罚与吸收护盾', () => {
   const spell = catalog.spells.chaos_starfall;
 

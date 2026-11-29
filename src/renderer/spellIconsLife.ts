@@ -40,6 +40,13 @@ function drawWardShield(p: SpellIconPainter, rim: string, fill: string, core: st
 }
 
 export const LIFE_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  life_soul_slash: (p) => {
+    p.ofuda(5, 5, 8, 13, '#fff2c3', '#c73b4a');
+    p.line(4, 20, 18, 6, '#ffc34e', 3);
+    p.line(8, 16, 20, 4, '#ffffd8');
+    p.line(4, 13, 11, 20, '#ca7a3b', 2);
+    p.sparkle(18, 5, '#fff5ac', 1);
+  },
   life_bell_bond: (p) => {
     p.line(5, 10, 10, 4, '#d84961', 2);
     p.line(10, 4, 18, 9, '#e86479', 2);

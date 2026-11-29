@@ -176,6 +176,7 @@ export function evaluatePositiveBuffScore(unit: BattleUnit): number {
   if (se.blur) score += 26;
   if (se.precisionRounds && se.precisionRounds > 0) score += 34;
   if (se.bloodlustRounds && se.bloodlustRounds > 0) score += 32;
+  if (se.soulSlashRounds) score += 30;
   if (se.vampiricTouch) score += 52;
   if (se.auraOfFear) score += 36;
   if (se.fireAura) score += 28;
@@ -232,6 +233,7 @@ const MAJOR_ARMY_BUFF_EFFECTS = new Set([
   'prayer',
   'mass_bless',
   'mass_bloodlust',
+  'soul_slash',
   'mass_first_strike',
   'mass_blur',
   'mass_precision',

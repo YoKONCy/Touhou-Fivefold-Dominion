@@ -260,6 +260,12 @@ const STATUS_FLAG_DETECTORS: Array<{
     },
   },
   {
+    key: 'soulSlashRounds',
+    label: '封魔斩魂',
+    isActive: (se) => Boolean(se.soulSlashRounds),
+    clear: (u) => { delete u.statusEffects.soulSlashRounds; },
+  },
+  {
     key: 'bloodlustRounds',
     label: '鬼神狂战',
     isActive: (se) => Boolean(se.bloodlustRounds && se.bloodlustRounds > 0),
