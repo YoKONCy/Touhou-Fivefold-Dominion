@@ -259,7 +259,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'b',
     footprint: '1x2',
-    description: '幽冥公馆 4 阶暗系魔王，身形 1×2，能以「深渊瞬移」直达全图空位，自带「抗生结界」。拥有 8 MP，可召唤深渊冰魔，或施放「冥樱吸魂」。每只存活的魔王对每支活体敌军造成 48 点基础伤害，吸取的生机可补回本队减员。',
+    description: '幽冥公馆 4 阶暗系魔王，身形 1×2，能以「深渊瞬移」直达全图空位，自带「抗生结界」。拥有 8 MP，可召唤深渊冰魔，或施放「冥樱吸魂」。每只存活的魔王对每支活体敌军造成 33 点基础伤害，吸取的生机可补回本队减员。',
     baseStats: {
       attack: 27,
       defense: 25,
@@ -284,7 +284,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
       darkNature: true,
     },
     knownSpellIds: ['death_summon_ice_demon', 'death_life_drain'],
-    spellBaseDamagePerUnit: { death_life_drain: 48 },
+    spellBaseDamagePerUnit: { death_life_drain: 33 },
     voxelBlueprintId: 'creature_abyss_gap_devil',
     themeColor: '#b8255f',
     accentColor: '#ffd466',

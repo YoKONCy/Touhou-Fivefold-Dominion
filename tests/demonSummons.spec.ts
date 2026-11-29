@@ -132,8 +132,8 @@ describe('双修恶魔召唤', () => {
   });
 
   it.each([
-    { count: 2, frontHp: 215, damage: 96, healedHp: 96, finalCount: 3, finalHp: 96 },
-    { count: 5, frontHp: 21, damage: 360, healedHp: 194, finalCount: 5, finalHp: 215 },
+    { count: 2, frontHp: 215, damage: 66, healedHp: 66, finalCount: 3, finalHp: 66 },
+    { count: 5, frontHp: 21, damage: 248, healedHp: 194, finalCount: 5, finalHp: 215 },
   ])('魔王吸魂按 $count 只、首兵 $frontHp 生命结算伤害和补员', (scenario) => {
     const map = buildShrineNightBattleMap();
     const { state } = createBattleState({
