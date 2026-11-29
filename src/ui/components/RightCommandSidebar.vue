@@ -11,6 +11,7 @@ import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
  */
 import { computed, ref, watch } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
+import { isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   getEffectiveSpellManaCost,
   getEffectiveSpellRange,
@@ -1122,7 +1123,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             <div class="text-[8.5px] text-[#9b8c78]">射程</div>
             <div
               class="font-num text-[11.5px] font-bold"
-              :class="displayUnit.abilities.ranged && !displayUnit.abilities.noRanged ? 'text-[#a3d4ff]' : 'text-[#6c6054]'"
+              :class="displayUnit.abilities.ranged && !isRangedSealed(displayUnit) ? 'text-[#a3d4ff]' : 'text-[#6c6054]'"
             >
               {{ formatUnitRange(displayUnit, displayStats.range, '近战') }}
             </div>

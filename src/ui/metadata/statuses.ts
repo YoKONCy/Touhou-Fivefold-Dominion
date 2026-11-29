@@ -118,6 +118,10 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
+  if (se.fearShotSeal) {
+    pushStatus('st_fear_shot_seal', 'fearAttack', '禁射', '死灵恐惧', '至下次行动结束',
+      ['无法射击或远程反击。等待会保留禁射，移动、近战或施法等行动结束后解除。'], false);
+  }
   if (se.bellBond) {
     const { partnerId, rounds, healing, lastRound } = se.bellBond;
     const partner = state.units[partnerId];

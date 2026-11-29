@@ -17,7 +17,7 @@ import {
   type AiDifficulty,
 } from '@ai/tacticalAi';
 import { soundEngine, type AudioSettings, type BgmPlaybackState } from '@audio/index';
-import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel } from '@core/combat/actionRestrictions';
+import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel, isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   AREA_RANGED_RADIUS,
   canModifyHeroClassOrBuild,
@@ -216,7 +216,7 @@ export const useBattleStore = defineStore('battle', () => {
     void stateVersion.value;
     if (!canToggleAttackMode.value || !activeUnit.value) return null;
     const u = activeUnit.value;
-    if (u.abilities.noRanged) return `「${getRangedSealLabel(u)}」封锁远程射击，仅可近战`;
+    if (isRangedSealed(u)) return `「${getRangedSealLabel(u)}」封锁远程射击`;
     if (!u.abilities.unlimitedShots && u.ammo <= 0) return '弹药已耗尽，仅可近战';
     if (isEngagedInMelee(battleState.value, u)) return '敌军贴身接战，仅可近战';
     return null;
@@ -225,7 +225,7 @@ export const useBattleStore = defineStore('battle', () => {
   /** 当前行动单位的有效攻击模式（供右侧切换匾与预览逻辑共用） */
   const effectiveAttackMode = computed<'ranged' | 'melee'>(() => {
     if (!canToggleAttackMode.value) {
-      return activeUnit.value?.abilities.ranged && !activeUnit.value.abilities.noRanged ? 'ranged' : 'melee';
+      return activeUnit.value?.abilities.ranged && !isRangedSealed(activeUnit.value) ? 'ranged' : 'melee';
     }
     return forceMeleeMode.value || Boolean(rangedBlockedReason.value) ? 'melee' : 'ranged';
   });

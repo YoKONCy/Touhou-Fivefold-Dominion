@@ -8,6 +8,7 @@
  */
 
 import { ALIGNMENT_META, type Alignment } from '@core/alignment';
+import { isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   resolveUnitSummonKind,
   type BattleUnit,
@@ -19,7 +20,7 @@ import {
 export type SpellPolarityKind = 'damage' | 'heal' | 'buff' | 'debuff' | 'utility';
 
 export function formatUnitRange(unit: BattleUnit, range: number, meleeLabel: string): string {
-  if (!unit.abilities.ranged || unit.abilities.noRanged) return meleeLabel;
+  if (!unit.abilities.ranged || isRangedSealed(unit)) return meleeLabel;
   if (unit.abilities.longRange || (unit.statusEffects.precisionRounds ?? 0) > 0) return '无限∞';
   return String(range);
 }

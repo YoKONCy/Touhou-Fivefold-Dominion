@@ -688,6 +688,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   const se = target.statusEffects;
   if (se.stunnedRounds > 0) { se.stunnedRounds = 0; removed++; }
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
+  if (se.fearShotSeal) { delete se.fearShotSeal; removed++; }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
   if (se.boundRounds) {
     se.boundRounds = 0;

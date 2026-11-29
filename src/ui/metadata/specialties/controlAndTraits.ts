@@ -661,7 +661,10 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         accent: '#c285ff',
         badges: [SPEC_BADGE_CONTROL],
         summary: '震慑生灵心魄的冥界龙威。',
-        lines: ['主动近战进攻非免疫活体敌军时完全压制敌方反击，对机械、不死、元素、幻象无效。'],
+        lines: [
+          '主动近战进攻活体敌军时压制其反击。全魔法免疫、机械、不死、元素和幻象免疫此效果。',
+          ...(ab.fearAttack === 'knockback' ? ['命中后击退最多 2 格，退路受阻时停在最后可通行格。目标至下次行动结束前无法射击或远程反击。'] : []),
+        ],
       },
     });
   }

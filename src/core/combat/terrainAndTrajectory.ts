@@ -15,7 +15,7 @@ import {
   type LineOfSightResult,
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
-import { getRangedSealLabel } from './actionRestrictions';
+import { getRangedSealLabel, isRangedSealed } from './actionRestrictions';
 import { getEffectiveSpellRange } from '../spells/helpers';
 import type {
   BattleState,
@@ -338,7 +338,7 @@ export function checkRangedCapability(
 
   const hasAmmo = Boolean(attacker.abilities.unlimitedShots) || attacker.ammo > 0;
   const canShootWhileEngaged = Boolean(attacker.abilities.noMelee);
-  if (!attacker.abilities.ranged || attacker.abilities.noRanged) {
+  if (!attacker.abilities.ranged || isRangedSealed(attacker)) {
     return {
       canRanged: false,
       los: emptyLos,
@@ -465,7 +465,7 @@ export function checkAreaRangedCapability(
     blockingHexes: [],
   };
 
-  if (!attacker.abilities.ranged || !attacker.abilities.areaRanged || attacker.abilities.noRanged) {
+  if (!attacker.abilities.ranged || !attacker.abilities.areaRanged || isRangedSealed(attacker)) {
     return {
       canRanged: false,
       los: emptyLos,
@@ -592,7 +592,7 @@ export function buildAreaRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: attacker.abilities.noRanged ? `「${getRangedSealLabel(attacker)}」封锁远程投掷` : '该单位无区域投掷能力',
+      reason: isRangedSealed(attacker) ? `「${getRangedSealLabel(attacker)}」封锁远程投掷` : '该单位无区域投掷能力',
       losStatus: 'blocked',
       intermediateHexes: hexLine(rangedCheck.fromHex, rangedCheck.toHex).slice(1, -1),
       blockingHex: null,
@@ -679,7 +679,7 @@ export function buildRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: attacker.abilities.noRanged ? `「${getRangedSealLabel(attacker)}」封锁远程射击` : '该单位无远程射击能力',
+      reason: isRangedSealed(attacker) ? `「${getRangedSealLabel(attacker)}」封锁远程射击` : '该单位无远程射击能力',
       losStatus: 'blocked',
       intermediateHexes: hexLine(rangedCheck.fromHex, rangedCheck.toHex).slice(1, -1),
       blockingHex: null,
@@ -845,7 +845,7 @@ export function evaluateRangedRetaliation(
 
   const hasAmmo = Boolean(defender.abilities.unlimitedShots) || defender.ammo > 0;
   const canShootWhileEngaged = Boolean(defender.abilities.noMelee);
-  if (!defender.abilities.ranged || defender.abilities.noRanged || !hasAmmo) {
+  if (!defender.abilities.ranged || isRangedSealed(defender) || !hasAmmo) {
     return {
       canRetaliate: false,
       actualTarget: attacker,

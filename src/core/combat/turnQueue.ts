@@ -174,7 +174,7 @@ export function syncMidRoundMorale(
 }
 
 /** 将当前活跃单位标记为已行动并从队列中移除 */
-export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[], action: CombatCommand['type']): void {
+export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[], action?: CombatCommand['type']): void {
   const anchor = unit.statusEffects.yesterdayAnchor;
   if (anchor && (action === 'ATTACK' || action === 'ATTACK_HEX' || action === 'DEFEND')) {
     delete unit.statusEffects.yesterdayAnchor;
@@ -191,6 +191,7 @@ export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, even
     }
   }
   unit.hasActedThisRound = true;
+  delete unit.statusEffects.fearShotSeal;
   state.turnQueue = state.turnQueue.filter((id) => id !== unit.id);
   state.waitQueue = state.waitQueue.filter((id) => id !== unit.id);
 }

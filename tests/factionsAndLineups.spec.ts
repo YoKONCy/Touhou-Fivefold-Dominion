@@ -1040,7 +1040,7 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
 
     expect(TOUHOU_CATALOG.creatures.bone_dragon.footprint).toBe('2x2');
     expect(TOUHOU_CATALOG.creatures.bone_dragon.abilities.skeletal).toBe(true);
-    expect(TOUHOU_CATALOG.creatures.bone_dragon.abilities.fearAttack).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.bone_dragon.abilities.fearAttack).toBe('knockback');
     expect(TOUHOU_CATALOG.creatures.bone_dragon.abilities.darkNature).toBeFalsy();
 
     expect(TOUHOU_CATALOG.creatures.abyss_gap_devil.footprint).toBe('1x2');

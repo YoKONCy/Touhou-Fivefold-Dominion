@@ -123,6 +123,100 @@ describe('法术攻击限制', () => {
   });
 });
 
+describe('骸骨巨龙的死灵恐惧', () => {
+  function createEncounter() {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 0);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles, seed: 812,
+      leftSlots: [
+        { kind: 'creature', defId: 'bone_dragon', count: 1, col: 5, row: 10 },
+        { kind: 'creature', defId: 'ofuda_archer', count: 1, col: 2, row: 16 },
+      ],
+      rightSlots: [{ kind: 'creature', defId: 'might_mountain_thrower', count: 12, col: 7, row: 10 }],
+      controllers: { left: 'human', right: 'human' },
+    }, TOUHOU_CATALOG);
+    const units = Object.values(state.units);
+    const dragon = units.find(u => u.defId === 'bone_dragon')!;
+    const archer = units.find(u => u.defId === 'ofuda_archer')!;
+    const target = units.find(u => u.defId === 'might_mountain_thrower')!;
+    state.activeUnitId = dragon.id;
+    state.turnQueue = [target.id, archer.id];
+    state.waitQueue = [];
+    const command = (cmd: CombatCommand) => dispatchCombatCommand(state, cmd, TOUHOU_CATALOG);
+    const attack = () => command({ type: 'ATTACK', unitId: dragon.id, targetId: target.id });
+    return { state, dragon, archer, target, command, attack };
+  }
+
+  it('主动近战免反击并击退两格，等待期间仍禁射，完成行动后恢复射击', () => {
+    const { state, dragon, archer, target, command, attack } = createEncounter();
+    expect(previewAttack(state, dragon.id, target.id, TOUHOU_CATALOG)).toMatchObject({
+      valid: true, willRetaliate: false, fearKnockback: true,
+    });
+    const result = attack();
+    expect(result.ok, result.error).toBe(true);
+    const exchangeIndex = result.events.findIndex(e => e.type === 'COMBAT_EXCHANGE');
+    expect(exchangeIndex).toBeGreaterThanOrEqual(0);
+    expect(result.events.slice(exchangeIndex + 1)).toContainEqual({
+      type: 'UNIT_MOVED', unitId: target.id, path: [7, 8, 9].map(col => offsetToAxial(col, 10)),
+    });
+    expect(target.pos).toEqual(offsetToAxial(9, 10));
+    expect(state.activeUnitId).toBe(target.id);
+    expect(checkRangedCapability(state, target, dragon, TOUHOU_CATALOG).canRanged).toBe(false);
+    expect(evaluateRangedRetaliation(state, target, archer, TOUHOU_CATALOG).canRetaliate).toBe(false);
+    expect(command({ type: 'ATTACK_HEX', unitId: target.id, targetHex: dragon.pos })).toMatchObject({
+      ok: false, error: expect.stringContaining('死灵恐惧'),
+    });
+    expect(previewAttack(state, target.id, dragon.id, TOUHOU_CATALOG)).toMatchObject({ valid: true, isRanged: false });
+    expect(command({ type: 'WAIT', unitId: target.id }).ok).toBe(true);
+    expect(state.activeUnitId).toBe(archer.id);
+    expect(command({ type: 'DEFEND', unitId: archer.id }).ok).toBe(true);
+    expect(state.activeUnitId).toBe(target.id);
+    expect(target.statusEffects.fearShotSeal).toBe(true);
+    expect(command({ type: 'DEFEND', unitId: target.id }).ok).toBe(true);
+    expect(checkRangedCapability(state, target, dragon, TOUHOU_CATALOG).canRanged).toBe(true);
+    expect(previewAreaRangedAttack(state, target.id, dragon.pos, TOUHOU_CATALOG).valid).toBe(true);
+  });
+
+  it.each([0, 1])('第二排占地有墙时只能退 %i 格，仍然禁射', (steps) => {
+    const { state, target, attack } = createEncounter();
+    state.tiles[hexKey(offsetToAxial(9 + steps, 11))].terrain = 'wall';
+    expect(attack().ok).toBe(true);
+    expect(target.pos).toEqual(offsetToAxial(7 + steps, 10));
+    expect(target.statusEffects.fearShotSeal).toBe(true);
+  });
+
+  it('本轮已行动的目标跨轮仍禁射，到期后保留独立的忘却弹幕', () => {
+    const { state, target, command, attack } = createEncounter();
+    target.hasActedThisRound = true;
+    target.abilities.noRanged = true;
+    target.statusEffects.grantedAbilities = ['noRanged'];
+    state.turnQueue = [];
+    const round = state.round;
+    expect(attack().ok).toBe(true);
+    expect(state.round).toBe(round + 1);
+    expect(target.statusEffects.fearShotSeal).toBe(true);
+    while (state.activeUnitId && state.activeUnitId !== target.id && state.round === round + 1) {
+      expect(command({ type: 'DEFEND', unitId: state.activeUnitId }).ok).toBe(true);
+    }
+    expect(state.activeUnitId).toBe(target.id);
+    expect(command({ type: 'DEFEND', unitId: target.id }).ok).toBe(true);
+    expect(target.statusEffects.fearShotSeal).toBeUndefined();
+    expect(target.abilities.noRanged).toBe(true);
+  });
+
+  it.each(['不死', '全魔免', '普通恐惧'])('%s沿用原有反击规则，不附加击退或禁射', (kind) => {
+    const { state, dragon, target, attack } = createEncounter();
+    if (kind === '不死') target.abilities.undead = true;
+    if (kind === '全魔免') target.abilities.magicImmune = true;
+    if (kind === '普通恐惧') dragon.abilities.fearAttack = true;
+    expect(previewAttack(state, dragon.id, target.id, TOUHOU_CATALOG).willRetaliate).toBe(kind !== '普通恐惧');
+    expect(attack().ok).toBe(true);
+    expect(target.pos).toEqual(offsetToAxial(7, 10));
+    expect(target.statusEffects.fearShotSeal).toBeUndefined();
+  });
+});
+
 describe('HoMM4 五角星 + 圆心力量阵营关系轮', () => {
   it('生命应与死亡、混沌敌对，与秩序、自然结盟', () => {
     expect(getAlignmentRelation('life', 'death')).toBe('enemy');

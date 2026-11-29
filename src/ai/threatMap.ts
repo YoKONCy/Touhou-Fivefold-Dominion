@@ -3,6 +3,7 @@
  */
 
 import type { Alignment } from '@core/alignment';
+import { isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   canPlaceFootprintAt,
   getEffectiveSpellManaCost,
@@ -109,7 +110,7 @@ export interface BattlefieldIntel {
 export function isUnitActiveRanged(unit: BattleUnit): boolean {
   return (
     Boolean(unit.abilities.ranged) &&
-    !unit.abilities.noRanged &&
+    !isRangedSealed(unit) &&
     (Boolean(unit.abilities.unlimitedShots) || unit.ammo > 0)
   );
 }
@@ -226,6 +227,7 @@ export function evaluateNegativeDebuffScore(unit: BattleUnit): number {
   if (se.powerDrain) score += 32;
   if (se.spellShacklePower && se.spellShacklePower > 0) score += 68;
   if (se.grantedAbilities?.includes('noRanged') && unit.baseAbilities?.ranged) score += 58;
+  else if (se.fearShotSeal && unit.abilities.ranged) score += 30;
   return score;
 }
 

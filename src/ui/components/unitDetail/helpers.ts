@@ -6,6 +6,7 @@
  */
 
 import { ALIGNMENT_META } from '@core/alignment';
+import { getRangedSealLabel, isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   computeMoraleLuckRates,
   getEffectiveSpellManaCost,
@@ -510,8 +511,8 @@ export function buildStatRows(
       formatUnitRange(unit, stats.range, '—'),
       '#94c0ed',
       ['range'],
-      unit.abilities.noRanged ? ['远程禁手：无法射击'] : !unit.abilities.ranged ? ['近战单位，无远程攻击'] : [],
-      !unit.abilities.ranged || Boolean(unit.abilities.noRanged),
+      isRangedSealed(unit) ? [`「${getRangedSealLabel(unit)}」封锁远程射击`] : !unit.abilities.ranged ? ['近战单位，无远程攻击'] : [],
+      !unit.abilities.ranged || isRangedSealed(unit),
     ),
     mk(
       'ammo',

@@ -4,10 +4,13 @@
 
 import { isSpecialNonLivingUnit } from '../creatureTypes';
 import {
+  canStepOnTile,
   computeReachableHexes,
   findClosestHexPair,
   getFootprintHexes,
   HEX_DIRECTIONS,
+  hexDistance,
+  hexRay,
   hexEquals,
   hexKey,
   minHexSetDistance,
@@ -34,6 +37,46 @@ export function buildTileMap(state: BattleState): Map<string, HexTile> {
   }
   tileMapCache.set(state.tiles, { size: keys.length, map });
   return map;
+}
+
+/** 逐格检查受击部队的前缘，供战斗结算、悬停预览和 AI 共用。 */
+export function traceKnockback(state: BattleState, target: BattleUnit, from: HexCoord, contact = target.pos) {
+  const distance = hexDistance(from, contact);
+  const ray = hexRay(from, contact, distance + 2, () => true).slice(distance);
+  const path = [target.pos];
+  let destination = target.pos;
+  let collision: 'wall' | 'edge' | 'unit' | undefined;
+  let bystander: BattleUnit | undefined;
+  for (const step of ray) {
+    const next = { q: target.pos.q + step.q - contact.q, r: target.pos.r + step.r - contact.r };
+    const currentCells = new Set(getFootprintHexes(destination, target.footprint).map(hexKey));
+    const front = getFootprintHexes(next, target.footprint).filter(cell => !currentCells.has(hexKey(cell)));
+    const tiles = front.map(cell => state.tiles[hexKey(cell)]);
+    if (tiles.some(tile => !tile)) {
+      collision = 'edge';
+      break;
+    }
+    if (tiles.some(tile => tile.terrain === 'wall' || tile.terrain === 'rock' ||
+        (tile.elevation >= 3 && (tile.blocksGround || tile.losObstruction === 'full')))) {
+      collision = 'wall';
+      break;
+    }
+    for (const cell of front) {
+      const occupant = findUnitAtHex(state, cell);
+      if (occupant && occupant.id !== target.id) {
+        bystander = occupant;
+        break;
+      }
+    }
+    if (bystander) {
+      collision = 'unit';
+      break;
+    }
+    if (tiles.some(tile => !canStepOnTile(tile, getUnitMovementDomain(target), false))) break;
+    destination = next;
+    path.push(next);
+  }
+  return { path, destination, collision, bystander };
 }
 
 /** 获取单个单位当前占据的全部六边形坐标 */

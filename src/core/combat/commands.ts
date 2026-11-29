@@ -12,7 +12,7 @@ import {
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
 import { executeH4CastSpell } from '../h4SpellExecutor';
-import { hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
+import { findClosestHexPair, hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
 import { applyPhysicalStrike } from './strikeEffects';
@@ -54,6 +54,7 @@ import {
   getUnitMinDistance,
   getUnitOccupiedHexes,
   getUnitReachableMap,
+  traceKnockback,
 } from './spatial';
 import {
   checkRangedCapability,
@@ -620,6 +621,23 @@ export function performAttackResolution(
     attackerStrike,
     defenderStrike,
   });
+
+  // 连击共用一次击退，在交锋结束后按双方实际接触格推动目标。
+  if (preview.fearKnockback && target.status === 'alive' && attackerStrike &&
+      (!attackerStrike.blocked || (attackerStrike.followUpStrike && !attackerStrike.followUpStrike.blocked))) {
+    const { fromHex, toHex } = findClosestHexPair(getUnitOccupiedHexes(unit), getUnitOccupiedHexes(target));
+    const { path, destination } = traceKnockback(state, target, fromHex, toHex);
+    if (path.length > 1) {
+      target.pos = destination;
+      clearBindingsFromSource(state, target.id);
+      events.push({ type: 'UNIT_MOVED', unitId: target.id, path });
+    }
+    target.statusEffects.fearShotSeal = true;
+    markStatusEffectOrder(target, state, 'fearShotSeal');
+    enforceUnitStatusSlotCap(target, undefined, state);
+    const movement = path.length > 1 ? `被击退 ${path.length - 1} 格` : '退路受阻';
+    state.actionLog.push(`${unit.name}发动「死灵恐惧」，${target.name}${movement}，至下次行动结束前无法射击。`);
+  }
 
   // 狂战士「死斗狂暴」：近战交手或被近战打击时锁定首个对手直至一方倒下或目标隐身
   if (!useRanged) {

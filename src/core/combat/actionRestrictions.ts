@@ -41,6 +41,11 @@ export function getAttackStatusRestriction(
   };
 }
 
+export function isRangedSealed(unit: BattleUnit): boolean {
+  return Boolean(unit.abilities.noRanged || unit.statusEffects?.fearShotSeal);
+}
+
 export function getRangedSealLabel(unit: BattleUnit): string {
+  if (unit.statusEffects?.fearShotSeal && !unit.abilities.noRanged) return '死灵恐惧';
   return unit.statusEffects?.grantedAbilities?.includes('noRanged') ? '忘却弹幕' : '远程禁手';
 }

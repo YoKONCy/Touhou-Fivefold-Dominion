@@ -118,7 +118,7 @@ export interface UnitAbilities {
   poisonDamagePerUnit?: number;   // 剧毒喷射的单兵基础威力
   poisonSpellImmune?: boolean;    // 毒免（免疫剧毒与瘴疫法术）
   weaknessOnHit?: boolean;        // 虚弱攻击（远程或近战命中活体非魔免目标时必定施加 4 回合虚弱：伤害 -25%）
-  fearAttack?: boolean;           // 死灵恐惧（主动近战攻击非心智免疫目标时压制敌方反击）
+  fearAttack?: boolean | 'knockback'; // 死灵恐惧压制反击，骨龙命中时还会击退并封锁射击
   coldResistant?: boolean;        // 寒冰抗性（免疫寒冰系法术，承受寒冰打击伤害减半）
   freezingAttack?: boolean;       // 寒霜冻结（近战命中概率冰封目标 2 回合跳过行动）
   block?: boolean;                // 绝对格挡（35% 概率完全免疫一次物理或远程打击）
@@ -163,6 +163,8 @@ export interface UnitStatusEffects {
   stunnedRounds: number;
   /** 震慑剩余回合（跳过行动且防御下滑） */
   terrifiedRounds: number;
+  /** 骨龙命中后禁射，直至目标下次消耗行动。 */
+  fearShotSeal?: boolean;
   /** 寒霜冻结剩余回合（跳过行动） */
   frozenRounds?: number;
   /** 衰老凋零剩余回合（攻 -25%、防 -20%、移速/先手 -50%） */
@@ -1076,6 +1078,8 @@ export interface AttackPreview {
   moveTo?: HexCoord;
   /** 从实际近战落脚点出手时，三翼裂袭覆盖的战场格。 */
   threeWingArcHexes?: HexCoord[];
+  /** 骨龙本次命中是否可以击退目标并封锁射击。 */
+  fearKnockback?: boolean;
   movePath?: HexCoord[];
   exchangeMode: 'simultaneous' | 'attacker_first' | 'defender_first' | 'one_way';
   expectedMinDamage: number;

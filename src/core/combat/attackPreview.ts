@@ -14,7 +14,7 @@ import {
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import type { AreaRangedPreview, AttackPreview, BattleState, BattleUnit } from '../types';
-import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel } from './actionRestrictions';
+import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel, isRangedSealed } from './actionRestrictions';
 import {
   calculateDamageRange,
   canUnitRetaliateThisRound,
@@ -100,7 +100,7 @@ export function previewAttack(
   let movePath: HexCoord[] | undefined;
 
   if (!useRanged) {
-    const rangedSeal = attacker.abilities.noRanged && rangedBlockReason ? getRangedSealLabel(attacker) : undefined;
+    const rangedSeal = isRangedSealed(attacker) && rangedBlockReason ? getRangedSealLabel(attacker) : undefined;
     if (attacker.abilities.noMelee) {
       const blockedReason = rangedSeal
         ? `${rangedBlockReason}，该单位也无法主动近战。`
@@ -123,7 +123,7 @@ export function previewAttack(
       const atkHasAmmoHyp = Boolean(attacker.abilities.unlimitedShots) || attacker.ammo > 0;
       const defHasAmmoHyp = Boolean(defender.abilities.unlimitedShots) || defender.ammo > 0;
       const hypotheticalRanged = Boolean(
-        !forceMelee && attacker.abilities.ranged && !attacker.abilities.noRanged && atkHasAmmoHyp && rangedCheck.distance > 1,
+        !forceMelee && attacker.abilities.ranged && !isRangedSealed(attacker) && atkHasAmmoHyp && rangedCheck.distance > 1,
       );
       const hypAtk = calculateDamageRange(
         state,
@@ -140,7 +140,7 @@ export function previewAttack(
       const hypWillRet =
         !attacker.abilities.noRetaliation &&
         canUnitRetaliateThisRound(defender) &&
-        (!hypotheticalRanged || Boolean(defender.abilities.ranged && !defender.abilities.noRanged && defHasAmmoHyp));
+        (!hypotheticalRanged || Boolean(defender.abilities.ranged && !isRangedSealed(defender) && defHasAmmoHyp));
       const hypRet = hypWillRet
         ? calculateDamageRange(state, defender, attacker, defender.pos, hypotheticalRanged, 1, 1, catalog)
         : { minDamage: 0, maxDamage: 0 };
@@ -210,6 +210,7 @@ export function previewAttack(
       !isImmuneToLivingEffects(defender) &&
       !defender.abilities.magicImmune,
   );
+  const fearKnockback = fearSuppressRetaliation && attacker.abilities.fearAttack === 'knockback';
   const defenderRetaliationReady = canUnitRetaliateThisRound(defender);
   let willRetaliate = false;
   let retaliationTarget: BattleUnit = attacker;
@@ -259,6 +260,7 @@ export function previewAttack(
   }
   if (fearSuppressRetaliation) {
     notes.push(attacker.abilities.fearAttack ? '死灵恐惧(免反击)' : '幽冥威慑(免反击)');
+    if (fearKnockback) notes.push('命中后击退最多 2 格，禁射至目标下次行动结束');
   }
   if (!defenderRetaliationReady) notes.push('敌方本巡已反击');
   if (retaliationInterceptedBy) notes.push(`前卫替伤(${retaliationInterceptedBy.name})`);
@@ -330,6 +332,7 @@ export function previewAttack(
     trajectory: useRanged ? rangedTrajectory : null,
     isRanged: useRanged,
     isLongWeaponPoke,
+    fearKnockback,
     rangedPenaltyTier: useRanged ? rangedCheck.penaltyTier : 'full',
     rangedMultiplier: useRanged ? rangedCheck.rangePenalty : 1,
     moveTo: hexEquals(finalAtkPos, attacker.pos) ? undefined : finalAtkPos,

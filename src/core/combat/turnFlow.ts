@@ -12,7 +12,7 @@ import { applyPhysicalStrike } from './strikeEffects';
 import { applyDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
 import { resolveStarfall } from '../spells/starfall';
-import { buildRoundTurnQueue, checkVictory } from './turnQueue';
+import { buildRoundTurnQueue, checkVictory, consumeActiveUnitTurn } from './turnQueue';
 import type { CombatContentCatalog } from './types';
 
 /** 推进至下一个有效行动单位或进入新回合 */
@@ -75,7 +75,7 @@ export function advanceTurn(
           label = '迷乱魔雾';
           se.confusionRounds = Math.max(0, (se.confusionRounds ?? 1) - 1);
         }
-        nextUnit.hasActedThisRound = true;
+        consumeActiveUnitTurn(state, nextUnit, events);
         events.push({ type: 'UNIT_SKIPPED_TURN', unitId: nextId, reason });
         state.actionLog.push(`${nextUnit.name} 处于「${label}」，跳过本巡行动！`);
         continue;
@@ -114,7 +114,7 @@ export function advanceTurn(
         } else {
           events.push({ type: 'UNIT_SKIPPED_TURN', unitId: nextId, reason: 'berserk' });
         }
-        nextUnit.hasActedThisRound = true;
+        consumeActiveUnitTurn(state, nextUnit, events);
         if (checkVictory(state, events)) return;
         continue;
       }
@@ -175,7 +175,7 @@ export function advanceTurn(
             }
           }
           state.hasCombatStarted = true;
-          nextUnit.hasActedThisRound = true;
+          consumeActiveUnitTurn(state, nextUnit, events);
           if (checkVictory(state, events)) return;
           continue;
         }
