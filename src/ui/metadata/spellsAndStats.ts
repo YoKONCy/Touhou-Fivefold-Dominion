@@ -3,7 +3,16 @@
  */
 
 import { ALIGNMENT_META } from '@core/alignment';
-import type { ComputedUnitStats, SpellCardDef, SpellDef, StatKey } from '@core/types';
+import { previewSpellSummonForecast, type CombatContentCatalog } from '@core/combatEngine';
+import type {
+  BattleState,
+  BattleUnit,
+  ComputedUnitStats,
+  SpellCardDef,
+  SpellDef,
+  StatKey,
+} from '@core/types';
+import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { formatSpellCardTitle } from '@data/h4Spells';
 import { getSpellCardCopy, getSpellCopy } from '@data/spellCopy';
 import {
@@ -133,6 +142,9 @@ export function buildSpellTooltipPayload(
     effectiveManaCost?: number;
     currentMana?: number;
     effectiveRange?: number;
+    battleState?: BattleState;
+    caster?: BattleUnit;
+    catalog?: CombatContentCatalog;
   } = {},
 ): HudTooltipPayload {
   const isAdv = Boolean(spell.isAdventureOnly || spell.targetType === 'adventure');
@@ -156,6 +168,17 @@ export function buildSpellTooltipPayload(
   const lines = [copy.effect];
   if (hasHighlandRangeBoost) {
     lines.push(`站台高地增益：有效施法距离 +50%（${spell.range} → ${effRange} 格）。`);
+  }
+  if (opts.battleState && opts.caster) {
+    const forecast = previewSpellSummonForecast(
+      opts.battleState,
+      opts.caster,
+      spell,
+      opts.catalog ?? TOUHOU_CATALOG,
+    );
+    if (forecast && forecast.tooltipLines.length > 0) {
+      lines.push(...forecast.tooltipLines);
+    }
   }
 
   return {

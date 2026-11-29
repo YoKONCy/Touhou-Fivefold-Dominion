@@ -892,13 +892,24 @@ describe('四种碰撞体积（1×1 / 1×2 / 2×1 / 2×2）占位、卡位与直
 });
 
 describe('东方特色擦弹减伤机制', () => {
-  it('擦弹机制：触发时应精确执行 25% 减伤（×0.75），且全部非英雄单位基础擦弹率统一为 5%（仅夜影使魔更高）', () => {
-    // 1. 静态契约：全部非英雄生物除夜影使魔（forest_shadow_imp）外，基础擦弹率均严格为 0.05
+  it('擦弹机制：触发时应精确执行 25% 减伤（×0.75），且非英雄单位遵循基础 5% 与特例擦弹表', () => {
+    // 1. 静态契约：全部非英雄生物除特例高擦弹兵种外，基础擦弹率均严格为 0.05
+    const specialGraze: Record<string, number> = {
+      might_roaming_hound: 0.25,
+      nature_sprite: 0.3,
+      summon_sprite: 0.3,
+      nature_tiger_spirit: 0.15,
+      summon_white_tiger: 0.15,
+    };
     for (const def of Object.values(TOUHOU_CATALOG.creatures)) {
       if (def.id === 'forest_shadow_imp') {
         expect(def.baseStats.grazeChance, '夜影使魔应保持更高的基础擦弹率').toBeGreaterThan(0.05);
       } else {
-        expect(def.baseStats.grazeChance, `非英雄单位 ${def.id} (${def.name}) 基础擦弹率应为 5%`).toBe(0.05);
+        const expected = specialGraze[def.id] ?? 0.05;
+        expect(
+          def.baseStats.grazeChance,
+          `非英雄单位 ${def.id} (${def.name}) 基础擦弹率应为 ${Math.round(expected * 100)}%`,
+        ).toBeCloseTo(expected, 4);
       }
     }
 

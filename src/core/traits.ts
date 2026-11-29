@@ -249,6 +249,40 @@ export const HERO_TRAIT_REGISTRY: Record<string, HeroTraitDef> = {
       killer.powerPoints = Math.min(maxP, Number(((killer.powerPoints ?? 0) + 0.4).toFixed(2)));
     },
   },
+
+  kasen_hermit_beastmaster: {
+    id: 'kasen_hermit_beastmaster',
+    name: '驭兽华仙',
+    description:
+      '仙山御兽通行无阻（无视普通地形减速）；固有法强 +2、魔法抗性 +10%；攻击无视目标 20% 防御；施放自然系法术与式神召请时威力额外 +15%。',
+    ignoreTerrainPenalty: true,
+    getPassiveModifiers: () => [
+      {
+        id: 'trait:kasen:spell_power',
+        stat: 'spellPower',
+        mode: 'flat',
+        value: 2,
+        sourceName: '特质·驭兽华仙',
+        remainingRounds: null,
+      },
+      {
+        id: 'trait:kasen:magic_res',
+        stat: 'magicResistance',
+        mode: 'flat',
+        value: 0.1,
+        sourceName: '特质·驭兽华仙',
+        remainingRounds: null,
+      },
+    ],
+    onBeforeAttack: (ctx) => {
+      ctx.defensePenetration = Math.max(ctx.defensePenetration, 0.2);
+      ctx.notes.push('仙腕破甲(无视20%防御)');
+    },
+    onBeforeCast: (ctx) => {
+      ctx.damageMultiplier *= 1.15;
+      ctx.notes.push('仙道灵脉增幅(+15%)');
+    },
+  },
 };
 
 /**

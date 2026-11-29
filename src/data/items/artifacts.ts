@@ -121,6 +121,29 @@ export const ARTIFACTS: Record<string, ArtifactDef> = {
       { stat: 'morale', mode: 'flat', value: 2, sourceName: '神器·星熊杯' },
     ],
   },
+  kasen_dragon_arm_bandage: {
+    id: 'kasen_dragon_arm_bandage',
+    name: '包带义腕',
+    slot: 'weapon',
+    setId: 'kasen_hermit_regalia',
+    description: '封印着神秘妖气的仙人义腕绷带，挥手可引动百兽灵威，显著强化法强与攻击。',
+    modifiers: [
+      { stat: 'spellPower', mode: 'flat', value: 3, sourceName: '神器·包带义腕' },
+      { stat: 'attack', mode: 'flat', value: 3, sourceName: '神器·包带义腕' },
+    ],
+  },
+  kasen_celestial_sake_gourd: {
+    id: 'kasen_celestial_sake_gourd',
+    name: '仙山灵酒瓢',
+    slot: 'accessory',
+    setId: 'kasen_hermit_regalia',
+    description: '蕴含翠岚仙境清露的古雅酒瓢，扩充灵力上限并提升护甲与自然抗魔。',
+    modifiers: [
+      { stat: 'maxMana', mode: 'flat', value: 12, sourceName: '神器·仙山灵酒瓢' },
+      { stat: 'defense', mode: 'flat', value: 2, sourceName: '神器·仙山灵酒瓢' },
+      { stat: 'magicResistance', mode: 'flat', value: 0.08, sourceName: '神器·仙山灵酒瓢' },
+    ],
+  },
 };
 
 export const ARTIFACT_SETS: Record<string, ArtifactSetDef> = {
@@ -175,6 +198,17 @@ export const ARTIFACT_SETS: Record<string, ArtifactSetDef> = {
       { stat: 'maxHp', mode: 'flat', value: 35, sourceName: '套装·山岳四天王威仪' },
       { stat: 'attack', mode: 'flat', value: 2, sourceName: '套装·山岳四天王威仪' },
       { stat: 'speed', mode: 'flat', value: 1, sourceName: '套装·山岳四天王威仪' },
+    ],
+  },
+  kasen_hermit_regalia: {
+    id: 'kasen_hermit_regalia',
+    name: '华仙驭兽仪装 (2/2)',
+    requiredCount: 2,
+    description: '套装激活：翠岚灵脉共鸣，生命上限 +30，法术强度 +2，先手主动性 +1。',
+    modifiers: [
+      { stat: 'maxHp', mode: 'flat', value: 30, sourceName: '套装·华仙驭兽仪装' },
+      { stat: 'spellPower', mode: 'flat', value: 2, sourceName: '套装·华仙驭兽仪装' },
+      { stat: 'initiative', mode: 'flat', value: 1, sourceName: '套装·华仙驭兽仪装' },
     ],
   },
 };

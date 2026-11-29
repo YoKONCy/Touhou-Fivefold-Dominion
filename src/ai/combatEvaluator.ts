@@ -86,7 +86,44 @@ function evaluateAreaMeleeBonus(
     }
   }
 
-  if (unit.abilities.breathAttack) {
+  if (unit.abilities.flameBreath3) {
+    const atkKeySet = new Set(atkHexes.map(hexKey));
+    const tgtKeySet = new Set(tgtHexes.map(hexKey));
+    let bestA = landingAnchor;
+    let bestT = primaryTarget.pos;
+    let bestD = Infinity;
+    for (const ah of atkHexes) {
+      for (const th of tgtHexes) {
+        const d = hexDistance(ah, th);
+        if (d < bestD) {
+          bestD = d;
+          bestA = ah;
+          bestT = th;
+        }
+      }
+    }
+    const ray = hexRay(bestA, bestT, 8, (c) => Boolean(state.tiles[hexKey(c)]));
+    const hitIds = new Set<string>([primaryTarget.id]);
+    let trailing = 0;
+    let passed = false;
+    for (const step of ray) {
+      const k = hexKey(step);
+      if (atkKeySet.has(k)) continue;
+      if (tgtKeySet.has(k)) {
+        passed = true;
+        continue;
+      }
+      if (!passed && minHexSetDistance([step], tgtHexes) > 1) continue;
+      passed = true;
+      trailing += 1;
+      if (trailing > 2) break;
+      const behind = findUnitAtHex(state, step, false);
+      if (behind && behind.side !== unit.side && !hitIds.has(behind.id)) {
+        hitIds.add(behind.id);
+        scoreSecondaryHit(behind, behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0);
+      }
+    }
+  } else if (unit.abilities.breathAttack) {
     const atkKeySet = new Set(atkHexes.map(hexKey));
     const tgtKeySet = new Set(tgtHexes.map(hexKey));
     let bestA = landingAnchor;
@@ -185,8 +222,11 @@ function scoreAttackPreview(
         score += estHeroDmg * ep.valuePerHp * STONE_GAZE_TRIGGER_CHANCE * 0.95;
       }
     }
-    if ((unit.abilities.freezingAttack || unit.abilities.terrorOnHit || unit.abilities.stunOnHit) && !ep.isHardCCed) {
+    if ((unit.abilities.freezingAttack || unit.abilities.terrorOnHit || unit.abilities.stunOnHit || unit.abilities.blindOnHit) && !ep.isHardCCed) {
       score += ep.threatScore * 0.22;
+    }
+    if (unit.abilities.bindOnHit && !enemy.abilities.magicImmune && !(enemy.statusEffects?.boundRounds && enemy.statusEffects.boundRounds > 0)) {
+      score += ep.threatScore * 0.28;
     }
     if (unit.abilities.agingOnHit && !(enemy.statusEffects?.agedRounds && enemy.statusEffects.agedRounds > 0)) {
       score += ep.threatScore * 0.18;
@@ -206,8 +246,8 @@ function scoreAttackPreview(
     }
   }
 
-  // 4. 多目标近战特技收益（周身全扫 / 三翼裂袭 / 贯穿吐息）
-  if (!preview.isRanged && (unit.abilities.multipleAttack || unit.abilities.threeHeadedAttack || unit.abilities.breathAttack)) {
+  // 4. 多目标近战特技收益（周身全扫 / 三翼裂袭 / 贯穿吐息 / 三格炽焰吐息）
+  if (!preview.isRanged && (unit.abilities.multipleAttack || unit.abilities.threeHeadedAttack || unit.abilities.breathAttack || unit.abilities.flameBreath3)) {
     score += evaluateAreaMeleeBonus(state, unit, enemy, landingAnchor, singleAvgDeal, intel);
   }
 
@@ -467,6 +507,7 @@ export function evaluateBestAttackAction(
     unit.abilities.multipleAttack ||
       unit.abilities.threeHeadedAttack ||
       unit.abilities.breathAttack ||
+      unit.abilities.flameBreath3 ||
       unit.abilities.longWeapon,
   );
   const attackerSpeedBound =
@@ -537,7 +578,7 @@ export function evaluateBestAttackAction(
               }
             }
           }
-          if (unit.abilities.breathAttack) {
+          if (unit.abilities.breathAttack || unit.abilities.flameBreath3) {
             hScore += evaluateAreaMeleeBonus(state, unit, enemy, ra.anchor, ep.expectedDps * 0.4, intel) * 0.6;
           }
           if (profile.rangedPinWeight > 0) {

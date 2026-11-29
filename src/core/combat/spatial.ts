@@ -147,12 +147,33 @@ export function isEngagedInMelee(state: BattleState, unit: BattleUnit): boolean 
   return false;
 }
 
-/** 计算单位在当前状态下的全部可移动六边形（严格校验多格碰撞体积） */
+/** 计算单位在当前状态下的全部可移动六边形（严格校验多格碰撞体积与天狗风缚定身） */
 export function getUnitReachableMap(
   state: BattleState,
   unit: BattleUnit,
   catalog: CombatContentCatalog,
 ) {
+  // 大天狗「天狗风缚」（螳螂定身）：持续期间无法移动（若施缚者已阵亡或不再相邻则即时解缚）
+  if ((unit.statusEffects?.boundRounds ?? 0) > 0) {
+    const binderId = unit.statusEffects.boundByUnitId;
+    let stillBound = true;
+    if (binderId) {
+      const binder = state.units[binderId];
+      if (!binder || binder.status !== 'alive' || getUnitMinDistance(unit, binder) > 1) {
+        unit.statusEffects.boundRounds = 0;
+        unit.statusEffects.boundByUnitId = undefined;
+        unit.modifiers = unit.modifiers.filter((m) => m.spellId !== 'ability:binding');
+        stillBound = false;
+      }
+    }
+    if (stillBound) {
+      return {
+        costs: new Map<string, number>([[hexKey(unit.pos), 0]]),
+        cameFrom: new Map<string, HexCoord | null>([[hexKey(unit.pos), null]]),
+      };
+    }
+  }
+
   const stats = computeUnitStats(unit, state, catalog);
   const tiles = buildTileMap(state);
   const occupied = getOccupiedHexKeys(state, unit.id);

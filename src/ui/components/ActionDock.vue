@@ -9,20 +9,20 @@ const showLog = ref(true);
 
 const activeHeroCard = computed(() => {
   const u = store.activeUnit;
-  if (!u || u.kind !== 'hero' || !u.signatureSpellCardId) return null;
+  if (!u || u.isIllusion || u.kind !== 'hero' || !u.signatureSpellCardId) return null;
   return TOUHOU_CATALOG.spellCards[u.signatureSpellCardId] ?? null;
 });
 
 const canFireSpellCard = computed(() => {
   const u = store.activeUnit;
   const card = activeHeroCard.value;
-  if (!u || !card || !store.isHumanTurn || store.isAnimating) return false;
+  if (!u || u.isIllusion || !card || !store.isHumanTurn || store.isAnimating) return false;
   return (u.mana ?? 0) >= card.manaCost && (u.spellCardCharge ?? 0) >= card.chargeCost;
 });
 
 const knownSpells = computed(() => {
   const u = store.activeUnit;
-  if (!u || u.kind !== 'hero') return [];
+  if (!u || u.isIllusion || u.kind !== 'hero') return [];
   return u.knownSpellIds.map((id) => TOUHOU_CATALOG.spells[id]).filter(Boolean);
 });
 

@@ -148,6 +148,29 @@ export const useBattleStore = defineStore('battle', () => {
   });
 
   let stageRef: BattleStage | null = null;
+  /** AI 循环单实例互斥与代际取消控制（杜绝并发 AI 循环越权替玩家执行 WAIT/操作） */
+  let aiLoopEpoch = 0;
+  let activeAiLoopEpoch: number | null = null;
+  let aiDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  let aiDelayResolve: (() => void) | null = null;
+
+  function cancelAiDelay(): void {
+    if (aiDelayTimer !== null) {
+      clearTimeout(aiDelayTimer);
+      aiDelayTimer = null;
+    }
+    if (aiDelayResolve) {
+      const resolve = aiDelayResolve;
+      aiDelayResolve = null;
+      resolve();
+    }
+  }
+
+  function stopAiLoop(): void {
+    aiLoopEpoch += 1;
+    activeAiLoopEpoch = null;
+    cancelAiDelay();
+  }
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let bannerTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -681,11 +704,13 @@ export const useBattleStore = defineStore('battle', () => {
           (sp.targetType === 'unit_to_hex' || sp.targetType === 'ally_to_ally') &&
           !pendingSpellFirstUnitId.value;
         const targetName = spCtx.targetUnit ? `目标：${spCtx.targetUnit.name} · ` : '';
+        const previewPrefix =
+          spCtx.canCast && spCtx.forecastDetail ? `${spCtx.shortLabel} · ` : targetName;
         return {
           mode: 'spell',
           title: `术式 · ${sp.name}`,
           detail: spCtx.canCast
-            ? `${targetName}-${spCtx.manaCost} MP · ${isFirstStep ? '锁定首位目标' : '再触或点确认施放'}`
+            ? `${previewPrefix}-${spCtx.manaCost} MP · ${isFirstStep ? '锁定首位目标' : '再触或点确认施放'}`
             : spCtx.reason ?? spCtx.shortLabel,
           badgeText: spCtx.canCast ? `${spCtx.manaCost} MP` : '无法施放',
           badgeTone: spCtx.canCast ? 'mana' : 'danger',
@@ -1045,6 +1070,7 @@ export const useBattleStore = defineStore('battle', () => {
       }
     }
 
+    stopAiLoop();
     const fresh = createReimuVsMarisaBattle({
       mode: mode.value,
       balancePreset: balancePreset.value,
@@ -1120,6 +1146,8 @@ export const useBattleStore = defineStore('battle', () => {
       stageRef.syncState(battleState.value);
       refreshStageOverlay();
       void driveAiLoop();
+    } else {
+      stopAiLoop();
     }
   }
 
@@ -1186,9 +1214,18 @@ export const useBattleStore = defineStore('battle', () => {
     refreshStageOverlay();
   }
 
-  async function executeCommand(cmd: CombatCommand): Promise<void> {
+  function canAiActNow(): boolean {
+    const st = battleState.value;
+    if (st.phase !== 'active' || isAnimating.value || isPreBattlePrep.value) return false;
+    const act = activeUnit.value;
+    if (!act || act.status !== 'alive') return false;
+    return st.controllers[act.side] === 'ai';
+  }
+
+  async function executeCommand(cmd: CombatCommand, fromAiLoop = false): Promise<void> {
     if (isAnimating.value) return;
 
+    const cmdEpoch = aiLoopEpoch;
     const nextState = structuredClone(battleState.value);
     const res = dispatchCombatCommand(nextState, cmd, TOUHOU_CATALOG);
     if (!res.ok) {
@@ -1214,33 +1251,58 @@ export const useBattleStore = defineStore('battle', () => {
       }
     } catch (err) {
       console.error('战斗动画演出异常，已安全同步至最新战局状态:', err);
-      stageRef?.syncState(nextState);
+      if (cmdEpoch === aiLoopEpoch) {
+        stageRef?.syncState(nextState);
+      }
     } finally {
-      battleState.value = nextState;
-      stateVersion.value += 1;
-      inspectedUnitId.value = nextState.activeUnitId;
-      isAnimating.value = false;
-      refreshStageOverlay();
+      if (cmdEpoch === aiLoopEpoch) {
+        battleState.value = nextState;
+        stateVersion.value += 1;
+        inspectedUnitId.value = nextState.activeUnitId;
+        isAnimating.value = false;
+        refreshStageOverlay();
+      }
     }
 
-    void driveAiLoop();
+    // 仅由玩家指令或外部入口触发 AI 循环；AI 循环内部直接继续 while 推进，绝不递归并发重入！
+    if (!fromAiLoop && cmdEpoch === aiLoopEpoch) {
+      void driveAiLoop();
+    }
   }
 
   async function driveAiLoop(): Promise<void> {
-    while (
-      battleState.value.phase === 'active' &&
-      !isAnimating.value &&
-      !isPreBattlePrep.value &&
-      activeUnit.value &&
-      battleState.value.controllers[activeUnit.value.side] === 'ai'
-    ) {
-      await new Promise((r) => setTimeout(r, 340));
-      if (isPreBattlePrep.value) break;
-      const cmd = chooseTacticalAiCommand(battleState.value, TOUHOU_CATALOG, {
-        difficulty: aiDifficulty.value,
-      });
-      if (!cmd) break;
-      await executeCommand(cmd);
+    if (!canAiActNow()) return;
+    // 单实例互斥：当前代际已有活跃 AI 循环时直接退出，彻底防止多协程同时唤醒抢占玩家回合
+    if (activeAiLoopEpoch === aiLoopEpoch) return;
+    const myEpoch = aiLoopEpoch;
+    activeAiLoopEpoch = myEpoch;
+
+    try {
+      while (myEpoch === aiLoopEpoch && canAiActNow()) {
+        const expectedUnitId = activeUnit.value?.id ?? null;
+        await new Promise<void>((resolve) => {
+          aiDelayResolve = resolve;
+          aiDelayTimer = setTimeout(() => {
+            aiDelayTimer = null;
+            aiDelayResolve = null;
+            resolve();
+          }, 340);
+        });
+        // 延迟唤醒后必须再次严格核验代际、控制权与当前行动单位，绝不越权操控玩家单位！
+        if (myEpoch !== aiLoopEpoch || !canAiActNow()) break;
+        if (activeUnit.value?.id !== expectedUnitId) continue;
+        const cmd = chooseTacticalAiCommand(battleState.value, TOUHOU_CATALOG, {
+          difficulty: aiDifficulty.value,
+        });
+        if (!cmd) break;
+        const cmdUnit = battleState.value.units[cmd.unitId];
+        if (!cmdUnit || battleState.value.controllers[cmdUnit.side] !== 'ai') break;
+        await executeCommand(cmd, true);
+      }
+    } finally {
+      if (activeAiLoopEpoch === myEpoch) {
+        activeAiLoopEpoch = null;
+      }
     }
   }
 
@@ -1670,6 +1732,11 @@ export const useBattleStore = defineStore('battle', () => {
   function selectSpell(spellId: string): void {
     const act = activeUnit.value;
     if (!act || !isHumanTurn.value || isAnimating.value) return;
+    if (act.isIllusion) {
+      soundEngine.play('ui_blocked');
+      showToast('幻象分身无法施放任何法术');
+      return;
+    }
     const spell = TOUHOU_CATALOG.spells[spellId];
     if (!spell) return;
 
@@ -1722,6 +1789,11 @@ export const useBattleStore = defineStore('battle', () => {
   function triggerSpellCard(): void {
     const act = activeUnit.value;
     if (!act || !isHumanTurn.value || isAnimating.value || !act.signatureSpellCardId) return;
+    if (act.isIllusion) {
+      soundEngine.play('ui_blocked');
+      showToast('幻象分身无法宣言符卡');
+      return;
+    }
     const card = TOUHOU_CATALOG.spellCards[act.signatureSpellCardId];
     if (!card) return;
     if ((act.mana ?? 0) < card.manaCost) {
@@ -1781,6 +1853,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (newLeftFaction) leftFaction.value = newLeftFaction;
     if (newRightFaction) rightFaction.value = newRightFaction;
 
+    stopAiLoop();
     const fresh = createReimuVsMarisaBattle({
       mode: mode.value,
       balancePreset: balancePreset.value,
@@ -1793,6 +1866,7 @@ export const useBattleStore = defineStore('battle', () => {
     stateVersion.value += 1;
     inspectedUnitId.value = fresh.state.activeUnitId;
     isAnimating.value = false;
+    isPreBattlePrep.value = false;
     forceMeleeMode.value = false;
     closeUnitDetail();
     closeDrawer();

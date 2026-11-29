@@ -272,6 +272,16 @@ export function advanceTurn(
       if (se.agedRounds && se.agedRounds > 0) {
         se.agedRounds = Math.max(0, se.agedRounds - 1);
       }
+      if (se.boundRounds && se.boundRounds > 0) {
+        se.boundRounds = Math.max(0, se.boundRounds - 1);
+        if (se.boundRounds === 0) {
+          se.boundByUnitId = undefined;
+          unit.modifiers = unit.modifiers.filter((m) => m.spellId !== 'ability:binding');
+          if (unit.status === 'alive') {
+            state.actionLog.push(`🌪 ${unit.name} 挣脱了「天狗风缚」，恢复自由移动！`);
+          }
+        }
+      }
       if (se.rabbitFormRounds && se.rabbitFormRounds > 0) {
         se.rabbitFormRounds = Math.max(0, se.rabbitFormRounds - 1);
         if (se.rabbitFormRounds === 0) {

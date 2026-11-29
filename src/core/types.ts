@@ -142,6 +142,11 @@ export interface UnitAbilities {
   lightningStrike?: boolean;      // 赤雷天罚（近战命中 100% 稳定劈落雷电魔法追击，每只固定 18 点无视物防）
   armorPierce?: boolean;          // 碎甲重击（近战攻击忽略目标 50% 防御力）
   fireResist25?: boolean;         // 熔岩抗火（承受火系法术与烈焰反伤/火缠/龙息伤害 -25%）
+  flameBreath3?: boolean;         // 炽焰三格吐息（主动近战沿直线穿透主目标及身后两格，造成 100% 全额火焰吐息伤害）
+  rebirth?: boolean;              // 浴火重生（每战限 1 次，全灭时自灰烬涅槃复活一半初始兵力，向上取整并满血清除异常）
+  blindOnHit?: boolean;           // 圣光致盲（近战命中活体目标概率致盲 2 回合，受伤害即惊醒解除）
+  bindOnHit?: boolean;            // 天狗风缚（近战命中必定捆绑定身 2 回合，无法移动且攻防 -20%，施缚者离场或阵亡即解缚）
+  magicMirror?: boolean;          // 天生折光魔镜（妖精龙特技：遭敌方单体伤害法术命中时 50% 威力反弹给施法者）
 }
 
 /** 单位受控异常与法术附魔状态（完整覆盖 HoMM4 五系 142 法术全机制！） */
@@ -156,6 +161,11 @@ export interface UnitStatusEffects {
   agedRounds?: number;
   /** 致盲（Blind）：跳过行动，受伤害立即解除 */
   blindRounds?: number;
+  /** 螳螂/天狗风缚定身（Binding）：持续期间无法移动且攻防 -20%，施缚者离场或阵亡自动解除 */
+  boundRounds?: number;
+  boundByUnitId?: string;
+  /** 不死鸟浴火重生是否已在本场战斗消耗 */
+  rebirthUsed?: boolean;
   /** 混乱/蜂群干扰（Confusion / Wasp Swarm）：跳过下一次行动 */
   confusionRounds?: number;
   /** 和平之歌（Song of Peace）：无法攻击或施法，受伤即破除 */
@@ -850,8 +860,8 @@ export interface StrikeReport {
   petrifyKills?: number;
   /** 魔眼石化直接伤害（对英雄，受魔抗比例减免） */
   petrifyDamage?: number;
-  /** 命中附加的异常状态名称（如定身/震慑/冰封/衰老/剧毒） */
-  appliedStatus?: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned';
+  /** 命中附加的异常状态名称（如定身/震慑/冰封/衰老/剧毒/致盲/风缚） */
+  appliedStatus?: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound';
   /** 剧毒喷射命中时瞬发结算的首段毒伤与折损兵力（无视物理防御） */
   poisonInstantDamage?: number;
   poisonInstantKills?: number;
@@ -965,6 +975,7 @@ export type CombatEvent =
   | { type: 'UNIT_DEFENDING'; unitId: string }
   | { type: 'UNIT_KNOCKED_OUT'; unitId: string }
   | { type: 'UNIT_DIED'; unitId: string }
+  | { type: 'UNIT_REBORN'; unitId: string; rebornCount: number }
   | { type: 'BATTLE_ENDED'; winner: SideId };
 
 /** HoMM4 原版远程距离与普通障碍物综合衰减档位（默认全伤 1x / 1/2 / 1/4 / 叠加普通障碍最低 1/8） */

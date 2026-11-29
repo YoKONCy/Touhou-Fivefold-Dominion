@@ -308,6 +308,8 @@ export function buildHeroKnownSpells(unit: BattleUnit, battleState: BattleState)
         effectiveManaCost: getEffectiveSpellManaCost(battleState, unit, sp),
         currentMana: unit.mana,
         effectiveRange: getEffectiveSpellRange(battleState, unit, sp),
+        battleState,
+        caster: unit,
       }),
     }));
 }

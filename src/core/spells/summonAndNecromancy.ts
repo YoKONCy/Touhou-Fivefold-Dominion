@@ -7,7 +7,6 @@ import { hexEquals, hexKey, minHexSetDistance } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
-  allocateHpPoolToStack,
   canPlaceFootprintAt,
   evaluateIllusionSpell,
   findNearestOpenAnchor,
@@ -18,6 +17,12 @@ import {
   spawnSummonedStack,
   validateCorpseSpellTarget,
 } from './helpers';
+import {
+  computeAnimateAllyPlan,
+  computeEnemyCorpseConversionPlan,
+  computeRaiseUndeadPlan,
+  computeSummonCreaturePlan,
+} from './summonForecast';
 
 /** 1. 召唤类术式（自然 16 召唤 + 深渊冰魔召唤；已有同种存活召唤堆时直接叠加至该单位） */
 export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOutcome {
@@ -26,8 +31,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
   if (!template) return { ok: false, error: '未找到召唤生物模板', events: [] };
 
   const existing = findStackableSummonUnit(state, unit.side, template.id, 'summoned');
-  const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25);
-  const count = Math.max(1, Math.round(budgetHp / Math.max(10, template.baseStats.maxHp)));
+  const { count } = computeSummonCreaturePlan(spell, template, calcPower);
 
   if (existing) {
     const reqHex = command.targetHex;
@@ -107,14 +111,12 @@ export function executeNecromancySpell(ctx: SpellCastContext): SpellBranchOutcom
     if (availableCorpseHp <= 0) {
       return { ok: false, error: '该残骸的亡灵生机已被耗尽，无法再次招魂', events: [] };
     }
-    const budgetHp =
-      spell.level <= 1
-        ? calcPower(32, 2.0)
-        : spell.level <= 3
-          ? calcPower(48, 2.8)
-          : calcPower(68, 3.8);
-    const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));
-    const allocated = allocateHpPoolToStack(effectiveHpPool, template.baseStats.maxHp);
+    const { effectiveHpPool, allocated } = computeRaiseUndeadPlan(
+      spell,
+      availableCorpseHp,
+      template,
+      calcPower,
+    );
     if (allocated.count <= 0) {
       return { ok: false, error: '招魂预算或残骸生机不足，无法唤起亡灵', events: [] };
     }
@@ -164,23 +166,13 @@ export function executeNecromancySpell(ctx: SpellCastContext): SpellBranchOutcom
 
   // Animate Dead / Death Call：友军战损/阵亡原地复生，敌军残骸转化为尸壳 / 怨灵（已有同种招魂堆时直接叠加）
   if (tUnit.side === unit.side && !tUnit.abilities.magicImmune) {
-    const tMaxHp = Math.max(1, computeUnitStats(tUnit, state, catalog).maxHp);
-    const curTotal = tUnit.status === 'dead' ? 0 : (tUnit.count - 1) * tMaxHp + tUnit.currentHp;
-    const maxRecoverableTotal = Math.max(
-      curTotal,
-      tUnit.maxCount * tMaxHp - (tUnit.statusEffects?.consumedCorpseHp ?? 0),
-    );
-    const recoverableMissing = Math.max(0, maxRecoverableTotal - curTotal);
-    if (recoverableMissing <= 0) {
+    const plan = computeAnimateAllyPlan(state, tUnit, eff, spell, calcPower, catalog);
+    if (plan.recoverableMissing <= 0) {
       return { ok: false, error: '该友军残骸已无可复生的剩余生命', events: [] };
     }
-    const spWeight = eff === 'death_call' ? 2.4 : 1.5;
-    const revBudget = Math.min(
-      recoverableMissing,
-      Math.max(1, Math.round(calcPower(spell.reviveBase ?? 55, spWeight))),
-    );
+    const tMaxHp = plan.unitMaxHp;
     const wasDead = tUnit.status === 'dead';
-    const res = reviveAndHealUnit(state, tUnit, revBudget, catalog, true);
+    const res = reviveAndHealUnit(state, tUnit, plan.revBudget, catalog, true);
     if (tUnit.kind === 'creature' && !tUnit.abilities.undead) {
       tUnit.abilities.undead = true;
     }
@@ -199,16 +191,13 @@ export function executeNecromancySpell(ctx: SpellCastContext): SpellBranchOutcom
     return null;
   }
 
-  const template =
-    eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.corpse_husk;
-  if (!template) return { ok: false, error: '未找到死亡转化兵种模板', events: [] };
   const availableCorpseHp = getAvailableCorpseHp(state, tUnit, catalog);
   if (availableCorpseHp <= 0) {
     return { ok: false, error: '该敌军残骸的亡灵生机已被耗尽，无法继续转化', events: [] };
   }
-  const budgetHp = eff === 'death_call' ? calcPower(62, 3.2) : calcPower(40, 2.2);
-  const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));
-  const allocated = allocateHpPoolToStack(effectiveHpPool, template.baseStats.maxHp);
+  const conv = computeEnemyCorpseConversionPlan(eff, availableCorpseHp, catalog, calcPower);
+  if (!conv) return { ok: false, error: '未找到死亡转化兵种模板', events: [] };
+  const { template, effectiveHpPool, allocated } = conv;
   if (allocated.count <= 0) {
     return { ok: false, error: '残骸生机或施法预算不足，无法转化亡灵', events: [] };
   }

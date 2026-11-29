@@ -216,6 +216,7 @@ export function evaluateNegativeDebuffScore(unit: BattleUnit): number {
   if (se.poisonPower && se.poisonPower > 0) score += 30 + Math.min(40, se.poisonPower * 0.7);
   if (se.plaguePower && se.plaguePower > 0) score += 35 + Math.min(45, se.plaguePower * 0.8);
   if (se.agedRounds && se.agedRounds > 0) score += 55;
+  if (se.boundRounds && se.boundRounds > 0) score += 62;
   if (se.powerDrain) score += 32;
   if (se.spellShacklePower && se.spellShacklePower > 0) score += 68;
   if (se.grantedAbilities?.includes('noRanged') && unit.baseAbilities?.ranged) score += 58;

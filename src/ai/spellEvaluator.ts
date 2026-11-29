@@ -231,6 +231,7 @@ export function evaluateSpellCardAction(
   intel: BattlefieldIntel,
   catalog: CombatContentCatalog,
 ): ScoredAiCommand | null {
+  if (unit.isIllusion) return null;
   if (unit.kind !== 'hero' || !unit.signatureSpellCardId) return null;
   if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) return null;
   const card = catalog.spellCards[unit.signatureSpellCardId];
@@ -306,6 +307,7 @@ export function evaluateBestSpellAction(
   intel: BattlefieldIntel,
   catalog: CombatContentCatalog,
 ): ScoredAiCommand | null {
+  if (unit.isIllusion) return null;
   if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) return null;
   if (unit.knownSpellIds.length === 0 || (unit.mana ?? 0) <= 0) return null;
 
@@ -1424,9 +1426,9 @@ function evaluateSingleUnitSpell(
   const sp = intel.activeProfile.stats.spellPower;
   const isEnemy = target.side !== unit.side;
 
-  // 敌方挂有贤者折光时，单体攻击法术会被反弹 50% 给施法者
+  // 敌方挂有贤者折光或天生折光魔镜时，单体攻击法术会被反弹 50% 给施法者
   const mirrorRiskPenalty = (rawDmg: number) =>
-    isEnemy && target.statusEffects?.magicMirror && !unit.abilities.magicImmune
+    isEnemy && (target.statusEffects?.magicMirror || target.abilities.magicMirror) && !unit.abilities.magicImmune
       ? rawDmg * 0.5 * (unit.kind === 'hero' ? 1.45 : 0.9)
       : 0;
 
@@ -1673,7 +1675,7 @@ function evaluateSingleUnitSpell(
     return (danger * (eff === 'pain_mirror' ? 0.72 : 0.48) + 22) * personality.buffBias;
   }
   if (eff === 'magic_mirror') {
-    if (target.statusEffects?.magicMirror) return 0;
+    if (target.statusEffects?.magicMirror || target.abilities.magicMirror) return 0;
     const enemyCasterThreat = intel.enemies.some(
       (e) => intel.getProfile(e.id)?.isSpellcaster && getUnitMinDistance(target, e) <= 22,
     );

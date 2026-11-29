@@ -8,6 +8,7 @@ import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
 import type { RangedProjectileKind } from '../rangedProjectileFx';
 import { getSpellVfxChoreography } from '../spellVfxCatalog';
+import { TOUHOU_WEATHER_FX_SET } from '../touhouCustomFx';
 import { sleep } from './geometry';
 import {
   STAGE_PROJECTION,
@@ -196,13 +197,7 @@ export async function animateSpellCast(
     });
   }
   if (choreo.weatherFx) {
-    const isFullScreenWeather =
-      choreo.weatherFx === 'god_rays' ||
-      choreo.weatherFx === 'cherry_blossoms' ||
-      choreo.weatherFx === 'aurora' ||
-      choreo.weatherFx === 'fog' ||
-      choreo.weatherFx === 'shooting_stars' ||
-      choreo.weatherFx === 'crimson_mist';
+    const isFullScreenWeather = TOUHOU_WEATHER_FX_SET.has(choreo.weatherFx);
     ctx.fxBridge.spawnEffect(
       choreo.weatherFx,
       VIRTUAL_WIDTH / 2,

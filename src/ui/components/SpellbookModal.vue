@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
 const hero = computed(() => {
   void store.stateVersion;
   const u = store.activeUnit;
-  return u && (u.kind === 'hero' || u.knownSpellIds.length > 0) ? u : null;
+  return u && !u.isIllusion && (u.kind === 'hero' || u.knownSpellIds.length > 0) ? u : null;
 });
 
 const heroComputedStats = computed(() => {
@@ -293,6 +293,8 @@ function buildSpellTooltip(sp: SpellDef): HudTooltipPayload {
     effectiveManaCost: getSpellCost(sp),
     currentMana: caster?.mana,
     effectiveRange: caster ? getEffectiveSpellRange(store.battleState, caster, sp) : sp.range,
+    battleState: caster ? store.battleState : undefined,
+    caster: caster ?? undefined,
   });
 }
 

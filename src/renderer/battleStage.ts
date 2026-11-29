@@ -938,6 +938,24 @@ export class BattleStage {
           this.spawnFloatingText(node.baseX, node.baseY - 26, ev.summary, ev.color);
           await sleep(360);
         }
+      } else if (ev.type === 'UNIT_REBORN') {
+        const node = this.unitNodes.get(ev.unitId);
+        if (node) {
+          soundEngine.playAtStageX('spell_aoe', node.baseX, VIRTUAL_WIDTH, { volume: 0.95 });
+          this.fxBridge.spawnEffect('spirit_flame', node.baseX, node.baseY - 14, {
+            paletteKey: 'hell_inferno',
+            light: 1.75,
+            speedScale: 1.3,
+            maxDuration: 1.15,
+          });
+          this.spawnFloatingText(
+            node.baseX,
+            node.baseY - 40 * node.spriteScale,
+            `🔥 浴火重生 ×${ev.rebornCount}!`,
+            '#ffcf66',
+          );
+          await sleep(360);
+        }
       } else if (ev.type === 'UNIT_KNOCKED_OUT' || ev.type === 'UNIT_DIED') {
         const node = this.unitNodes.get(ev.unitId);
         if (node) {

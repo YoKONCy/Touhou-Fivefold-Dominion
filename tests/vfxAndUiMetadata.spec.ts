@@ -78,23 +78,28 @@ describe('PixelFX 视觉特效、手绘法术图标、远程弹道与安全守�
     expect(hashToSpellId.size).toBe(151);
   });
 
-  it('全部 151 个法术应具备一对一专属 pixelfx 多阶段特效编排且全部模块与调色板引用合法', () => {
+  it('全部 151 个法术应具备专属 pixelfx 多阶段特效编排、极低主特效复用率且模块与调色板引用合法', () => {
     const allRegisteredIds = Object.keys(TOUHOU_CATALOG.spells);
     expect(allRegisteredIds).toHaveLength(151);
     expect(ALL_SPELL_VFX_IDS).toHaveLength(151);
 
     const moduleKeys = new Set(Object.keys(PIXELFX_MODULES));
     const paletteKeys = new Set(Object.keys(TOUHOU_PALETTES));
-    expect(moduleKeys.size).toBeGreaterThanOrEqual(70);
-    expect(paletteKeys.size).toBeGreaterThanOrEqual(24);
+    expect(moduleKeys.size).toBeGreaterThanOrEqual(168);
+    expect(paletteKeys.size).toBeGreaterThanOrEqual(28);
+
+    const impactCounts = new Map<string, number>();
+    const casterKeys = new Set<string>();
 
     for (const id of allRegisteredIds) {
       const choreo = SPELL_VFX_CATALOG[id];
       expect(choreo, `缺少法术专属特效编排: ${id}`).toBeDefined();
       expect(moduleKeys.has(choreo.impactFx), `${id} 引用了未知主特效模块 ${choreo.impactFx}`).toBe(true);
       expect(paletteKeys.has(choreo.impactPalette), `${id} 引用了未知主调色板 ${choreo.impactPalette}`).toBe(true);
+      impactCounts.set(choreo.impactFx, (impactCounts.get(choreo.impactFx) ?? 0) + 1);
       if (choreo.casterFx) {
         expect(moduleKeys.has(choreo.casterFx), `${id} 引用了未知起手模块 ${choreo.casterFx}`).toBe(true);
+        casterKeys.add(choreo.casterFx);
       }
       if (choreo.casterPalette) {
         expect(paletteKeys.has(choreo.casterPalette), `${id} 引用了未知起色调色板 ${choreo.casterPalette}`).toBe(true);
@@ -118,10 +123,16 @@ describe('PixelFX 视觉特效、手绘法术图标、远程弹道与安全守�
         expect(paletteKeys.has(choreo.weatherPalette), `${id} 引用了未知天象调色板 ${choreo.weatherPalette}`).toBe(true);
       }
     }
+
+    // 严格的特效去重验收指标：151 术中至少使用 140 种不同主爆炸特效、单特效最大复用 <= 2 次、起手特效种类 >= 70
+    const maxImpactReuse = Math.max(...impactCounts.values());
+    expect(impactCounts.size).toBeGreaterThanOrEqual(140);
+    expect(maxImpactReuse).toBeLessThanOrEqual(2);
+    expect(casterKeys.size).toBeGreaterThanOrEqual(70);
   });
 
-  it('全量 106 个特效模块与 148 法术编排应零脏矩形黑底、零天象单体错配、零静默替身崩溃且光柱顶缘平滑羽化', () => {
-    // 1. 严禁 148 法术把 5 大全屏天象误放入单体 casterFx / impactFx / secondaryFx / perTargetFx 槽位！
+  it('全量 168 个特效模块与 151 法术编排应零脏矩形黑底、零天象单体错配、零静默替身崩溃且光柱顶缘平滑羽化', () => {
+    // 1. 严禁 151 法术把 10 大全屏天象误放入单体 casterFx / impactFx / secondaryFx / perTargetFx 槽位！
     for (const [spellId, choreo] of Object.entries(SPELL_VFX_CATALOG)) {
       for (const slotKey of ['casterFx', 'impactFx', 'secondaryFx', 'perTargetFx'] as const) {
         const fxId = choreo[slotKey];
@@ -134,7 +145,7 @@ describe('PixelFX 视觉特效、手绘法术图标、远程弹道与安全守�
       }
     }
 
-    // 2. 全量 106 个模块均可在 SILENT_PIXELFX_ACTOR + 后处理净化管线下零崩溃安全光栅化
+    // 2. 全量 168 个模块均可在 SILENT_PIXELFX_ACTOR + 后处理净化管线下零崩溃安全光栅化
     const W = 640;
     const H = 360;
     const frame = createFrame(W, H, 0, 0);

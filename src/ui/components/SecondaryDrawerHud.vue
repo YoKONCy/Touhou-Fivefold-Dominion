@@ -181,7 +181,7 @@ const canShowDrawer = computed(() => {
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">我方阵营（左翼）</div>
             <div class="grid grid-cols-2 gap-1.5">
               <button
-                v-for="f in (['life', 'order', 'chaos', 'death', 'might'] as PlayableFactionId[])"
+                v-for="f in (['life', 'order', 'chaos', 'death', 'might', 'nature'] as PlayableFactionId[])"
                 :key="`left-${f}`"
                 class="lacquer-plaque-btn font-display py-1.5 text-[10.5px]"
                 :class="store.leftFaction === f ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
@@ -196,7 +196,7 @@ const canShowDrawer = computed(() => {
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">敌方阵营（右翼）</div>
             <div class="grid grid-cols-2 gap-1.5">
               <button
-                v-for="f in (['life', 'order', 'chaos', 'death', 'might'] as PlayableFactionId[])"
+                v-for="f in (['life', 'order', 'chaos', 'death', 'might', 'nature'] as PlayableFactionId[])"
                 :key="`right-${f}`"
                 class="lacquer-plaque-btn font-display py-1.5 text-[10.5px]"
                 :class="store.rightFaction === f ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"

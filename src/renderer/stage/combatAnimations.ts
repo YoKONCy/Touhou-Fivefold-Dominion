@@ -114,6 +114,39 @@ export async function animateCombatExchange(
         speedScale: 1.35,
         maxDuration: 0.9,
       });
+    } else if (fromNode.blueprintId === 'creature_nature_phoenix') {
+      // 炽焰不死鸟专属涅槃烈焰贯穿爆裂特效
+      soundEngine.playAtStageX('spell_aoe', targetNode.baseX, VIRTUAL_WIDTH, { volume: 0.88 });
+      ctx.fxBridge.spawnEffect('spirit_flame', targetNode.baseX, targetNode.baseY - 12, {
+        paletteKey: 'hell_inferno',
+        light: 1.65,
+        speedScale: 1.4,
+        maxDuration: 0.95,
+      });
+    } else if (
+      fromNode.blueprintId === 'creature_nature_tiger_spirit' ||
+      fromNode.blueprintId === 'creature_nature_white_wolf' ||
+      fromNode.blueprintId === 'creature_nature_sky_eagle'
+    ) {
+      // 虎灵兽 / 白狼哨 / 苍岚天鹰专属翠岚利爪疾袭特效
+      soundEngine.playAtStageX('hit_impact', targetNode.baseX, VIRTUAL_WIDTH, { volume: 1.02 });
+      ctx.fxBridge.spawnEffect('claw_swipe', targetNode.baseX, targetNode.baseY - 12, {
+        paletteKey: 'nature_emerald',
+        flip: fromNode.baseX > targetNode.baseX,
+        light: 1.5,
+        speedScale: 1.4,
+        maxDuration: 0.85,
+      });
+    } else if (fromNode.blueprintId === 'creature_nature_tengu') {
+      // 大天狗专属疾风团扇双斩特效
+      soundEngine.playAtStageX('attack_melee_heavy', targetNode.baseX, VIRTUAL_WIDTH, { volume: 1.04 });
+      ctx.fxBridge.spawnEffect('double_slash', targetNode.baseX, targetNode.baseY - 12, {
+        paletteKey: 'nature_emerald',
+        flip: fromNode.baseX > targetNode.baseX,
+        light: 1.55,
+        speedScale: 1.45,
+        maxDuration: 0.9,
+      });
     } else if (fromNode.blueprintId === 'creature_efreet') {
       // 法界之火专属魔界紫金灵火爆裂特效
       soundEngine.playAtStageX('spell_aoe', targetNode.baseX, VIRTUAL_WIDTH, { volume: 0.8 });
@@ -381,6 +414,20 @@ export async function animateCombatExchange(
           speedScale: 1.4,
           maxDuration: 0.95,
         });
+      } else if (strike.appliedStatus === 'blinded') {
+        ctx.fxBridge.spawnEffect('halo', targetNode.baseX, targetNode.baseY - 14, {
+          paletteKey: 'shrine_gold',
+          light: 1.65,
+          speedScale: 1.4,
+          maxDuration: 0.95,
+        });
+      } else if (strike.appliedStatus === 'bound') {
+        ctx.fxBridge.spawnEffect('ofuda_seal_ring', targetNode.baseX, targetNode.baseY - 12, {
+          paletteKey: 'nature_emerald',
+          light: 1.55,
+          speedScale: 1.4,
+          maxDuration: 1.05,
+        });
       } else {
         ctx.fxBridge.spawnEffect('ofuda_seal_ring', targetNode.baseX, targetNode.baseY - 12, {
           paletteKey: 'shrine_gold',
@@ -396,11 +443,15 @@ export async function animateCombatExchange(
             ? '寒霜冰封!'
             : strike.appliedStatus === 'aged'
               ? '衰老凋零!'
-              : strike.appliedStatus === 'poisoned'
-                ? strike.poisonInstantDamage && strike.poisonInstantDamage > 0
-                  ? `剧毒 -${strike.poisonInstantDamage}♥${!targetNode.isHero && (strike.poisonInstantKills ?? 0) > 0 ? ` (-${strike.poisonInstantKills}☠)` : ''}`
-                  : '剧毒侵蚀!'
-                : '符箓定身!';
+              : strike.appliedStatus === 'blinded'
+                ? '圣光致盲!'
+                : strike.appliedStatus === 'bound'
+                  ? '天狗风缚!'
+                  : strike.appliedStatus === 'poisoned'
+                    ? strike.poisonInstantDamage && strike.poisonInstantDamage > 0
+                      ? `剧毒 -${strike.poisonInstantDamage}♥${!targetNode.isHero && (strike.poisonInstantKills ?? 0) > 0 ? ` (-${strike.poisonInstantKills}☠)` : ''}`
+                      : '剧毒侵蚀!'
+                    : '符箓定身!';
       const stColor =
         strike.appliedStatus === 'terrified'
           ? '#ff6699'
@@ -408,9 +459,13 @@ export async function animateCombatExchange(
             ? '#80ebff'
             : strike.appliedStatus === 'aged'
               ? '#c89eff'
-              : strike.appliedStatus === 'poisoned'
-                ? '#82ff78'
-                : '#ffe680';
+              : strike.appliedStatus === 'blinded'
+                ? '#fff3a6'
+                : strike.appliedStatus === 'bound'
+                  ? '#7cf0c2'
+                  : strike.appliedStatus === 'poisoned'
+                    ? '#82ff78'
+                    : '#ffe680';
       ctx.spawnFloatingText(
         targetNode.baseX,
         targetNode.baseY - 42 * targetNode.spriteScale,

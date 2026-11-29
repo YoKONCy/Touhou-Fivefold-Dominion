@@ -10,8 +10,12 @@
 export {
   fxTouhouAurora,
   fxTouhouCherryBlossoms,
+  fxTouhouEmeraldWindCanopy,
   fxTouhouFog,
   fxTouhouGodRays,
+  fxTouhouGoldenPetalsRain,
+  fxTouhouLunarConstellationSky,
+  fxTouhouPhoenixEmberSky,
   fxTouhouShootingStars,
 } from './vfx/custom/weather';
 
@@ -34,6 +38,10 @@ export const TOUHOU_CUSTOM_FX_IDS = [
   'aurora',
   'fog',
   'shooting_stars',
+  'golden_petals_rain',
+  'lunar_constellation_sky',
+  'emerald_wind_canopy',
+  'phoenix_ember_sky',
   'spark_arc',
   'hologram',
   'warp_in',
@@ -50,4 +58,8 @@ export const TOUHOU_WEATHER_FX_SET = new Set<string>([
   'fog',
   'shooting_stars',
   'crimson_mist',
+  'golden_petals_rain',
+  'lunar_constellation_sky',
+  'emerald_wind_canopy',
+  'phoenix_ember_sky',
 ]);

@@ -1154,6 +1154,11 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
       hourai_doll: 0.1,
       arcane_colossus: 0.35,
       might_red_priest: 0.3,
+      nature_bai_ze: 0.25,
+      nature_faerie_spirit: 0.1,
+      summon_unicorn: 0.25,
+      summon_earth_elemental: 0.5,
+      summon_faerie_dragon: 0.1,
     };
 
     for (const [id, def] of Object.entries(TOUHOU_CATALOG.creatures)) {

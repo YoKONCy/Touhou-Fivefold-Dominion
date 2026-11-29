@@ -69,6 +69,8 @@ export interface HoverSpellContext {
   reason?: string;
   /** 战术指针与紧凑浮标使用的简短标签 */
   shortLabel: string;
+  /** 召唤/招魂/幻象复制时的实时数量与叠堆变化详情 */
+  forecastDetail?: string;
   /** 施法飞行路径与阻挡/超距诊断模型 */
   trajectory: ProjectileTrajectoryPreview | null;
 }

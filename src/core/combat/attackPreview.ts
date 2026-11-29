@@ -280,7 +280,11 @@ export function previewAttack(
   }
   if (!useRanged && attacker.abilities.multipleAttack) notes.push('周身全扫');
   if (!useRanged && attacker.abilities.threeHeadedAttack) notes.push('三翼裂袭');
-  if (!useRanged && attacker.abilities.breathAttack) notes.push('龙息贯穿');
+  if (!useRanged && attacker.abilities.flameBreath3) notes.push('炽焰三格吐息(100%穿透)');
+  else if (!useRanged && attacker.abilities.breathAttack) notes.push('龙息贯穿');
+  if (!useRanged && attacker.abilities.bindOnHit && !defender.abilities.magicImmune) notes.push('天狗风缚(定身禁足)');
+  if (!useRanged && attacker.abilities.blindOnHit && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) notes.push('圣光致盲');
+  if (defender.abilities.rebirth && !defender.statusEffects?.rebirthUsed && !defender.isIllusion) notes.push('敌方浴火重生待命');
   if (!useRanged && attacker.abilities.lifeDraining && !isImmuneToLivingEffects(defender)) notes.push('吸血复苏(50%)');
   if (attacker.abilities.poisonAttack && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) {
     const previewPoison = computePoisonAttackDamage(attacker, defender, state, catalog);

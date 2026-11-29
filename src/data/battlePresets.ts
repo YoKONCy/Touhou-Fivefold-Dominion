@@ -39,7 +39,7 @@ export const TOUHOU_CATALOG: CombatContentCatalog = {
 };
 
 export type LineupVariant = 'A' | 'B';
-export type PlayableFactionId = 'life' | 'order' | 'chaos' | 'death' | 'might';
+export type PlayableFactionId = 'life' | 'order' | 'chaos' | 'death' | 'might' | 'nature';
 
 export const PLAYABLE_FACTION_META: Record<
   PlayableFactionId,
@@ -110,6 +110,17 @@ export const PLAYABLE_FACTION_META: Record<
     variantASummary: '星熊勇仪率掷山大力鬼全环投岩 / 赤雷巨鹏稳定天罚 / 狂战士死斗与巡回猎犬折返强袭',
     variantBSummary: '星熊勇仪率熔岩巨兽碎甲抗火 / 红祭司战争血祭护盾 / 鬼族先锋先攻正面碾压',
   },
+  nature: {
+    id: 'nature',
+    short: '自然',
+    name: '翠岚灵境',
+    heroName: '茨木华扇',
+    themeColor: '#48c78e',
+    variantAName: '仙山苍岚',
+    variantBName: '灵仙风律',
+    variantASummary: '茨木华扇率炽焰不死鸟三格火息浴火重生 / 苍岚天鹰无限反击 / 虎灵兽先攻突阵',
+    variantBSummary: '茨木华扇率道法灵仙天生魔镜五系施法 / 圣林白泽致盲抗魔 / 风神游侠穿障连射',
+  },
 };
 
 export const LINEUP_VARIANT_META: Record<
@@ -119,12 +130,12 @@ export const LINEUP_VARIANT_META: Record<
   A: {
     short: '阵A',
     title: 'A 阵 · 主战路线 A',
-    summary: '生命（御柱天马）· 秩序（净秽者）· 混沌（魔导巨像）· 死亡（骸骨巨龙/血族眷属）· 力量（赤雷巨鹏/掷山大力鬼）',
+    summary: '生命（御柱天马）· 秩序（净秽者）· 混沌（魔导巨像）· 死亡（骸骨巨龙）· 力量（赤雷巨鹏）· 自然（炽焰不死鸟/苍岚天鹰）',
   },
   B: {
     short: '阵B',
     title: 'B 阵 · 主战路线 B',
-    summary: '生命（神使）· 秩序（非想天则）· 混沌（红莲魔龙）· 死亡（深渊隙间恶魔/毒瘴妖）· 力量（熔岩巨兽/红祭司）',
+    summary: '生命（神使）· 秩序（非想天则）· 混沌（红莲魔龙）· 死亡（深渊隙间恶魔）· 力量（熔岩巨兽）· 自然（道法灵仙/圣林白泽）',
   },
 };
 
@@ -316,6 +327,50 @@ export function buildFactionArmySlots(
           { kind: 'creature', defId: 'might_oni_vanguard', count: 8, col: 18, row: 14 },
           { kind: 'creature', defId: 'might_red_priest', count: 4, col: 21, row: 16 },
           { kind: 'creature', defId: 'might_lava_behemoth', count: 2, col: 17, row: 10 },
+        ];
+  }
+
+  // 翠岚灵境 · 自然系（茨木华扇率 8 兵种 A/B 双路线满编）
+  if (faction === 'nature') {
+    if (side === 'left') {
+      return variant === 'A'
+        ? [
+            { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
+            { kind: 'creature', defId: 'nature_sprite', count: 26, col: 1, row: 14 },
+            { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: -1, row: 3 },
+            { kind: 'creature', defId: 'nature_tiger_spirit', count: 8, col: 2, row: 2 },
+            { kind: 'creature', defId: 'nature_wind_ranger', count: 10, col: -2, row: 11 },
+            { kind: 'creature', defId: 'nature_sky_eagle', count: 4, col: 2, row: 6 },
+            { kind: 'creature', defId: 'nature_phoenix', count: 2, col: 0, row: 10 },
+          ]
+        : [
+            { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
+            { kind: 'creature', defId: 'nature_sprite', count: 26, col: 1, row: 14 },
+            { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: -1, row: 3 },
+            { kind: 'creature', defId: 'nature_wind_ranger', count: 12, col: -2, row: 11 },
+            { kind: 'creature', defId: 'nature_tiger_spirit', count: 7, col: 2, row: 2 },
+            { kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 2, row: 6 },
+            { kind: 'creature', defId: 'nature_faerie_spirit', count: 2, col: 0, row: 10 },
+          ];
+    }
+    return variant === 'A'
+      ? [
+          { kind: 'hero', defId: 'hero_kasen', col: 22, row: 13 },
+          { kind: 'creature', defId: 'nature_sprite', count: 26, col: 18, row: 19 },
+          { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: 21, row: 8 },
+          { kind: 'creature', defId: 'nature_tiger_spirit', count: 8, col: 18, row: 5 },
+          { kind: 'creature', defId: 'nature_wind_ranger', count: 10, col: 21, row: 16 },
+          { kind: 'creature', defId: 'nature_sky_eagle', count: 4, col: 18, row: 13 },
+          { kind: 'creature', defId: 'nature_phoenix', count: 2, col: 17, row: 10 },
+        ]
+      : [
+          { kind: 'hero', defId: 'hero_kasen', col: 22, row: 13 },
+          { kind: 'creature', defId: 'nature_sprite', count: 26, col: 18, row: 19 },
+          { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: 21, row: 8 },
+          { kind: 'creature', defId: 'nature_wind_ranger', count: 12, col: 21, row: 16 },
+          { kind: 'creature', defId: 'nature_tiger_spirit', count: 7, col: 18, row: 5 },
+          { kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 18, row: 13 },
+          { kind: 'creature', defId: 'nature_faerie_spirit', count: 2, col: 19, row: 10 },
         ];
   }
 

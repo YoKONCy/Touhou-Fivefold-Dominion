@@ -148,6 +148,12 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
   if (se?.agedRounds && se.agedRounds > 0) {
     pushStatus('st_aged', 'agingOnHit', '衰老', '衰老触碰', `剩余 ${se.agedRounds} 回合`, ['攻击 -25%、防御 -20%、移速与先手减半。'], false, undefined, `${se.agedRounds}`);
   }
+  if (se?.boundRounds && se.boundRounds > 0) {
+    pushStatus('st_bound', 'stunOnHit', '风缚', '天狗风缚', `剩余 ${se.boundRounds} 回合`, ['被疾风死锁原地无法移动，攻击与防御各降低 20%，施缚者离开或阵亡时自动解缚。'], false, undefined, `${se.boundRounds}`);
+  }
+  if (unit.abilities.rebirth && se?.rebirthUsed) {
+    pushStatus('st_reborn', 'fireResistant', '已涅槃', '浴火重生已触发', '本战已消耗', ['本场战斗的浴火重生机会已使用，再次全灭将不再复活。'], true, undefined, '尽');
+  }
   if (se?.regenPerRound && se.regenPerRound > 0) {
     pushStatus('st_regen', 'spell_heal', '不息', '生符「生生不息」', `+${se.regenPerRound}/回`, ['每回合开始自动恢复首兵生命值。'], true, 'life_regeneration', '+');
   }
@@ -405,6 +411,9 @@ function appendGroupedModifierStatuses(unit: BattleUnit, list: HudIconBadge[]): 
       continue;
     }
     if (mod.spellId === 'ability:aging' && se?.agedRounds && se.agedRounds > 0) {
+      continue;
+    }
+    if (mod.spellId === 'ability:binding' && se?.boundRounds && se.boundRounds > 0) {
       continue;
     }
     const entry = grouped.get(mod.sourceName) ?? {

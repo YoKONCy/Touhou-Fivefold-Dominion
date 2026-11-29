@@ -2,7 +2,7 @@
  * 随机打击掷骰、命中控场与异常、烈焰反伤、周身全扫/三翼裂袭/贯穿吐息与击杀/擦弹奖励子模块
  */
 
-import { isImmuneToLivingEffects, isImmuneToMorale } from '../creatureTypes';
+import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextInt, nextRandom } from '../rng';
@@ -16,7 +16,12 @@ import type {
   StatModifier,
   StrikeReport,
 } from '../types';
-import { applyDamageToUnit, calculateDamageRange, clearDuelLocksOnTarget } from './damage';
+import {
+  applyDamageToUnit,
+  calculateDamageRange,
+  clearBindingsFromSource,
+  clearDuelLocksOnTarget,
+} from './damage';
 import { findUnitAtHex, getUnitOccupiedHexes } from './spatial';
 import { computeMoraleLuckRates } from './turnQueue';
 import type { CombatContentCatalog } from './types';
@@ -148,7 +153,7 @@ export function rollStrikeDamage(
   }
 
   const immuneToControl = Boolean(isImmuneToLivingEffects(defender) || defender.abilities.magicImmune);
-  let appliedStatus: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | undefined;
+  let appliedStatus: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | undefined;
 
   if (!isRanged && attacker.abilities.freezingAttack && !defender.abilities.coldResistant && !defender.abilities.magicImmune) {
     if (nextRandom(state.rng) < 0.3) {
@@ -156,9 +161,20 @@ export function rollStrikeDamage(
     }
   }
 
+  // 大天狗「天狗风缚」（遵循 H4 螳螂捆绑定身）：近战命中非魔免目标必定束缚定身
+  if (!appliedStatus && !isRanged && attacker.abilities.bindOnHit && !defender.abilities.magicImmune) {
+    appliedStatus = 'bound';
+  }
+
   if (!immuneToControl) {
     if (!appliedStatus && !isRanged && attacker.abilities.terrorOnHit && nextRandom(state.rng) < 0.38) {
       appliedStatus = 'terrified';
+    } else if (!appliedStatus && !isRanged && attacker.abilities.blindOnHit && !isImmuneToMindSpells(defender)) {
+      const totalDefHp = Math.max(1, (defender.count - 1) * defStats.maxHp + defender.currentHp);
+      const blindChance = Math.min(0.65, 0.25 + (damage / totalDefHp) * 0.45);
+      if (nextRandom(state.rng) < blindChance) {
+        appliedStatus = 'blinded';
+      }
     } else if (!appliedStatus && !isRanged && attacker.abilities.stunOnHit) {
       const totalDefHp = Math.max(1, (defender.count - 1) * defStats.maxHp + defender.currentHp);
       const stunChance = Math.min(0.65, 0.28 + (damage / totalDefHp) * 0.35);
@@ -257,6 +273,32 @@ export function applyBonusKills(
   const actual = Math.min(target.count, bonusKills);
   target.count -= actual;
   if (target.count <= 0) {
+    if (
+      target.abilities.rebirth &&
+      !target.statusEffects?.rebirthUsed &&
+      !target.statusEffects?.disintegrated &&
+      !target.isIllusion
+    ) {
+      target.statusEffects.rebirthUsed = true;
+      const rebornCount = Math.max(1, Math.ceil(target.maxCount * 0.5));
+      target.count = rebornCount;
+      target.currentHp = resetTopHpToMax && resetTopHpToMax > 0 ? resetTopHpToMax : target.baseStats.maxHp;
+      target.statusEffects.stunnedRounds = 0;
+      target.statusEffects.terrifiedRounds = 0;
+      target.statusEffects.frozenRounds = 0;
+      target.statusEffects.blindRounds = 0;
+      target.statusEffects.confusionRounds = 0;
+      target.statusEffects.boundRounds = 0;
+      target.statusEffects.boundByUnitId = undefined;
+      target.statusEffects.poisonPower = 0;
+      target.statusEffects.plaguePower = 0;
+      target.modifiers = target.modifiers.filter((m) => m.spellPolarity !== 'negative');
+      events.push({ type: 'UNIT_REBORN', unitId: target.id, rebornCount });
+      state.actionLog.push(
+        `🔥 【浴火重生】${target.name} 自石像灰烬中涅槃复生，重聚 ${rebornCount} 只满血不死鸟（每战限 1 次）！`,
+      );
+      return actual;
+    }
     target.count = 0;
     target.currentHp = 0;
     target.status = 'dead';
@@ -264,17 +306,19 @@ export function applyBonusKills(
     events.push({ type: 'UNIT_DIED', unitId: target.id });
     state.actionLog.push(`${target.name} 在魔眼石化下全军化作雕像！`);
     clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
+    clearBindingsFromSource(state, target.id);
   } else if (resetTopHpToMax && resetTopHpToMax > 0) {
     target.currentHp = resetTopHpToMax;
   }
   return actual;
 }
 
-/** 命中后施加定身/震慑/冰封/衰老状态 */
+/** 命中后施加定身/震慑/冰封/衰老/致盲/风缚状态 */
 export function applyHitStatusEffect(
   state: BattleState,
   target: BattleUnit,
-  status: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | undefined,
+  status: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | undefined,
+  sourceUnit?: BattleUnit,
 ): void {
   if (!status || target.status !== 'alive') return;
   if (status === 'terrified') {
@@ -282,6 +326,29 @@ export function applyHitStatusEffect(
     markStatusEffectOrder(target, state, 'terrifiedRounds');
     enforceUnitStatusSlotCap(target);
     state.actionLog.push(`${target.name} 陷入「噩梦震慑」，下回合无法行动且防御下降！`);
+  } else if (status === 'blinded') {
+    target.statusEffects.blindRounds = Math.max(target.statusEffects.blindRounds ?? 0, 2);
+    markStatusEffectOrder(target, state, 'blindRounds');
+    enforceUnitStatusSlotCap(target);
+    state.actionLog.push(`✨ ${target.name} 被圣林白泽灵角「圣光致盲」，2 回合无法行动（受伤害即惊醒解除）！`);
+  } else if (status === 'bound') {
+    target.statusEffects.boundRounds = Math.max(target.statusEffects.boundRounds ?? 0, 2);
+    target.statusEffects.boundByUnitId = sourceUnit?.id;
+    target.modifiers = target.modifiers.filter((m) => m.spellId !== 'ability:binding');
+    const bindMods: Array<Omit<StatModifier, 'id' | 'remainingRounds'>> = [
+      { stat: 'attack', mode: 'percent', value: -0.2, sourceName: '特技·天狗风缚', spellPolarity: 'negative', spellId: 'ability:binding' },
+      { stat: 'defense', mode: 'percent', value: -0.2, sourceName: '特技·天狗风缚', spellPolarity: 'negative', spellId: 'ability:binding' },
+    ];
+    bindMods.forEach((m, idx) => {
+      target.modifiers.push({
+        ...m,
+        id: `ability:binding:${state.commandSeq}:${idx}`,
+        remainingRounds: 2,
+      });
+    });
+    markStatusEffectOrder(target, state, 'boundRounds');
+    enforceUnitStatusSlotCap(target);
+    state.actionLog.push(`🌪 ${target.name} 被「天狗风缚」定身束缚，2 回合内无法移动且攻防 -20%！`);
   } else if (status === 'stunned') {
     target.statusEffects.stunnedRounds = Math.max(target.statusEffects.stunnedRounds, 1);
     markStatusEffectOrder(target, state, 'stunnedRounds');
@@ -454,7 +521,63 @@ export function resolveAreaMeleeEffects(
     }
   }
 
-  if (attacker.abilities.breathAttack) {
+  // 炽焰不死鸟「直线三格全额穿透火焰吐息」：主目标（第 1 格）+ 沿攻势射线身后连续 2 格全额火焰吐息伤害
+  if (attacker.abilities.flameBreath3) {
+    const atkHexes = getUnitOccupiedHexes(attacker);
+    const tgtHexes = getUnitOccupiedHexes(primaryTarget);
+    const atkKeySet = new Set(atkHexes.map(hexKey));
+    const tgtKeySet = new Set(tgtHexes.map(hexKey));
+
+    let bestA = attacker.pos;
+    let bestT = primaryTarget.pos;
+    let bestD = Infinity;
+    for (const ah of atkHexes) {
+      for (const th of tgtHexes) {
+        const d = hexDistance(ah, th);
+        if (d < bestD) {
+          bestD = d;
+          bestA = ah;
+          bestT = th;
+        }
+      }
+    }
+    const ray = hexRay(bestA, bestT, 8, (c) => Boolean(state.tiles[hexKey(c)]));
+    const hitUnitIds = new Set<string>([primaryTarget.id]);
+    let trailingHexCount = 0;
+    let passedTarget = false;
+    for (const step of ray) {
+      const k = hexKey(step);
+      if (atkKeySet.has(k)) continue;
+      if (tgtKeySet.has(k)) {
+        passedTarget = true;
+        continue;
+      }
+      if (!passedTarget && minHexSetDistance([step], tgtHexes) > 1) continue;
+      passedTarget = true;
+      trailingHexCount += 1;
+      if (trailingHexCount > 2) break;
+      const behind = findUnitAtHex(state, step, false);
+      if (behind && behind.side !== attacker.side && !hitUnitIds.has(behind.id)) {
+        hitUnitIds.add(behind.id);
+        const fireMult = behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0;
+        const sub = rollStrikeDamage(state, attacker, behind, false, false, 1, 'clear', 1, catalog, 0, fireMult);
+        const kills = sub.blocked ? 0 : applyDamageToUnit(state, behind, sub.damage, catalog, events, true, 'physical');
+        secondaryHits.push({
+          targetId: behind.id,
+          damage: sub.damage,
+          kills,
+          kind: 'breath',
+          blocked: sub.blocked,
+        });
+        if (!sub.blocked) {
+          handlePostKillRewards(state, attacker, behind, kills);
+        }
+        state.actionLog.push(
+          `🔥 ${attacker.name} 的「炽焰三格吐息」直线穿透灼烧 ${behind.name}，造成 ${sub.damage} 全额火焰伤害！`,
+        );
+      }
+    }
+  } else if (attacker.abilities.breathAttack) {
     const atkHexes = getUnitOccupiedHexes(attacker);
     const tgtHexes = getUnitOccupiedHexes(primaryTarget);
     const atkKeySet = new Set(atkHexes.map(hexKey));

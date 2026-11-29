@@ -557,7 +557,7 @@ export function applyDamageToUnit(
   const totalHp = (target.count - 1) * maxHp + target.currentHp;
   const remaining = Math.max(0, totalHp - effectiveDamage);
 
-  if (remaining <= 0) {
+    if (remaining <= 0) {
     if (target.statusEffects?.guardianAngelLives && target.statusEffects.guardianAngelLives > 0) {
       target.statusEffects.guardianAngelLives -= 1;
       const savedCount = Math.max(1, Math.ceil(target.maxCount * 0.35));
@@ -567,6 +567,36 @@ export function applyDamageToUnit(
         `👼 「御神护命」降临救赎 ${target.name}！抵消全灭并重聚 ${savedCount} 名战力（剩余护命 ${target.statusEffects.guardianAngelLives} 次）！`,
       );
       return Math.max(0, oldCount - savedCount);
+    }
+
+    // 炽焰不死鸟「浴火重生」：每战限 1 次，全灭时自灰烬涅槃复活一半初始兵力（向上取整，满血并清负面）
+    if (
+      target.kind === 'creature' &&
+      target.abilities.rebirth &&
+      !target.statusEffects?.rebirthUsed &&
+      !target.statusEffects?.disintegrated &&
+      !target.isIllusion
+    ) {
+      target.statusEffects.rebirthUsed = true;
+      const rebornCount = Math.max(1, Math.ceil(target.maxCount * 0.5));
+      target.count = rebornCount;
+      target.currentHp = maxHp;
+      target.statusEffects.stunnedRounds = 0;
+      target.statusEffects.terrifiedRounds = 0;
+      target.statusEffects.frozenRounds = 0;
+      target.statusEffects.blindRounds = 0;
+      target.statusEffects.confusionRounds = 0;
+      target.statusEffects.boundRounds = 0;
+      target.statusEffects.boundByUnitId = undefined;
+      target.statusEffects.poisonPower = 0;
+      target.statusEffects.plaguePower = 0;
+      target.statusEffects.agedRounds = 0;
+      target.modifiers = target.modifiers.filter((m) => m.spellPolarity !== 'negative');
+      events.push({ type: 'UNIT_REBORN', unitId: target.id, rebornCount });
+      state.actionLog.push(
+        `🔥 【浴火重生】${target.name} 化作灰烬又自炽焰中涅槃复生，重聚 ${rebornCount} 只满血不死鸟（每战限 1 次）！`,
+      );
+      return Math.max(0, oldCount - rebornCount);
     }
 
     target.count = 0;
@@ -612,6 +642,7 @@ export function applyDamageToUnit(
     }
     target.statusEffects.duelTargetUnitId = undefined;
     clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
+    clearBindingsFromSource(state, target.id);
     return oldCount;
   }
 
@@ -620,4 +651,17 @@ export function applyDamageToUnit(
   target.count = newCount;
   target.currentHp = topHp;
   return oldCount - newCount;
+}
+
+/** 当施缚单位阵亡或位移离开相邻格时，自动解除其维持的天狗风缚定身状态 */
+export function clearBindingsFromSource(state: BattleState, binderId: string): void {
+  for (const unit of Object.values(state.units)) {
+    if (unit.statusEffects?.boundByUnitId !== binderId) continue;
+    unit.statusEffects.boundRounds = 0;
+    unit.statusEffects.boundByUnitId = undefined;
+    unit.modifiers = unit.modifiers.filter((m) => m.spellId !== 'ability:binding');
+    if (unit.status === 'alive') {
+      state.actionLog.push(`🌪 施缚者离场，${unit.name} 挣脱了「天狗风缚」！`);
+    }
+  }
 }

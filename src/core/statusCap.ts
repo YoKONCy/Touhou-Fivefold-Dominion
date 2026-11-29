@@ -81,6 +81,16 @@ const STATUS_FLAG_DETECTORS: Array<{
     clear: (u) => { u.statusEffects.blindRounds = 0; },
   },
   {
+    key: 'boundRounds',
+    label: '天狗风缚',
+    isActive: (se) => Boolean(se.boundRounds && se.boundRounds > 0),
+    clear: (u) => {
+      u.statusEffects.boundRounds = 0;
+      u.statusEffects.boundByUnitId = undefined;
+      u.modifiers = u.modifiers.filter((m) => m.spellId !== 'ability:binding');
+    },
+  },
+  {
     key: 'confusionRounds',
     label: '迷乱魔雾',
     isActive: (se) => Boolean(se.confusionRounds && se.confusionRounds > 0),

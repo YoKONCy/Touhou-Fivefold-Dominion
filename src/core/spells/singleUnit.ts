@@ -53,11 +53,11 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
   ctx.affectedUnitIds.push(tUnit.id);
   const tStats = computeUnitStats(tUnit, state, catalog);
 
-  // 混沌系「贤者折光 Magic Mirror」：敌方单体伤害法术以 50% 威力反弹给施法者
+  // 混沌系「贤者折光 Magic Mirror」或道法灵仙天生魔镜：敌方单体伤害法术以 50% 威力反弹给施法者
   const triggerMagicMirror = (rawDmg: number) => {
     if (
       tUnit.side !== unit.side &&
-      tUnit.statusEffects?.magicMirror &&
+      (tUnit.statusEffects?.magicMirror || tUnit.abilities.magicMirror) &&
       !unit.abilities.magicImmune &&
       computeUnitStats(unit, state, catalog).magicResistance < 1 &&
       rawDmg > 0
@@ -65,7 +65,8 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
       const refl = computeAndApplySpellDamage(state, tUnit, unit, spell, rawDmg * 0.5, catalog, events, deps, 0);
       ctx.damageMap[unit.id] = refl;
       ctx.affectedUnitIds.push(unit.id);
-      state.actionLog.push(`🪞 ${tUnit.name} 的「贤者折光」将「${spell.name}」半数威力反弹，重创 ${unit.name} ${refl.damage} 伤害！`);
+      const mirrorTitle = tUnit.abilities.magicMirror && !tUnit.statusEffects?.magicMirror ? '折光魔镜' : '贤者折光';
+      state.actionLog.push(`🪞 ${tUnit.name} 的「${mirrorTitle}」将「${spell.name}」半数威力反弹，重创 ${unit.name} ${refl.damage} 伤害！`);
     }
   };
 

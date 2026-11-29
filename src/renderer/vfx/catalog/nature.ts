@@ -1,13 +1,15 @@
 /**
- * 自然派系法术 VFX 编排表（32 术，全 16 种式神召请按物种元素完全差异化）
+ * 自然派系法术 VFX 编排表（32 术，全 16 种式神召请按物种元素完全一对一差异化！）
  */
 
 import type { SpellVfxChoreography } from './types';
 
 export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   nature_pathfinding: {
-    impactFx: 'leaf_storm', impactPalette: 'nature_emerald',
-    sound: 'spell_buff', shake: 1.5,
+    casterFx: 'summon_flora_bloom', casterPalette: 'nature_emerald',
+    impactFx: 'spore_burst', impactPalette: 'nature_emerald',
+    secondaryFx: 'leaf_storm', secondaryPalette: 'spring_dew',
+    sound: 'spell_buff', shake: 1.5, light: 1.25,
   },
   nature_speed: {
     casterFx: 'summon_elemental_wind', casterPalette: 'nature_emerald',
@@ -17,7 +19,7 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   },
   nature_stoneskin: {
     casterFx: 'summon_elemental_earth', casterPalette: 'earth_amber',
-    impactFx: 'summon_elemental_earth', impactPalette: 'earth_amber',
+    impactFx: 'earth_spike', impactPalette: 'earth_amber',
     secondaryFx: 'shield_block', secondaryPalette: 'earth_amber',
     sound: 'stance_defend', shake: 3.2, light: 1.35,
   },
@@ -28,16 +30,16 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     sound: 'spell_heal', shake: 2.4, light: 1.42,
   },
   nature_summon_wolf: {
-    casterFx: 'summon_beast_totem', casterPalette: 'pure_white',
+    casterFx: 'claw_swipe', casterPalette: 'pure_white',
     impactFx: 'summon_beast_totem', impactPalette: 'pure_white',
     secondaryFx: 'claw_swipe', secondaryPalette: 'frost_cyan',
     sound: 'spell_buff', shake: 3.0, light: 1.42,
   },
   nature_summon_leprechaun: {
     casterFx: 'shrine_bell_ripple', casterPalette: 'shrine_gold',
-    impactFx: 'summon_fairy_ring', impactPalette: 'shrine_gold',
+    impactFx: 'summon_fortune_mallet', impactPalette: 'shrine_gold',
     secondaryFx: 'firework_burst', secondaryPalette: 'nature_emerald',
-    sound: 'spell_buff', shake: 2.4, light: 1.45,
+    sound: 'spell_buff', shake: 2.6, light: 1.48,
   },
   nature_terrain_walk: {
     casterFx: 'summon_flora_bloom', casterPalette: 'nature_emerald',
@@ -78,15 +80,15 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   },
   nature_summon_satyr: {
     casterFx: 'water_orb', casterPalette: 'celestial_jade',
-    impactFx: 'summon_elemental_water', impactPalette: 'celestial_jade',
+    impactFx: 'summon_kappa_hydro', impactPalette: 'celestial_jade',
     secondaryFx: 'geyser', secondaryPalette: 'frost_cyan',
-    sound: 'spell_buff', shake: 3.0, light: 1.42,
+    sound: 'spell_buff', shake: 3.0, light: 1.45,
   },
   nature_summon_white_tiger: {
     casterFx: 'snowflake_burst', casterPalette: 'pure_white',
-    impactFx: 'summon_beast_totem', impactPalette: 'frost_cyan',
+    impactFx: 'summon_white_tiger_roar', impactPalette: 'frost_cyan',
     secondaryFx: 'frost_prison_shatter', secondaryPalette: 'pure_white',
-    sound: 'attack_melee_slash', shake: 3.5, light: 1.48,
+    sound: 'attack_melee_slash', shake: 3.6, light: 1.5,
   },
   nature_wasp_swarm: {
     casterFx: 'spore_burst', casterPalette: 'marisa_starlight',
@@ -98,21 +100,22 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   nature_anti_magic: {
     casterFx: 'ward_dome_prism', casterPalette: 'black_void',
     impactFx: 'force_field', impactPalette: 'nature_emerald',
-    secondaryFx: 'ward_dome_prism', secondaryPalette: 'black_void',
+    secondaryFx: 'arcane_prism_reflector', secondaryPalette: 'black_void',
     sound: 'spell_buff', shake: 3.8, light: 1.55,
   },
   nature_mass_speed: {
     casterFx: 'summon_elemental_wind', casterPalette: 'nature_emerald',
     travel: 'screen_weather',
-    impactFx: 'summon_elemental_wind', impactPalette: 'nature_emerald',
+    impactFx: 'blizzard_vortex', impactPalette: 'nature_emerald',
     perTargetFx: 'status_haste', perTargetPalette: 'spring_dew',
-    weatherFx: 'leaf_storm', weatherPalette: 'reimu_crimson',
-    sound: 'move_fly_whoosh', shake: 4.0, light: 1.5,
+    weatherFx: 'emerald_wind_canopy', weatherPalette: 'nature_emerald',
+    sound: 'move_fly_whoosh', shake: 4.0, light: 1.52,
   },
   nature_necromancy_ward: {
-    casterFx: 'summon_flora_bloom', casterPalette: 'spring_dew',
+    casterFx: 'four_seasons_ward_lotus', casterPalette: 'spring_dew',
     travel: 'screen_weather',
     impactFx: 'root_snare', impactPalette: 'nature_emerald',
+    perTargetFx: 'four_seasons_ward_lotus', perTargetPalette: 'celestial_jade',
     weatherFx: 'aurora', weatherPalette: 'celestial_jade',
     sound: 'spell_heal', shake: 3.8, light: 1.55,
   },
@@ -137,35 +140,36 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   nature_summon_water_elemental: {
     casterFx: 'geyser', casterPalette: 'frost_cyan',
     impactFx: 'summon_elemental_water', impactPalette: 'order_lunar',
-    secondaryFx: 'geyser', secondaryPalette: 'frost_cyan',
+    secondaryFx: 'water_orb', secondaryPalette: 'frost_cyan',
     sound: 'spell_heal', shake: 4.0, light: 1.52,
   },
   nature_mass_fortune: {
-    casterFx: 'shrine_bell_ripple', casterPalette: 'shrine_gold',
+    casterFx: 'summon_fortune_mallet', casterPalette: 'shrine_gold',
     travel: 'screen_weather',
-    impactFx: 'firework_burst', impactPalette: 'shrine_gold',
+    impactFx: 'plasma_explosion', impactPalette: 'shrine_gold',
     perTargetFx: 'shrine_bell_ripple', perTargetPalette: 'nature_emerald',
-    weatherFx: 'shooting_stars', weatherPalette: 'shrine_gold',
+    weatherFx: 'golden_petals_rain', weatherPalette: 'shrine_gold',
     sound: 'spell_buff', shake: 3.8, light: 1.55,
   },
   nature_mass_snake_strike: {
     casterFx: 'snake', casterPalette: 'celestial_jade',
     travel: 'screen_weather',
-    impactFx: 'snake', impactPalette: 'pure_white',
-    perTargetFx: 'thrust', perTargetPalette: 'spring_dew',
+    impactFx: 'thunderclap', impactPalette: 'celestial_jade',
+    perTargetFx: 'snake', perTargetPalette: 'spring_dew',
+    weatherFx: 'emerald_wind_canopy', weatherPalette: 'celestial_jade',
     sound: 'spell_buff', shake: 3.8, light: 1.5,
   },
   nature_summon_griffin: {
     casterFx: 'summon_elemental_wind', casterPalette: 'shrine_gold',
     impactFx: 'bird', impactPalette: 'reimu_crimson',
-    secondaryFx: 'summon_elemental_wind', secondaryPalette: 'shrine_gold',
+    secondaryFx: 'summon_tengu_gale_fan', secondaryPalette: 'frost_cyan',
     sound: 'move_fly_whoosh', shake: 4.2, light: 1.55,
   },
   nature_summon_unicorn: {
     casterFx: 'sunburst', casterPalette: 'spring_dew',
-    impactFx: 'summon_flora_bloom', impactPalette: 'pure_white',
+    impactFx: 'summon_baize_sacred_jade', impactPalette: 'pure_white',
     secondaryFx: 'holy_pillar', secondaryPalette: 'celestial_jade',
-    sound: 'spell_heal', shake: 4.5, light: 1.62,
+    sound: 'spell_heal', shake: 4.5, light: 1.65,
   },
   nature_summon_waspwort: {
     casterFx: 'thorns', casterPalette: 'nature_emerald',
@@ -174,34 +178,35 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     sound: 'spell_buff', shake: 4.0, light: 1.5,
   },
   nature_dragon_strength: {
-    casterFx: 'summon_elemental_earth', casterPalette: 'nature_emerald',
-    impactFx: 'holy_pillar', impactPalette: 'nature_emerald',
-    secondaryFx: 'fire_breath', secondaryPalette: 'shrine_gold',
+    casterFx: 'magic_circle_cast', casterPalette: 'nature_emerald',
+    impactFx: 'fire_breath', impactPalette: 'nature_emerald',
+    secondaryFx: 'holy_pillar', secondaryPalette: 'shrine_gold',
+    weatherFx: 'emerald_wind_canopy', weatherPalette: 'shrine_gold',
     sound: 'spellcard_declare', shake: 6.2, hitStop: 0.08, light: 1.7,
   },
   nature_summon_faerie_dragon: {
     casterFx: 'star_danmaku_spiral', casterPalette: 'gap_violet',
-    impactFx: 'summon_fairy_ring', impactPalette: 'gap_violet',
+    impactFx: 'summon_faerie_immortal_lotus', impactPalette: 'gap_violet',
     secondaryFx: 'star_fall', secondaryPalette: 'spring_dew',
     sound: 'spellcard_declare', shake: 5.5, light: 1.68,
   },
   nature_summon_mantis: {
     casterFx: 'leaf_storm', casterPalette: 'nature_emerald',
-    impactFx: 'summon_beast_totem', impactPalette: 'nature_emerald',
+    impactFx: 'summon_tengu_gale_fan', impactPalette: 'nature_emerald',
     secondaryFx: 'double_slash', secondaryPalette: 'spring_dew',
     sound: 'attack_melee_slash', shake: 5.5, light: 1.65,
   },
   nature_summon_phoenix: {
-    casterFx: 'summon_elemental_fire', casterPalette: 'phoenix_flame',
-    impactFx: 'summon_elemental_fire', impactPalette: 'phoenix_flame',
+    casterFx: 'fire_ring', casterPalette: 'phoenix_flame',
+    impactFx: 'summon_phoenix_rebirth', impactPalette: 'phoenix_flame',
     secondaryFx: 'feather_burst', secondaryPalette: 'hell_inferno',
-    weatherFx: 'fire_tornado', weatherPalette: 'phoenix_flame',
-    sound: 'spellcard_declare', shake: 6.8, hitStop: 0.08, light: 1.75,
+    weatherFx: 'phoenix_ember_sky', weatherPalette: 'phoenix_flame',
+    sound: 'spellcard_declare', shake: 6.8, hitStop: 0.08, light: 1.78,
   },
   nature_haste: {
     casterFx: 'leaf_storm', casterPalette: 'nature_emerald',
-    impactFx: 'healing_bloom', impactPalette: 'nature_emerald',
-    secondaryFx: 'status_haste', secondaryPalette: 'spring_dew',
-    sound: 'spell_buff', shake: 2.2, light: 1.35,
+    impactFx: 'ball_lightning', impactPalette: 'spring_dew',
+    secondaryFx: 'status_haste', secondaryPalette: 'nature_emerald',
+    sound: 'spell_buff', shake: 2.2, light: 1.38,
   },
 };

@@ -15,17 +15,12 @@ import {
   isImmuneToMindSpells,
   isMindSpellDef,
 } from './creatureTypes';
-import {
-  computeHeroSpellEffectivenessMultiplier,
-  resolveActiveHeroClass,
-} from './h4Skills';
 import { computeUnitStats } from './modifiers';
 import {
   enforceUnitStatusSlotCap,
   markStatusEffectOrder,
   upsertUnitModifier,
 } from './statusCap';
-import { HERO_TRAIT_REGISTRY, type SpellPowerHookContext } from './traits';
 import type {
   BattleState,
   BattleUnit,
@@ -36,10 +31,8 @@ import type {
 } from './types';
 import type { SpellBranchOutcome, SpellCastContext, SpellExecutionDeps } from './spells/context';
 import {
-  computeDualTrackSpellPower,
   getEffectiveSpellManaCost,
   getEffectiveSpellRange,
-  getSchoolSpellMultiplier,
   validateSpellUnitTarget,
 } from './spells/helpers';
 import { executeSelfAndMassSpell } from './spells/selfAndMass';
@@ -49,6 +42,7 @@ import {
   executeNecromancySpell,
   executeSummonCreatureSpell,
 } from './spells/summonAndNecromancy';
+import { createSpellCastPowerContext } from './spells/summonForecast';
 import {
   executeAllyToAllySpell,
   executeHexAoeSpell,
@@ -62,6 +56,8 @@ export {
   cleanseNegativeEffects,
   cleansePositiveEffects,
   computeDualTrackSpellPower,
+  computeMergedStackProjection,
+  computeReviveAndHealProjection,
   evaluateIllusionSpell,
   findNearestOpenAnchor,
   findStackableSummonUnit,
@@ -79,6 +75,8 @@ export {
   validateSpellUnitTarget,
 } from './spells/helpers';
 export type { IllusionCastEvaluation, SpellTargetValidationResult } from './spells/helpers';
+export { previewSpellSummonForecast } from './spells/summonForecast';
+export type { SpellSummonForecast, SpellSummonMergePreview } from './spells/summonForecast';
 
 /** 统一执行任意 HoMM4 五系法术指令（CAST_SPELL） */
 export function executeH4CastSpell(
@@ -90,6 +88,9 @@ export function executeH4CastSpell(
   deps: SpellExecutionDeps,
 ): CommandResult {
   const spell = catalog.spells[command.spellId];
+  if (unit.isIllusion) {
+    return { ok: false, error: '幻象分身无法施放任何法术', events: [] };
+  }
   if (!spell || !unit.knownSpellIds.includes(spell.id)) {
     return { ok: false, error: '未习得该术式', events: [] };
   }
@@ -110,71 +111,12 @@ export function executeH4CastSpell(
     unit.statusEffects.sanctuary = false;
   }
 
-  const casterStats = computeUnitStats(unit, state, catalog);
-  const castHook: SpellPowerHookContext = {
-    state,
-    caster: unit,
-    isSpellCard: false,
-    damageMultiplier: 1,
-    notes: [],
-  };
-  for (const traitId of unit.innateTraitIds) {
-    HERO_TRAIT_REGISTRY[traitId]?.onBeforeCast?.(castHook);
-  }
-
-  const eff = spell.specialEffect ?? 'standard';
-  const schoolMult = getSchoolSpellMultiplier(unit, spell);
-
-  const activeHeroClass =
-    unit.kind === 'hero'
-      ? resolveActiveHeroClass(unit.skills, unit.subSkills, catalog.advancedClasses, unit.selectedAdvancedClassId)
-      : null;
-  const spellCategory: 'damage' | 'heal' | 'revive' | 'summon' | 'raise' | 'mind' | 'buff_debuff' =
-    eff === 'summon_creature'
-      ? 'summon'
-      : eff === 'raise_undead' || eff === 'animate_dead' || eff === 'death_call'
-        ? 'raise'
-        : spell.reviveBase || eff === 'guardian_angel'
-          ? 'revive'
-          : spell.healBase || eff === 'divine_intervention' || eff === 'heavenly_shield' || eff === 'regeneration'
-            ? 'heal'
-            : eff === 'blind' || eff === 'hypnotize' || eff === 'berserk' || eff === 'confusion' || eff === 'cloud_of_confusion' || eff === 'cowardice' || eff === 'song_of_peace'
-              ? 'mind'
-              : spell.damageBase || eff === 'holy_word' || eff === 'holy_shout' || eff === 'hand_of_death' || eff === 'disintegrate' || eff === 'chain_lightning' || eff === 'armageddon' || eff === 'life_drain' || eff === 'sparks' || eff === 'banish'
-                ? 'damage'
-                : 'buff_debuff';
-
-  const subAndClassMult =
-    unit.kind === 'hero' && spell.alignment !== 'might'
-      ? computeHeroSpellEffectivenessMultiplier(
-          unit.skills,
-          unit.subSkills,
-          activeHeroClass,
-          spell.alignment,
-          spellCategory,
-          {
-            spellId: spell.id,
-            isFireSpell: Boolean(spell.isFireSpell),
-            isIllusion: eff === 'create_illusion' || eff === 'phantom_image',
-          },
-        )
-      : 1;
+  const { casterStats, castHook, eff, schoolMult, spellCategory, calcPower } =
+    createSpellCastPowerContext(state, unit, spell, catalog);
   const lifeDurationBonus =
     unit.kind === 'hero' && spell.alignment === 'life' && (unit.subSkills?.spirituality ?? 0) >= 3 ? 1 : 0;
   const mindDurationBonus =
     unit.kind === 'hero' && (unit.subSkills?.charm ?? 0) >= 3 ? 1 : 0;
-
-  const calcPower = (baseValue: number, heroSpWeight: number): number =>
-    computeDualTrackSpellPower({
-      caster: unit,
-      baseValue,
-      heroSpWeight,
-      casterSpellPower: casterStats.spellPower,
-      schoolMult,
-      subAndClassMult,
-      traitMult: castHook.damageMultiplier,
-      catalog,
-    });
 
   // 记录施法前各存活单位的有效士气，以便士气法术或驱散后即时重排回合梯队
   const preMoraleByUnitId = new Map<string, number>();

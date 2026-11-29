@@ -625,6 +625,12 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.stunnedRounds > 0) { se.stunnedRounds = 0; removed++; }
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
+  if (se.boundRounds) {
+    se.boundRounds = 0;
+    se.boundByUnitId = undefined;
+    target.modifiers = target.modifiers.filter((m) => m.spellId !== 'ability:binding');
+    removed++;
+  }
   if (se.confusionRounds) { se.confusionRounds = 0; removed++; }
   if (se.songOfPeaceRounds) { se.songOfPeaceRounds = 0; removed++; }
   if (se.cowardiceRounds) { se.cowardiceRounds = 0; removed++; }
@@ -735,6 +741,42 @@ export function findStackableSummonUnit(
 
 /**
  * 将新召唤 / 招魂 / 幻象产出的生命池精准叠加到已有存活单位堆上（绝不白嫖满血、绝不丢血）：
+/**
+ * 纯函数预估：将额外生命池叠加到现有生物堆叠后的数量与末体生命分布（与真实结算共用单一事实来源）
+ */
+export function computeMergedStackProjection(
+  existingCount: number,
+  existingCurrentHp: number,
+  unitMaxHp: number,
+  addedHpPool: number,
+): {
+  addedCount: number;
+  addedHp: number;
+  prevCount: number;
+  nextCount: number;
+  nextCurrentHp: number;
+  unitMaxHp: number;
+} {
+  const safeMaxHp = Math.max(1, unitMaxHp);
+  const safeAddedHp = Math.max(1, Math.floor(addedHpPool));
+  const prevCount = existingCount;
+  const clampedCurHp = Math.min(safeMaxHp, Math.max(1, existingCurrentHp));
+  const oldTotalHp = (Math.max(1, prevCount) - 1) * safeMaxHp + clampedCurHp;
+  const nextTotalHp = oldTotalHp + safeAddedHp;
+  const nextCount = Math.max(1, Math.ceil(nextTotalHp / safeMaxHp));
+  const nextCurrentHp = nextTotalHp - (nextCount - 1) * safeMaxHp;
+  return {
+    addedCount: Math.max(0, nextCount - prevCount),
+    addedHp: safeAddedHp,
+    prevCount,
+    nextCount,
+    nextCurrentHp,
+    unitMaxHp: safeMaxHp,
+  };
+}
+
+/**
+ * 将一段新建生命池（招魂 / 幻象 / 召唤）直接叠加合并进已存在的同种单位堆叠：
  * - 按该单位当前有效单兵 maxHp 计算总生命池并回推 count、maxCount 与顶部 currentHp
  */
 export function mergeHpPoolIntoExistingStack(
@@ -751,26 +793,13 @@ export function mergeHpPoolIntoExistingStack(
   unitMaxHp: number;
 } {
   const unitMaxHp = Math.max(1, computeUnitStats(target, state, catalog).maxHp);
-  const safeAddedHp = Math.max(1, Math.floor(addedHpPool));
-  const prevCount = target.count;
-  const clampedCurHp = Math.min(unitMaxHp, Math.max(1, target.currentHp));
-  const oldTotalHp = (Math.max(1, prevCount) - 1) * unitMaxHp + clampedCurHp;
-  const nextTotalHp = oldTotalHp + safeAddedHp;
-  const nextCount = Math.max(1, Math.ceil(nextTotalHp / unitMaxHp));
-  const nextCurrentHp = nextTotalHp - (nextCount - 1) * unitMaxHp;
+  const proj = computeMergedStackProjection(target.count, target.currentHp, unitMaxHp, addedHpPool);
 
-  target.count = nextCount;
-  target.maxCount = Math.max(target.maxCount, nextCount);
-  target.currentHp = nextCurrentHp;
+  target.count = proj.nextCount;
+  target.maxCount = Math.max(target.maxCount, proj.nextCount);
+  target.currentHp = proj.nextCurrentHp;
 
-  return {
-    addedCount: Math.max(0, nextCount - prevCount),
-    addedHp: safeAddedHp,
-    prevCount,
-    nextCount,
-    nextCurrentHp,
-    unitMaxHp,
-  };
+  return proj;
 }
 
 /** 在战场上真实生成一个召唤/招魂/幻象兵种单位并加入行动队列 */
@@ -821,9 +850,10 @@ export function spawnSummonedStack(
       magicResistance: def.baseStats.magicResistance,
       grazeChance: def.baseStats.grazeChance,
       spellPower: def.baseStats.spellPower ?? 0,
-      maxMana: def.baseStats.maxMana ?? 0,
+      // 幻象分身无法保留真身的法术与魔力槽，禁止任何施法能力
+      maxMana: opts.isIllusion ? 0 : (def.baseStats.maxMana ?? 0),
     },
-    abilities: { ...def.abilities },
+    abilities: opts.isIllusion ? { ...def.abilities, spellcaster: false } : { ...def.abilities },
     ammo: def.baseStats.ammo,
     maxAmmo: def.baseStats.ammo,
     modifiers: [],
@@ -832,9 +862,12 @@ export function spawnSummonedStack(
     hasWaitedThisRound: false,
     isDefending: false,
     hasRetaliatedThisRound: false,
-    mana: def.baseStats.maxMana && def.baseStats.maxMana > 0 ? def.baseStats.maxMana : undefined,
+    mana:
+      !opts.isIllusion && def.baseStats.maxMana && def.baseStats.maxMana > 0
+        ? def.baseStats.maxMana
+        : undefined,
     innateTraitIds: [],
-    knownSpellIds: [...(def.knownSpellIds ?? [])],
+    knownSpellIds: opts.isIllusion ? [] : [...(def.knownSpellIds ?? [])],
     potions: [],
     skills: {},
     subSkills: {},
@@ -955,6 +988,65 @@ export function computeAndApplySpellDamage(
   return { damage: finalDmg, kills, grazed };
 }
 
+/**
+ * 纯函数预估：计算单位复活/治疗后的新增兵力数与末体生命（不改动 BattleState）
+ */
+export function computeReviveAndHealProjection(
+  target: BattleUnit,
+  power: number,
+  unitMaxHp: number,
+  allowDeadResurrect = false,
+): {
+  revivedCount: number;
+  healedHp: number;
+  nextCount: number;
+  nextCurrentHp: number;
+  shouldRestoreAlive: boolean;
+} {
+  if (target.statusEffects?.disintegrated) {
+    return {
+      revivedCount: 0,
+      healedHp: 0,
+      nextCount: target.count,
+      nextCurrentHp: target.currentHp,
+      shouldRestoreAlive: false,
+    };
+  }
+  const maxHp = Math.max(1, unitMaxHp);
+  const wasDead = target.status === 'dead';
+  if (wasDead && !allowDeadResurrect) {
+    return {
+      revivedCount: 0,
+      healedHp: 0,
+      nextCount: target.count,
+      nextCurrentHp: target.currentHp,
+      shouldRestoreAlive: false,
+    };
+  }
+  const oldCount = wasDead ? 0 : target.count;
+  const oldTotal = wasDead ? 0 : (target.count - 1) * maxHp + target.currentHp;
+  const maxTotal = target.maxCount * maxHp;
+  const nextTotal = Math.min(maxTotal, oldTotal + Math.max(1, Math.round(power)));
+  if (nextTotal <= oldTotal) {
+    return {
+      revivedCount: 0,
+      healedHp: 0,
+      nextCount: target.count,
+      nextCurrentHp: target.currentHp,
+      shouldRestoreAlive: false,
+    };
+  }
+  const nextCount = Math.max(1, Math.ceil(nextTotal / maxHp));
+  const nextCurrentHp = nextTotal - (nextCount - 1) * maxHp;
+  return {
+    revivedCount: Math.max(0, nextCount - oldCount),
+    healedHp: Math.max(0, nextTotal - oldTotal),
+    nextCount,
+    nextCurrentHp,
+    shouldRestoreAlive: wasDead,
+  };
+}
+
 /** 复活并治疗指定单位堆叠（支持起死回生已阵亡堆叠，上限为初始 maxCount） */
 export function reviveAndHealUnit(
   state: BattleState,
@@ -963,33 +1055,20 @@ export function reviveAndHealUnit(
   catalog: CombatContentCatalog,
   allowDeadResurrect = false,
 ): { revivedCount: number; healedHp: number } {
-  if (target.statusEffects?.disintegrated) {
-    return { revivedCount: 0, healedHp: 0 };
-  }
   const tStats = computeUnitStats(target, state, catalog);
-  const maxHp = Math.max(1, tStats.maxHp);
-  const wasDead = target.status === 'dead';
-  if (wasDead && !allowDeadResurrect) {
-    return { revivedCount: 0, healedHp: 0 };
-  }
-  const oldCount = wasDead ? 0 : target.count;
-  const oldTotal = wasDead ? 0 : (target.count - 1) * maxHp + target.currentHp;
-  const maxTotal = target.maxCount * maxHp;
-  const nextTotal = Math.min(maxTotal, oldTotal + Math.max(1, Math.round(power)));
-  if (nextTotal <= oldTotal) return { revivedCount: 0, healedHp: 0 };
+  const proj = computeReviveAndHealProjection(target, power, tStats.maxHp, allowDeadResurrect);
+  if (proj.healedHp <= 0) return { revivedCount: 0, healedHp: 0 };
 
-  const nextCount = Math.max(1, Math.ceil(nextTotal / maxHp));
-  const nextTopHp = nextTotal - (nextCount - 1) * maxHp;
-  target.count = nextCount;
-  target.currentHp = nextTopHp;
-  if (wasDead) {
+  target.count = proj.nextCount;
+  target.currentHp = proj.nextCurrentHp;
+  if (proj.shouldRestoreAlive) {
     target.status = 'alive';
     if (!state.turnQueue.includes(target.id)) {
       state.turnQueue.push(target.id);
     }
   }
   return {
-    revivedCount: Math.max(0, nextCount - oldCount),
-    healedHp: Math.max(0, nextTotal - oldTotal),
+    revivedCount: proj.revivedCount,
+    healedHp: proj.healedHp,
   };
 }

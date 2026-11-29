@@ -1,5 +1,5 @@
 /**
- * 混沌派系法术 VFX 编排表（29 术）
+ * 混沌派系法术 VFX 编排表（30 术）
  */
 
 import type { SpellVfxChoreography } from './types';
@@ -31,21 +31,22 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     sound: 'spell_star_bolt', shake: 3.2, hitStop: 0.04, light: 1.45,
   },
   chaos_slayer: {
-    casterFx: 'spirit_flame', casterPalette: 'hell_inferno',
-    impactFx: 'double_slash', impactPalette: 'marisa_starlight',
+    casterFx: 'sword_slash', casterPalette: 'hell_inferno',
+    impactFx: 'dragon_slayer_crest', impactPalette: 'marisa_starlight',
     secondaryFx: 'status_rage', secondaryPalette: 'hell_inferno',
-    sound: 'spell_buff', shake: 2.8, light: 1.4,
+    sound: 'spell_buff', shake: 2.8, light: 1.45,
   },
   chaos_sparks: {
     casterFx: 'spark_arc', casterPalette: 'marisa_starlight',
-    impactFx: 'star_danmaku_spiral', impactPalette: 'marisa_starlight',
+    impactFx: 'spark_burst_fan', impactPalette: 'marisa_starlight',
     perTargetFx: 'hit_spark', perTargetPalette: 'hell_inferno',
-    sound: 'spell_lightning', shake: 3.8, hitStop: 0.04, light: 1.5,
+    sound: 'spell_lightning', shake: 3.8, hitStop: 0.04, light: 1.52,
   },
   chaos_confusion: {
     casterFx: 'smoke_bomb', casterPalette: 'calamity_rose',
     travel: 'bolt', travelColor: 0xe666ff,
     impactFx: 'status_confused', impactPalette: 'calamity_rose',
+    secondaryFx: 'eyeball', secondaryPalette: 'calamity_rose',
     sound: 'spell_debuff', shake: 2.4, light: 1.35,
   },
   chaos_fire_bolt: {
@@ -58,7 +59,7 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   chaos_first_strike: {
     casterFx: 'spark_arc', casterPalette: 'marisa_starlight',
     impactFx: 'thrust', impactPalette: 'shrine_gold',
-    secondaryFx: 'spark_arc', secondaryPalette: 'marisa_starlight',
+    secondaryFx: 'hit_spark', secondaryPalette: 'marisa_starlight',
     sound: 'spell_buff', shake: 2.8, light: 1.4,
   },
   chaos_mana_flare: {
@@ -72,20 +73,20 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     casterFx: 'crimson_shackle_chains', casterPalette: 'calamity_rose',
     travel: 'bolt', travelColor: 0xe63973,
     impactFx: 'status_cursed', impactPalette: 'calamity_rose',
-    secondaryFx: 'dark_explosion', secondaryPalette: 'calamity_rose',
+    secondaryFx: 'calamity_black_star', secondaryPalette: 'calamity_rose',
     sound: 'spell_debuff', shake: 2.8, light: 1.35,
   },
   chaos_spell_shackle: {
     casterFx: 'crimson_shackle_chains', casterPalette: 'hell_inferno',
     travel: 'bolt', travelColor: 0xff5247,
-    impactFx: 'crimson_shackle_chains', impactPalette: 'hell_inferno',
+    impactFx: 'hellfire_rune_collar', impactPalette: 'hell_inferno',
     secondaryFx: 'electrified', secondaryPalette: 'calamity_rose',
-    sound: 'spell_debuff', shake: 3.2, light: 1.48,
+    sound: 'spell_debuff', shake: 3.2, light: 1.5,
   },
   chaos_bloodfrenzy: {
     casterFx: 'flame_pillar', casterPalette: 'crimson_blood',
     travel: 'screen_weather',
-    impactFx: 'status_rage', impactPalette: 'crimson_blood',
+    impactFx: 'sword_slash', impactPalette: 'crimson_blood',
     perTargetFx: 'status_rage', perTargetPalette: 'hell_inferno',
     weatherFx: 'crimson_mist', weatherPalette: 'hell_inferno',
     sound: 'spell_buff', shake: 4.0, light: 1.5,
@@ -105,22 +106,22 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     sound: 'spell_aoe', shake: 5.5, hitStop: 0.06, light: 1.6,
   },
   chaos_lightning: {
-    casterFx: 'spark_arc', casterPalette: 'thunder_violet',
+    casterFx: 'ball_lightning', casterPalette: 'thunder_violet',
     impactFx: 'lightning_strike', impactPalette: 'thunder_violet',
     secondaryFx: 'thunderclap', secondaryPalette: 'frost_cyan',
     sound: 'spell_lightning', shake: 5.5, hitStop: 0.06, light: 1.65,
   },
   chaos_magic_mirror: {
     casterFx: 'mirror_prism_shatter', casterPalette: 'mirage_prism',
-    impactFx: 'mirror_prism_shatter', impactPalette: 'marisa_starlight',
+    impactFx: 'arcane_prism_reflector', impactPalette: 'marisa_starlight',
     secondaryFx: 'arcane_orb', secondaryPalette: 'mirage_prism',
-    sound: 'spell_buff', shake: 3.0, light: 1.5,
+    sound: 'spell_buff', shake: 3.0, light: 1.52,
   },
   chaos_mass_slayer: {
-    casterFx: 'flame_pillar', casterPalette: 'hell_inferno',
+    casterFx: 'dragon_slayer_crest', casterPalette: 'hell_inferno',
     travel: 'screen_weather',
     impactFx: 'double_slash', impactPalette: 'marisa_starlight',
-    perTargetFx: 'spirit_flame', perTargetPalette: 'hell_inferno',
+    perTargetFx: 'dragon_slayer_crest', perTargetPalette: 'hell_inferno',
     sound: 'spell_buff', shake: 3.8, light: 1.5,
   },
   chaos_cat_reflexes: {
@@ -132,41 +133,42 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   chaos_cloud_of_confusion: {
     casterFx: 'smoke_bomb', casterPalette: 'calamity_rose',
     travel: 'bolt', travelColor: 0xd95cff,
-    impactFx: 'poison_cloud', impactPalette: 'calamity_rose',
+    impactFx: 'smoke_bomb', impactPalette: 'calamity_rose',
     perTargetFx: 'status_confused', perTargetPalette: 'calamity_rose',
     sound: 'spell_debuff', shake: 3.8, light: 1.45,
   },
   chaos_implosion: {
     casterFx: 'void_orb', casterPalette: 'black_void',
-    impactFx: 'black_hole', impactPalette: 'black_void',
-    secondaryFx: 'implosion', secondaryPalette: 'thunder_violet',
+    impactFx: 'implosion', impactPalette: 'black_void',
+    secondaryFx: 'black_hole', secondaryPalette: 'thunder_violet',
     sound: 'spell_aoe', shake: 6.8, hitStop: 0.09, light: 1.72,
   },
   chaos_inferno: {
-    casterFx: 'flame_pillar', casterPalette: 'hell_inferno',
+    casterFx: 'spawn_portal', casterPalette: 'hell_inferno',
     travel: 'meteor_rain', travelColor: 0xff4d1a,
     impactFx: 'fire_tornado', impactPalette: 'hell_inferno',
     secondaryFx: 'big_explosion', secondaryPalette: 'phoenix_flame',
     perTargetFx: 'flame_pillar', perTargetPalette: 'hell_inferno',
+    weatherFx: 'phoenix_ember_sky', weatherPalette: 'hell_inferno',
     sound: 'spell_aoe', shake: 6.5, hitStop: 0.08, light: 1.7,
   },
   chaos_mass_first_strike: {
     casterFx: 'thunderclap', casterPalette: 'marisa_starlight',
     travel: 'screen_weather',
-    impactFx: 'spark_arc', impactPalette: 'marisa_starlight',
-    perTargetFx: 'star_danmaku_spiral', perTargetPalette: 'shrine_gold',
+    impactFx: 'electrified', impactPalette: 'marisa_starlight',
+    perTargetFx: 'spark_arc', perTargetPalette: 'shrine_gold',
     sound: 'spell_buff', shake: 4.0, light: 1.55,
   },
   chaos_mass_misfortune: {
-    casterFx: 'crimson_shackle_chains', casterPalette: 'calamity_rose',
+    casterFx: 'calamity_black_star', casterPalette: 'calamity_rose',
     travel: 'screen_weather',
-    impactFx: 'dark_explosion', impactPalette: 'calamity_rose',
+    impactFx: 'calamity_black_star', impactPalette: 'calamity_rose',
     perTargetFx: 'crimson_shackle_chains', perTargetPalette: 'calamity_rose',
-    sound: 'spell_debuff', shake: 4.2, light: 1.5,
+    sound: 'spell_debuff', shake: 4.2, light: 1.52,
   },
   chaos_war_blood_sacrifice: {
-    casterFx: 'vampiric_claw_burst', casterPalette: 'crimson_blood',
-    impactFx: 'fire_ring', impactPalette: 'scarlet_moon',
+    casterFx: 'blood_altar_sigil', casterPalette: 'crimson_blood',
+    impactFx: 'vampiric_claw_burst', impactPalette: 'scarlet_moon',
     secondaryFx: 'force_field', secondaryPalette: 'shrine_gold',
     sound: 'spell_buff', shake: 4.5, light: 1.65,
   },

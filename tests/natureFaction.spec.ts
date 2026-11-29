@@ -1,0 +1,461 @@
+/**
+ * 翠岚灵境 · 自然派系（茨木华扇 + 8 城镇兵种 + 16 召唤模板）全机制与编队单元测试
+ */
+import { describe, expect, it } from 'vitest';
+import { chooseTacticalAiCommand } from '@ai/tacticalAi';
+import {
+  checkRangedCapability,
+  createBattleState,
+  dispatchCombatCommand,
+  getUnitOccupiedHexes,
+  getUnitReachableMap,
+} from '@core/combatEngine';
+import { hexKey } from '@core/hex';
+import { computeUnitStats } from '@core/modifiers';
+import {
+  createReimuVsMarisaBattle,
+  PLAYABLE_FACTION_META,
+  TOUHOU_CATALOG,
+} from '@data/battlePresets';
+import { buildShrineNightBattleMap } from '@data/definitions';
+import { getVoxelSpriteSpecForAudit } from '@renderer/sprites/voxel/baker';
+
+describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召唤生物）', () => {
+  it('应完整注册阵营元数据、茨木华扇、8 城镇兵种、16 召唤模板及全部 17 款 HD 像素精灵蓝图', () => {
+    expect(PLAYABLE_FACTION_META.nature.name).toBe('翠岚灵境');
+    expect(PLAYABLE_FACTION_META.nature.heroName).toBe('茨木华扇');
+
+    const kasen = TOUHOU_CATALOG.heroes.hero_kasen;
+    expect(kasen).toBeDefined();
+    expect(kasen.alignment).toBe('nature');
+    expect(kasen.initialSkills.nature_magic).toBe(5);
+    expect(kasen.initialSelectedClassId).toBe('beastmaster');
+    expect(kasen.signatureSpellCardId).toBe('kasen_dragon_roar');
+    expect(TOUHOU_CATALOG.spellCards.kasen_dragon_roar).toBeDefined();
+
+    const expectedTownIds = [
+      'nature_sprite',
+      'nature_white_wolf',
+      'nature_tiger_spirit',
+      'nature_wind_ranger',
+      'nature_sky_eagle',
+      'nature_bai_ze',
+      'nature_phoenix',
+      'nature_faerie_spirit',
+    ];
+    for (const id of expectedTownIds) {
+      const def = TOUHOU_CATALOG.creatures[id];
+      expect(def, `缺少自然城镇兵种 ${id}`).toBeDefined();
+      expect(def.alignment).toBe('nature');
+      expect(getVoxelSpriteSpecForAudit(def.voxelBlueprintId), `缺少精灵 ${def.voxelBlueprintId}`).toBeDefined();
+    }
+
+    // 校验关键数值与特技规格
+    expect(TOUHOU_CATALOG.creatures.nature_bai_ze.baseStats.magicResistance).toBeCloseTo(0.25, 4);
+    expect(TOUHOU_CATALOG.creatures.nature_bai_ze.abilities.blindOnHit).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.nature_wind_ranger.abilities.ranged).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.nature_wind_ranger.abilities.doubleStrike).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.nature_wind_ranger.abilities.noObstaclePenalty).toBe(true);
+    expect(Boolean(TOUHOU_CATALOG.creatures.nature_wind_ranger.abilities.longRange)).toBe(false);
+    expect(TOUHOU_CATALOG.creatures.nature_phoenix.abilities.fireResistant).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.nature_phoenix.abilities.flameBreath3).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.nature_phoenix.abilities.rebirth).toBe(true);
+    expect(Boolean(TOUHOU_CATALOG.creatures.nature_phoenix.abilities.firstStrike)).toBe(false);
+    expect(TOUHOU_CATALOG.creatures.nature_faerie_spirit.abilities.magicMirror).toBe(true);
+
+    // 校验自然 8 城镇兵种与对应召唤模板的同步数值平衡调整
+    for (const [townId, sumId] of [
+      ['nature_sprite', 'summon_sprite'],
+      ['nature_white_wolf', 'summon_wolf'],
+      ['nature_tiger_spirit', 'summon_white_tiger'],
+      ['nature_wind_ranger', 'summon_elf'],
+      ['nature_sky_eagle', 'summon_griffin'],
+      ['nature_bai_ze', 'summon_unicorn'],
+      ['nature_phoenix', 'summon_phoenix'],
+      ['nature_faerie_spirit', 'summon_faerie_dragon'],
+    ] as const) {
+      expect(TOUHOU_CATALOG.creatures[sumId].baseStats).toEqual(TOUHOU_CATALOG.creatures[townId].baseStats);
+      expect(Boolean(TOUHOU_CATALOG.creatures[sumId].abilities.firstStrike)).toBe(
+        Boolean(TOUHOU_CATALOG.creatures[townId].abilities.firstStrike),
+      );
+    }
+    expect(TOUHOU_CATALOG.creatures.nature_white_wolf.baseStats.attack).toBe(10);
+    expect(TOUHOU_CATALOG.creatures.nature_sprite.baseStats).toMatchObject({
+      maxHp: 13,
+      minDamage: 3,
+      maxDamage: 4,
+      speed: 11,
+      grazeChance: 0.3,
+    });
+    expect(TOUHOU_CATALOG.creatures.nature_wind_ranger.baseStats.maxHp).toBe(29);
+    expect(TOUHOU_CATALOG.creatures.nature_tiger_spirit.baseStats).toMatchObject({
+      maxHp: 41,
+      defense: 14,
+      grazeChance: 0.15,
+    });
+    expect(TOUHOU_CATALOG.creatures.nature_bai_ze.baseStats).toMatchObject({
+      defense: 19,
+      minDamage: 15,
+      maxDamage: 21,
+    });
+    expect(TOUHOU_CATALOG.creatures.nature_sky_eagle.baseStats).toMatchObject({
+      attack: 21,
+      defense: 18,
+      minDamage: 16,
+      maxDamage: 22,
+      speed: 10,
+    });
+    expect(TOUHOU_CATALOG.creatures.nature_phoenix.baseStats).toMatchObject({
+      attack: 26,
+      minDamage: 34,
+      maxDamage: 48,
+    });
+    expect(TOUHOU_CATALOG.creatures.nature_faerie_spirit.baseStats).toMatchObject({
+      attack: 18,
+      magicResistance: 0.1,
+      speed: 10,
+      maxMana: 38,
+    });
+    expect(TOUHOU_CATALOG.creatures.nature_faerie_spirit.knownSpellIds).toEqual([
+      'chaos_confusion',
+      'chaos_lightning',
+      'chaos_fireball',
+      'chaos_fire_ring',
+      'chaos_chain_lightning',
+    ]);
+
+    // 校验 16 召唤模板命名、大天狗螳螂规格、四大元素与独立 HD 蓝图
+    expect(TOUHOU_CATALOG.creatures.summon_leprechaun.name).toBe('座敷童子');
+    expect(TOUHOU_CATALOG.creatures.summon_satyr.name).toBe('溪谷河童');
+    expect(TOUHOU_CATALOG.creatures.summon_waspwort.name).toBe('荆棘妖花');
+    expect(TOUHOU_CATALOG.creatures.summon_mantis.name).toBe('大天狗');
+    expect(TOUHOU_CATALOG.creatures.summon_mantis.abilities.flying).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.summon_mantis.abilities.firstStrike).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.summon_mantis.abilities.bindOnHit).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.summon_air_elemental.name).toBe('青岚风灵');
+    expect(TOUHOU_CATALOG.creatures.summon_fire_elemental.name).toBe('业火炎灵');
+    expect(TOUHOU_CATALOG.creatures.summon_water_elemental.name).toBe('沧澜水灵');
+    expect(TOUHOU_CATALOG.creatures.summon_earth_elemental.name).toBe('磐岳岩灵');
+    expect(TOUHOU_CATALOG.creatures.summon_earth_elemental.baseStats.magicResistance).toBeCloseTo(0.5, 4);
+
+    const expectedBlueprints = [
+      'hero_kasen',
+      'creature_nature_sprite',
+      'creature_nature_white_wolf',
+      'creature_nature_tiger_spirit',
+      'creature_nature_wind_ranger',
+      'creature_nature_sky_eagle',
+      'creature_nature_bai_ze',
+      'creature_nature_phoenix',
+      'creature_nature_faerie_spirit',
+      'creature_nature_leprechaun',
+      'creature_nature_satyr',
+      'creature_nature_waspwort',
+      'creature_nature_tengu',
+      'creature_nature_air_elem',
+      'creature_nature_fire_elem',
+      'creature_nature_water_elem',
+      'creature_nature_earth_elem',
+    ];
+    for (const bp of expectedBlueprints) {
+      expect(getVoxelSpriteSpecForAudit(bp), `缺少 HD 精灵 ${bp}`).toBeDefined();
+    }
+  });
+
+  it('炽焰不死鸟应实现直线三格全额穿透火焰吐息与每战一次浴火重生', () => {
+    const map = buildShrineNightBattleMap();
+    const { state } = createBattleState(
+      {
+        battleId: 'test_phoenix_breath_and_rebirth',
+        seed: 20261128,
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [{ kind: 'creature', defId: 'nature_phoenix', count: 3, col: 4, row: 10 }],
+        rightSlots: [
+          // 主目标位于 (6, 10)，其身后两格直线依次为 (7, 10) 与 (8, 10)
+          { kind: 'creature', defId: 'kedama', count: 30, col: 6, row: 10 },
+          { kind: 'creature', defId: 'kedama', count: 30, col: 7, row: 10 },
+          { kind: 'creature', defId: 'kedama', count: 30, col: 8, row: 10 },
+          // 第 4 格 (9, 10) 不应被三格吐息波及
+          { kind: 'creature', defId: 'kedama', count: 30, col: 9, row: 10 },
+        ],
+        controllers: { left: 'human', right: 'human' },
+      },
+      TOUHOU_CATALOG,
+    );
+
+    const phoenix = Object.values(state.units).find((u) => u.defId === 'nature_phoenix')!;
+    const enemies = Object.values(state.units)
+      .filter((u) => u.side === 'right')
+      .sort((a, b) => a.pos.q - b.pos.q);
+    expect(enemies).toHaveLength(4);
+    const [e1, e2, e3, e4] = enemies;
+
+    state.activeUnitId = phoenix.id;
+    state.turnQueue = [phoenix.id];
+    const res = dispatchCombatCommand(
+      state,
+      { type: 'ATTACK', unitId: phoenix.id, targetId: e1.id },
+      TOUHOU_CATALOG,
+    );
+    expect(res.ok).toBe(true);
+
+    const atkEv = res.events.find((e) => e.type === 'COMBAT_EXCHANGE');
+    expect(atkEv && atkEv.type === 'COMBAT_EXCHANGE').toBe(true);
+    if (atkEv && atkEv.type === 'COMBAT_EXCHANGE' && atkEv.attackerStrike) {
+      const breathHits = (atkEv.attackerStrike.secondaryHits ?? []).filter((h) => h.kind === 'breath');
+      expect(breathHits.map((h) => h.targetId)).toEqual([e2.id, e3.id]);
+      // 全额穿透火焰吐息：后两格伤害应与主目标处于同等量级（非减半残伤）
+      for (const bh of breathHits) {
+        expect(bh.damage).toBeGreaterThan(70);
+      }
+      // 第 4 格单位完全不受影响
+      expect(e4.count).toBe(30);
+    }
+
+    // 校验每战一次的浴火重生（3 只不死鸟全灭 -> 复活 ceil(3 * 0.5) = 2 只满血；再次全灭则彻底阵亡）
+    const { state: s2 } = createBattleState(
+      {
+        battleId: 'test_phoenix_rebirth',
+        seed: 20261129,
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [{ kind: 'creature', defId: 'nature_phoenix', count: 3, col: 4, row: 10 }],
+        rightSlots: [{ kind: 'creature', defId: 'crimson_star_dragon', count: 40, col: 7, row: 10 }],
+        controllers: { left: 'human', right: 'human' },
+      },
+      TOUHOU_CATALOG,
+    );
+    const phx2 = Object.values(s2.units).find((u) => u.defId === 'nature_phoenix')!;
+    const dragon = Object.values(s2.units).find((u) => u.defId === 'crimson_star_dragon')!;
+    phx2.statusEffects.poisonPower = 25;
+
+    s2.activeUnitId = dragon.id;
+    s2.turnQueue = [dragon.id];
+    const firstKill = dispatchCombatCommand(
+      s2,
+      { type: 'ATTACK', unitId: dragon.id, targetId: phx2.id },
+      TOUHOU_CATALOG,
+    );
+    expect(firstKill.ok).toBe(true);
+    expect(firstKill.events.some((e) => e.type === 'UNIT_REBORN' && e.unitId === phx2.id && e.rebornCount === 2)).toBe(true);
+    expect(phx2.status).toBe('alive');
+    expect(phx2.count).toBe(2);
+    expect(phx2.currentHp).toBe(computeUnitStats(phx2, s2, TOUHOU_CATALOG).maxHp);
+    expect(phx2.statusEffects.rebirthUsed).toBe(true);
+    expect(phx2.statusEffects.poisonPower).toBe(0);
+
+    // 第二次全灭不再触发重生
+    dragon.hasActedThisRound = false;
+    s2.activeUnitId = dragon.id;
+    s2.turnQueue = [dragon.id];
+    const secondKill = dispatchCombatCommand(
+      s2,
+      { type: 'ATTACK', unitId: dragon.id, targetId: phx2.id },
+      TOUHOU_CATALOG,
+    );
+    expect(secondKill.ok).toBe(true);
+    expect(secondKill.events.some((e) => e.type === 'UNIT_REBORN')).toBe(false);
+    expect(phx2.status).toBe('dead');
+    expect(phx2.count).toBe(0);
+  });
+
+  it('道法灵仙天生折光魔镜应反弹 50% 敌方单体法术，大天狗应触发螳螂风缚定身，圣林白泽应触发致盲且具备 25% 魔抗，风神游侠穿障但不带精准', () => {
+    const map = buildShrineNightBattleMap();
+
+    // 1. 道法灵仙天生折光魔镜反射敌方绯想落雷
+    const { state: sMirror } = createBattleState(
+      {
+        battleId: 'test_faerie_mirror',
+        seed: 20261130,
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [{ kind: 'hero', defId: 'hero_marisa', col: 3, row: 10 }],
+        rightSlots: [{ kind: 'creature', defId: 'nature_faerie_spirit', count: 3, col: 8, row: 10 }],
+        controllers: { left: 'human', right: 'human' },
+      },
+      TOUHOU_CATALOG,
+    );
+    const marisa = Object.values(sMirror.units).find((u) => u.defId === 'hero_marisa')!;
+    const faerie = Object.values(sMirror.units).find((u) => u.defId === 'nature_faerie_spirit')!;
+    const marisaHpBefore = marisa.currentHp;
+    sMirror.activeUnitId = marisa.id;
+    sMirror.turnQueue = [marisa.id];
+    const castRes = dispatchCombatCommand(
+      sMirror,
+      { type: 'CAST_SPELL', unitId: marisa.id, spellId: 'chaos_lightning', targetUnitId: faerie.id },
+      TOUHOU_CATALOG,
+    );
+    expect(castRes.ok).toBe(true);
+    expect(marisa.currentHp).toBeLessThan(marisaHpBefore);
+
+    // 2. 大天狗近战命中触发天狗风缚：目标 2 回合内无法移动（仅可留在原地），且攻防下降 20%，大天狗离开后自动解缚
+    const { state: sBind } = createBattleState(
+      {
+        battleId: 'test_tengu_bind',
+        seed: 20261131,
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [{ kind: 'creature', defId: 'summon_mantis', count: 2, col: 5, row: 10 }],
+        rightSlots: [{ kind: 'creature', defId: 'might_lava_behemoth', count: 5, col: 7, row: 10 }],
+        controllers: { left: 'human', right: 'human' },
+      },
+      TOUHOU_CATALOG,
+    );
+    const tengu = Object.values(sBind.units).find((u) => u.defId === 'summon_mantis')!;
+    const behemoth = Object.values(sBind.units).find((u) => u.defId === 'might_lava_behemoth')!;
+    const atkBeforeBind = computeUnitStats(behemoth, sBind, TOUHOU_CATALOG).attack;
+    sBind.activeUnitId = tengu.id;
+    sBind.turnQueue = [tengu.id, behemoth.id];
+    const bindAtk = dispatchCombatCommand(
+      sBind,
+      { type: 'ATTACK', unitId: tengu.id, targetId: behemoth.id },
+      TOUHOU_CATALOG,
+    );
+    expect(bindAtk.ok).toBe(true);
+    expect(behemoth.statusEffects.boundRounds).toBe(2);
+    expect(behemoth.statusEffects.boundByUnitId).toBe(tengu.id);
+    expect(computeUnitStats(behemoth, sBind, TOUHOU_CATALOG).attack).toBeLessThan(atkBeforeBind);
+
+    // 被风缚时可达表仅含自身锚点，无法移动一步
+    const boundReach = getUnitReachableMap(sBind, behemoth, TOUHOU_CATALOG);
+    expect(boundReach.costs.size).toBe(1);
+    expect(boundReach.costs.has(hexKey(behemoth.pos))).toBe(true);
+
+    // 大天狗主动飞走后，目标立刻解缚恢复移动力
+    tengu.hasActedThisRound = false;
+    sBind.activeUnitId = tengu.id;
+    sBind.turnQueue = [tengu.id, behemoth.id];
+    const tenguReach = getUnitReachableMap(sBind, tengu, TOUHOU_CATALOG);
+    const farHex = Array.from(tenguReach.costs.keys())
+      .map((k) => {
+        const [q, r] = k.split(',').map(Number);
+        return { q, r };
+      })
+      .find((h) => Math.abs(h.q - behemoth.pos.q) + Math.abs(h.r - behemoth.pos.r) >= 4)!;
+    expect(farHex).toBeDefined();
+    const moveAway = dispatchCombatCommand(
+      sBind,
+      { type: 'MOVE', unitId: tengu.id, to: farHex },
+      TOUHOU_CATALOG,
+    );
+    expect(moveAway.ok, `大天狗脱离移动失败: ${moveAway.error}`).toBe(true);
+    expect(behemoth.statusEffects.boundRounds).toBe(0);
+    expect(getUnitReachableMap(sBind, behemoth, TOUHOU_CATALOG).costs.size).toBeGreaterThan(1);
+
+    // 3. 圣林白泽近战命中可触发圣光致盲（多次种子采样确保稳定触发）
+    let blindedTriggered = false;
+    for (let seed = 1; seed <= 20; seed++) {
+      const { state: sBlind } = createBattleState(
+        {
+          battleId: `test_baize_blind_${seed}`,
+          seed: 7000 + seed,
+          mapWidth: map.width,
+          mapHeight: map.height,
+          tiles: map.tiles,
+          leftSlots: [{ kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 5, row: 10 }],
+          rightSlots: [{ kind: 'creature', defId: 'might_lava_behemoth', count: 5, col: 7, row: 10 }],
+          controllers: { left: 'human', right: 'human' },
+        },
+        TOUHOU_CATALOG,
+      );
+      const baize = Object.values(sBlind.units).find((u) => u.defId === 'nature_bai_ze')!;
+      const tgt = Object.values(sBlind.units).find((u) => u.defId === 'might_lava_behemoth')!;
+      sBlind.activeUnitId = baize.id;
+      sBlind.turnQueue = [baize.id];
+      dispatchCombatCommand(sBlind, { type: 'ATTACK', unitId: baize.id, targetId: tgt.id }, TOUHOU_CATALOG);
+      if ((tgt.statusEffects.blindRounds ?? 0) > 0) {
+        blindedTriggered = true;
+        break;
+      }
+    }
+    expect(blindedTriggered).toBe(true);
+
+    // 4. 风神游侠远程射击：穿障（障碍不降级），但不带精准（超 8 格后应出现距离衰减 1/2）
+    const { state: sRanger } = createBattleState(
+      {
+        battleId: 'test_wind_ranger_range',
+        seed: 20261132,
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [{ kind: 'creature', defId: 'nature_wind_ranger', count: 10, col: 2, row: 10 }],
+        rightSlots: [{ kind: 'creature', defId: 'kedama', count: 20, col: 14, row: 10 }],
+        controllers: { left: 'human', right: 'human' },
+      },
+      TOUHOU_CATALOG,
+    );
+    const ranger = Object.values(sRanger.units).find((u) => u.defId === 'nature_wind_ranger')!;
+    const farKedama = Object.values(sRanger.units).find((u) => u.defId === 'kedama')!;
+    const rangedCap = checkRangedCapability(sRanger, ranger, farKedama, TOUHOU_CATALOG);
+    expect(rangedCap.canRanged).toBe(true);
+    expect(rangedCap.penaltyTier).toBe('half');
+    expect(rangedCap.rangePenalty).toBeCloseTo(0.5, 4);
+  });
+
+  it('翠岚灵境 A/B 双阵左右满编落位零重叠、覆盖全部 8 城镇兵种，且 AI 完整对局收敛', () => {
+    const seenNatureIds = new Set<string>();
+    for (const variant of ['A', 'B'] as const) {
+      for (const [leftFaction, rightFaction] of [
+        ['nature', 'might'],
+        ['life', 'nature'],
+      ] as const) {
+        const { state } = createReimuVsMarisaBattle({
+          mode: 'vs_ai',
+          leftFaction,
+          rightFaction,
+          lineupVariant: variant,
+          seed: 20261201 + (variant === 'A' ? 1 : 2),
+        });
+
+        const occ = new Set<string>();
+        const units = Object.values(state.units);
+        expect(units.length).toBe(14);
+        for (const u of units) {
+          if (u.alignment === 'nature' && u.kind === 'creature') {
+            seenNatureIds.add(u.defId);
+          }
+          for (const h of getUnitOccupiedHexes(u)) {
+            const k = hexKey(h);
+            expect(state.tiles[k], `${u.name} 越界`).toBeDefined();
+            expect(occ.has(k), `${u.name} 落位重叠 ${k}`).toBe(false);
+            occ.add(k);
+          }
+        }
+      }
+    }
+
+    expect(seenNatureIds.size).toBe(8);
+
+    // 自然 A/B 阵各自运行完整 AI 对局，应干净分出胜负
+    for (const [variant, opp] of [
+      ['A', 'might'],
+      ['B', 'death'],
+    ] as const) {
+      const { state } = createReimuVsMarisaBattle({
+        mode: 'vs_ai',
+        leftFaction: 'nature',
+        rightFaction: opp,
+        lineupVariant: variant,
+        seed: 20261210 + (variant === 'A' ? 1 : 2),
+      });
+      state.controllers.left = 'ai';
+      state.controllers.right = 'ai';
+
+      let steps = 0;
+      while (state.phase === 'active' && steps < 420) {
+        const cmd = chooseTacticalAiCommand(state, TOUHOU_CATALOG, { difficulty: 'master' });
+        expect(cmd, `自然${variant} vs ${opp} 第 ${steps} 步 AI 无可执行指令`).not.toBeNull();
+        if (!cmd) break;
+        const res = dispatchCombatCommand(state, cmd, TOUHOU_CATALOG);
+        expect(res.ok, `自然${variant} vs ${opp} 第 ${steps} 步 AI 指令失败：${res.error}`).toBe(true);
+        steps += 1;
+      }
+      expect(state.phase, `自然${variant} vs ${opp} 对局未收敛`).toBe('finished');
+    }
+  });
+});

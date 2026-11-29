@@ -16,6 +16,8 @@
 export {
   allocateHpPoolToStack,
   canPlaceFootprintAt,
+  computeMergedStackProjection,
+  computeReviveAndHealProjection,
   evaluateIllusionSpell,
   findStackableSummonUnit,
   getAvailableCorpseHp,
@@ -26,8 +28,10 @@ export {
   isTargetResistingHostileSpell,
   isUnitOnHighlandPlatform,
   mergeHpPoolIntoExistingStack,
+  previewSpellSummonForecast,
   validateCorpseSpellTarget,
 } from './h4SpellExecutor';
+export type { SpellSummonForecast, SpellSummonMergePreview } from './h4SpellExecutor';
 
 export { createBattleState } from './combat/battleSetup';
 export { dispatchCombatCommand } from './combat/commands';

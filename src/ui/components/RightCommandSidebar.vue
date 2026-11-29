@@ -10,7 +10,11 @@
  */
 import { computed } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
-import { getEffectiveSpellManaCost, getEffectiveSpellRange } from '@core/combatEngine';
+import {
+  getEffectiveSpellManaCost,
+  getEffectiveSpellRange,
+  previewSpellSummonForecast,
+} from '@core/combatEngine';
 import { computeUnitStats } from '@core/modifiers';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getSpellIconDataUrl } from '@renderer/spellIcons';
@@ -41,13 +45,14 @@ const canOpenSpellbook = computed(() =>
   Boolean(
     store.activeUnit &&
       store.isHumanTurn &&
+      !store.activeUnit.isIllusion &&
       (store.activeUnit.kind === 'hero' || store.activeUnit.knownSpellIds.length > 0),
   ),
 );
 
 const spellCardReady = computed(() => {
   const u = store.activeUnit;
-  if (!u || u.kind !== 'hero' || !u.signatureSpellCardId) return false;
+  if (!u || u.isIllusion || u.kind !== 'hero' || !u.signatureSpellCardId) return false;
   const card = TOUHOU_CATALOG.spellCards[u.signatureSpellCardId];
   if (!card) return false;
   return (u.mana ?? 0) >= card.manaCost && (u.spellCardCharge ?? 0) >= card.chargeCost;
@@ -112,9 +117,10 @@ const activeTargetingBanner = computed(() => {
     const sp = store.selectedSpell;
     const cost = getEffectiveSpellManaCost(store.battleState, act, sp);
     const range = getEffectiveSpellRange(store.battleState, act, sp);
+    const forecast = previewSpellSummonForecast(store.battleState, act, sp, TOUHOU_CATALOG);
     return {
       title: sp.name,
-      meta: `${cost} MP · ${range > 0 ? `射程 ${range} 格` : '全图施放'}${sp.ignoreLos ? ' · 无视视线' : ''}`,
+      meta: `${cost} MP · ${range > 0 ? `射程 ${range} 格` : '全图施放'}${sp.ignoreLos ? ' · 无视视线' : ''}${forecast ? ` · ${forecast.shortLabel}` : ''}`,
       iconUrl: getSpellIconDataUrl(sp.id),
       accent: '#cfa8ff',
     };
@@ -748,7 +754,12 @@ function inspectDisplayUnit(e: MouseEvent): void {
           v-else
           class="mt-1.5 border border-[#54d4a8]/45 bg-[#0f2c23] px-2 py-1 text-[10px] leading-snug text-[#b4fae0]"
         >
-          {{ isTouchMode ? '✓ 视线与射程畅通，再触或点确认施放' : '✓ 视线与射程畅通，左键立即施放' }}
+          <div v-if="spellCtx.forecastDetail" class="font-bold text-[#ffe59c]">
+            ✦ {{ spellCtx.forecastDetail }}
+          </div>
+          <div :class="spellCtx.forecastDetail ? 'mt-0.5 text-[#a7ecd1]' : ''">
+            {{ isTouchMode ? '✓ 视线与射程畅通，再触或点确认施放' : '✓ 视线与射程畅通，左键立即施放' }}
+          </div>
         </div>
       </section>
 

@@ -15,6 +15,11 @@ const CHAOS_COMBAT_SPELL_IDS: string[] = ALL_H4_COMBAT_SPELL_IDS.filter(
   (id) => H4_SPELLS[id]?.alignment === 'chaos',
 );
 
+/** 正统自然系全部 1~5 阶战斗法术 ID（供茨木华扇 5 阶自然德鲁伊配置使用） */
+const NATURE_COMBAT_SPELL_IDS: string[] = ALL_H4_COMBAT_SPELL_IDS.filter(
+  (id) => H4_SPELLS[id]?.alignment === 'nature',
+);
+
 /** 四大阵营默认英雄表（博丽灵梦、雾雨魔理沙、八意永琳、蕾米莉亚） */
 export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
   hero_reimu: {
@@ -371,5 +376,61 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     voxelBlueprintId: 'hero_yuugi',
     themeColor: '#e87a3e',
     accentColor: '#ffd95a',
+  },
+
+  hero_kasen: {
+    id: 'hero_kasen',
+    name: '茨木华扇',
+    title: '独臂有角的仙人 · 翠岚灵境主',
+    alignment: 'nature',
+    level: 5,
+    baseStats: {
+      attack: 17,
+      defense: 15,
+      minDamage: 24,
+      maxDamage: 34,
+      maxHp: 218,
+      speed: 8,
+      initiative: 13,
+      range: 8,
+      ammo: 14,
+      morale: 2,
+      luck: 3,
+      magicResistance: 0.16,
+      grazeChance: 0.13,
+      spellPower: 13,
+      maxMana: 62,
+    },
+    abilities: {
+      ranged: true,
+      noMeleePenalty: true,
+      unlimitedRetaliation: true,
+    },
+    innateTraitIds: ['kasen_hermit_beastmaster'],
+    knownSpellIds: [...NATURE_COMBAT_SPELL_IDS],
+    signatureSpellCardId: 'kasen_dragon_roar',
+    initialSkills: {
+      nature_magic: 5,
+      combat: 3,
+    },
+    initialSubSkills: {
+      herbalism: 4,
+      meditation: 4,
+      summoning: 4,
+      melee: 2,
+      archery: 2,
+      magic_resistance: 2,
+    },
+    initialSelectedClassId: 'beastmaster',
+    initialPotions: [
+      { potionId: 'healing_elixir', charges: 2 },
+      { potionId: 'spirit_draught', charges: 1 },
+      { potionId: 'iron_barrier_oil', charges: 1 },
+    ],
+    initialArtifacts: ['kasen_dragon_arm_bandage', 'kasen_celestial_sake_gourd'],
+    footprint: '1x1',
+    voxelBlueprintId: 'hero_kasen',
+    themeColor: '#48c78e',
+    accentColor: '#ffe082',
   },
 };

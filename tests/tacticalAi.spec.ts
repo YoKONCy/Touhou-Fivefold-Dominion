@@ -8,7 +8,8 @@
  * 5. 三档难度（寻常 / 精锐 / 宗师）分层降维、纯确定性（不污染战斗 RNG）与单步性能预算 (< 15ms)
  */
 
-import { describe, expect, it } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { describe, expect, it, vi } from 'vitest';
 import {
   chooseTacticalAiCommand,
   isFrontlineCombatHero,
@@ -18,6 +19,7 @@ import { createBattleState, dispatchCombatCommand } from '@core/combatEngine';
 import { offsetToAxial } from '@core/hex';
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
 import { buildShrineNightBattleMap } from '@data/definitions';
+import { useBattleStore } from '@ui/battleStore';
 import { clearMapObstacles } from './helpers/testUtils';
 
 describe('新一代分层战术 AI（宗师满配 + 三档降维）', () => {
@@ -334,6 +336,73 @@ describe('新一代分层战术 AI（宗师满配 + 三档降维）', () => {
     expect(reimuCmd?.type).not.toBe('ATTACK');
     if (reimuCmd?.type === 'MOVE') {
       expect(reimuCmd.to.q).toBeLessThanOrEqual(colossusPos.q - 4);
+    }
+  });
+
+  it('AI 连续行动（含 0ms 等待）与重开对局时保持单实例互斥，绝不越权替玩家单位自动执行 WAIT', async () => {
+    vi.useFakeTimers();
+    try {
+      setActivePinia(createPinia());
+      const store = useBattleStore();
+      store.setAiDifficulty('master');
+      store.restartBattle('vs_ai', 'equilibris_tuned', 'A', 'nature', 'nature');
+
+      // 构造 3 名右侧 AI 单位连续先手（在首回合宗师档下会触发 0ms 动画的 WAIT），紧接左侧玩家单位行动
+      const units = Object.values(store.battleState.units).filter((u) => u.status === 'alive');
+      const aiUnits = units.filter((u) => u.side === 'right' && u.kind === 'creature').slice(0, 3);
+      const humanUnits = units.filter((u) => u.side === 'left');
+      expect(aiUnits.length).toBe(3);
+      expect(humanUnits.length).toBeGreaterThan(0);
+
+      const remaining = units
+        .map((u) => u.id)
+        .filter((id) => !aiUnits.some((a) => a.id === id) && id !== humanUnits[0].id);
+
+      store.battleState.activeUnitId = aiUnits[0].id;
+      store.battleState.turnQueue = [aiUnits[1].id, aiUnits[2].id, humanUnits[0].id, ...remaining];
+      store.battleState.waitQueue = [];
+      store.stateVersion += 1;
+
+      // 通过关闭一次战前整备或重开前先触动 AI 驱动：模拟真实中局由玩家行动结束转交 3 连 AI 回合
+      // 先放一位玩家单位在队首并由玩家手动点击一次等待，正式启动 driveAiLoop()
+      store.battleState.activeUnitId = humanUnits[humanUnits.length - 1].id;
+      store.battleState.turnQueue = [aiUnits[0].id, aiUnits[1].id, aiUnits[2].id, humanUnits[0].id];
+      store.stateVersion += 1;
+      store.waitTurn();
+
+      // 推进足够多的计时器步长（远超 3 × 340ms），验证 AI 连动完毕后严格停在玩家单位回合
+      await vi.advanceTimersByTimeAsync(3500);
+
+      expect(store.activeUnit?.id).toBe(humanUnits[0].id);
+      expect(store.isHumanTurn).toBe(true);
+      expect(store.battleState.units[humanUnits[0].id].hasWaitedThisRound).toBe(false);
+      expect(store.battleState.units[humanUnits[0].id].hasActedThisRound).toBe(false);
+      // 等待队列中除我们刚才主动点等待的触发单位外，绝不应出现被 AI 越权自动 WAIT 的玩家单位
+      const unexpectedWaitingHumans = store.battleState.waitQueue.filter((id) => {
+        const u = store.battleState.units[id];
+        return u?.side === 'left' && id !== humanUnits[humanUnits.length - 1].id;
+      });
+      expect(unexpectedWaitingHumans).toEqual([]);
+
+      // 再测：在 AI 340ms 思考延迟尚未触发时立即重开一场玩家先手对局，旧定时任务必须被彻底取消
+      store.battleState.activeUnitId = humanUnits[0].id;
+      store.battleState.turnQueue = [aiUnits[0].id, humanUnits[1]?.id ?? humanUnits[0].id];
+      store.stateVersion += 1;
+      store.defendTurn();
+      await vi.advanceTimersByTimeAsync(150);
+
+      store.restartBattle('vs_ai', 'equilibris_tuned', 'A', 'life', 'might');
+      const freshHuman = Object.values(store.battleState.units).find((u) => u.side === 'left')!;
+      store.battleState.activeUnitId = freshHuman.id;
+      store.battleState.turnQueue = store.battleState.turnQueue.filter((id) => id !== freshHuman.id);
+      store.stateVersion += 1;
+
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(store.activeUnit?.id).toBe(freshHuman.id);
+      expect(store.battleState.units[freshHuman.id].hasWaitedThisRound).toBe(false);
+      expect(store.battleState.units[freshHuman.id].hasActedThisRound).toBe(false);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

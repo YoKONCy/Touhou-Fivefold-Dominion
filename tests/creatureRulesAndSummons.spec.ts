@@ -16,7 +16,11 @@ import {
   getEffectiveSpellRange,
   getUnitReachableMap,
   previewAttack,
+  previewSpellSummonForecast,
 } from '@core/combatEngine';
+import { buildBattlefieldIntel } from '@ai/threatMap';
+import { evaluateBestSpellAction, evaluateSpellCardAction } from '@ai/spellEvaluator';
+import { AI_DIFFICULTY_PROFILES } from '@ai/types';
 import {
   getCreatureTypeKind,
   isDarkBonusTarget,
@@ -32,7 +36,7 @@ import { resolveUnitSummonKind } from '@core/types';
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
 import { buildShrineNightBattleMap } from '@data/definitions';
 import { ALL_H4_SPELL_IDS } from '@data/h4Spells';
-import { buildUnitSpecialtyBadges } from '@ui/hudMetadata';
+import { buildSpellTooltipPayload, buildUnitSpecialtyBadges } from '@ui/hudMetadata';
 import { getUnitHeaderCreatureTags, SUMMON_KIND_HP_THEME } from '@ui/semanticFormat';
 import { buildBattleOverlayHints } from '@ui/store/overlayHints';
 import { computeHoverSpellContext } from '@ui/store/targeting';
@@ -1187,5 +1191,342 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(wolvesAfter2[0].id).toBe(wolfStack.id);
     expect(wolfStack.count).toBe(wolfCount1 * 2);
     expect(wolfStack.maxCount).toBe(wolfCount1 * 2);
+  });
+
+  it('复制施法生物生成的幻象分身必须剥夺施法者特技与灵力槽，严禁本人、指令、符卡或 AI 再施法', () => {
+    const map = buildShrineNightBattleMap();
+    clearMapObstacles(map.tiles, { includePartialLos: true, flattenAllElevation: 1, resetMoveCost: true });
+    const { state } = createBattleState(
+      {
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [{ kind: 'hero', defId: 'hero_eirin', col: 4, row: 10 }],
+        rightSlots: [
+          { kind: 'creature', defId: 'lunar_genie', count: 2, col: 7, row: 8 },
+          { kind: 'creature', defId: 'prayer_maiden', count: 2, col: 7, row: 10 },
+          { kind: 'creature', defId: 'tanuki_illusionist', count: 2, col: 7, row: 12 },
+        ],
+        controllers: { left: 'human', right: 'human' },
+        seed: 9701,
+      },
+      TOUHOU_CATALOG,
+    );
+
+    const eirin = Object.values(state.units).find((u) => u.defId === 'hero_eirin')!;
+    const enemyGenie = Object.values(state.units).find((u) => u.defId === 'lunar_genie')!;
+    const enemyMaiden = Object.values(state.units).find((u) => u.defId === 'prayer_maiden')!;
+    const enemyTanuki = Object.values(state.units).find((u) => u.defId === 'tanuki_illusionist')!;
+
+    // 确认真身原本均具备施法能力与已习得术式
+    expect(enemyGenie.abilities.spellcaster).toBe(true);
+    expect(enemyMaiden.abilities.spellcaster).toBe(true);
+    expect(enemyTanuki.abilities.spellcaster).toBe(true);
+    expect(enemyGenie.knownSpellIds.length).toBeGreaterThan(0);
+    expect(enemyMaiden.knownSpellIds.length).toBeGreaterThan(0);
+
+    eirin.level = 16;
+    eirin.baseStats.maxHp = 600;
+    eirin.currentHp = 600;
+    eirin.baseStats.spellPower = 35;
+    eirin.mana = 300;
+    eirin.skills = { ...eirin.skills, order_magic: 5 };
+    eirin.knownSpellIds = [...ALL_H4_SPELL_IDS];
+
+    for (const original of [enemyGenie, enemyMaiden, enemyTanuki]) {
+      const castRes = castSpellAsUnit(state, eirin, {
+        spellId: 'order_phantom_image',
+        targetUnitId: original.id,
+      });
+      expect(castRes.ok, castRes.error).toBe(true);
+
+      const clone = Object.values(state.units).find(
+        (u) => u.side === 'left' && u.defId === original.defId && u.isIllusion,
+      )!;
+      expect(clone).toBeDefined();
+      // 幻象分身必须彻底清空施法者标记、魔力槽与法术列表
+      expect(clone.abilities.spellcaster).toBe(false);
+      expect(clone.baseStats.maxMana).toBe(0);
+      expect(clone.mana).toBeUndefined();
+      expect(clone.knownSpellIds).toEqual([]);
+
+      // UI 徽章栏：展示「幻象分身」并声明不可施法，且绝不展示「施法兵种」
+      const badges = buildUnitSpecialtyBadges(clone);
+      const illusionBadge = badges.find((b) => b.id === 'illusion');
+      expect(illusionBadge).toBeDefined();
+      expect(illusionBadge?.tooltip.lines.join(' ')).toContain('无法施放任何法术');
+      expect(badges.some((b) => b.id === 'spellcaster')).toBe(false);
+
+      // 即便外部强行挂载法术/灵力/符卡，战斗引擎与 AI 也必须一律拒绝施法
+      clone.knownSpellIds = [...original.knownSpellIds];
+      clone.mana = 99;
+      clone.signatureSpellCardId = eirin.signatureSpellCardId;
+      clone.spellCardCharge = 100;
+      state.activeUnitId = clone.id;
+
+      const blockedCast = dispatchCombatCommand(
+        state,
+        { type: 'CAST_SPELL', unitId: clone.id, spellId: original.knownSpellIds[0], targetUnitId: enemyGenie.id },
+        TOUHOU_CATALOG,
+      );
+      expect(blockedCast.ok).toBe(false);
+      expect(blockedCast.error).toContain('幻象');
+
+      const blockedCard = dispatchCombatCommand(
+        state,
+        { type: 'DECLARE_SPELL_CARD', unitId: clone.id },
+        TOUHOU_CATALOG,
+      );
+      expect(blockedCard.ok).toBe(false);
+      expect(blockedCard.error).toContain('幻象');
+
+      const intel = buildBattlefieldIntel(state, clone, TOUHOU_CATALOG, AI_DIFFICULTY_PROFILES.master);
+      expect(evaluateBestSpellAction(state, clone, intel, TOUHOU_CATALOG)).toBeNull();
+      expect(evaluateSpellCardAction(state, clone, intel, TOUHOU_CATALOG)).toBeNull();
+    }
+  });
+
+  it('召唤、招魂（友军复生与敌骸转化）与幻象复制的法术书 Hover 及棋盘悬停均应精准预测真实召出数量', () => {
+    const map = buildShrineNightBattleMap();
+    clearMapObstacles(map.tiles, { includePartialLos: true, flattenAllElevation: 1, resetMoveCost: true });
+    const { state } = createBattleState(
+      {
+        mapWidth: map.width,
+        mapHeight: map.height,
+        tiles: map.tiles,
+        leftSlots: [
+          { kind: 'hero', defId: 'hero_remilia', col: 4, row: 10 },
+          { kind: 'creature', defId: 'forest_shadow_imp', count: 10, col: 3, row: 13 },
+        ],
+        rightSlots: [
+          { kind: 'creature', defId: 'kedama', count: 20, col: 7, row: 8 },
+          { kind: 'creature', defId: 'ofuda_archer', count: 12, col: 7, row: 13 },
+        ],
+        controllers: { left: 'human', right: 'human' },
+        seed: 9702,
+      },
+      TOUHOU_CATALOG,
+    );
+
+    const remilia = Object.values(state.units).find((u) => u.defId === 'hero_remilia')!;
+    const allyImp = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'forest_shadow_imp')!;
+    const enemyKedama = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'kedama')!;
+    const enemyArcher = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'ofuda_archer')!;
+
+    remilia.level = 10;
+    remilia.baseStats.maxHp = 450;
+    remilia.currentHp = 450;
+    remilia.baseStats.spellPower = 24;
+    remilia.mana = 500;
+    remilia.skills = { ...remilia.skills, nature_magic: 5, death_magic: 5, order_magic: 5 };
+    remilia.knownSpellIds = [...ALL_H4_SPELL_IDS];
+
+    // 1. 自然召唤：法术书悬浮提示 + 棋盘空地悬停 + 叠加后再次悬停
+    const wolfSpell = TOUHOU_CATALOG.spells.nature_summon_wolf;
+    const wolfForecast1 = previewSpellSummonForecast(state, remilia, wolfSpell, TOUHOU_CATALOG)!;
+    expect(wolfForecast1).toBeTruthy();
+    const wolfTip1 = buildSpellTooltipPayload(wolfSpell, {
+      effectiveManaCost: wolfSpell.manaCost,
+      currentMana: remilia.mana,
+      battleState: state,
+      caster: remilia,
+    });
+    expect(wolfTip1.lines.join('\n')).toContain(`×${wolfForecast1.count}`);
+
+    const wolfAnchor = offsetToAxial(2, 10);
+    const wolfHover1 = computeHoverSpellContext({
+      state,
+      activeUnit: remilia,
+      spell: wolfSpell,
+      hoveredHex: wolfAnchor,
+      pendingSpellFirstUnitId: null,
+    });
+    expect(wolfHover1.canCast).toBe(true);
+    expect(wolfHover1.shortLabel).toContain(`×${wolfForecast1.count}`);
+    expect(wolfHover1.forecastDetail).toContain(`×${wolfForecast1.count}`);
+
+    const sum1 = castSpellAsUnit(state, remilia, { spellId: wolfSpell.id, targetHex: wolfAnchor });
+    expect(sum1.ok, sum1.error).toBe(true);
+    const wolfStack = Object.values(state.units).find(
+      (u) => u.side === 'left' && u.defId === 'summon_wolf' && u.summonKind === 'summoned',
+    )!;
+    expect(wolfStack.count).toBe(wolfForecast1.count);
+
+    // 已有召唤狼时，再次悬停应预测合并总数
+    const wolfHover2 = computeHoverSpellContext({
+      state,
+      activeUnit: remilia,
+      spell: wolfSpell,
+      hoveredHex: wolfStack.pos,
+      pendingSpellFirstUnitId: null,
+    });
+    expect(wolfHover2.canCast).toBe(true);
+    expect(wolfHover2.shortLabel).toContain('叠加召唤');
+    expect(wolfHover2.shortLabel).toContain(`+${wolfForecast1.count}`);
+    expect(wolfHover2.forecastDetail).toContain(`→ ${wolfForecast1.count * 2}`);
+
+    // 2. 死亡招魂（raise_undead）：敌方毛玉折损 8 只 -> Hover 预测与真实唤起数量严格一致
+    enemyKedama.count = 12;
+    const vampSpell = TOUHOU_CATALOG.spells.death_raise_vampires;
+    const vampTip = buildSpellTooltipPayload(vampSpell, {
+      effectiveManaCost: vampSpell.manaCost,
+      currentMana: remilia.mana,
+      battleState: state,
+      caster: remilia,
+    });
+    const vampHover = computeHoverSpellContext({
+      state,
+      activeUnit: remilia,
+      spell: vampSpell,
+      hoveredHex: enemyKedama.pos,
+      pendingSpellFirstUnitId: null,
+    });
+    const vampForecast = previewSpellSummonForecast(
+      state,
+      remilia,
+      vampSpell,
+      TOUHOU_CATALOG,
+      enemyKedama,
+    )!;
+    expect(vampTip.lines.join('\n')).toContain(`${enemyKedama.name}残骸 ×${vampForecast.count}`);
+    expect(vampHover.canCast).toBe(true);
+    expect(vampHover.shortLabel).toContain(`×${vampForecast.count}`);
+    expect(vampHover.forecastDetail).toContain(`×${vampForecast.count}`);
+
+    const raiseRes = castSpellAsUnit(state, remilia, {
+      spellId: vampSpell.id,
+      targetUnitId: enemyKedama.id,
+    });
+    expect(raiseRes.ok, raiseRes.error).toBe(true);
+    const vampStack = Object.values(state.units).find(
+      (u) => u.side === 'left' && u.defId === 'crimson_vampire' && u.summonKind === 'raised',
+    )!;
+    expect(vampStack.count).toBe(vampForecast.count);
+
+    // 3. 操纵死尸：友军原地复生 + 敌骸转化为尸壳，悬停预测与实战结果一致
+    const animSpell = TOUHOU_CATALOG.spells.death_animate_dead;
+    allyImp.count = 5;
+    const allyHover = computeHoverSpellContext({
+      state,
+      activeUnit: remilia,
+      spell: animSpell,
+      hoveredHex: allyImp.pos,
+      pendingSpellFirstUnitId: null,
+    });
+    const allyForecast = previewSpellSummonForecast(
+      state,
+      remilia,
+      animSpell,
+      TOUHOU_CATALOG,
+      allyImp,
+    )!;
+    expect(allyForecast.kind).toBe('animate_ally');
+    expect(allyForecast.count).toBeGreaterThan(0);
+    expect(allyHover.shortLabel).toContain(`+${allyForecast.count}`);
+    const impBefore = allyImp.count;
+    const animAllyRes = castSpellAsUnit(state, remilia, {
+      spellId: animSpell.id,
+      targetUnitId: allyImp.id,
+    });
+    expect(animAllyRes.ok, animAllyRes.error).toBe(true);
+    expect(allyImp.count - impBefore).toBe(allyForecast.count);
+
+    enemyArcher.count = 7; // 折损 5 名弓手
+    const enemyAnimForecast = previewSpellSummonForecast(
+      state,
+      remilia,
+      animSpell,
+      TOUHOU_CATALOG,
+      enemyArcher,
+    )!;
+    const enemyAnimHover = computeHoverSpellContext({
+      state,
+      activeUnit: remilia,
+      spell: animSpell,
+      hoveredHex: enemyArcher.pos,
+      pendingSpellFirstUnitId: null,
+    });
+    expect(enemyAnimHover.shortLabel).toContain(`×${enemyAnimForecast.count}`);
+    const animEnemyRes = castSpellAsUnit(state, remilia, {
+      spellId: animSpell.id,
+      targetUnitId: enemyArcher.id,
+    });
+    expect(animEnemyRes.ok, animEnemyRes.error).toBe(true);
+    const huskStack = Object.values(state.units).find(
+      (u) => u.side === 'left' && u.defId === 'corpse_husk' && u.summonKind === 'raised',
+    )!;
+    expect(huskStack.count).toBe(enemyAnimForecast.count);
+
+    // 4. 幻象复制：法术书悬浮提示与棋盘悬停均展示精准复制数量，且提示无圆括号、标注不保留施法能力
+    const phantomSpell = TOUHOU_CATALOG.spells.order_phantom_image;
+    const kedamaIllForecast = previewSpellSummonForecast(
+      state,
+      remilia,
+      phantomSpell,
+      TOUHOU_CATALOG,
+      enemyKedama,
+    )!;
+    const archerIllForecast1 = previewSpellSummonForecast(
+      state,
+      remilia,
+      phantomSpell,
+      TOUHOU_CATALOG,
+      enemyArcher,
+    )!;
+    const illTip = buildSpellTooltipPayload(phantomSpell, {
+      effectiveManaCost: phantomSpell.manaCost,
+      currentMana: remilia.mana,
+      battleState: state,
+      caster: remilia,
+    });
+    expect(illTip.lines.join('\n')).toContain(`${enemyKedama.name} ×${kedamaIllForecast.count}`);
+    expect(illTip.lines.join('\n')).toContain('不保留施法能力');
+    expect(/[()（）]/.test([illTip.summary, ...illTip.lines].join(''))).toBe(false);
+
+    const illHover1 = computeHoverSpellContext({
+      state,
+      activeUnit: remilia,
+      spell: phantomSpell,
+      hoveredHex: enemyArcher.pos,
+      pendingSpellFirstUnitId: null,
+    });
+    expect(illHover1.canCast).toBe(true);
+    expect(illHover1.shortLabel).toContain(`×${archerIllForecast1.count}`);
+    expect(illHover1.forecastDetail).toContain('幻象无法施法');
+
+    const illRes1 = castSpellAsUnit(state, remilia, {
+      spellId: phantomSpell.id,
+      targetUnitId: enemyArcher.id,
+    });
+    expect(illRes1.ok, illRes1.error).toBe(true);
+    const illStack = Object.values(state.units).find(
+      (u) => u.side === 'left' && u.defId === 'ofuda_archer' && u.isIllusion,
+    )!;
+    expect(illStack.count).toBe(archerIllForecast1.count);
+
+    // 再次悬停同一敌方弓手时，预览已自动换算并入已有幻象后的新增与总数量
+    const archerIllForecast2 = previewSpellSummonForecast(
+      state,
+      remilia,
+      phantomSpell,
+      TOUHOU_CATALOG,
+      enemyArcher,
+    )!;
+    const illHover2 = computeHoverSpellContext({
+      state,
+      activeUnit: remilia,
+      spell: phantomSpell,
+      hoveredHex: enemyArcher.pos,
+      pendingSpellFirstUnitId: null,
+    });
+    expect(illHover2.shortLabel).toContain('叠加幻象');
+    expect(illHover2.forecastDetail).toContain(`→ ${archerIllForecast2.mergedIntoExisting!.nextCount}`);
+
+    const illRes2 = castSpellAsUnit(state, remilia, {
+      spellId: phantomSpell.id,
+      targetUnitId: enemyArcher.id,
+    });
+    expect(illRes2.ok, illRes2.error).toBe(true);
+    expect(illStack.count).toBe(archerIllForecast2.mergedIntoExisting!.nextCount);
   });
 });

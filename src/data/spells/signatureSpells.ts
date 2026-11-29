@@ -286,4 +286,37 @@ export const SPELL_CARDS: Record<string, SpellCardDef> = {
     description:
       '零灵力消耗宣言专属体术符卡！沿指定方向轰出贯穿 10 格的鬼神震地物理冲击，无视魔法免疫与魔抗，并在盘面展开 3 回合大江山豪宴领域，令我方攻击 +20%、防御 +10%、士气 +2 且敌方防御 -15%。',
   },
+
+  kasen_dragon_roar: {
+    id: 'kasen_dragon_roar',
+    name: '龙符「龙神之怒」',
+    subtitle: 'Dragon Roar · 翠岚仙龙呼啸贯通',
+    ownerHeroDefId: 'hero_kasen',
+    alignment: 'nature',
+    manaCost: 13,
+    chargeCost: 100,
+    targetType: 'hex_line',
+    lineLength: 12,
+    damageBase: 94,
+    fieldAura: {
+      id: 'aura_emerald_hermitage',
+      name: '仙境领域「翠岚灵境」',
+      durationRounds: 3,
+      themeColor: '#48c78e',
+      accentColor: '#ffe082',
+      pattern: 'yin_yang',
+      allyModifiers: [
+        { stat: 'defense', mode: 'percent', value: 0.18, sourceName: '符卡领域·翠岚灵境' },
+        { stat: 'speed', mode: 'flat', value: 1, sourceName: '符卡领域·翠岚灵境' },
+        { stat: 'initiative', mode: 'flat', value: 2, sourceName: '符卡领域·翠岚灵境' },
+        { stat: 'luck', mode: 'flat', value: 2, sourceName: '符卡领域·翠岚灵境' },
+      ],
+      enemyModifiers: [
+        { stat: 'initiative', mode: 'flat', value: -2, sourceName: '符卡岚压·翠岚灵境' },
+      ],
+    },
+    vfxKey: 'spellcard_marisa',
+    description:
+      '宣言专属符卡！呼唤仙界青龙沿指定方向贯穿 12 格冲击路径全部敌军，并在盘面展开 3 回合翠岚灵境领域，令我方全军防御 +18%、移动 +1、先手 +2、幸运 +2，压制敌方先手 -2。',
+  },
 };

@@ -33,6 +33,7 @@ import {
   applyBonusKills,
   applyDamageToUnit,
   applyHitStatusEffect,
+  clearBindingsFromSource,
   computeLightningStrikeDamage,
   computePoisonAttackDamage,
   grantGrazeReward,
@@ -90,6 +91,7 @@ export function dispatchCombatCommand(
     }
     const prevQ = unit.pos.q;
     unit.pos = { ...command.to };
+    clearBindingsFromSource(state, unit.id);
     if (unit.statusEffects?.sanctuary) {
       unit.statusEffects.sanctuary = false;
     }
@@ -275,6 +277,7 @@ export function performAttackResolution(
   const chargeSteps = !preview.isRanged && didMove && preview.movePath ? preview.movePath.length - 1 : 0;
   if (preview.moveTo && preview.movePath && preview.movePath.length > 1) {
     unit.pos = { ...preview.moveTo };
+    clearBindingsFromSource(state, unit.id);
     events.push({ type: 'UNIT_MOVED', unitId: unit.id, path: preview.movePath });
   }
   if (unit.statusEffects?.sanctuary) {
@@ -306,7 +309,7 @@ export function performAttackResolution(
     if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog);
     handlePostKillRewards(state, striker, victim, strike.kills);
     resolveStoneGazeOnHit(state, striker, victim, strike, catalog, events, strikerCountOverride);
-    applyHitStatusEffect(state, victim, strike.appliedStatus);
+    applyHitStatusEffect(state, victim, strike.appliedStatus, striker);
 
     const strikerHeroCls =
       striker.kind === 'hero'
@@ -528,7 +531,8 @@ export function performAttackResolution(
     unit.status === 'alive' &&
     target.status === 'alive' &&
     unit.statusEffects.stunnedRounds === 0 &&
-    unit.statusEffects.terrifiedRounds === 0
+    unit.statusEffects.terrifiedRounds === 0 &&
+    (unit.statusEffects.blindRounds ?? 0) === 0
   ) {
     const follow = rollStrikeDamage(
       state, unit, target, useRanged, false, 1,
@@ -710,6 +714,9 @@ function executeSpellCardCommand(
   catalog: CombatContentCatalog,
   events: CombatEvent[],
 ): CommandResult {
+  if (unit.isIllusion) {
+    return { ok: false, error: '幻象分身无法宣言符卡', events: [] };
+  }
   if (unit.kind !== 'hero' || !unit.signatureSpellCardId) {
     return { ok: false, error: '该单位没有专属符卡', events: [] };
   }

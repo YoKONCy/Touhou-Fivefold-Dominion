@@ -19,16 +19,16 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '使一名友军的近战与远程防御提升 25%，持续 6 回合。',
   },
   nature_summon_sprite: {
-    summary: '自雾之湖畔唤来的轻盈妖精群。',
-    effect: '在指定空地召请一队雾湖妖精，具备飞行与不受反击特技。',
+    summary: '自翠岚林间唤来的轻盈小妖精群。',
+    effect: '在指定空地召请一队小妖精，具备飞行与不受反击特技。',
   },
   nature_summon_wolf: {
-    summary: '巡守妖怪之山的迅猛白狼群。',
-    effect: '在指定空地召请一队白狼妖犬，具备双重攻击特技。',
+    summary: '巡守妖怪之山的迅猛白狼哨群。',
+    effect: '在指定空地召请一队白狼哨，具备双重攻击特技。',
   },
   nature_summon_leprechaun: {
     summary: '寄宿古宅灵脉的招福座敷童子。',
-    effect: '在指定空地召请一队座敷童子，具备高幸运与潜行特技。',
+    effect: '在指定空地召请一队座敷童子，具备高幸运、潜行与因幡鸿运施法能力。',
   },
   nature_terrain_walk: {
     summary: '令脚步轻捷如履平地的山林秘法。',
@@ -52,16 +52,16 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '赋予一名友军先攻特技直至战斗结束。',
   },
   nature_summon_elf: {
-    summary: '隐居迷途竹林的精锐弓手。',
-    effect: '在指定空地召请一队竹林灵弓，具备远程射击与双重攻击特技。',
+    summary: '御风张弓的翠岚灵境风神游侠。',
+    effect: '在指定空地召请一队风神游侠，具备远程双重连射与无视障碍物特技。',
   },
   nature_summon_satyr: {
-    summary: '出身玄武之泽的豪迈河童众。',
-    effect: '在指定空地召请一队高士气溪谷河童。',
+    summary: '出身玄武之泽的豪迈溪谷河童。',
+    effect: '在指定空地召请一队高士气溪谷河童，并可施放神乐欢欣鼓舞友军。',
   },
   nature_summon_white_tiger: {
-    summary: '驰骋雪岭的迅捷灵兽白虎。',
-    effect: '在指定空地召请一队雪山白虎，具备先攻特技。',
+    summary: '驰骋雪岭的迅捷仙山虎灵兽。',
+    effect: '在指定空地召请一队虎灵兽，具备先攻特技。',
   },
   nature_wasp_swarm: {
     summary: '自夜色草丛涌出的暗夜妖虫群。',
@@ -81,20 +81,20 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '本场战斗内全面封印所有招魂与反魂起尸类法术。',
   },
   nature_summon_air_elemental: {
-    summary: '由风曜灵力凝成的高速风精。',
-    effect: '在指定空地召请一队七曜风精元素，具备飞行并免疫活体生理负面效果。',
+    summary: '由青岚疾风凝结的高速风灵。',
+    effect: '在指定空地召请一队青岚风灵元素，具备飞行并免疫活体生理负面效果。',
   },
   nature_summon_earth_elemental: {
-    summary: '由土曜巨岩塑形的重装守护者。',
-    effect: '在指定空地召请一队七曜土精元素，具备高额防御与 50% 魔法抗性。',
+    summary: '由远古巨岩塑形的重装山岳守护者。',
+    effect: '在指定空地召请一队磐岳岩灵元素，具备高额防御与 50% 魔法抗性。',
   },
   nature_summon_fire_elemental: {
-    summary: '由火曜业焰化成的炽烈灵体。',
-    effect: '在指定空地召请一队七曜火精元素，具备飞行、烈焰护盾与火焰抗性。',
+    summary: '由地底业焰化成的炽烈灵体。',
+    effect: '在指定空地召请一队业火炎灵元素，具备飞行、烈焰护盾与炽焰抗性。',
   },
   nature_summon_water_elemental: {
-    summary: '由水曜灵泉凝聚的远程水精。',
-    effect: '在指定空地召请一队七曜水精元素，可进行远程寒冰水弹射击。',
+    summary: '由深山灵泉凝聚的远程水灵。',
+    effect: '在指定空地召请一队沧澜水灵元素，具备远程水弹、寒冰抗性与冰瀑施法能力。',
   },
   nature_mass_fortune: {
     summary: '遍洒全军的万福瑞气。',
@@ -105,17 +105,17 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '赋予全队非魔免友军先攻特技直至战斗结束。',
   },
   nature_summon_griffin: {
-    summary: '翱翔群山之巅的鸦天狗精锐。',
-    effect: '在指定空地召请一队鸦天狗众，具备飞行与无限反击特技。',
+    summary: '翱翔翠岚群峰之巅的神鹰霸主。',
+    effect: '在指定空地召请一队苍岚天鹰，具备飞行与无限反击特技。',
   },
   nature_summon_unicorn: {
     summary: '博闻通灵的圣林瑞兽白泽。',
-    effect: '在指定空地召请一队圣林白泽，具备 40% 魔法抗性与命中定身特技。',
+    effect: '在指定空地召请一队圣林白泽，具备 25% 魔法抗性与圣光致盲特技。',
   },
   nature_summon_waspwort: {
-    summary: '绽放于太阳花田的狂野魔花。',
-    effect: '在指定空地召请一队幽香魔花，可无视普通障碍进行远程毒刺射击。',
-    flavor: '“未经允许折断太阳花的人，通常没机会走回花田边缘。”',
+    summary: '绽放于山野花田的狂野毒刺妖花。',
+    effect: '在指定空地召请一队荆棘妖花，可无视障碍物进行远程毒刺射击并附加剧毒。',
+    flavor: '“未经允许踏入花田的人，通常没机会全身而退。”',
   },
   nature_dragon_strength: {
     summary: '引动幻想乡古龙伟力的终极强化。',
@@ -123,17 +123,17 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
     flavor: '“幻想乡的天际偶尔掠过龙影，连群山都会为之屏息。”',
   },
   nature_summon_faerie_dragon: {
-    summary: '沐浴丰沛魔力诞生的幻想飞龙。',
-    effect: '在指定空地召请妖精飞龙，具备飞行、无限弹药远程与 50% 魔抗。',
+    summary: '御风凌空的翠岚道法灵仙。',
+    effect: '在指定空地召请道法灵仙，具备飞行、天生折光魔镜与多系高阶施法能力。',
   },
   nature_summon_mantis: {
-    summary: '潜伏深山密林的四阶掠食巨兽。',
-    effect: '在指定空地召请山神螳螂，具备飞行、先攻与命中定身特技。',
+    summary: '执掌妖怪之山疾风威压的巅峰大天狗。',
+    effect: '在指定空地召请大天狗，具备飞行、先攻与命中必触发的天狗风缚定身特技。',
   },
   nature_summon_phoenix: {
-    summary: '携蓬莱不灭烈焰降临的不死圣鸟。',
-    effect: '在指定空地召请蓬莱不死鸟，具备飞行、先攻、贯穿吐息与火焰免疫。',
-    flavor: '“烧尽之后再从余烬里站起，对蓬莱之火不过是家常便饭。”',
+    summary: '携不灭烈焰降临战阵的炽焰不死鸟。',
+    effect: '在指定空地召请炽焰不死鸟，具备极速飞行、火抗、三格全额穿透火焰吐息与浴火重生。',
+    flavor: '“烧尽之后再从余烬里振翅，对不死鸟不过是家常便饭。”',
   },
   nature_haste: {
     summary: '拂过竹林山径的轻灵疾风。',

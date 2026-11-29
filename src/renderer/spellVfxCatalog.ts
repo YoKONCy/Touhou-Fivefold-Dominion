@@ -1,5 +1,5 @@
 /**
- * 全部 150 个东方化 HoMM4 法术 VFX 编排总表聚合入口
+ * 全部 151 个东方化五系法术 VFX 编排总表聚合入口
  * 分派系编排模块位于 `./vfx/catalog/`（life / order / death / chaos / nature）。
  */
 
@@ -17,7 +17,7 @@ export { NATURE_SPELL_VFX_CATALOG } from './vfx/catalog/nature';
 export { ORDER_SPELL_VFX_CATALOG } from './vfx/catalog/order';
 export type { SpellTravelStyle, SpellVfxChoreography } from './vfx/catalog/types';
 
-/** 全部 150 个术式一对一专属特效编排表 */
+/** 全部 151 个术式低复用专属特效编排表 */
 export const SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   ...LIFE_SPELL_VFX_CATALOG,
   ...ORDER_SPELL_VFX_CATALOG,

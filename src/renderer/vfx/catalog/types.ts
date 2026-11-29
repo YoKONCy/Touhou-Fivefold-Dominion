@@ -25,7 +25,7 @@ export interface SpellVfxChoreography {
   travel?: SpellTravelStyle;
   /** 弹道或连线粒子主色（十六进制） */
   travelColor?: number;
-  /** 目标点核心主特效（132 种程序化像素模块之一） */
+  /** 目标点核心主特效（168 种程序化像素模块之一） */
   impactFx: PixelFxEffectId;
   impactPalette: TouhouPaletteKey;
   /** 可选第二层复合叠加特效（打造 4~5 阶与特色术式的惊艳双层演出） */

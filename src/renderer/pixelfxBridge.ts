@@ -1,9 +1,9 @@
 /**
- * patch-gg/pixelfx × PixiJS v8 双缓冲辉光适配桥（全 148 术东方专属纯净特效版）
+ * patch-gg/pixelfx × PixiJS v8 双缓冲辉光适配桥（全 151 术东方专属低复用纯净特效版）
  *
  * 架构与视觉净化管线：
  * 1. 维护与虚拟像素舞台（640×360）严格对齐的透明双缓冲（color + light），零 Mixels 失真；
- * 2. 集成 106 个程序化像素特效模块（94 个严选净化 pixelfx + 12 个自研全屏天象/东方魔导纯净模块）+ 25 套东方调色板；
+ * 2. 集成 168 个程序化像素特效模块（94 个严选净化 pixelfx + 74 个自研东方魔导/结界/神兽/10 大全屏天象纯净模块）+ 28 套东方调色板；
  * 3. 全局注入静默透明替身（SILENT_ACTOR），彻底杜绝 pixelfx 在东方角色身上叠画西幻像素骑士剪影；
  * 4. 对所有高空垂降光柱/落雷自动启用零 GC 离屏「顶缘柔和羽化 (Soft Top Feather)」与「黑幕剥离 (Strip Dark Veil)」，
  *    从渲染底层彻底根治半空水平一刀切边与脏黑幕污染！
@@ -137,10 +137,14 @@ import {
   fxTouhouAurora,
   fxTouhouCherryBlossoms,
   fxTouhouElectrified,
+  fxTouhouEmeraldWindCanopy,
   fxTouhouFog,
   fxTouhouForceField,
   fxTouhouGodRays,
+  fxTouhouGoldenPetalsRain,
   fxTouhouHologram,
+  fxTouhouLunarConstellationSky,
+  fxTouhouPhoenixEmberSky,
   fxTouhouPoisoned,
   fxTouhouShootingStars,
   fxTouhouSoulRise,
@@ -149,32 +153,64 @@ import {
 } from './touhouCustomFx';
 import {
   fxTouhouAbyssGapRift,
+  fxTouhouAngelicHaloDescent,
+  fxTouhouArcanePrismReflector,
+  fxTouhouBloodAltarSigil,
+  fxTouhouCalamityBlackStar,
+  fxTouhouCelestialAegis,
+  fxTouhouCowardiceDreadEye,
+  fxTouhouCrimsonBatSwarm,
   fxTouhouCrimsonMist,
   fxTouhouCrimsonShackle,
+  fxTouhouDragonSlayerCrest,
+  fxTouhouEnchantStripRibbons,
+  fxTouhouFourSeasonsLotus,
   fxTouhouFrostPrison,
+  fxTouhouGoheiPurify,
   fxTouhouGungnirLance,
+  fxTouhouHellfireRuneCollar,
+  fxTouhouInkSealNullify,
+  fxTouhouKarmaScales,
   fxTouhouLunarAstrolabe,
   fxTouhouLunarHareBloom,
+  fxTouhouLunarSightReticle,
   fxTouhouManaSiphon,
+  fxTouhouMartyrTether,
+  fxTouhouMirageCloneSplit,
   fxTouhouMirrorPrism,
+  fxTouhouNetherButterflyFlock,
   fxTouhouOfudaSealRing,
+  fxTouhouPainMirrorHexwall,
+  fxTouhouPeaceLullaby,
   fxTouhouSakuraVortex,
   fxTouhouShadowTendrils,
   fxTouhouShrineBellRipple,
+  fxTouhouSparkBurstFan,
   fxTouhouStarDanmaku,
+  fxTouhouSummonBaizeSacredJade,
   fxTouhouSummonBeastTotem,
   fxTouhouSummonCrypt,
   fxTouhouSummonEarth,
+  fxTouhouSummonFaerieImmortal,
   fxTouhouSummonFairyRing,
   fxTouhouSummonFlora,
+  fxTouhouSummonFortuneMallet,
   fxTouhouSummonIceAbyss,
+  fxTouhouSummonKappaHydro,
   fxTouhouSummonPhoenix,
+  fxTouhouSummonPhoenixRebirth,
+  fxTouhouSummonTenguGaleFan,
   fxTouhouSummonWater,
+  fxTouhouSummonWhiteTigerRoar,
   fxTouhouSummonWind,
+  fxTouhouToriiSanctuary,
   fxTouhouVampiricClawBurst,
+  fxTouhouVoidManaDrain,
   fxTouhouWardDomePrism,
   fxTouhouWitherHourglass,
+  fxTouhouWitherPetalDecay,
   fxTouhouYinYangDream,
+  fxTouhouYomiGateArch,
 } from './touhouCustomFxExtra';
 
 /** 28 套东方幻想乡双缓冲发光调色板（严格由暗至亮递增，供全部 150 术与 4 位英雄符卡按意象精准着色） */
@@ -216,7 +252,7 @@ export const TOUHOU_PALETTES = {
 
 export type TouhouPaletteKey = keyof typeof TOUHOU_PALETTES;
 
-/** 全部 132 个已注册的程序化像素特效模块索引 */
+/** 全部 168 个已注册的程序化像素特效模块索引 */
 export const PIXELFX_MODULES = {
   // 奥术/时空
   arcane_beam: fxArcaneBeam,
@@ -333,7 +369,11 @@ export const PIXELFX_MODULES = {
   god_rays: fxTouhouGodRays,
   shooting_stars: fxTouhouShootingStars,
   crimson_mist: fxTouhouCrimsonMist,
-  // 扩充自研东方专属特效（25 种局域高辨识度模块，终结法术/召唤/结界/符卡复用！）
+  golden_petals_rain: fxTouhouGoldenPetalsRain,
+  lunar_constellation_sky: fxTouhouLunarConstellationSky,
+  emerald_wind_canopy: fxTouhouEmeraldWindCanopy,
+  phoenix_ember_sky: fxTouhouPhoenixEmberSky,
+  // 扩充自研东方专属特效（57 种局域高辨识度模块，大幅降低全 151 法术复用率！）
   gungnir_lance: fxTouhouGungnirLance,
   abyss_gap_rift: fxTouhouAbyssGapRift,
   vampiric_claw_burst: fxTouhouVampiricClawBurst,
@@ -359,6 +399,39 @@ export const PIXELFX_MODULES = {
   star_danmaku_spiral: fxTouhouStarDanmaku,
   sakura_spirit_vortex: fxTouhouSakuraVortex,
   shrine_bell_ripple: fxTouhouShrineBellRipple,
+  // v2 新增 32 款东方专属局域特效
+  torii_sanctuary_gate: fxTouhouToriiSanctuary,
+  gohei_purify_sweep: fxTouhouGoheiPurify,
+  martyr_soul_tether: fxTouhouMartyrTether,
+  retribution_karma_scales: fxTouhouKarmaScales,
+  peace_lullaby_notes: fxTouhouPeaceLullaby,
+  angelic_halo_descent: fxTouhouAngelicHaloDescent,
+  four_seasons_ward_lotus: fxTouhouFourSeasonsLotus,
+  celestial_aegis_pillars: fxTouhouCelestialAegis,
+  lunar_sight_reticle: fxTouhouLunarSightReticle,
+  mirage_clone_split: fxTouhouMirageCloneSplit,
+  pain_mirror_hexwall: fxTouhouPainMirrorHexwall,
+  enchant_strip_ribbons: fxTouhouEnchantStripRibbons,
+  cowardice_dread_eye: fxTouhouCowardiceDreadEye,
+  void_mana_drain_spiral: fxTouhouVoidManaDrain,
+  nether_butterfly_flock: fxTouhouNetherButterflyFlock,
+  ink_seal_nullify: fxTouhouInkSealNullify,
+  blood_altar_sigil: fxTouhouBloodAltarSigil,
+  crimson_bat_swarm: fxTouhouCrimsonBatSwarm,
+  yomi_gate_arch: fxTouhouYomiGateArch,
+  wither_petal_decay: fxTouhouWitherPetalDecay,
+  arcane_prism_reflector: fxTouhouArcanePrismReflector,
+  calamity_black_star: fxTouhouCalamityBlackStar,
+  hellfire_rune_collar: fxTouhouHellfireRuneCollar,
+  dragon_slayer_crest: fxTouhouDragonSlayerCrest,
+  spark_burst_fan: fxTouhouSparkBurstFan,
+  summon_fortune_mallet: fxTouhouSummonFortuneMallet,
+  summon_kappa_hydro: fxTouhouSummonKappaHydro,
+  summon_white_tiger_roar: fxTouhouSummonWhiteTigerRoar,
+  summon_tengu_gale_fan: fxTouhouSummonTenguGaleFan,
+  summon_baize_sacred_jade: fxTouhouSummonBaizeSacredJade,
+  summon_faerie_immortal_lotus: fxTouhouSummonFaerieImmortal,
+  summon_phoenix_rebirth: fxTouhouSummonPhoenixRebirth,
 } as const satisfies Record<string, PixelFxModule>;
 
 export type PixelFxEffectId = keyof typeof PIXELFX_MODULES;
@@ -665,7 +738,7 @@ export class PixelFxStageBridge {
     });
   }
 
-  /** 按 106 种精细像素特效模块键 + 25 套东方调色板自由编排专属法术特效！ */
+  /** 按 168 种精细像素特效模块键 + 28 套东方调色板自由编排专属法术特效！ */
   public spawnEffect(
     effectId: PixelFxEffectId,
     x: number,

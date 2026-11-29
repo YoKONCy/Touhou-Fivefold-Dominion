@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { soundEngine } from '@audio/index';
+import { PLAYABLE_FACTION_META } from '@data/battlePresets';
 import { BattleStage } from '@renderer/battleStage';
 import { useBattleStore } from '@ui/battleStore';
 import AttackPreviewTooltip from '@ui/components/AttackPreviewTooltip.vue';
@@ -124,7 +125,11 @@ onBeforeUnmount(() => {
 
         <div class="relative z-10 flex flex-col items-center">
           <span class="th-hanko px-2.5 py-1 text-xs">
-            {{ store.battleState.winner === 'left' ? '博麗凱旋' : '霧雨凱旋' }}
+            {{
+              store.battleState.winner === 'left'
+                ? `${PLAYABLE_FACTION_META[store.leftFaction].short}凱旋`
+                : `${PLAYABLE_FACTION_META[store.rightFaction].short}凱旋`
+            }}
           </span>
 
           <div class="font-num mt-2.5 text-[10px] tracking-[0.34em] text-[#b89756]">
@@ -133,8 +138,8 @@ onBeforeUnmount(() => {
           <h1 class="font-display mt-1 text-2xl font-black text-[#f5edd8]">
             {{
               store.battleState.winner === 'left'
-                ? '博丽神社阵营 获胜'
-                : '雾雨魔导阵营 获胜'
+                ? `${PLAYABLE_FACTION_META[store.leftFaction].name} 获胜`
+                : `${PLAYABLE_FACTION_META[store.rightFaction].name} 获胜`
             }}
           </h1>
 

@@ -1,0 +1,748 @@
+/**
+ * 召唤、死亡招魂与秩序幻象实时数量预测与共用计算核心
+ *
+ * 与实际法术结算共享完全相同的双轨法强、技能倍率、残骸生命池截断、
+ * 幻象实力门槛与同种叠堆合并算法，确保悬浮提示/战场瞄准数字与实战结算 100% 一致。
+ */
+
+import { getUnitMinDistance } from '../combat/spatial';
+import type { CombatContentCatalog } from '../combat/types';
+import { computeHeroSpellEffectivenessMultiplier, resolveActiveHeroClass } from '../h4Skills';
+import { computeUnitStats } from '../modifiers';
+import { HERO_TRAIT_REGISTRY, type SpellPowerHookContext } from '../traits';
+import type { BattleState, BattleUnit, CreatureDefinition, SpellDef } from '../types';
+import {
+  allocateHpPoolToStack,
+  computeDualTrackSpellPower,
+  computeMergedStackProjection,
+  computeReviveAndHealProjection,
+  evaluateIllusionSpell,
+  findStackableSummonUnit,
+  getAvailableCorpseHp,
+  getEffectiveSpellRange,
+  getSchoolSpellMultiplier,
+  validateCorpseSpellTarget,
+} from './helpers';
+
+export type HeroSpellCategory =
+  | 'damage'
+  | 'heal'
+  | 'revive'
+  | 'summon'
+  | 'raise'
+  | 'mind'
+  | 'buff_debuff';
+
+export interface SpellSummonMergePreview {
+  existingUnitId: string;
+  existingName: string;
+  prevCount: number;
+  nextCount: number;
+  addedCount: number;
+  nextCurrentHp: number;
+}
+
+export interface SpellSummonForecast {
+  kind: 'summon' | 'raise_undead' | 'animate_ally' | 'animate_enemy' | 'illusion';
+  unitName: string;
+  count: number;
+  currentHp: number;
+  unitMaxHp: number;
+  hpPool: number;
+  mergedIntoExisting?: SpellSummonMergePreview;
+  /** 悬停棋盘目标时的简短战术浮标文本 */
+  shortLabel: string;
+  /** 右侧施法预测面板与触控栏展示的实时数量说明（无圆括号） */
+  hoverDetail: string;
+  /** 法术书与单位详情悬浮框展示的实时数量分析（无圆括号） */
+  tooltipLines: string[];
+}
+
+/** 统一判别术式所属技能树分类（与结算总控严格保持一致） */
+export function classifySpellCategory(spell: SpellDef): HeroSpellCategory {
+  const eff = spell.specialEffect ?? 'standard';
+  if (eff === 'summon_creature') return 'summon';
+  if (eff === 'raise_undead' || eff === 'animate_dead' || eff === 'death_call') return 'raise';
+  if (spell.reviveBase || eff === 'guardian_angel') return 'revive';
+  if (
+    spell.healBase ||
+    eff === 'divine_intervention' ||
+    eff === 'heavenly_shield' ||
+    eff === 'regeneration'
+  ) {
+    return 'heal';
+  }
+  if (
+    eff === 'blind' ||
+    eff === 'hypnotize' ||
+    eff === 'berserk' ||
+    eff === 'confusion' ||
+    eff === 'cloud_of_confusion' ||
+    eff === 'cowardice' ||
+    eff === 'song_of_peace'
+  ) {
+    return 'mind';
+  }
+  if (
+    spell.damageBase ||
+    eff === 'holy_word' ||
+    eff === 'holy_shout' ||
+    eff === 'hand_of_death' ||
+    eff === 'disintegrate' ||
+    eff === 'chain_lightning' ||
+    eff === 'armageddon' ||
+    eff === 'life_drain' ||
+    eff === 'sparks' ||
+    eff === 'banish'
+  ) {
+    return 'damage';
+  }
+  return 'buff_debuff';
+}
+
+/** 统一构造双轨施法法强上下文（不修改任何状态，仅供结算与 UI 预览复用） */
+export function createSpellCastPowerContext(
+  state: BattleState,
+  unit: BattleUnit,
+  spell: SpellDef,
+  catalog: CombatContentCatalog,
+) {
+  const casterStats = computeUnitStats(unit, state, catalog);
+  const castHook: SpellPowerHookContext = {
+    state,
+    caster: unit,
+    isSpellCard: false,
+    damageMultiplier: 1,
+    notes: [],
+  };
+  for (const traitId of unit.innateTraitIds ?? []) {
+    HERO_TRAIT_REGISTRY[traitId]?.onBeforeCast?.(castHook);
+  }
+
+  const eff = spell.specialEffect ?? 'standard';
+  const schoolMult = getSchoolSpellMultiplier(unit, spell);
+  const activeHeroClass =
+    unit.kind === 'hero'
+      ? resolveActiveHeroClass(
+          unit.skills,
+          unit.subSkills,
+          catalog.advancedClasses,
+          unit.selectedAdvancedClassId,
+        )
+      : null;
+  const spellCategory = classifySpellCategory(spell);
+  const subAndClassMult =
+    unit.kind === 'hero' && spell.alignment !== 'might'
+      ? computeHeroSpellEffectivenessMultiplier(
+          unit.skills,
+          unit.subSkills,
+          activeHeroClass,
+          spell.alignment,
+          spellCategory,
+          {
+            spellId: spell.id,
+            isFireSpell: Boolean(spell.isFireSpell),
+            isIllusion: eff === 'create_illusion' || eff === 'phantom_image',
+          },
+        )
+      : 1;
+
+  const calcPower = (baseValue: number, heroSpWeight: number): number =>
+    computeDualTrackSpellPower({
+      caster: unit,
+      baseValue,
+      heroSpWeight,
+      casterSpellPower: casterStats.spellPower,
+      schoolMult,
+      subAndClassMult,
+      traitMult: castHook.damageMultiplier,
+      catalog,
+    });
+
+  return {
+    casterStats,
+    castHook,
+    eff,
+    schoolMult,
+    activeHeroClass,
+    spellCategory,
+    subAndClassMult,
+    calcPower,
+  };
+}
+
+/** 计算召唤类术式的生命预算与基础生成数量 */
+export function computeSummonCreaturePlan(
+  spell: SpellDef,
+  template: CreatureDefinition,
+  calcPower: (baseValue: number, heroSpWeight: number) => number,
+) {
+  const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25);
+  const count = Math.max(1, Math.round(budgetHp / Math.max(10, template.baseStats.maxHp)));
+  return { budgetHp, count };
+}
+
+/** 计算死亡招魂（骷髅/幽魂/血族）的预算、可用生命池与拆分结果 */
+export function computeRaiseUndeadPlan(
+  spell: SpellDef,
+  availableCorpseHp: number,
+  template: CreatureDefinition,
+  calcPower: (baseValue: number, heroSpWeight: number) => number,
+) {
+  const budgetHp =
+    spell.level <= 1
+      ? calcPower(32, 2.0)
+      : spell.level <= 3
+        ? calcPower(48, 2.8)
+        : calcPower(68, 3.8);
+  const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));
+  const allocated = allocateHpPoolToStack(effectiveHpPool, template.baseStats.maxHp);
+  return { budgetHp, effectiveHpPool, allocated };
+}
+
+/** 计算「操纵死尸 / 黄泉呼唤」友军原地复生的可恢复生命与预期结果 */
+export function computeAnimateAllyPlan(
+  state: BattleState,
+  tUnit: BattleUnit,
+  eff: string,
+  spell: SpellDef,
+  calcPower: (baseValue: number, heroSpWeight: number) => number,
+  catalog: CombatContentCatalog,
+) {
+  const unitMaxHp = Math.max(1, computeUnitStats(tUnit, state, catalog).maxHp);
+  const curTotal = tUnit.status === 'dead' ? 0 : (tUnit.count - 1) * unitMaxHp + tUnit.currentHp;
+  const maxRecoverableTotal = Math.max(
+    curTotal,
+    tUnit.maxCount * unitMaxHp - (tUnit.statusEffects?.consumedCorpseHp ?? 0),
+  );
+  const recoverableMissing = Math.max(0, maxRecoverableTotal - curTotal);
+  const spWeight = eff === 'death_call' ? 2.4 : 1.5;
+  const rawBudget = Math.max(1, Math.round(calcPower(spell.reviveBase ?? 55, spWeight)));
+  const revBudget = Math.min(recoverableMissing, rawBudget);
+  const proj =
+    recoverableMissing > 0
+      ? computeReviveAndHealProjection(tUnit, revBudget, unitMaxHp, true)
+      : {
+          revivedCount: 0,
+          healedHp: 0,
+          nextCount: tUnit.count,
+          nextCurrentHp: tUnit.currentHp,
+          shouldRestoreAlive: false,
+        };
+  return {
+    unitMaxHp,
+    recoverableMissing,
+    rawBudget,
+    revBudget,
+    proj,
+  };
+}
+
+/** 计算「操纵死尸 / 黄泉呼唤」敌军残骸转化为尸壳 / 怨灵的生命池与拆分结果 */
+export function computeEnemyCorpseConversionPlan(
+  eff: string,
+  availableCorpseHp: number,
+  catalog: CombatContentCatalog,
+  calcPower: (baseValue: number, heroSpWeight: number) => number,
+) {
+  const template = eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.corpse_husk;
+  if (!template) return null;
+  const budgetHp = eff === 'death_call' ? calcPower(62, 3.2) : calcPower(40, 2.2);
+  const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));
+  const allocated = allocateHpPoolToStack(effectiveHpPool, template.baseStats.maxHp);
+  return { template, budgetHp, effectiveHpPool, allocated };
+}
+
+/** 构建叠加合并预览元数据 */
+function buildMergePreview(
+  state: BattleState,
+  existing: BattleUnit,
+  addedHpPool: number,
+  catalog: CombatContentCatalog,
+): SpellSummonMergePreview & { unitMaxHp: number } {
+  const unitMaxHp = Math.max(1, computeUnitStats(existing, state, catalog).maxHp);
+  const proj = computeMergedStackProjection(existing.count, existing.currentHp, unitMaxHp, addedHpPool);
+  return {
+    existingUnitId: existing.id,
+    existingName: existing.name,
+    prevCount: proj.prevCount,
+    nextCount: proj.nextCount,
+    addedCount: proj.addedCount,
+    nextCurrentHp: proj.nextCurrentHp,
+    unitMaxHp,
+  };
+}
+
+/** 构造「召唤生物」预测结果 */
+function forecastSummonCreature(
+  state: BattleState,
+  caster: BattleUnit,
+  spell: SpellDef,
+  catalog: CombatContentCatalog,
+  calcPower: (baseValue: number, heroSpWeight: number) => number,
+): SpellSummonForecast | null {
+  const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
+  if (!template) return null;
+
+  const { count } = computeSummonCreaturePlan(spell, template, calcPower);
+  const baseMaxHp = template.baseStats.maxHp;
+  const existing = findStackableSummonUnit(state, caster.side, template.id, 'summoned');
+
+  if (existing) {
+    const effUnitMaxHp = Math.max(1, computeUnitStats(existing, state, catalog).maxHp);
+    const addedHpPool = count * effUnitMaxHp;
+    const merge = buildMergePreview(state, existing, addedHpPool, catalog);
+    return {
+      kind: 'summon',
+      unitName: template.name,
+      count,
+      currentHp: merge.nextCurrentHp,
+      unitMaxHp: effUnitMaxHp,
+      hpPool: addedHpPool,
+      mergedIntoExisting: {
+        existingUnitId: merge.existingUnitId,
+        existingName: merge.existingName,
+        prevCount: merge.prevCount,
+        nextCount: merge.nextCount,
+        addedCount: merge.addedCount,
+        nextCurrentHp: merge.nextCurrentHp,
+      },
+      shortLabel: `叠加召唤·${existing.name} +${merge.addedCount}`,
+      hoverDetail: `直接并入场上 ${existing.name}：+${merge.addedCount} 只 · 数量 ${existing.count} → ${merge.nextCount}`,
+      tooltipLines: [
+        `当前法强预计召唤：${template.name} ×${count}，共 ${addedHpPool} HP`,
+        `战场已有同种单位：直接并入 ${existing.name}，总数 ${existing.count} → ${merge.nextCount}`,
+      ],
+    };
+  }
+
+  const totalHp = count * baseMaxHp;
+  return {
+    kind: 'summon',
+    unitName: template.name,
+    count,
+    currentHp: baseMaxHp,
+    unitMaxHp: baseMaxHp,
+    hpPool: totalHp,
+    shortLabel: `召唤·${template.name} ×${count}`,
+    hoverDetail: `预计召唤 ${template.name} ×${count} · 单体 ${baseMaxHp} HP · 总计 ${totalHp} HP`,
+    tooltipLines: [
+      `当前法强预计召唤：${template.name} ×${count}，单体 ${baseMaxHp} HP · 共 ${totalHp} HP`,
+    ],
+  };
+}
+
+/** 构造「死亡招魂 / 操纵死尸 / 黄泉呼唤」预测结果 */
+function forecastNecromancy(
+  state: BattleState,
+  caster: BattleUnit,
+  spell: SpellDef,
+  catalog: CombatContentCatalog,
+  calcPower: (baseValue: number, heroSpWeight: number) => number,
+  targetUnit?: BattleUnit,
+): SpellSummonForecast | null {
+  if (state.battleSpellFlags?.necromancyWardActive) return null;
+  const eff = spell.specialEffect ?? 'standard';
+  const effRange = getEffectiveSpellRange(state, caster, spell);
+
+  // 一、指定了具体残骸目标（棋盘悬停选点）
+  if (targetUnit) {
+    if (targetUnit.kind !== 'creature') return null;
+    if (!validateCorpseSpellTarget(spell, caster, targetUnit, state, catalog).ok) return null;
+
+    if (eff === 'raise_undead') {
+      const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
+      if (!template) return null;
+      const availableCorpseHp = getAvailableCorpseHp(state, targetUnit, catalog);
+      if (availableCorpseHp <= 0) return null;
+      const { effectiveHpPool, allocated } = computeRaiseUndeadPlan(
+        spell,
+        availableCorpseHp,
+        template,
+        calcPower,
+      );
+      if (allocated.count <= 0) return null;
+
+      const existing = findStackableSummonUnit(state, caster.side, template.id, 'raised');
+      if (existing) {
+        const merge = buildMergePreview(state, existing, effectiveHpPool, catalog);
+        return {
+          kind: 'raise_undead',
+          unitName: template.name,
+          count: allocated.count,
+          currentHp: merge.nextCurrentHp,
+          unitMaxHp: merge.unitMaxHp,
+          hpPool: effectiveHpPool,
+          mergedIntoExisting: {
+            existingUnitId: merge.existingUnitId,
+            existingName: merge.existingName,
+            prevCount: merge.prevCount,
+            nextCount: merge.nextCount,
+            addedCount: merge.addedCount,
+            nextCurrentHp: merge.nextCurrentHp,
+          },
+          shortLabel:
+            merge.addedCount > 0
+              ? `招魂·${existing.name} +${merge.addedCount}`
+              : `招魂·${existing.name} +${effectiveHpPool}HP`,
+          hoverDetail: `汲取 ${effectiveHpPool} HP 叠入 ${existing.name}：+${merge.addedCount} 只 · 数量 ${existing.count} → ${merge.nextCount}，末体 ${merge.nextCurrentHp}/${merge.unitMaxHp} HP`,
+          tooltipLines: [],
+        };
+      }
+
+      const woundedSuffix =
+        allocated.currentHp < template.baseStats.maxHp
+          ? `，末体 ${allocated.currentHp}/${template.baseStats.maxHp} HP`
+          : '';
+      return {
+        kind: 'raise_undead',
+        unitName: template.name,
+        count: allocated.count,
+        currentHp: allocated.currentHp,
+        unitMaxHp: template.baseStats.maxHp,
+        hpPool: effectiveHpPool,
+        shortLabel: `招魂·${template.name} ×${allocated.count}`,
+        hoverDetail: `预计唤起 ${template.name} ×${allocated.count}${woundedSuffix} · 转化 ${effectiveHpPool} HP · 残骸可用 ${availableCorpseHp} HP`,
+        tooltipLines: [],
+      };
+    }
+
+    // Animate Dead / Death Call：友军复生 vs 敌军转化
+    if (targetUnit.side === caster.side && !targetUnit.abilities.magicImmune) {
+      const plan = computeAnimateAllyPlan(state, targetUnit, eff, spell, calcPower, catalog);
+      if (plan.recoverableMissing <= 0 || plan.proj.healedHp <= 0) return null;
+      return {
+        kind: 'animate_ally',
+        unitName: targetUnit.name,
+        count: plan.proj.revivedCount,
+        currentHp: plan.proj.nextCurrentHp,
+        unitMaxHp: plan.unitMaxHp,
+        hpPool: plan.proj.healedHp,
+        shortLabel:
+          plan.proj.revivedCount > 0
+            ? `复生·${targetUnit.name} +${plan.proj.revivedCount}`
+            : `复生·${targetUnit.name} +${plan.proj.healedHp}HP`,
+        hoverDetail:
+          plan.proj.revivedCount > 0
+            ? `原地复生 +${plan.proj.revivedCount} 名友军 · 数量 ${targetUnit.count} → ${plan.proj.nextCount}，生命池 +${plan.proj.healedHp} HP`
+            : `修复前排伤势 +${plan.proj.healedHp} HP · 当前体 ${plan.proj.nextCurrentHp}/${plan.unitMaxHp} HP`,
+        tooltipLines: [],
+      };
+    }
+
+    const availableCorpseHp = getAvailableCorpseHp(state, targetUnit, catalog);
+    if (availableCorpseHp <= 0) return null;
+    const conv = computeEnemyCorpseConversionPlan(eff, availableCorpseHp, catalog, calcPower);
+    if (!conv || conv.allocated.count <= 0) return null;
+    const { template, effectiveHpPool, allocated } = conv;
+
+    const existing = findStackableSummonUnit(state, caster.side, template.id, 'raised');
+    if (existing) {
+      const merge = buildMergePreview(state, existing, effectiveHpPool, catalog);
+      return {
+        kind: 'animate_enemy',
+        unitName: template.name,
+        count: allocated.count,
+        currentHp: merge.nextCurrentHp,
+        unitMaxHp: merge.unitMaxHp,
+        hpPool: effectiveHpPool,
+        mergedIntoExisting: {
+          existingUnitId: merge.existingUnitId,
+          existingName: merge.existingName,
+          prevCount: merge.prevCount,
+          nextCount: merge.nextCount,
+          addedCount: merge.addedCount,
+          nextCurrentHp: merge.nextCurrentHp,
+        },
+        shortLabel:
+          merge.addedCount > 0
+            ? `转化·${existing.name} +${merge.addedCount}`
+            : `转化·${existing.name} +${effectiveHpPool}HP`,
+        hoverDetail: `汲取 ${effectiveHpPool} HP 转化并入 ${existing.name}：+${merge.addedCount} 只 · 数量 ${existing.count} → ${merge.nextCount}，末体 ${merge.nextCurrentHp}/${merge.unitMaxHp} HP`,
+        tooltipLines: [],
+      };
+    }
+
+    const woundedSuffix =
+      allocated.currentHp < template.baseStats.maxHp
+        ? `，末体 ${allocated.currentHp}/${template.baseStats.maxHp} HP`
+        : '';
+    return {
+      kind: 'animate_enemy',
+      unitName: template.name,
+      count: allocated.count,
+      currentHp: allocated.currentHp,
+      unitMaxHp: template.baseStats.maxHp,
+      hpPool: effectiveHpPool,
+      shortLabel: `转化·${template.name} ×${allocated.count}`,
+      hoverDetail: `敌骸将转化为 ${template.name} ×${allocated.count}${woundedSuffix} · 共 ${effectiveHpPool} HP`,
+      tooltipLines: [],
+    };
+  }
+
+  // 二、未指定具体目标（法术书 / 单位详情悬浮总览：给出法强上限 + 当前场上可用残骸实算）
+  if (eff === 'raise_undead') {
+    const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
+    if (!template) return null;
+    const capBudget = Math.floor(
+      spell.level <= 1
+        ? calcPower(32, 2.0)
+        : spell.level <= 3
+          ? calcPower(48, 2.8)
+          : calcPower(68, 3.8),
+    );
+    const capAlloc = allocateHpPoolToStack(capBudget, template.baseStats.maxHp);
+    const existing = findStackableSummonUnit(state, caster.side, template.id, 'raised');
+
+    const corpseCandidates: Array<{
+      label: string;
+      inRange: boolean;
+      score: number;
+    }> = [];
+    for (const u of Object.values(state.units)) {
+      if (u.kind !== 'creature') continue;
+      if (!validateCorpseSpellTarget(spell, caster, u, state, catalog).ok) continue;
+      const avail = getAvailableCorpseHp(state, u, catalog);
+      if (avail <= 0) continue;
+      const plan = computeRaiseUndeadPlan(spell, avail, template, calcPower);
+      if (plan.allocated.count <= 0) continue;
+      const inRange = effRange <= 0 || getUnitMinDistance(caster, u) <= effRange;
+      const merge = existing ? buildMergePreview(state, existing, plan.effectiveHpPool, catalog) : null;
+      const countText = merge
+        ? merge.addedCount > 0
+          ? `+${merge.addedCount}至${merge.nextCount}`
+          : `+${plan.effectiveHpPool}HP`
+        : `×${plan.allocated.count}`;
+      corpseCandidates.push({
+        label: `${u.name}残骸 ${countText}${inRange ? '' : '·超距'}`,
+        inRange,
+        score: plan.allocated.count * 10000 + plan.effectiveHpPool,
+      });
+    }
+    corpseCandidates.sort((a, b) => Number(b.inRange) - Number(a.inRange) || b.score - a.score);
+
+    const line1 = existing
+      ? `当前法强上限：${template.name} 最多 ×${capAlloc.count} · 法强池 ${capBudget} HP，已有 ${existing.name} ×${existing.count} 可直接叠加`
+      : `当前法强上限：${template.name} 最多 ×${capAlloc.count} · 单体 ${template.baseStats.maxHp} HP，法强池 ${capBudget} HP`;
+    const line2 =
+      corpseCandidates.length > 0
+        ? `当前可用残骸：${corpseCandidates.slice(0, 2).map((c) => c.label).join('；')}`
+        : '当前战场暂无可用残骸，需等待活体敌军减员或阵亡';
+
+    return {
+      kind: 'raise_undead',
+      unitName: template.name,
+      count: capAlloc.count,
+      currentHp: capAlloc.currentHp,
+      unitMaxHp: template.baseStats.maxHp,
+      hpPool: capBudget,
+      shortLabel: `招魂·${template.name} ≤×${capAlloc.count}`,
+      hoverDetail: line1,
+      tooltipLines: [line1, line2],
+    };
+  }
+
+  // Animate Dead / Death Call 无指定目标总览
+  const spWeight = eff === 'death_call' ? 2.4 : 1.5;
+  const allyBudgetCap = Math.max(1, Math.round(calcPower(spell.reviveBase ?? 55, spWeight)));
+  const enemyTemplate = eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.corpse_husk;
+  const enemyBudgetCap = Math.floor(eff === 'death_call' ? calcPower(62, 3.2) : calcPower(40, 2.2));
+  const enemyCapAlloc = enemyTemplate
+    ? allocateHpPoolToStack(enemyBudgetCap, enemyTemplate.baseStats.maxHp)
+    : { count: 0, currentHp: 0 };
+
+  const samples: Array<{ label: string; inRange: boolean; score: number }> = [];
+  for (const u of Object.values(state.units)) {
+    if (u.kind !== 'creature') continue;
+    if (!validateCorpseSpellTarget(spell, caster, u, state, catalog).ok) continue;
+    const inRange = effRange <= 0 || getUnitMinDistance(caster, u) <= effRange;
+    if (u.side === caster.side && !u.abilities.magicImmune) {
+      const plan = computeAnimateAllyPlan(state, u, eff, spell, calcPower, catalog);
+      if (plan.recoverableMissing > 0 && plan.proj.healedHp > 0) {
+        const txt =
+          plan.proj.revivedCount > 0
+            ? `${u.name} 复生+${plan.proj.revivedCount}`
+            : `${u.name} 回血+${plan.proj.healedHp}HP`;
+        samples.push({
+          label: `${txt}${inRange ? '' : '·超距'}`,
+          inRange,
+          score: plan.proj.revivedCount * 10000 + plan.proj.healedHp,
+        });
+      }
+      continue;
+    }
+    const avail = getAvailableCorpseHp(state, u, catalog);
+    if (avail <= 0) continue;
+    const conv = computeEnemyCorpseConversionPlan(eff, avail, catalog, calcPower);
+    if (conv && conv.allocated.count > 0) {
+      samples.push({
+        label: `${u.name}残骸 转${conv.template.name} ×${conv.allocated.count}${inRange ? '' : '·超距'}`,
+        inRange,
+        score: conv.allocated.count * 10000 + conv.effectiveHpPool,
+      });
+    }
+  }
+  samples.sort((a, b) => Number(b.inRange) - Number(a.inRange) || b.score - a.score);
+
+  const line1 = enemyTemplate
+    ? `当前上限：友军复生 ${allyBudgetCap} HP · 敌骸转化为 ${enemyTemplate.name} 最多 ×${enemyCapAlloc.count}`
+    : `当前上限：友军复生 ${allyBudgetCap} HP`;
+  const line2 =
+    samples.length > 0
+      ? `当前可用残骸：${samples.slice(0, 2).map((s) => s.label).join('；')}`
+      : '当前战场暂无可复生友军或可转化敌骸';
+
+  return {
+    kind: 'animate_enemy',
+    unitName: enemyTemplate?.name ?? '亡灵',
+    count: enemyCapAlloc.count,
+    currentHp: enemyCapAlloc.currentHp,
+    unitMaxHp: enemyTemplate?.baseStats.maxHp ?? 16,
+    hpPool: enemyBudgetCap,
+    shortLabel: enemyTemplate ? `转化·${enemyTemplate.name} ≤×${enemyCapAlloc.count}` : spell.name,
+    hoverDetail: line1,
+    tooltipLines: [line1, line2],
+  };
+}
+
+/** 构造「蜃楼幻影 / 月镜分身」预测结果 */
+function forecastIllusion(
+  state: BattleState,
+  caster: BattleUnit,
+  spell: SpellDef,
+  catalog: CombatContentCatalog,
+  traitMult: number,
+  targetUnit?: BattleUnit,
+): SpellSummonForecast | null {
+  if (targetUnit) {
+    const evalRes = evaluateIllusionSpell(spell, caster, targetUnit, state, catalog, traitMult);
+    if (!evalRes.ok) return null;
+    const cDef = catalog.creatures[targetUnit.defId];
+    if (!cDef) return null;
+    const existing = findStackableSummonUnit(state, caster.side, cDef.id, 'illusion');
+    if (existing) {
+      const merge = buildMergePreview(state, existing, evalRes.illusionHpPool, catalog);
+      return {
+        kind: 'illusion',
+        unitName: cDef.name,
+        count: evalRes.count,
+        currentHp: merge.nextCurrentHp,
+        unitMaxHp: merge.unitMaxHp,
+        hpPool: evalRes.illusionHpPool,
+        mergedIntoExisting: {
+          existingUnitId: merge.existingUnitId,
+          existingName: merge.existingName,
+          prevCount: merge.prevCount,
+          nextCount: merge.nextCount,
+          addedCount: merge.addedCount,
+          nextCurrentHp: merge.nextCurrentHp,
+        },
+        shortLabel:
+          merge.addedCount > 0
+            ? `叠加幻象·${cDef.name} +${merge.addedCount}`
+            : `叠加幻象·${cDef.name} +${evalRes.illusionHpPool}HP`,
+        hoverDetail: `幻化 ${evalRes.illusionHpPool} HP 叠入已有幻象：+${merge.addedCount} 只 · 数量 ${existing.count} → ${merge.nextCount} · 幻象无法施法`,
+        tooltipLines: [],
+      };
+    }
+
+    const woundedSuffix =
+      evalRes.currentHp < cDef.baseStats.maxHp
+        ? `，末体 ${evalRes.currentHp}/${cDef.baseStats.maxHp} HP`
+        : '';
+    return {
+      kind: 'illusion',
+      unitName: cDef.name,
+      count: evalRes.count,
+      currentHp: evalRes.currentHp,
+      unitMaxHp: cDef.baseStats.maxHp,
+      hpPool: evalRes.illusionHpPool,
+      shortLabel: `幻象·${cDef.name} ×${evalRes.count}`,
+      hoverDetail: `可复制 ${cDef.name} ×${evalRes.count}${woundedSuffix} · 复制池 ${evalRes.illusionHpPool} HP · 幻象无法施法`,
+      tooltipLines: [],
+    };
+  }
+
+  // 未指定具体目标：枚举场上全部存活兵种，调用 evaluateIllusionSpell 实算可复制数量
+  const effRange = getEffectiveSpellRange(state, caster, spell);
+  const candidates: Array<{
+    target: BattleUnit;
+    cDef: CreatureDefinition;
+    count: number;
+    currentHp: number;
+    hpPool: number;
+    inRange: boolean;
+    mergeNextCount?: number;
+  }> = [];
+
+  for (const u of Object.values(state.units)) {
+    if (u.status !== 'alive' || u.kind !== 'creature') continue;
+    const evalRes = evaluateIllusionSpell(spell, caster, u, state, catalog, traitMult);
+    if (!evalRes.ok) continue;
+    const cDef = catalog.creatures[u.defId];
+    if (!cDef) continue;
+    const existing = findStackableSummonUnit(state, caster.side, cDef.id, 'illusion');
+    const merge = existing ? buildMergePreview(state, existing, evalRes.illusionHpPool, catalog) : null;
+    candidates.push({
+      target: u,
+      cDef,
+      count: evalRes.count,
+      currentHp: evalRes.currentHp,
+      hpPool: evalRes.illusionHpPool,
+      inRange: effRange <= 0 || getUnitMinDistance(caster, u) <= effRange,
+      mergeNextCount: merge?.nextCount,
+    });
+  }
+
+  candidates.sort((a, b) => Number(b.inRange) - Number(a.inRange) || b.hpPool - a.hpPool);
+  const top = candidates[0];
+  const line1 =
+    candidates.length > 0
+      ? `当前可复制数量：${candidates
+          .slice(0, 3)
+          .map((c) => {
+            const mergeText = c.mergeNextCount ? `，并入共${c.mergeNextCount}` : '';
+            return `${c.target.name} ×${c.count}${mergeText}${c.inRange ? '' : '·超距'}`;
+          })
+          .join('；')}`
+      : '当前战力对比无法复制场上任何兵种，请削弱目标后再试';
+  const line2 = '幻化出的分身不保留施法能力';
+
+  return {
+    kind: 'illusion',
+    unitName: top?.cDef.name ?? '幻象',
+    count: top?.count ?? 0,
+    currentHp: top?.currentHp ?? 0,
+    unitMaxHp: top?.cDef.baseStats.maxHp ?? 1,
+    hpPool: top?.hpPool ?? 0,
+    shortLabel: top ? `幻象·${top.cDef.name} ×${top.count}` : spell.name,
+    hoverDetail: line1,
+    tooltipLines: [line1, line2],
+  };
+}
+
+/**
+ * 为「召唤 / 招魂 / 复生 / 幻象复制」生成实时预测对象
+ *
+ * - 传入 `targetUnit` 时返回精准到具体目标堆叠的结算预测
+ * - 不传 `targetUnit` 时返回法术书悬停所需的当前战场实时估算行
+ */
+export function previewSpellSummonForecast(
+  state: BattleState,
+  caster: BattleUnit,
+  spell: SpellDef,
+  catalog: CombatContentCatalog,
+  targetUnit?: BattleUnit,
+): SpellSummonForecast | null {
+  if (!caster || caster.isIllusion) return null;
+  const eff = spell.specialEffect ?? 'standard';
+  const isSummon = eff === 'summon_creature';
+  const isNecro = eff === 'raise_undead' || eff === 'animate_dead' || eff === 'death_call';
+  const isIllusion = eff === 'create_illusion' || eff === 'phantom_image';
+  if (!isSummon && !isNecro && !isIllusion) return null;
+
+  const { castHook, calcPower } = createSpellCastPowerContext(state, caster, spell, catalog);
+  if (isSummon) return forecastSummonCreature(state, caster, spell, catalog, calcPower);
+  if (isNecro) return forecastNecromancy(state, caster, spell, catalog, calcPower, targetUnit);
+  return forecastIllusion(state, caster, spell, catalog, castHook.damageMultiplier, targetUnit);
+}

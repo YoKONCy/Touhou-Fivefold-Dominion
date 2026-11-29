@@ -179,6 +179,66 @@ export function appendControlAndResistanceBadges(ab: UnitAbilities, list: HudIco
       },
     });
   }
+
+  if (ab.blindOnHit) {
+    list.push({
+      id: 'blindOnHit',
+      icon: 'stunOnHit',
+      polarity: 'positive',
+      shortLabel: '致盲',
+      accent: '#fff5b8',
+      bg: 'rgba(52, 46, 20, 0.94)',
+      border: '#e6cf66',
+      tooltip: {
+        title: '圣光致盲',
+        tag: '控场特技',
+        accent: '#ffe880',
+        badges: [SPEC_BADGE_CONTROL],
+        summary: '圣林白泽灵角迸发刺目清光令敌军目盲停步。',
+        lines: ['近战命中活体目标时按伤害占比有 25% 至 65% 概率使其致盲 2 回合跳过行动，受伤害立即惊醒解除，对心智免疫或非活体目标无效。'],
+      },
+    });
+  }
+
+  if (ab.bindOnHit) {
+    list.push({
+      id: 'bindOnHit',
+      icon: 'stunOnHit',
+      polarity: 'positive',
+      shortLabel: '风缚',
+      accent: '#9cf0d0',
+      bg: 'rgba(18, 46, 40, 0.94)',
+      border: '#4fd4a8',
+      tooltip: {
+        title: '天狗风缚',
+        tag: '控场特技',
+        accent: '#78ebb8',
+        badges: [SPEC_BADGE_CONTROL],
+        summary: '大天狗扇动狂岚罡风将目标死死锁在原地。',
+        lines: ['近战命中非全魔免目标时必定束缚 2 回合，令其无法移动且攻防各降 20%，施缚者离场或阵亡后自动解缚。'],
+      },
+    });
+  }
+
+  if (ab.magicMirror) {
+    list.push({
+      id: 'magicMirror',
+      icon: 'magicImmune',
+      polarity: 'positive',
+      shortLabel: '魔镜',
+      accent: '#a8f0ff',
+      bg: 'rgba(20, 42, 62, 0.94)',
+      border: '#68c8f0',
+      tooltip: {
+        title: '折光魔镜',
+        tag: '防御特技',
+        accent: '#85e4ff',
+        badges: [SPEC_BADGE_DEFENSE],
+        summary: '常驻周身的仙家折光灵镜，将敌方术式倒映弹回。',
+        lines: ['遭受敌方单体伤害法术命中时，自动以 50% 威力反向弹回施法者且不可被驱散。'],
+      },
+    });
+  }
 }
 
 /** 构造重型进攻、不死/亡灵特质、剧毒恐惧与深渊寒霜特技徽章 */
@@ -239,6 +299,46 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         badges: [SPEC_BADGE_OFFENSE],
         summary: '以庞然巨躯横扫周身群敌的广域攻势。',
         lines: ['主动近战攻伐时同时波及自身周围所有相邻敌军，副目标不触发反击。'],
+      },
+    });
+  }
+
+  if (ab.flameBreath3) {
+    list.push({
+      id: 'flameBreath3',
+      icon: 'breathAttack',
+      polarity: 'positive',
+      shortLabel: '火息',
+      accent: '#ffb380',
+      bg: 'rgba(64, 22, 14, 0.94)',
+      border: '#f06430',
+      tooltip: {
+        title: '三格炽焰吐息',
+        tag: '进攻特技',
+        accent: '#ff8a47',
+        badges: [SPEC_BADGE_OFFENSE],
+        summary: '炽焰不死鸟直穿三格战线的全额烈焰吐息。',
+        lines: ['主动近战攻伐时沿进攻直线贯穿主目标及身后连续两格敌军，每格均承受 100% 全额火焰吐息伤害。'],
+      },
+    });
+  }
+
+  if (ab.rebirth) {
+    list.push({
+      id: 'rebirth',
+      icon: 'resurrection',
+      polarity: 'positive',
+      shortLabel: '重生',
+      accent: '#ffe899',
+      bg: 'rgba(64, 34, 14, 0.94)',
+      border: '#f2a43d',
+      tooltip: {
+        title: '浴火重生',
+        tag: '治愈特技',
+        accent: '#ffd066',
+        badges: [SPEC_BADGE_HEAL, SPEC_BADGE_DEFENSE],
+        summary: '化作灰烬后再度自烈焰中涅槃振翅的不死神力。',
+        lines: ['每场战斗限触发 1 次，全军覆没瞬间复活一半初始兵力向上取整且满血回归，并清除全部负面异常；被星穹湮灭时无法触发。'],
       },
     });
   }
@@ -679,7 +779,7 @@ export function appendCreatureTypeAndCasterBadges(unit: BattleUnit, ab: UnitAbil
         badges: [{ label: '幻象生物', icon: 'illusion', color: m.color, bg: m.bg, border: m.border }],
         summary: '由秩序魔法幻化投影的虚实分身。',
         lines: [
-          '免疫心智魔法、活体生理效果及一切治愈与复活；遭受秩序魔法放逐虚境时承受 3.2 倍重创，战后自动消散。',
+          '幻象分身无法施放任何法术；免疫心智魔法、活体生理效果及一切治愈与复活；遭受秩序魔法放逐虚境时承受 3.2 倍重创，战后自动消散。',
         ],
       },
     });

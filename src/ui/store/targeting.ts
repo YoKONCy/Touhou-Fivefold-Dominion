@@ -14,6 +14,7 @@ import {
   getUnitMinDistance,
   getUnitOccupiedHexes,
   getValidMeleeApproachAnchors,
+  previewSpellSummonForecast,
   validateCorpseSpellTarget,
 } from '@core/combatEngine';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
@@ -158,6 +159,9 @@ export function computeHoverSpellContext(params: {
       ? true
       : canPlaceFootprintAt(st, hex, tmpl?.footprint ?? '1x1', undefined, Boolean(tmpl?.abilities.flying));
     const canCast = !outOfRange && canDrop;
+    const forecast = canCast
+      ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, existingSummon ?? undefined)
+      : null;
     const reason = outOfRange
       ? `超出召唤射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）`
       : !canDrop
@@ -183,12 +187,12 @@ export function computeHoverSpellContext(params: {
       canCast,
       reason,
       shortLabel: canCast
-        ? existingSummon
-          ? `叠加召唤·${existingSummon.name}`
-          : `召唤·${tmpl?.name ?? spell.name}`
+        ? (forecast?.shortLabel ??
+          (existingSummon ? `叠加召唤·${existingSummon.name}` : `召唤·${tmpl?.name ?? spell.name}`))
         : outOfRange
           ? '超出射程'
           : '落点受阻',
+      forecastDetail: forecast?.hoverDetail,
       trajectory: traj,
     };
   }
@@ -258,6 +262,9 @@ export function computeHoverSpellContext(params: {
     }
     const outOfRange = effRange > 0 && distance > effRange;
     const reason = outOfRange ? `超出施法射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）` : undefined;
+    const forecast = !outOfRange
+      ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, corpse)
+      : null;
     return {
       spell,
       caster: act,
@@ -268,7 +275,8 @@ export function computeHoverSpellContext(params: {
       targetUnit: corpse,
       canCast: !outOfRange,
       reason,
-      shortLabel: outOfRange ? '超出射程' : `招魂·${corpse.name}`,
+      shortLabel: outOfRange ? '超出射程' : (forecast?.shortLabel ?? `招魂·${corpse.name}`),
+      forecastDetail: forecast?.hoverDetail,
       trajectory: buildSpellTrajectoryPreview(st, act, { ...spell, ignoreLos: true }, hex, corpse, effRange),
     };
   }
@@ -488,6 +496,9 @@ export function computeHoverSpellContext(params: {
     : null;
 
   const canCast = validCheck.ok && !outOfRange && !losBlocked;
+  const forecast = canCast
+    ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, targetUnit)
+    : null;
   const reason = !canCast ? overrideReason ?? traj?.reason : undefined;
   const shortLabel = !validCheck.ok
     ? validCheck.shortLabel
@@ -495,7 +506,7 @@ export function computeHoverSpellContext(params: {
       ? '超出射程'
       : losBlocked
         ? '视线受阻'
-        : spell.name;
+        : (forecast?.shortLabel ?? spell.name);
 
   return {
     spell,
@@ -508,6 +519,7 @@ export function computeHoverSpellContext(params: {
     canCast,
     reason,
     shortLabel,
+    forecastDetail: forecast?.hoverDetail,
     trajectory: traj,
   };
 }

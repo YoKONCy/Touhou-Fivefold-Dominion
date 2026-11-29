@@ -1,5 +1,5 @@
 /**
- * 《Touhou-H4》五大 640×360 全屏透明东方天象特效（零背景底色、零硬边裁切、零假地板）
+ * 《Touhou-H4》九大 640×360 全屏透明东方天象特效（零背景底色、零硬边裁切、零假地板）
  *
  * 包含：
  * 1. `fxTouhouGodRays`（八百万神降 · 天降圣光）
@@ -7,6 +7,10 @@
  * 3. `fxTouhouAurora`（幻月极光 · 结界天幕）
  * 4. `fxTouhouFog`（幻想幽雾 · 妖瘴弥漫）
  * 5. `fxTouhouShootingStars`（星屑流星雨 · 恋色星河）
+ * 6. `fxTouhouGoldenPetalsRain`（金瓣灵雨 · 神乐祭典吹雪）
+ * 7. `fxTouhouLunarConstellationSky`（月都星穹 · 银蓝星轨天幕）
+ * 8. `fxTouhouEmeraldWindCanopy`（翠岚清风 · 灵森竹叶流岚）
+ * 9. `fxTouhouPhoenixEmberSky`（炽羽星烬 · 不死火羽焚天）
  */
 
 import { clamp, hex, mix, rand, smooth, TAU, WHITE, type PixelFxModule } from 'pixelfx';
@@ -466,6 +470,268 @@ export const fxTouhouShootingStars: PixelFxModule = {
           p.line(hx - arm, hy, hx + arm, hy, C[5], activeK * env);
           p.line(hx, hy - arm, hx, hy + arm, C[5], activeK * env);
         }
+      }
+    }
+  },
+};
+
+/**
+ * 6. 金瓣灵雨 · 神乐祭典吹雪（全屏 640×360 纯透明暖金绯红祭典花瓣与庆典星火花雨）
+ */
+export const fxTouhouGoldenPetalsRain: PixelFxModule = {
+  meta: {
+    name: 'Touhou Golden Petals Rain',
+    desc: '全屏 640×360 透明叠加神社金瓣花雨与祭典璀璨十字星辉',
+    size: [STAGE_W, STAGE_H],
+    origin: [STAGE_W / 2, STAGE_H / 2],
+    duration: 2.0,
+    loop: false,
+    fps: 30,
+    options: {
+      palette: ['#291a08', '#8a5c14', '#d9a42e', '#ffe066', '#fff5b8', '#ffffff'],
+      seed: 601,
+    },
+  },
+  draw(p, t, o) {
+    const D = 2.0;
+    const env = lifeEnvelope(t, D, 0.22, 0.52);
+    if (env <= 0.005) return;
+    const C = resolveRamp(o.palette, 6);
+    const S = Number(o.seed ?? 601);
+
+    // 110 片立体发光金白祭典菱形花瓣（2×3 清晰像素花瓣轮廓）乘柔风斜飘全场
+    for (let i = 0; i < 110; i++) {
+      const rx = rand(S, i, 1);
+      const ry = rand(S, i, 2);
+      const vx = 22 + rand(S, i, 3) * 28;
+      const vy = 28 + rand(S, i, 4) * 32;
+      const swayPh = rand(S, i, 5) * TAU;
+      const rawX = -320 + ((rx * 640 + t * vx + Math.sin(t * 2.8 + swayPh) * 16 + 640) % 640);
+      const rawY = -180 + ((ry * 360 + t * vy) % 360);
+      const edge =
+        smooth(-318, -276, rawX) *
+        (1 - smooth(276, 318, rawX)) *
+        smooth(-178, -142, rawY) *
+        (1 - smooth(138, 178, rawY));
+      const a = edge * env;
+      if (a < 0.08) continue;
+
+      const flip = Math.cos(t * 6.5 + swayPh) >= 0 ? 1 : -1;
+      const col = i % 3 === 0 ? WHITE : C[4];
+      p.line(rawX - 1, rawY, rawX + 1, rawY + flip, col, a);
+      p.line(rawX, rawY - 1, rawX + flip, rawY + 1, C[3], a * 0.92);
+      if (i % 5 === 0) {
+        p.dot(rawX + 1, rawY - 1, WHITE, a);
+        p.glow(rawX, rawY, 8, C[4], 0.36 * a);
+      }
+    }
+
+    // 22 颗在高空轻轻闪烁的祭典四芒金星
+    for (let i = 0; i < 22; i++) {
+      const sx = -280 + rand(S, i, 6) * 560;
+      const sy = -158 + rand(S, i, 7) * 230;
+      const tw = Math.pow(0.5 + 0.5 * Math.sin(t * (5 + (i % 4)) + i * 1.9), 2);
+      const a = tw * env;
+      if (a < 0.14) continue;
+      p.line(sx - 3, sy, sx + 3, sy, C[4], a);
+      p.line(sx, sy - 3, sx, sy + 3, C[4], a);
+      p.dot(sx, sy, WHITE, a);
+      p.glow(sx, sy, 9, C[3], 0.32 * a);
+    }
+  },
+};
+
+/**
+ * 7. 月都星穹 · 银蓝星轨天幕（全屏 640×360 纯透明银蓝星座连线、星盘弧线与闪烁银星）
+ */
+export const fxTouhouLunarConstellationSky: PixelFxModule = {
+  meta: {
+    name: 'Touhou Lunar Constellation Sky',
+    desc: '全屏 640×360 透明叠加月都星座连线、穹顶星轨与璀璨银蓝繁星',
+    size: [STAGE_W, STAGE_H],
+    origin: [STAGE_W / 2, STAGE_H / 2],
+    duration: 2.05,
+    loop: false,
+    fps: 30,
+    options: {
+      palette: ['#0f1a38', '#26468c', '#4d82e0', '#96c2ff', '#dff0ff', '#ffffff'],
+      seed: 607,
+    },
+  },
+  draw(p, t, o) {
+    const D = 2.05;
+    const env = lifeEnvelope(t, D, 0.24, 0.54);
+    if (env <= 0.005) return;
+    const C = resolveRamp(o.palette, 6);
+    const S = Number(o.seed ?? 607);
+
+    // 三道横跨天穹的淡银蓝同心月轨点弧
+    for (let arc = 0; arc < 3; arc++) {
+      const rx = 180 + arc * 68;
+      const ry = 65 + arc * 32;
+      for (let i = 0; i < 48; i++) {
+        const a = Math.PI + (i / 47) * Math.PI + Math.sin(t * 0.6 + arc) * 0.04;
+        const x = Math.cos(a) * rx;
+        const y = -28 + Math.sin(a) * ry;
+        if (x < -310 || x > 310 || y < -174 || y > 130) continue;
+        const edge = smooth(-310, -260, x) * (1 - smooth(260, 310, x));
+        p.dot(x, y, i % 6 === 0 ? WHITE : C[4], 0.52 * edge * env);
+      }
+    }
+
+    // 26 颗星座主节点 + 邻近星连线构筑华丽星图
+    const nodes: Array<[number, number]> = [];
+    for (let i = 0; i < 26; i++) {
+      const x = -282 + rand(S, i, 1) * 564;
+      const y = -162 + rand(S, i, 2) * 235;
+      nodes.push([x, y]);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const [x0, y0] = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const [x1, y1] = nodes[j];
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        if (dist < 92) {
+          const lineA = (1 - dist / 92) * 0.45 * env;
+          p.line(x0, y0, x1, y1, C[3], lineA);
+        }
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const [sx, sy] = nodes[i];
+      const tw = 0.55 + 0.45 * Math.sin(t * (4.5 + (i % 4)) + i * 1.3);
+      const a = tw * env;
+      p.dot(sx, sy, WHITE, a);
+      p.line(sx - 2, sy, sx + 2, sy, C[4], a * 0.85);
+      p.line(sx, sy - 2, sx, sy + 2, C[4], a * 0.85);
+      if (i % 3 === 0) p.glow(sx, sy, 9, C[3], 0.36 * a);
+    }
+  },
+};
+
+/**
+ * 8. 翠岚清风 · 灵森竹叶流岚（全屏 640×360 纯透明横向流风弧带与翩跹翠玉竹叶）
+ */
+export const fxTouhouEmeraldWindCanopy: PixelFxModule = {
+  meta: {
+    name: 'Touhou Emerald Wind Canopy',
+    desc: '全屏 640×360 透明叠加翠岚灵风流带与满屏翻飞翡翠竹叶',
+    size: [STAGE_W, STAGE_H],
+    origin: [STAGE_W / 2, STAGE_H / 2],
+    duration: 1.95,
+    loop: false,
+    fps: 30,
+    options: {
+      palette: ['#0a241b', '#1b6647', '#3cb878', '#8ce89f', '#ebffbd', '#ffffff'],
+      seed: 613,
+    },
+  },
+  draw(p, t, o) {
+    const D = 1.95;
+    const env = lifeEnvelope(t, D, 0.2, 0.5);
+    if (env <= 0.005) return;
+    const C = resolveRamp(o.palette, 6);
+    const S = Number(o.seed ?? 613);
+
+    // 7 条连续实线轻盈掠过的波浪翠岚风丝
+    for (let s = 0; s < 7; s++) {
+      const baseY = -135 + s * 46;
+      const headX = -320 + ((t * (260 + s * 22) + s * 95) % 740);
+      const len = 125 + (s % 3) * 32;
+      let px = 0;
+      let py = 0;
+      let hasPrev = false;
+      for (let k = 0; k < 28; k++) {
+        const f = k / 27;
+        const x = headX - f * len;
+        if (x < -314 || x > 314) {
+          hasPrev = false;
+          continue;
+        }
+        const y = baseY + Math.sin(x * 0.032 + t * 4 + s) * 14;
+        const edge = smooth(-314, -274, x) * (1 - smooth(274, 314, x));
+        const a = Math.sin(f * Math.PI) * edge * env * 0.9;
+        if (hasPrev) {
+          p.line(px, py, x, y, k < 7 ? WHITE : C[4], a);
+          p.line(px, py + 1, x, y + 1, C[3], a * 0.7);
+        }
+        if (k % 5 === 0) p.glow(x, y, 7, C[3], 0.26 * a);
+        px = x;
+        py = y;
+        hasPrev = true;
+      }
+    }
+
+    // 78 片清晰加宽随山风斜卷翻飞的翡翠竹叶（4×2 尖竹叶轮廓）
+    for (let i = 0; i < 78; i++) {
+      const rx = rand(S, i, 1);
+      const ry = rand(S, i, 2);
+      const spdX = 85 + rand(S, i, 3) * 75;
+      const rawX = -320 + ((rx * 640 + t * spdX) % 640);
+      const rawY = -165 + ((ry * 330 + Math.sin(t * 3.5 + i) * 18 + t * 14 + 330) % 330);
+      const edge = smooth(-316, -276, rawX) * (1 - smooth(276, 316, rawX));
+      const a = edge * env * 0.95;
+      if (a < 0.08) continue;
+      const tilt = Math.sin(t * 7 + i * 1.7) > 0 ? 1 : -1;
+      const col = i % 4 === 0 ? WHITE : i % 2 === 0 ? C[4] : C[3];
+      p.line(rawX - 3, rawY, rawX + 3, rawY + tilt * 2, col, a);
+      p.line(rawX - 1, rawY - tilt, rawX + 2, rawY + tilt, C[4], a * 0.85);
+      if (i % 6 === 0) p.glow(rawX, rawY, 7, C[3], 0.3 * a);
+    }
+  },
+};
+
+/**
+ * 9. 炽羽星烬 · 不死火羽焚天（全屏 640×360 纯透明升腾炽金火烬与闪耀凤凰火羽！）
+ */
+export const fxTouhouPhoenixEmberSky: PixelFxModule = {
+  meta: {
+    name: 'Touhou Phoenix Ember Sky',
+    desc: '全屏 640×360 透明叠加漫天升腾的炽金星烬与涅槃火羽弧',
+    size: [STAGE_W, STAGE_H],
+    origin: [STAGE_W / 2, STAGE_H / 2],
+    duration: 2.05,
+    loop: false,
+    fps: 30,
+    options: {
+      palette: ['#290c06', '#8c2612', '#f05c22', '#ffbe3b', '#fff7b8', '#ffffff'],
+      seed: 619,
+    },
+  },
+  draw(p, t, o) {
+    const D = 2.05;
+    const env = lifeEnvelope(t, D, 0.2, 0.54);
+    if (env <= 0.005) return;
+    const C = resolveRamp(o.palette, 6);
+    const S = Number(o.seed ?? 619);
+
+    // 110 颗自下而上摇曳升腾的带尾炽金火烬与耀眼涅槃凤凰火羽（零暗色幕布污染！）
+    for (let i = 0; i < 110; i++) {
+      const rx = rand(S, i, 1);
+      const ry = rand(S, i, 2);
+      const riseSpd = 42 + rand(S, i, 3) * 62;
+      const ph = rand(S, i, 4) * TAU;
+      const rawX = -308 + rx * 616 + Math.sin(t * 3.2 + ph) * 18;
+      const rawY = 172 - ((ry * 344 + t * riseSpd) % 344);
+      const edge =
+        smooth(-314, -276, rawX) *
+        (1 - smooth(276, 314, rawX)) *
+        smooth(-176, -136, rawY) *
+        (1 - smooth(136, 176, rawY));
+      const tw = 0.58 + 0.42 * Math.sin(t * 8 + ph);
+      const a = edge * tw * env;
+      if (a < 0.08) continue;
+
+      const isFeather = i % 4 === 0;
+      const col = tw > 0.8 ? WHITE : i % 2 === 0 ? C[4] : C[3];
+      p.line(rawX, rawY, rawX - 1, rawY + 4, col, a);
+      p.dot(rawX, rawY - 1, WHITE, a * 0.9);
+      if (isFeather) {
+        p.line(rawX - 3, rawY + 2, rawX + 3, rawY - 3, C[4], a);
+        p.line(rawX - 2, rawY + 3, rawX + 2, rawY - 2, C[3], a * 0.85);
+        p.glow(rawX, rawY, 10, C[3], 0.4 * a);
+      } else if (i % 6 === 0) {
+        p.glow(rawX, rawY, 7, C[4], 0.3 * a);
       }
     }
   },
