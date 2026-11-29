@@ -52,7 +52,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
     id: 'order_create_illusion', name: '蜃楼幻影', spellCardPrefix: '镜符', enName: 'Create Illusion',
     alignment: 'order', level: 2, manaCost: 3, targetType: 'any_unit', range: 16,
     vfxKey: 'soul_rise', specialEffect: 'create_illusion',
-    description: '秩序 2 级：当施法者实力显著高于目标单兵时，按目标当前血量与法强预算在旁侧幻化可控幻象（允许生成残兵，不可复制过强高阶目标或幻象）！',
+    description: '秩序 2 级：按目标单兵的阶位和最大生命值判定复制难度。施法者实力足够时，依施法威力生成可控幻象，允许生成残兵。幻象无法再次复制。',
   },
   order_flight: {
     id: 'order_flight', name: '御空浮游', spellCardPrefix: '空符', enName: 'Flight',
@@ -93,7 +93,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
     id: 'order_banish', name: '放逐虚境', spellCardPrefix: '逐符', enName: 'Banish',
     alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 21,
     damageBase: 75, vfxKey: 'order_slow', specialEffect: 'banish',
-    description: '秩序 3 级：专克式神召唤与幻象分身！撕开境界裂隙对召唤物与幻象造成毁灭性放逐伤害。',
+    description: '对普通敌军造成 0.35 倍伤害，对幻象造成 3.2 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
   },
   order_forgetfulness: {
     id: 'order_forgetfulness', name: '忘却弹幕', spellCardPrefix: '忘符', enName: 'Forgetfulness',
@@ -158,7 +158,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
     id: 'order_phantom_image', name: '月镜分身', spellCardPrefix: '月镜', enName: 'Phantom Image',
     alignment: 'order', level: 4, manaCost: 8, targetType: 'any_unit', range: 18,
     vfxKey: 'soul_rise', specialEffect: 'phantom_image',
-    description: '秩序 4 级：当施法者实力足够压制目标单兵时，高比例映照并按法强预算生成强力幻象分身（不足整兵时生成残血幻象）！',
+    description: '秩序 4 级：按目标单兵的阶位和最大生命值判定复制难度。比蜃楼幻影更容易复制强敌，依施法威力生成的幻象总生命也更高。余下的生命值折算为一名残兵。',
   },
   order_hypnotize: {
     id: 'order_hypnotize', name: '迷梦傀儡', spellCardPrefix: '梦符', enName: 'Hypnotize',

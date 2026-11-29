@@ -154,7 +154,7 @@ export interface UnitAbilities {
 export interface UnitStatusEffects {
   bellBond?: { partnerId: string; rounds: number; healing: number; lastRound: number };
   farewell?: { rounds: number; count: number };
-  yesterdayAnchor?: { pos: HexCoord; castCommand: number };
+  yesterdayAnchor?: { pos: HexCoord };
   /** 定身剩余回合（轮到行动时强制跳过并解除） */
   stunnedRounds: number;
   /** 震慑剩余回合（跳过行动且防御下滑） */
@@ -181,7 +181,7 @@ export interface UnitStatusEffects {
   /** 催眠（Hypnotize）：暂时倒戈至施法者阵营 */
   hypnotizedRounds?: number;
   hypnotizedOriginalSide?: SideId;
-  /** 持续伤害与再生（中毒/瘟疫/生命再生） */
+  /** 毒伤与疫伤均记录魔抗减免前的威力，每轮按目标当前魔抗结算。 */
   poisonPower?: number;
   poisonSourceId?: string;
   plaguePower?: number;
@@ -538,6 +538,8 @@ export interface SpellDef {
   isDemonSummon?: boolean;
   /** 效果参数 */
   damageBase?: number;
+  /** 命中后向后方 2×2 格内一支额外敌军溅射的威力倍率。 */
+  rearSplashFactor?: number;
   healBase?: number;
   /** 复活治疗量（可令阵亡友军小兵堆叠重返战阵，上限为初始 maxCount） */
   reviveBase?: number;
@@ -657,6 +659,8 @@ export interface CreatureDefinition {
   abilities: UnitAbilities;
   /** 可选：施法兵种天生掌握的术式 ID 列表 */
   knownSpellIds?: string[];
+  /** 按法术编号配置的兵种威力加成，0.1 表示提升 10%。 */
+  specificSpellBonusPct?: Record<string, number>;
   /** H4 阵营科技线标记（t1_a / t1_b / a / b / neutral） */
   branchTag?: 't1_a' | 't1_b' | 'a' | 'b' | 'neutral';
   voxelBlueprintId: string;
@@ -829,6 +833,8 @@ export type CombatCommand =
       targetHex?: HexCoord;
       secondTargetUnitId?: string;
       secondTargetHex?: HexCoord;
+      /** 泥沼陷地一次施法绘制的连续格，按笔画顺序排列。 */
+      targetPath?: HexCoord[];
     }
   | { type: 'DECLARE_SPELL_CARD'; unitId: string; targetHex?: HexCoord }
   | { type: 'USE_POTION'; unitId: string; potionId: string }
@@ -950,6 +956,7 @@ export type CombatEvent =
   | {
       type: 'SPELL_CAST';
       originHex?: HexCoord;
+      bounceTargetId?: string;
       casterId: string;
       spellId: string;
       spellName: string;

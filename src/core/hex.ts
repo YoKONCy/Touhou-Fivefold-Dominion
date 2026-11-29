@@ -442,6 +442,7 @@ export function computeReachableHexes(
   domain: MovementDomain = 'ground',
   ignoreTerrainPenalty = false,
   footprint: FootprintSize = '1x1',
+  quicksand?: ReadonlySet<string>,
 ): ReachableMap {
   const transitCosts = new Map<string, number>();
   const cameFrom = new Map<string, HexCoord | null>();
@@ -481,6 +482,7 @@ export function computeReachableHexes(
     return { costs: transitCosts, cameFrom };
   }
 
+  const onQuicksand = (pos: HexCoord) => getFootprintHexes(pos, footprint).some((h) => quicksand?.has(hexKey(h)));
   const frontier: Array<{ coord: HexCoord; cost: number }> = [{ coord: start, cost: 0 }];
 
   while (frontier.length > 0) {
@@ -488,7 +490,8 @@ export function computeReachableHexes(
     const current = frontier.shift()!;
     const curKey = hexKey(current.coord);
     const bestKnown = transitCosts.get(curKey) ?? Infinity;
-    if (current.cost > bestKnown) continue;
+    if (current.cost > bestKnown || current.cost >= maxMove) continue;
+    const alreadyInMud = quicksand && onQuicksand(current.coord);
 
     for (const next of getHexNeighbors(current.coord)) {
       const nextKey = hexKey(next);
@@ -511,8 +514,9 @@ export function computeReachableHexes(
         stepCost = check.maxStepCost;
       }
 
-      const newCost = current.cost + stepCost;
+      let newCost = current.cost + stepCost;
       if (newCost > maxMove) continue;
+      if (quicksand && !alreadyInMud && onQuicksand(next)) newCost = maxMove;
 
       if (newCost < (transitCosts.get(nextKey) ?? Infinity)) {
         transitCosts.set(nextKey, newCost);

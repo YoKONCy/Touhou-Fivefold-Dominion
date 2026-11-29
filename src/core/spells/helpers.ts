@@ -34,6 +34,7 @@ import {
 } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
+import { getSpellCastTraitContext } from '../traits';
 import type {
   AdvancedClassDef,
   BattleState,
@@ -46,6 +47,37 @@ import type {
   StatModifier,
 } from '../types';
 import type { SpellExecutionDeps } from './context';
+
+/** 按开法时的血线线性增加吸魂威力，剩余一成生命时封顶。 */
+export function getLifeDrainMultiplier(currentHp: number, maxHp: number): number {
+  const missingRatio = 1 - currentHp / Math.max(1, maxHp);
+  return 1 + 0.5 * Math.min(1, Math.max(0, missingRatio / 0.9));
+}
+
+export function canReceiveDivineIntervention(state: BattleState, target: BattleUnit, catalog: CombatContentCatalog): boolean {
+  if (target.abilities.magicImmune || isImmuneToLivingHeal(target)) return false;
+  if (target.status === 'alive') return true;
+  return target.kind === 'creature' && target.status === 'dead' &&
+    getAvailableCorpseHp(state, target, catalog) >= computeUnitStats(target, state, catalog).maxHp &&
+    canPlaceFootprintAt(state, target.pos, target.footprint, target.id, target.abilities.flying);
+}
+
+/** 神降按兵阶复活整名士兵，仅使用未被消耗的尸骸。 */
+export function getDivineInterventionRecovery(state: BattleState, target: BattleUnit, maxHp: number, catalog: CombatContentCatalog) {
+  const missing = Math.max(0, maxHp - target.currentHp);
+  if (target.kind === 'hero') return { healing: Math.min(missing, Math.round(maxHp * 0.7)), count: 0 };
+  const tier = catalog.creatures[target.defId]?.tier;
+  const limit = tier ? [12, 6, 3, 1][tier - 1] : 0;
+  const count = Math.min(limit, Math.floor(getAvailableCorpseHp(state, target, catalog) / maxHp));
+  return { healing: target.status === 'alive' ? missing : 0, count };
+}
+
+export function getBanishMultiplier(target: BattleUnit): number {
+  if (target.isIllusion) return 3.2;
+  if (target.summonKind === 'raised') return 3.8;
+  if (target.isSummoned) return target.alignment === 'death' ? 3.8 : 3.4;
+  return 0.35;
+}
 
 /** 判断单位是否正站在高台/站台地形（highland 或 tower）上 */
 export function isUnitOnHighlandPlatform(state: BattleState, unit: BattleUnit): boolean {
@@ -278,7 +310,7 @@ export function evaluateIllusionSpell(
   target: BattleUnit,
   state: BattleState,
   catalog: CombatContentCatalog,
-  traitMult = 1,
+  traitMult?: number,
 ): IllusionCastEvaluation {
   if (target.kind !== 'creature') {
     return { ok: false, reason: '幻象类法术仅可复刻普通兵种（不可复刻英雄）', shortLabel: '不可复刻英雄' };
@@ -360,18 +392,17 @@ export function evaluateIllusionSpell(
       : 1;
   const budgetHp = computeDualTrackSpellPower({
     caster,
+    spellId: spell.id,
     baseValue: isPhantom ? 72 : 36,
     heroSpWeight: isPhantom ? 3.8 : 2.4,
     casterSpellPower: casterStats.spellPower,
     schoolMult: getSchoolSpellMultiplier(caster, spell),
     subAndClassMult,
-    traitMult,
+    traitMult: traitMult ?? getSpellCastTraitContext(state, caster).damageMultiplier,
     catalog,
   });
 
-  const ratio = isPhantom ? 0.85 : 0.5;
-  const targetCurrentTotalHp = Math.max(1, (target.count - 1) * targetMaxHp + target.currentHp);
-  const illusionHpPool = Math.floor(Math.min(targetCurrentTotalHp * ratio, budgetHp));
+  const illusionHpPool = Math.floor(budgetHp);
   const minViableHp = Math.max(1, Math.ceil(targetDef.baseStats.maxHp * 0.25));
   if (illusionHpPool < minViableHp) {
     return {
@@ -457,6 +488,7 @@ export function getCreaturePerUnitSpellFactor(
 /** 双轨法术威力公式（英雄按等级+法强+技能树；非英雄兵种按人头线性缩放） */
 export function computeDualTrackSpellPower(opts: {
   caster: BattleUnit;
+  spellId?: string;
   baseValue: number;
   heroSpWeight: number;
   casterSpellPower: number;
@@ -467,7 +499,8 @@ export function computeDualTrackSpellPower(opts: {
 }): number {
   if (opts.caster.kind === 'creature') {
     const perUnit = getCreaturePerUnitSpellFactor(opts.caster, opts.casterSpellPower, opts.catalog);
-    return opts.baseValue * perUnit * Math.max(1, opts.caster.count) * opts.traitMult;
+    const bonus = opts.spellId ? opts.catalog.creatures[opts.caster.defId]?.specificSpellBonusPct?.[opts.spellId] ?? 0 : 0;
+    return opts.baseValue * perUnit * Math.max(1, opts.caster.count) * opts.traitMult * (1 + bonus);
   }
   const heroLevelMult = 1 + Math.max(0, (opts.caster.level ?? 1) - 1) * 0.1;
   const baseWithHeroStats = opts.baseValue * heroLevelMult + opts.casterSpellPower * opts.heroSpWeight;

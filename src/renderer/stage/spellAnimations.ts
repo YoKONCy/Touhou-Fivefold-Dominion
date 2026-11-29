@@ -146,7 +146,7 @@ export async function animateSpellCast(
     // 焦热地狱 / 末日审判：多点天降火流星轰炸！
     const points =
       ev.affectedUnitIds.length > 0
-        ? ev.affectedUnitIds.slice(0, 6).map((uid) => {
+        ? ev.affectedUnitIds.filter((uid) => uid !== ev.bounceTargetId).slice(0, 6).map((uid) => {
             const n = ctx.unitNodes.get(uid);
             return n ? { x: n.baseX, y: n.baseY - 10 } : { x: targetPx.x, y: targetPx.y - 10 };
           })
@@ -196,6 +196,12 @@ export async function animateSpellCast(
       speedScale: 1.45,
       maxDuration: 1.4,
     });
+  }
+  const bounce = ev.bounceTargetId && ctx.unitNodes.get(ev.bounceTargetId);
+  if (bounce) {
+    ctx.spawnProjectile(targetPx.x, targetPx.y - 10, bounce.baseX, bounce.baseY - 12, travelCol);
+    await sleep(80);
+    ctx.fxBridge.spawnEffect(choreo.impactFx, bounce.baseX, bounce.baseY - 12, { paletteKey: choreo.impactPalette });
   }
   if (choreo.weatherFx) {
     const isFullScreenWeather = TOUHOU_WEATHER_FX_SET.has(choreo.weatherFx);

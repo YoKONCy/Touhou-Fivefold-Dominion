@@ -37,6 +37,7 @@ export function buildBattleOverlayHints(params: {
   hoverAreaRangedPreview?: AreaRangedPreview | null;
   selectedSpellId: string | null;
   pendingSpellFirstUnitId: string | null;
+  quicksandPath?: HexCoord[];
   hoverSpellContext: HoverSpellContext | null;
   hoverAttackContext: HoverAttackContext | null;
   activeReachableMap: ReturnType<typeof getUnitReachableMap> | null;
@@ -134,6 +135,7 @@ export function buildBattleOverlayHints(params: {
           spellRange: effRange,
           spellIgnoreLos: Boolean(spell.ignoreLos),
           aoeRadius: spell.aoeRadius ?? 1,
+          quicksandPath: spell.specialEffect === 'quicksand' ? params.quicksandPath ?? [] : undefined,
           trajectoryPreview: spellTraj,
         };
       }

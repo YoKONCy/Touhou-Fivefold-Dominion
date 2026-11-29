@@ -13,9 +13,13 @@ import { nextRandom } from '../rng';
 import type { StatModifier } from '../types';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
+  canReceiveDivineIntervention,
+  getDivineInterventionRecovery,
+  reviveAndHealUnit,
   cleanseNegativeEffects,
   cleansePositiveEffects,
   computeAndApplySpellDamage,
+  getLifeDrainMultiplier,
   grantTempAbility,
   isTargetResistingHostileSpell,
 } from './helpers';
@@ -281,18 +285,23 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     ctx.noteText = '巫女祈祷+25%!';
     state.actionLog.push(`✝ ${unit.name} 献上「巫女祈祷」，己方全体生命系部队生命与伤害 +25%！`);
   } else if (eff === 'divine_intervention') {
-    for (const a of allies) {
-      if (a.abilities.magicImmune || isImmuneToLivingHeal(a)) continue;
+    for (const a of Object.values(state.units)) {
+      if (a.side !== unit.side || !canReceiveDivineIntervention(state, a, catalog)) continue;
       cleanseNegativeEffects(a, true);
-      const aStats = computeUnitStats(a, state, catalog);
-      const before = a.currentHp;
-      a.currentHp = aStats.maxHp;
-      const gained = Math.max(0, a.currentHp - before);
-      if (gained > 0) ctx.healMap[a.id] = gained;
+      const { maxHp } = computeUnitStats(a, state, catalog);
+      const { healing, count } = getDivineInterventionRecovery(state, a, maxHp, catalog);
+      if (count > 0) {
+        const res = reviveAndHealUnit(state, a, healing + count * maxHp, catalog, true);
+        ctx.reviveMap[a.id] = res;
+        ctx.healMap[a.id] = res.healedHp;
+      } else if (healing > 0) {
+        a.currentHp += healing;
+        ctx.healMap[a.id] = healing;
+      }
       ctx.affectedUnitIds.push(a.id);
     }
     ctx.noteText = '八百万神降!';
-    state.actionLog.push(`✨ ${unit.name} 发动终极神迹「八百万神降」，全军活体友军当前残血单位满血治愈并彻底清祓一切厄祟与毒疫！`);
+    state.actionLog.push(`✨ ${unit.name} 发动终极神迹「八百万神降」，治愈英雄与伤兵、复活阵亡士兵，并净化负面状态与毒疫！`);
   } else if (eff === 'holy_shout') {
     for (const e of enemies) {
       const isUnholy = isUndeadUnit(e) || e.alignment === 'death' || e.abilities.darkNature;
@@ -305,16 +314,20 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     }
     state.actionLog.push(`✝ ${unit.name} 发出「阴阳叱咤」，退魔灵光震慑全场 ${ctx.affectedUnitIds.length} 支异变敌军！`);
   } else if (eff === 'life_drain') {
-    let totalDrained = 0;
+    const raw = calcPower(spell.damageBase ?? 20, 0.45) * getLifeDrainMultiplier(unit.currentHp, casterStats.maxHp);
+    // 汇总敌方实际生命差，计入替身承伤，扣除护盾、溢出伤害及护命恢复。
+    const stacks = enemies.map((enemy) => ({ enemy, maxHp: computeUnitStats(enemy, state, catalog).maxHp }));
+    const remainingHp = () => stacks.reduce((sum, { enemy, maxHp }) =>
+      sum + (enemy.status === 'alive' ? (enemy.count - 1) * maxHp + enemy.currentHp : 0), 0);
+    const beforeHp = remainingHp();
     for (const e of enemies) {
-      if (isImmuneToLivingEffects(e)) continue;
+      if (e.status !== 'alive' || isImmuneToLivingEffects(e)) continue;
       ctx.affectedUnitIds.push(e.id);
-      const raw = calcPower(spell.damageBase ?? 20, 0.45);
-      const res = computeAndApplySpellDamage(state, unit, e, spell, raw, catalog, events, deps, 0.4);
-      totalDrained += res.damage;
+      ctx.damageMap[e.id] = computeAndApplySpellDamage(state, unit, e, spell, raw, catalog, events, deps, 0.4);
     }
+    const totalDrained = Math.max(0, beforeHp - remainingHp());
     const selfHeal = Math.round(totalDrained * 0.5);
-    if (selfHeal > 0 && !unit.abilities.magicImmune && (!isImmuneToLivingHeal(unit) || isUndeadUnit(unit))) {
+    if (selfHeal > 0 && unit.status === 'alive' && !unit.abilities.magicImmune && (!isImmuneToLivingHeal(unit) || isUndeadUnit(unit))) {
       const before = unit.currentHp;
       unit.currentHp = Math.min(casterStats.maxHp, unit.currentHp + selfHeal);
       ctx.healMap[unit.id] = Math.max(0, unit.currentHp - before);

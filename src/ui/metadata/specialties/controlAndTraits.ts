@@ -608,7 +608,7 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         summary: '浸染无名之丘铃兰瘴气的瞬发剧毒攻势。',
         lines: [
           '远程或近战命中活体非魔免目标时，无视物理防御瞬发每只 13 点基础剧毒伤害，受魔抗与抗死结界减免。',
-          '同时令目标陷入持续剧毒，每回合开始自动承受等额毒伤直至被治愈！',
+          '同时使目标中毒，每轮按目标当时的魔抗结算持续毒伤，直至治愈。',
         ],
       },
     });

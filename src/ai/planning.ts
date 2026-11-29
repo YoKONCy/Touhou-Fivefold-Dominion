@@ -144,7 +144,7 @@ export function evaluateBestMoveOrDefend(
   const navTarget = selectNavigationTarget(unit, intel);
   const navTargetHexes = intel.occupiedHexesByUnitId.get(navTarget.id) ?? getUnitOccupiedHexes(navTarget);
   const quicksandSet = new Set(state.battleSpellFlags?.quicksandHexKeys ?? []);
-  const avoidsQuicksand =
+  const avoidsQuicksand = !getUnitOccupiedHexes(unit).some((h) => quicksandSet.has(hexKey(h))) &&
     !unit.abilities.flying &&
     !unit.abilities.teleport &&
     !unit.abilities.globalTeleport &&

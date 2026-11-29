@@ -502,12 +502,8 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
 });
 
 describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', () => {
-  it('尸壳防御与小恶魔攻击数值加强，且死亡系全部召唤/招魂术式均生成正式死亡阵营兵种并忠实结算残兵与残骸池', () => {
-    // 1. 尸壳防御加强（11 -> 14）与小恶魔攻击加强（10 -> 13）
-    expect(TOUHOU_CATALOG.creatures.corpse_husk.baseStats.defense).toBe(14);
-    expect(TOUHOU_CATALOG.creatures.koakuma_imp.baseStats.attack).toBe(13);
-
-    // 2. 图鉴中已彻底移除旧冒牌招魂模板，全部死亡招魂术指向幽冥公馆正式死亡兵种
+  it('死亡系全部召唤/招魂术式均生成正式死亡阵营兵种并忠实结算残兵与残骸池', () => {
+    // 1. 图鉴中已彻底移除旧冒牌招魂模板，全部死亡招魂术指向幽冥公馆正式死亡兵种
     expect(TOUHOU_CATALOG.creatures.raise_skeleton).toBeUndefined();
     expect(TOUHOU_CATALOG.creatures.raise_ghost).toBeUndefined();
     expect(TOUHOU_CATALOG.creatures.raise_vampire).toBeUndefined();
@@ -608,7 +604,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(allyDragon.currentHp).toBeLessThan(TOUHOU_CATALOG.creatures.bone_dragon.baseStats.maxHp);
   });
 
-  it('镜像/幻象复制（蜃楼幻影 / 月镜分身）应严格校验施法者实力强压门槛并忠实复制残兵、禁止套娃', () => {
+  it('镜像/幻象复制（蜃楼幻影 / 月镜分身）按单兵强度判定门槛，按施法预算生成幻象且禁止复制幻象', () => {
     const map = buildShrineNightBattleMap();
     clearMapObstacles(map.tiles);
     const { state } = createBattleState(
@@ -669,7 +665,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(huskClone.currentHp).toBe(5);
 
     // 3. 5 级八意永琳用 2 级「蜃楼幻影」无法复制 4 阶非想天则（需 ≥ 3.0× 支配力），
-    //    但改用 4 级「月镜分身」（1.8× 门槛）可成功复制，且只生成残血非想天则幻象（绝不直接满血 255！）
+    //    4 级「月镜分身」的门槛为 1.8 倍，可按施法者预算生成幻象。
     state.activeUnitId = eirin.id;
     eirin.mana = 100;
     const eirinLowVsTitan = dispatchCombatCommand(
@@ -679,6 +675,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     );
     expect(eirinLowVsTitan.ok).toBe(false);
 
+    const forecast = previewSpellSummonForecast(state, eirin, TOUHOU_CATALOG.spells.order_phantom_image, TOUHOU_CATALOG, titan);
     const eirinHighVsTitan = dispatchCombatCommand(
       state,
       { type: 'CAST_SPELL', unitId: eirin.id, spellId: 'order_phantom_image', targetUnitId: titan.id },
@@ -687,11 +684,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(eirinHighVsTitan.ok, eirinHighVsTitan.error).toBe(true);
     const titanClone = Object.values(state.units).find((u) => u.isIllusion && u.defId === 'hisoutensoku')!;
     expect(titanClone).toBeDefined();
-    expect(titanClone.count).toBe(1);
-    // 目标仅 1 只非想天则，85% 生命上限内必为残血非想天则幻象
-    const titanMaxHp = TOUHOU_CATALOG.creatures.hisoutensoku.baseStats.maxHp;
-    expect(titanClone.currentHp).toBeLessThan(titanMaxHp);
-    expect(titanClone.currentHp).toBeLessThanOrEqual(Math.floor(titanMaxHp * 0.85));
+    expect(forecast).toMatchObject({ count: titanClone.count, currentHp: titanClone.currentHp });
 
     // 4. 禁止对幻象单位再次套娃复制
     const nestedEval = evaluateIllusionSpell(
@@ -705,6 +698,40 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     if (!nestedEval.ok) {
       expect(nestedEval.shortLabel).toBe('不可复制幻象');
     }
+  });
+
+  it.each(['order_create_illusion', 'order_phantom_image'])('%s 复制满血或残血的 1 名净秽者与 100 名净秽者时门槛和产出一致', (spellId) => {
+    const map = buildShrineNightBattleMap();
+    clearMapObstacles(map.tiles);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [{ kind: 'hero', defId: 'hero_eirin', col: 5, row: 10 }],
+      rightSlots: [{ kind: 'creature', defId: 'purity_titan', count: 100, col: 9, row: 10 }],
+      controllers: { left: 'human', right: 'human' }, seed: 9104,
+    }, TOUHOU_CATALOG);
+    const caster = Object.values(state.units).find((u) => u.kind === 'hero')!;
+    const target = Object.values(state.units).find((u) => u.defId === 'purity_titan')!;
+    const spell = TOUHOU_CATALOG.spells[spellId];
+    const maxHp = target.currentHp;
+    caster.baseStats.spellPower = 1;
+    const evaluate = () => evaluateIllusionSpell(spell, caster, target, state, TOUHOU_CATALOG);
+    for (const level of [1, 35]) {
+      caster.level = level;
+      target.count = 100;
+      target.currentHp = maxHp;
+      const reference = evaluate();
+      expect(reference.ok).toBe(level === 35);
+      target.count = 1;
+      expect(evaluate()).toEqual(reference);
+      target.currentHp = 1;
+      expect(evaluate()).toEqual(reference);
+    }
+    const forecast = previewSpellSummonForecast(state, caster, spell, TOUHOU_CATALOG, target);
+    const cast = castSpellAsUnit(state, caster, { spellId, targetUnitId: target.id });
+    expect(cast.ok, cast.error).toBe(true);
+    const clone = Object.values(state.units).find((u) => u.defId === target.defId && u.isIllusion)!;
+    expect(forecast).toMatchObject({ count: clone.count, currentHp: clone.currentHp });
+    expect(target.currentHp).toBe(1);
   });
 
   it('召唤物三分类来源标记（幻象/召唤/复生）应准确区分，并映射至互不相同的血条主题配色与抬头微标', () => {

@@ -17,7 +17,8 @@ import {
   previewSpellSummonForecast,
   validateCorpseSpellTarget,
 } from '@core/combatEngine';
-import { previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
+import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { createSpellCastPowerContext } from '@core/spells/summonForecast';
 import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
@@ -140,8 +141,18 @@ export function computeHoverSpellContext(params: {
     const traj = buildSpellTrajectoryPreview(st, act, spell, hex, null, effRange);
     const outOfRange = effRange > 0 && distance > effRange;
     const losBlocked = !spell.ignoreLos && !checkSpellLineOfSight(st, act, [hex]).canCast;
+    if (spell.specialEffect === 'quicksand') {
+      const canCast = canDrawQuicksand(st, act, hex, effRange);
+      return {
+        spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast,
+        shortLabel: canCast ? '绘制泥沼' : outOfRange ? '超出射程' : '需要陆地',
+        reason: canCast ? undefined : '请在射程内可通行的陆地绘制',
+        forecastDetail: `按住拖动，最多 ${getQuicksandLimit(st, act, TOUHOU_CATALOG)} 格，松开施放`, trajectory: traj,
+      };
+    }
     const canCast = !outOfRange && !losBlocked;
     const reason = !canCast ? traj?.reason : undefined;
+    const splash = canCast && findRearSplash(st, act, spell, hex, TOUHOU_CATALOG);
     const shortLabel = canCast ? spell.name : outOfRange ? '超出射程' : '视线受阻';
     return {
       spell,
@@ -154,6 +165,7 @@ export function computeHoverSpellContext(params: {
       canCast,
       reason,
       shortLabel,
+      forecastDetail: splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : undefined,
       trajectory: traj,
     };
   }
@@ -278,7 +290,7 @@ export function computeHoverSpellContext(params: {
     let lanternDetail: string | undefined;
     if (!outOfRange && spell.specialEffect === 'corpse_lantern') {
       const { calcPower } = createSpellCastPowerContext(st, act, spell, TOUHOU_CATALOG);
-      const plan = previewCorpseLantern(st, act, corpse, calcPower(spell.damageBase!, 1), TOUHOU_CATALOG);
+      const plan = previewCorpseLantern(st, act, corpse, spell.aoeRadius!, calcPower(spell.damageBase!, 1), TOUHOU_CATALOG);
       lanternDetail = `消耗残骸生命 ${plan.available} · 波及敌军 ${plan.targets.length} 队 · 每队基础伤害 ${plan.damage}`;
     }
     const forecast = !outOfRange
@@ -519,6 +531,7 @@ export function computeHoverSpellContext(params: {
     : null;
 
   const canCast = validCheck.ok && !outOfRange && !losBlocked;
+  const splash = canCast && findRearSplash(st, origin, spell, targetUnit, TOUHOU_CATALOG);
   const forecast = canCast
     ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, targetUnit)
     : null;
@@ -542,7 +555,7 @@ export function computeHoverSpellContext(params: {
     canCast,
     reason,
     shortLabel,
-    forecastDetail: forecast?.hoverDetail,
+    forecastDetail: splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : forecast?.hoverDetail,
     trajectory: traj,
   };
 }

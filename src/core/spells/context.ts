@@ -52,7 +52,7 @@ export interface SpellExecutionDeps {
     victim: BattleUnit,
     kills: number,
   ) => void;
-  consumeActiveUnitTurn: (state: BattleState, unit: BattleUnit, events: CombatEvent[]) => void;
+  consumeActiveUnitTurn: typeof import('../combat/turnQueue').consumeActiveUnitTurn;
   advanceTurn: (state: BattleState, catalog: CombatContentCatalog, events: CombatEvent[]) => void;
   syncMidRoundMorale: (
     state: BattleState,
@@ -78,12 +78,14 @@ export interface SpellCastContext {
   lifeDurationBonus: number;
   mindDurationBonus: number;
   effectiveRange: number;
+  castOrigin: BattleUnit;
   calcPower: (baseValue: number, heroSpWeight: number) => number;
   touchStatusFlag: (target: BattleUnit, flagKey: string) => void;
   pushSpellModifier: (target: BattleUnit, mod: StatModifier) => void;
   isTargetBlockedByLiving: (target: BattleUnit) => boolean;
   isTargetBlockedByMind: (target: BattleUnit) => boolean;
   requireSingleUnit: (allowDead?: boolean) => BattleUnit | string;
+  bounceTargetId?: string;
   affectedUnitIds: string[];
   damageMap: Record<string, { damage: number; kills: number; grazed: boolean }>;
   healMap: Record<string, number>;

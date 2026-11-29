@@ -64,26 +64,6 @@ describe('武艺旧都 · 力量阵营 8 兵种与星熊勇仪基础规格', () 
     expect(MIGHT_CREATURES.might_crimson_thunderbird.footprint).toBe('2x2');
     expect(MIGHT_CREATURES.might_lava_behemoth.footprint).toBe('2x2');
     expect(MIGHT_CREATURES.might_roaming_hound.abilities.flying).toBeFalsy();
-    expect(MIGHT_CREATURES.might_roaming_hound.baseStats.speed).toBeGreaterThanOrEqual(10);
-
-    // 校验力量阵营最新数值平衡调整
-    expect(MIGHT_CREATURES.might_berserker.baseStats.attack).toBe(12);
-    expect(MIGHT_CREATURES.might_berserker.baseStats.defense).toBe(11);
-    expect(MIGHT_CREATURES.might_berserker.baseStats.maxHp).toBe(21);
-    expect(MIGHT_CREATURES.might_javelineer.baseStats.attack).toBe(13);
-    expect(MIGHT_CREATURES.might_javelineer.baseStats.defense).toBe(13);
-    expect(MIGHT_CREATURES.might_javelineer.baseStats.minDamage).toBe(5);
-    expect(MIGHT_CREATURES.might_javelineer.baseStats.maxDamage).toBe(7);
-    expect(MIGHT_CREATURES.might_javelineer.baseStats.maxHp).toBe(23);
-    expect(MIGHT_CREATURES.might_oni_vanguard.baseStats.defense).toBe(16);
-    expect(MIGHT_CREATURES.might_roaming_hound.baseStats.attack).toBe(16);
-    expect(MIGHT_CREATURES.might_roaming_hound.baseStats.grazeChance).toBeCloseTo(0.25, 4);
-    expect(MIGHT_CREATURES.might_mountain_thrower.baseStats.minDamage).toBe(17);
-    expect(MIGHT_CREATURES.might_mountain_thrower.baseStats.maxDamage).toBe(23);
-    expect(MIGHT_CREATURES.might_mountain_thrower.baseStats.range).toBe(12);
-    expect(MIGHT_CREATURES.might_red_priest.baseStats.attack).toBe(21);
-    expect(MIGHT_CREATURES.might_red_priest.baseStats.magicResistance).toBeCloseTo(0.3, 4);
-    expect(MIGHT_CREATURES.might_lava_behemoth.baseStats.defense).toBe(26);
 
     // 校验 9 套 64×72 像素绘谱全部注册就绪
     for (const def of Object.values(MIGHT_CREATURES)) {

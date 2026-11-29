@@ -9,7 +9,7 @@ import { getUnitMinDistance } from '../combat/spatial';
 import type { CombatContentCatalog } from '../combat/types';
 import { computeHeroSpellEffectivenessMultiplier, resolveActiveHeroClass } from '../h4Skills';
 import { computeUnitStats } from '../modifiers';
-import { HERO_TRAIT_REGISTRY, type SpellPowerHookContext } from '../traits';
+import { getSpellCastTraitContext } from '../traits';
 import type { BattleState, BattleUnit, CreatureDefinition, SpellDef } from '../types';
 import {
   allocateHpPoolToStack,
@@ -108,16 +108,7 @@ export function createSpellCastPowerContext(
   catalog: CombatContentCatalog,
 ) {
   const casterStats = computeUnitStats(unit, state, catalog);
-  const castHook: SpellPowerHookContext = {
-    state,
-    caster: unit,
-    isSpellCard: false,
-    damageMultiplier: 1,
-    notes: [],
-  };
-  for (const traitId of unit.innateTraitIds ?? []) {
-    HERO_TRAIT_REGISTRY[traitId]?.onBeforeCast?.(castHook);
-  }
+  const castHook = getSpellCastTraitContext(state, unit);
 
   const eff = spell.specialEffect ?? 'standard';
   const schoolMult = getSchoolSpellMultiplier(unit, spell);
@@ -150,6 +141,7 @@ export function createSpellCastPowerContext(
   const calcPower = (baseValue: number, heroSpWeight: number): number =>
     computeDualTrackSpellPower({
       caster: unit,
+      spellId: spell.id,
       baseValue,
       heroSpWeight,
       casterSpellPower: casterStats.spellPower,
@@ -705,7 +697,7 @@ function forecastIllusion(
             return `${c.target.name} ×${c.count}${mergeText}${c.inRange ? '' : '·超距'}`;
           })
           .join('；')}`
-      : '当前战力对比无法复制场上任何兵种，请削弱目标后再试';
+      : '当前战力对比无法复制场上任何兵种，可提高施法威力或选择较弱的兵种';
   const line2 = '幻化出的分身不保留施法能力';
 
   return {

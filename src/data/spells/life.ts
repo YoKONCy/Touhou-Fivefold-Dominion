@@ -110,7 +110,7 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'life_song_of_peace', name: '镇魂神乐', spellCardPrefix: '镇符', enName: 'Song of Peace',
     alignment: 'life', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
     vfxKey: 'holy_ward', specialEffect: 'song_of_peace',
-    description: '生命 2 级：以平和神乐安抚一名非心智免疫敌军，使其 2 回合内无法攻击或施法（受伤即破除）。',
+    description: '生命 2 级：以平和神乐安抚一名非心智免疫敌军，使其 1 回合内无法攻击或施法（受伤即破除）。',
   },
   life_celestial_armor: {
     id: 'life_celestial_armor', name: '天界灵铠', spellCardPrefix: '天甲', enName: 'Celestial Armor',
@@ -192,7 +192,7 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'life_divine_intervention', name: '八百万神降', spellCardPrefix: '神迹', enName: 'Divine Intervention',
     alignment: 'life', level: 5, manaCost: 12, targetType: 'self', range: 0, ignoreLos: true,
     vfxKey: 'holy_heal', specialEffect: 'divine_intervention',
-    description: '生命 5 级终极神迹：神灵降世庇佑全军，将全体活体非魔免友军当前受伤单位与英雄回复至满血，并彻底清祓一切厄祟与毒疫（不复活已阵亡兵力）。',
+    description: '生命 5 级终极神迹：神灵降世庇佑全军，净化活体友军的负面状态与毒疫。英雄回复自身最大生命值的 70%，最多回到满血。兵队补满首兵生命，一至四阶每队分别复活至多 12、6、3、1 名阵亡士兵。',
   },
   life_guardian_angel: {
     id: 'life_guardian_angel', name: '御神护命', spellCardPrefix: '神使', enName: 'Guardian Angel',
@@ -204,6 +204,6 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'life_sanctuary', name: '常世净域', spellCardPrefix: '净域', enName: 'Sanctuary',
     alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
     vfxKey: 'holy_ward', specialEffect: 'sanctuary',
-    description: '生命 5 级神术：将一名友军隐入常世净域，绝对免受一切攻击与法术直至其主动行动（全队至多 1 人）。',
+    description: '生命 5 级神术：将一名友军隐入常世净域，移动与施法保留庇护，主动攻击时解除（全队至多 1 人）。',
   },
 };

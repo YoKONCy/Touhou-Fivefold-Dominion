@@ -33,8 +33,8 @@ export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
   chaos_magic_arrow: {
     id: 'chaos_magic_arrow', name: '魔导星矢', spellCardPrefix: '星符', enName: 'Magic Arrow',
     alignment: 'chaos', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
-    damageBase: 20, vfxKey: 'marisa_bolt', specialEffect: 'standard',
-    description: '混沌 1 级：凝结纯粹星光魔力飞矢，直击视线内一名敌军。',
+    damageBase: 20, rearSplashFactor: 0.25, vfxKey: 'marisa_bolt', specialEffect: 'standard',
+    description: '直击视线内一支敌军，命中后沿来弹方向对其后方 2×2 格内的一支额外敌军造成 25% 威力的魔法溅射伤害。',
   },
   chaos_slayer: {
     id: 'chaos_slayer', name: '屠龙魔刃', spellCardPrefix: '斩符', enName: 'Slayer',

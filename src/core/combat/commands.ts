@@ -13,7 +13,7 @@ import {
 import { resolveActiveHeroClass } from '../h4Skills';
 import { executeH4CastSpell } from '../h4SpellExecutor';
 import { hexEquals, hexKey, hexRay, reconstructHexPath, type HexCoord } from '../hex';
-import { computeUnitStats } from '../modifiers';
+import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
 import {
   enforceUnitStatusSlotCap,
@@ -35,7 +35,8 @@ import {
   applyHitStatusEffect,
   clearBindingsFromSource,
   computeLightningStrikeDamage,
-  computePoisonAttackDamage,
+  getPoisonAttackPower,
+  getPoisonTickDamage,
   grantGrazeReward,
   handlePostKillRewards,
   hasDoubleStrikeForMode,
@@ -93,9 +94,6 @@ export function dispatchCombatCommand(
     const prevQ = unit.pos.q;
     unit.pos = { ...command.to };
     clearBindingsFromSource(state, unit.id);
-    if (unit.statusEffects?.sanctuary) {
-      unit.statusEffects.sanctuary = false;
-    }
     if (command.to.q !== prevQ) {
       unit.facing = command.to.q > prevQ ? 'right' : 'left';
     }
@@ -106,7 +104,7 @@ export function dispatchCombatCommand(
         ? `✦ ${unit.name} 瞬移至 (${command.to.q}, ${command.to.r})。`
         : `${unit.name} 移动至 (${command.to.q}, ${command.to.r})。`,
     );
-    consumeActiveUnitTurn(state, unit, events);
+    consumeActiveUnitTurn(state, unit, events, command.type);
     advanceTurn(state, catalog, events);
     return { ok: true, events };
   }
@@ -171,7 +169,7 @@ export function dispatchCombatCommand(
     unit.isDefending = true;
     state.actionLog.push(`${unit.name} 进入防御姿态（护甲 +35%）。`);
     events.push({ type: 'UNIT_DEFENDING', unitId: unit.id });
-    consumeActiveUnitTurn(state, unit, events);
+    consumeActiveUnitTurn(state, unit, events, command.type);
     advanceTurn(state, catalog, events);
     return { ok: true, events };
   }
@@ -259,7 +257,7 @@ function executeAreaRangedCommand(
   });
 
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit, events);
+  consumeActiveUnitTurn(state, unit, events, 'ATTACK_HEX');
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }
@@ -329,21 +327,22 @@ export function performAttackResolution(
       !isImmuneToLivingEffects(victim) &&
       !victim.abilities.magicImmune
     ) {
-      const pDmg = computePoisonAttackDamage(striker, victim, state, catalog, strikerCountOverride);
+      const power = getPoisonAttackPower(striker, victim, catalog, strikerCountOverride);
+      const pDmg = getPoisonTickDamage(power, getUnitEffectiveMagicResistance(victim, state, catalog));
       if (pDmg > 0) {
         const pKills = applyDamageToUnit(state, victim, pDmg, catalog, events, true, 'magic', striker);
         strike.poisonInstantDamage = pDmg;
         strike.poisonInstantKills = pKills;
         handlePostKillRewards(state, striker, victim, pKills);
         if (victim.status === 'alive') {
-          if (pDmg >= (victim.statusEffects.poisonPower ?? 0)) victim.statusEffects.poisonSourceId = striker.id;
-          victim.statusEffects.poisonPower = Math.max(victim.statusEffects.poisonPower ?? 0, pDmg);
+          if (power >= (victim.statusEffects.poisonPower ?? 0)) victim.statusEffects.poisonSourceId = striker.id;
+          victim.statusEffects.poisonPower = Math.max(victim.statusEffects.poisonPower ?? 0, power);
           markStatusEffectOrder(victim, state, 'poisonPower');
           enforceUnitStatusSlotCap(victim, undefined, state);
         }
         if (!strike.appliedStatus) strike.appliedStatus = 'poisoned';
         state.actionLog.push(
-          `☠ ${striker.name} 触发「剧毒喷射」，瞬发毒伤 ${pDmg}${victim.kind === 'creature' ? `（折损 ${pKills} 兵）` : ''}${victim.status === 'alive' ? `，并令 ${victim.name} 每回合持续流失 ${victim.statusEffects.poisonPower} 生命！` : `，直接毒杀 ${victim.name}！`}`,
+          `☠ ${striker.name} 触发「剧毒喷射」，瞬发毒伤 ${pDmg}${victim.kind === 'creature' ? `（折损 ${pKills} 兵）` : ''}${victim.status === 'alive' ? `，并令 ${victim.name} 每回合按当前魔抗承受持续毒伤！` : `，直接毒杀 ${victim.name}！`}`,
         );
       }
     }
@@ -703,7 +702,7 @@ function executeAttackCommand(
 
   performAttackResolution(state, unit, target, preview, catalog, events);
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit, events);
+  consumeActiveUnitTurn(state, unit, events, command.type);
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }
@@ -732,10 +731,6 @@ function executeSpellCardCommand(
   if ((unit.spellCardCharge ?? 0) < card.chargeCost) {
     return { ok: false, error: `符卡充能不足 (${unit.spellCardCharge ?? 0}/${card.chargeCost}%)`, events: [] };
   }
-  if (unit.statusEffects?.sanctuary) {
-    unit.statusEffects.sanctuary = false;
-  }
-
   const casterStats = computeUnitStats(unit, state, catalog);
   const castHook: SpellPowerHookContext = {
     state,
@@ -765,7 +760,7 @@ function executeSpellCardCommand(
     );
     const lineKeySet = new Set(lineHexes.map(hexKey));
     for (const candidate of Object.values(state.units)) {
-      if (candidate.status !== 'alive' || candidate.side === unit.side) continue;
+      if (candidate.status !== 'alive' || candidate.side === unit.side || candidate.statusEffects.sanctuary) continue;
       const hitAny = getUnitOccupiedHexes(candidate).some((h) => lineKeySet.has(hexKey(h)));
       if (!hitAny) continue;
 
@@ -878,7 +873,7 @@ function executeSpellCardCommand(
   });
 
   state.hasCombatStarted = true;
-  consumeActiveUnitTurn(state, unit, events);
+  consumeActiveUnitTurn(state, unit, events, command.type);
   advanceTurn(state, catalog, events);
   return { ok: true, events };
 }

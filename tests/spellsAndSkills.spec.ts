@@ -374,6 +374,30 @@ describe('英雄固有特质、双修进阶职业、组合神器套装、药水�
 });
 
 describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
+  it.each([
+    ['tanuki_illusionist', 'order_magic_fist', 92, 'order_ice_bolt', 126],
+    ['lunar_genie', 'order_ice_bolt', 195, 'order_magic_fist', 118],
+  ] as const)('%s 的专长仅提升对应直伤法术', (defId, signature, boosted, other, normal) => {
+    const map = buildShrineNightBattleMap();
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [{ kind: 'creature', defId, count: 10, col: 5, row: 8 }],
+      rightSlots: [{ kind: 'creature', defId: 'kedama', count: 100, col: 6, row: 8 }],
+      controllers: { left: 'human', right: 'human' }, seed: 614,
+    }, TOUHOU_CATALOG);
+    const caster = Object.values(state.units).find((u) => u.side === 'left')!;
+    const target = Object.values(state.units).find((u) => u.side === 'right')!;
+    target.baseStats.magicResistance = 0;
+    target.baseStats.grazeChance = 0;
+    function cast(spellId: string, ensureKnown = false) {
+      const result = castSpellAsUnit(state, caster, { spellId, targetUnitId: target.id }, { ensureKnown });
+      expect(result.ok, result.error).toBe(true);
+      return result.events.find((e) => e.type === 'SPELL_CAST')?.damageMap?.[target.id]?.damage;
+    }
+    expect(cast(signature)).toBe(boosted);
+    expect(cast(other, true)).toBe(normal);
+  });
+
   it('应完整注册全部 143 个五系法术（32生命+27秩序+25死亡+28混沌+31自然，138战斗+5大地图），灵梦默认正统生命派系', () => {
     expect(ALL_H4_SPELL_IDS).toHaveLength(143);
     expect(new Set(ALL_H4_SPELL_IDS).size).toBe(143);
@@ -465,7 +489,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(castAsReimu({ spellId: 'life_guardian_angel', targetUnitId: kedama.id }).ok).toBe(true);
     expect(kedama.statusEffects.guardianAngelLives).toBe(1);
 
-    // 4b. 八百万神降（Divine Intervention）：还原原版 H4 规则——全军残血首兵/英雄回满 + 清祓全部负面与毒疫，绝不复活已阵亡兵力！
+    // 4b. 八百万神降（Divine Intervention）：英雄回复最大生命值的七成，首兵回满、按阶补兵并净化负面状态。
     const reimuMaxHp = computeUnitStats(reimu, state, TOUHOU_CATALOG).maxHp;
     const bladeMaxHp = computeUnitStats(blade, state, TOUHOU_CATALOG).maxHp;
     reimu.currentHp = 20;
@@ -473,10 +497,12 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     blade.currentHp = 5;
     blade.statusEffects.poisonPower = 30;
     blade.statusEffects.curse = true;
-    expect(castAsReimu({ spellId: 'life_divine_intervention' }).ok).toBe(true);
-    expect(reimu.currentHp).toBe(reimuMaxHp);
+    const divine = castAsReimu({ spellId: 'life_divine_intervention' });
+    expect(divine.ok).toBe(true);
+    // 本次施法恰可推进下一轮，英雄的自然回复与神降即时治疗分别结算。
+    expect(divine.events.find((e) => e.type === 'SPELL_CAST')?.healMap?.[reimu.id]).toBe(Math.min(reimuMaxHp - 20, Math.round(reimuMaxHp * 0.7)));
     expect(blade.currentHp).toBe(bladeMaxHp);
-    expect(blade.count).toBe(7); // 严禁白嫖复活阵亡兵力！
+    expect(blade.count).toBe(10); // 三阶退魔剑士复活三名。
     expect(blade.statusEffects.poisonPower ?? 0).toBe(0);
     expect(blade.statusEffects.curse).toBe(false);
     const prevLives = kedama.statusEffects.guardianAngelLives!;
@@ -634,7 +660,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(dispRes.ok, dispRes.error).toBe(true);
     expect(dragTarget.abilities.magicImmune).toBe(false);
 
-    // 11. 流沙陷阱（Quicksand）成功在战场铺设多格流沙
+    // 11. 单格落点也可作为一格泥沼笔画。
     const qsRes = castAsReimu({ spellId: 'nature_quicksand', targetHex: offsetToAxial(9, 12) });
     expect(qsRes.ok).toBe(true);
     expect(state.battleSpellFlags.quicksandHexKeys.length).toBeGreaterThan(0);

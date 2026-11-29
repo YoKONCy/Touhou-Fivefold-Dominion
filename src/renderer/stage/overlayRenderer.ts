@@ -336,6 +336,7 @@ export function computeHoverOverlaySignature(staticSig: string, hints: StageOver
     hints.meleeTargetHex ? hexKey(hints.meleeTargetHex) : '',
     hints.movePathPreview ? hints.movePathPreview.length : 0,
     hints.aoeRadius,
+    hints.quicksandPath?.map(hexKey).join(';'),
     hints.areaRangedPreview
       ? `${hexKey(hints.areaRangedPreview.centerHex)}:${hints.areaRangedPreview.radius}:${hints.areaRangedPreview.valid ? 1 : 0}`
       : '',
@@ -499,6 +500,8 @@ export function renderHoverOverlay(
         drawHexOn(g, state, h, 0xff3855, 0.12, 0xff6b81, 0.42, 1.0);
       }
     }
+  } else if (hints.quicksandPath?.length) {
+    for (const h of hints.quicksandPath) drawHexOn(g, state, h, 0xd4a44a, 0.48, 0xffdf85, 0.95, 1.5);
   } else if (hints.targetingMode === 'spell_aoe' && activeUnit) {
     if (hints.hoveredHex) {
       const casterHexes = getUnitOccupiedHexes(activeUnit);

@@ -7,7 +7,7 @@ import type { SpellCopyEntry } from './types';
 export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   death_corpse_lantern: {
     summary: '引燃可招魂的尸骸，放出冥蝶。',
-    effect: '耗尽一具尸骸的剩余生命池，对其占地周围 1 格内的每支敌军造成死亡魔法伤害。基础伤害等于消耗的残骸生命，受施法威力上限限制。',
+    effect: '耗尽一具尸骸的剩余生命池，对其占地周围 2 格内的每支敌军造成死亡魔法伤害。基础伤害等于消耗的残骸生命，受施法威力上限限制。',
   },
   death_farewell: {
     summary: '为一支友军兵队敲响丧钟。',
@@ -27,7 +27,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_poison: {
     summary: '萃取自无名之丘的铃兰剧毒。',
-    effect: '立即对一名活体敌军造成毒伤，并在每回合持续扣血直至治愈。',
+    effect: '立即对一名活体敌军造成毒伤，每回合按目标当前魔抗结算持续毒伤，直至治愈。',
     flavor: '“无名之丘的花香很淡，察觉时往往已经太迟。”',
   },
   death_raise_skeletons: {
@@ -44,7 +44,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_life_drain: {
     summary: '汲取生机的西行妖冥樱。',
-    effect: '对场上所有活体敌军造成幽冥伤害，并将总伤害的 50% 转化为施法者生命。',
+    effect: '对全场活体敌军造成伤害，满血时造成基础伤害，施法时生命越低，附加伤害越高，线性增长至 10% 血量时的 50% 上限。将敌军实际损失生命的 50% 转化为自身治疗。',
     flavor: '“若西行妖再度满开，今夜的樱色便会更深一分。”',
   },
   death_mire: {
@@ -81,7 +81,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_plague: {
     summary: '漫延自黄泉比良坂的致命瘴疫。',
-    effect: '敌我不分，令全战场所有活体单位陷入瘴疫，每回合持续损失生命。',
+    effect: '敌我不分，令全战场所有活体单位陷入瘴疫，每回合按各自当前魔抗结算持续疫伤。',
     flavor: '“黄泉的风从不挑拣吹向谁的衣袖。”',
   },
   death_raise_ghost: {

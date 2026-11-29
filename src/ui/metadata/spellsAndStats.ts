@@ -169,6 +169,11 @@ export function buildSpellTooltipPayload(
   }
 
   const lines = [copy.effect];
+  if (opts.caster?.kind === 'creature') {
+    const creature = (opts.catalog ?? TOUHOU_CATALOG).creatures[opts.caster.defId];
+    const bonus = creature?.specificSpellBonusPct?.[spell.id];
+    if (bonus) lines.push(`${creature.name}施放此术的威力 +${Math.round(bonus * 100)}%。`);
+  }
   if (hasHighlandRangeBoost) {
     lines.push(`站台高地增益：有效施法距离 +50%（${spell.range} → ${effRange} 格）。`);
   }

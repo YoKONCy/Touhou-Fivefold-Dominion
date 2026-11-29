@@ -13,12 +13,15 @@ import { resolveActiveHeroClass } from '../h4Skills';
 import { hexEquals, hexKey, hexRay } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
+import { getPoisonTickDamage } from '../combat/damage';
+import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
   canPlaceFootprintAt,
   cleanseNegativeEffects,
   cleansePositiveEffects,
   computeAndApplySpellDamage,
+  getBanishMultiplier,
   grantTempAbility,
   isTargetResistingHostileSpell,
   reviveAndHealUnit,
@@ -74,7 +77,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     touchStatusFlag(tUnit, 'farewell');
     ctx.noteText = '丧钟已鸣';
   } else if (eff === 'yesterday_anchor') {
-    tUnit.statusEffects.yesterdayAnchor = { pos: { ...tUnit.pos }, castCommand: state.commandSeq };
+    tUnit.statusEffects.yesterdayAnchor = { pos: { ...tUnit.pos } };
     touchStatusFlag(tUnit, 'yesterdayAnchor');
     ctx.noteText = '坐标已记录';
   } else if (eff === 'bless') {
@@ -136,10 +139,10 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     ctx.noteText = '贤者折光50%!';
     state.actionLog.push(`🪞 ${unit.name} 为 ${tUnit.name} 展开「贤者折光」，将反射敌方单体攻击法术！`);
   } else if (eff === 'song_of_peace') {
-    tUnit.statusEffects.songOfPeaceRounds = 2 + mindDurationBonus;
+    tUnit.statusEffects.songOfPeaceRounds = 1;
     touchStatusFlag(tUnit, 'songOfPeaceRounds');
     ctx.noteText = '镇魂神乐!';
-    state.actionLog.push(`🎵 ${unit.name} 对 ${tUnit.name} 奏响「镇魂神乐」，${2 + mindDurationBonus} 回合内无法攻击或施法！`);
+    state.actionLog.push(`🎵 ${unit.name} 对 ${tUnit.name} 奏响「镇魂神乐」，1 回合内无法攻击或施法！`);
   } else if (eff === 'regeneration') {
     const reg = Math.round(calcPower(spell.healBase ?? 20, 0.5));
     tUnit.statusEffects.regenPerRound = reg;
@@ -162,7 +165,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     tUnit.statusEffects.sanctuary = true;
     touchStatusFlag(tUnit, 'sanctuary');
     ctx.noteText = '常世净域!';
-    state.actionLog.push(`✨ ${unit.name} 为 ${tUnit.name} 张开「常世净域」，行动前绝对免受攻击与法术！`);
+    state.actionLog.push(`✨ ${unit.name} 为 ${tUnit.name} 张开「常世净域」，主动攻击前免受攻击与法术！`);
   } else if (eff === 'blur') {
     tUnit.statusEffects.blur = true;
     touchStatusFlag(tUnit, 'blur');
@@ -316,10 +319,11 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     tUnit.statusEffects.poisonPower = Math.max(tUnit.statusEffects.poisonPower ?? 0, pDmg);
     touchStatusFlag(tUnit, 'poisonPower');
     ctx.damageMap[tUnit.id] = computeAndApplySpellDamage(state, unit, tUnit, spell, pDmg, catalog, events, deps, 0);
-    ctx.noteText = `铃兰毒 ${pDmg}/回!`;
-    state.actionLog.push(`☠ ${unit.name} 对 ${tUnit.name} 施放「铃兰剧毒」，每回合持续毒伤 ${pDmg}！`);
+    const tick = getPoisonTickDamage(tUnit.statusEffects.poisonPower, tStats.magicResistance);
+    ctx.noteText = `铃兰毒 ${tick}/回!`;
+    state.actionLog.push(`☠ ${unit.name} 对 ${tUnit.name} 施放「铃兰剧毒」，按目标当前魔抗每轮造成 ${tick} 点毒伤！`);
   } else if (eff === 'banish') {
-    const mult = tUnit.isSummoned || tUnit.isIllusion ? 3.2 : 0.35;
+    const mult = getBanishMultiplier(tUnit);
     const raw = calcPower(spell.damageBase ?? 75, 0.9) * mult;
     ctx.damageMap[tUnit.id] = computeAndApplySpellDamage(state, unit, tUnit, spell, raw, catalog, events, deps, 0.2);
     state.actionLog.push(`✦ ${unit.name} 对 ${tUnit.name} 施放「放逐虚境」，造成 ${ctx.damageMap[tUnit.id].damage} 点放逐打击！`);
@@ -453,12 +457,14 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     if (spell.damageBase) {
       const spWeight = spell.level >= 4 ? 0.8 : spell.level === 3 ? 0.6 : 0.5;
       const raw = calcPower(spell.damageBase, spWeight);
+      const splash = findRearSplash(state, ctx.castOrigin, spell, tUnit, catalog);
       ctx.damageMap[tUnit.id] = computeAndApplySpellDamage(state, unit, tUnit, spell, raw, catalog, events, deps, 0.7);
       triggerMagicMirror(raw);
       const lossText = tUnit.kind === 'creature' ? `（折损 ${ctx.damageMap[tUnit.id].kills} 兵）` : '';
       state.actionLog.push(
         `${unit.name} 施放「${spell.name}」，对 ${tUnit.name} 造成 ${ctx.damageMap[tUnit.id].damage} 伤害${lossText}${ctx.damageMap[tUnit.id].grazed ? '(擦弹!)' : ''}！`,
       );
+      applyRearSplash(ctx, splash, raw, 0.7);
     }
   }
 

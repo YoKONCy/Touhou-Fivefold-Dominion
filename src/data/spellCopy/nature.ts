@@ -49,7 +49,7 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   nature_quicksand: {
     summary: '隐伏于战场地面之下的流沙泥沼。',
-    effect: '在目标区域铺设流沙陷阱，陆行单位踏入后立即耗尽本回合剩余移动力。',
+    effect: '按住并拖动，在射程内绘制一条连续泥沼，松开施放。基础 2 格，英雄每 3 点法强或兵队每 3 名现员增加 1 格。陆行单位踏入即停步，在泥中可继续移动，完全离开后再次进入才会停步。',
   },
   nature_snake_strike: {
     summary: '如守矢白蛇出击般迅猛的先手加护。',

@@ -437,7 +437,7 @@ export const SECONDARY_SKILL_META: Record<SecondarySkillId, SecondarySkillMeta> 
     short: '魅惑',
     h4Name: 'Charm',
     desc: '大地图每日自发吸引游离中立族群效忠；战斗沙盒中强化心智迷魂控制术式。',
-    combatEffect: '催眠、致盲、狂暴、迷乱与镇魂神乐等心智控制法术威力 +12%/阶，3 阶起持续 +1 回合。',
+    combatEffect: '催眠、致盲、狂暴、迷乱与镇魂神乐等心智控制法术威力 +12%/阶，3 阶起持续 +1 回合，镇魂神乐固定持续 1 回合。',
     isAdventureFlavored: true,
   },
 

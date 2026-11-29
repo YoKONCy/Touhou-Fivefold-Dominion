@@ -26,6 +26,14 @@ export interface SpellPowerHookContext {
   notes: string[];
 }
 
+export function getSpellCastTraitContext(state: BattleState, caster: BattleUnit): SpellPowerHookContext {
+  const context: SpellPowerHookContext = { state, caster, isSpellCard: false, damageMultiplier: 1, notes: [] };
+  for (const traitId of caster.innateTraitIds ?? []) {
+    HERO_TRAIT_REGISTRY[traitId]?.onBeforeCast?.(context);
+  }
+  return context;
+}
+
 export interface KillHookContext {
   state: BattleState;
   killer: BattleUnit;

@@ -45,9 +45,12 @@ import {
   minHexSetDistance,
   type HexCoord,
 } from '@core/hex';
+import { getPoisonTickDamage } from '@core/combat/damage';
 import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
-import { previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionRecovery, getLifeDrainMultiplier } from '@core/spells/helpers';
+import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
+import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { canReachDirectSpellTarget, canUseRiftMirror, getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import type { BattlefieldIntel, UnitThreatProfile } from './threatMap';
 import { deterministicScoreJitter, type ScoredAiCommand } from './types';
@@ -97,6 +100,11 @@ function estimateNetSpellDamage(
   // 估算擦弹折减期望（擦弹按约 40% 减伤）
   dmg *= 1 - Math.min(0.45, targetProfile.stats.grazeChance * 0.35);
   return Math.max(0, Math.round(dmg));
+}
+
+/** 同类毒素只保留较强者，估算补施后每轮新增的伤害。 */
+function estimateExtraPoisonTick(power: number, existingPower: number | undefined, resistance: number): number {
+  return Math.max(0, getPoisonTickDamage(Math.round(power), resistance) - getPoisonTickDamage(existingPower ?? 0, resistance));
 }
 
 /** 将对单个敌方目标的净伤害转换为统一战术得分（含脆皮威胁权重、斩杀奖励、符卡收取与防打醒惩罚） */
@@ -154,6 +162,7 @@ function calcEstimatedPower(
 ): number {
   return computeDualTrackSpellPower({
     caster: unit,
+    spellId: spell.id,
     baseValue,
     heroSpWeight,
     casterSpellPower,
@@ -408,7 +417,7 @@ export function evaluateBestSpellAction(
       const aoeRes = evaluateHexAoeSpell(state, unit, spell, eff, effRange, intel, catalog);
       if (aoeRes) {
         consider(
-          { type: 'CAST_SPELL', unitId: unit.id, spellId: spell.id, targetHex: aoeRes.center },
+          { type: 'CAST_SPELL', unitId: unit.id, spellId: spell.id, targetHex: aoeRes.center, targetPath: aoeRes.path },
           aoeRes.score,
           manaCost,
           `spell_aoe:${spell.id}:${hexKey(aoeRes.center)}`,
@@ -532,14 +541,15 @@ export function evaluateBestSpellAction(
 
     for (const target of candidates) {
       if (!validateSpellUnitTarget(spell, unit, target, state, catalog, false).ok) continue;
-      if (getDirectSpellOrigin(state, unit, spell, target) === unit) {
+      const origin = getDirectSpellOrigin(state, unit, spell, target);
+      if (origin === unit) {
         if (effRange > 0 && getUnitMinDistance(unit, target) > effRange) continue;
         if (!spell.ignoreLos && !canSeeTargetUnit(target)) continue;
       }
 
       const tp = intel.getProfile(target.id);
       if (!tp) continue;
-      const score = evaluateSingleUnitSpell(state, unit, target, tp, spell, eff, intel, catalog);
+      const score = evaluateSingleUnitSpell(state, unit, origin, target, tp, spell, eff, intel, catalog);
       if (score > 0) {
         consider(
           { type: 'CAST_SPELL', unitId: unit.id, spellId: spell.id, targetUnitId: target.id },
@@ -628,14 +638,13 @@ function evaluateSelfOrMassSpell(
 
   if (eff === 'divine_intervention') {
     let restoreValue = 0;
-    for (const a of allies) {
-      if (a.abilities.magicImmune || isImmuneToLivingHeal(a)) continue;
+    for (const a of Object.values(state.units)) {
+      if (a.side !== unit.side || !canReceiveDivineIntervention(state, a, catalog)) continue;
       const ap = intel.getProfile(a.id);
-      if (!ap) continue;
-      // 仅治疗当前受伤首兵/英雄至满血（不复活已阵亡兵力）并清祓全部负面与毒疫
-      const missing = Math.max(0, ap.stats.maxHp - a.currentHp);
+      const maxHp = ap?.stats.maxHp ?? computeUnitStats(a, state, catalog).maxHp;
+      const { healing, count } = getDivineInterventionRecovery(state, a, maxHp, catalog);
       const heroBoost = a.kind === 'hero' ? 1.35 : 0.95;
-      restoreValue += missing * ap.valuePerHp * heroBoost + ap.negativeDebuffScore * 0.95;
+      restoreValue += (healing + count * maxHp) * (ap?.valuePerHp ?? 1) * heroBoost + (ap?.negativeDebuffScore ?? 0) * 0.95;
     }
     return restoreValue >= 130 ? restoreValue * 1.1 * personality.healCleanseBias : 0;
   }
@@ -813,13 +822,15 @@ function evaluateSelfOrMassSpell(
   if (eff === 'life_drain') {
     let val = 0;
     let totalDmg = 0;
+    const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 20, 0.45, sp, catalog) *
+      getLifeDrainMultiplier(unit.currentHp, intel.activeProfile.stats.maxHp);
     for (const e of enemies) {
       if (isImmuneToLivingEffects(e)) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
-      const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 20, 0.45, sp, catalog);
       const net = estimateNetSpellDamage(e, ep, spell, raw);
-      totalDmg += net;
+      const shield = (e.statusEffects.tempShieldHp ?? 0) + (e.statusEffects.bloodSacrificeShieldHp ?? 0);
+      totalDmg += Math.min(ep.totalHp, Math.max(0, net - shield));
       val += scoreDamageOnEnemy(state, ep, net, intel);
     }
     const selfMissing = Math.max(0, intel.activeProfile.stats.maxHp - unit.currentHp);
@@ -833,18 +844,19 @@ function evaluateSelfOrMassSpell(
     const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 14, 0.4, sp, catalog);
     for (const e of enemies) {
       if (e.abilities.magicImmune || isImmuneToLivingEffects(e) || e.statusEffects?.sanctuary) continue;
-      if ((e.statusEffects?.plaguePower ?? 0) >= raw * 0.85) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
       const net = estimateNetSpellDamage(e, ep, spell, raw);
-      enemyVal += scoreDamageOnEnemy(state, ep, Math.round(net * 2.4), intel);
+      const extraTick = estimateExtraPoisonTick(raw, e.statusEffects.plaguePower, ep.stats.magicResistance);
+      enemyVal += scoreDamageOnEnemy(state, ep, net + Math.round(1.4 * extraTick), intel);
     }
     for (const a of allies) {
       if (a.abilities.magicImmune || isImmuneToLivingEffects(a) || a.statusEffects?.sanctuary) continue;
       const ap = intel.getProfile(a.id);
       if (!ap) continue;
       const net = estimateNetSpellDamage(a, ap, spell, raw);
-      allyPenalty += net * 2.4 * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 1.0);
+      const extraTick = estimateExtraPoisonTick(raw, a.statusEffects.plaguePower, ap.stats.magicResistance);
+      allyPenalty += (net + 1.4 * extraTick) * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 1.0);
     }
     const diff = enemyVal - allyPenalty * 1.15;
     return diff > 60 ? diff * personality.debuffNecroBias : 0;
@@ -991,7 +1003,7 @@ function evaluateHexAoeSpell(
   effRange: number,
   intel: BattlefieldIntel,
   catalog: CombatContentCatalog,
-): { center: HexCoord; score: number } | null {
+): { center: HexCoord; score: number; path?: HexCoord[] } | null {
   const { enemies, profile, personality } = intel;
   const radius = spell.aoeRadius ?? 1;
   const sp = intel.activeProfile.stats.spellPower;
@@ -1014,31 +1026,44 @@ function evaluateHexAoeSpell(
   let bestScore = 0;
 
   if (eff === 'quicksand') {
-    const existing = new Set(state.battleSpellFlags?.quicksandHexKeys ?? []);
-    const groundEnemies = enemies.filter(
-      (e) => !e.abilities.flying && !e.abilities.teleport && !e.abilities.globalTeleport && !intel.getProfile(e.id)?.isHardCCed,
-    );
-    if (groundEnemies.length === 0) return null;
-    for (const center of candidateMap.values()) {
-      if (effRange > 0 && hexDistance(unit.pos, center) > effRange) continue;
-      if (!spell.ignoreLos && !checkSpellLineOfSight(state, unit, [center]).canCast) continue;
-      const area = getHexRange(center, radius).filter(
-        (h) => state.tiles[hexKey(h)] && !state.tiles[hexKey(h)].blocksGround && !existing.has(hexKey(h)),
-      );
-      if (area.length < 3) continue;
-      let score = 0;
-      for (const ge of groundEnemies) {
-        const d = minHexSetDistance(getUnitOccupiedHexes(ge), area);
-        if (d >= 1 && d <= 2) {
-          score += (intel.getProfile(ge.id)?.expectedDps ?? 25) * 0.42;
+    const existing = new Set(state.battleSpellFlags.quicksandHexKeys);
+    const groundEnemies = enemies.filter((e) => !e.abilities.flying && !e.abilities.teleport &&
+      !e.abilities.globalTeleport && !e.statusEffects.terrainWalk && !intel.getProfile(e.id)?.isHardCCed);
+    const scores = new Map<string, { pos: HexCoord; score: number }>();
+    for (const e of groundEnemies) {
+      const footprint = getUnitOccupiedHexes(e);
+      const nearby = new Set<string>();
+      for (const hex of footprint) {
+        for (const pos of getHexRange(hex, 2)) {
+          const key = hexKey(pos);
+          if (nearby.has(key) || existing.has(key) || !canDrawQuicksand(state, unit, pos, effRange)) continue;
+          nearby.add(key);
+          const distance = minHexSetDistance(footprint, [pos]);
+          if (!distance) continue;
+          const weight = (intel.getProfile(e.id)?.expectedDps ?? 25) / distance;
+          scores.set(key, { pos, score: (scores.get(key)?.score ?? 0) + weight });
         }
       }
-      if (score > bestScore) {
-        bestScore = score;
-        bestCenter = center;
-      }
     }
-    return bestCenter && bestScore >= 65 ? { center: bestCenter, score: bestScore * personality.controlIllusionBias } : null;
+    const limit = getQuicksandLimit(state, unit, catalog);
+    let bestPath: HexCoord[] = [];
+    for (const start of scores.values()) {
+      const path = [start.pos];
+      const used = new Set([hexKey(start.pos)]);
+      let score = start.score;
+      while (path.length < limit) {
+        const next = getHexNeighbors(path[path.length - 1]).map((h) => scores.get(hexKey(h)))
+          .filter((cell): cell is { pos: HexCoord; score: number } => cell !== undefined && !used.has(hexKey(cell.pos)))
+          .sort((a, b) => b.score - a.score)[0];
+        if (!next) break;
+        path.push(next.pos);
+        used.add(hexKey(next.pos));
+        score += next.score;
+      }
+      if (score > bestScore) { bestScore = score; bestPath = path; }
+    }
+    const value = bestScore * 0.42 / Math.sqrt(Math.max(1, bestPath.length));
+    return value >= 65 ? { center: bestPath[0], path: bestPath, score: value * personality.controlIllusionBias } : null;
   }
 
   const rawPower =
@@ -1075,6 +1100,13 @@ function evaluateHexAoeSpell(
       }
     }
 
+    const splash = affectedCount > 0 && findRearSplash(state, unit, spell, center, catalog);
+    const splashProfile = splash && intel.getProfile(splash.target.id);
+    if (splash && splashProfile) {
+      const net = estimateNetSpellDamage(splash.target, splashProfile, spell, rawPower * splash.factor);
+      totalScore += scoreDamageOnEnemy(state, splashProfile, net, intel);
+      if (net > 0) affectedCount++;
+    }
     if (affectedCount >= 2) {
       totalScore += affectedCount * 24;
     }
@@ -1204,7 +1236,7 @@ function evaluateNecromancySpell(
 
     if (eff === 'corpse_lantern') {
       const cap = calcEstimatedPower(unit, spell, spell.damageBase!, 1, sp, catalog);
-      const plan = previewCorpseLantern(state, unit, cand, cap, catalog);
+      const plan = previewCorpseLantern(state, unit, cand, spell.aoeRadius!, cap, catalog);
       for (const enemy of plan.targets) {
         const profile = intel.getProfile(enemy.id)!;
         score += scoreDamageOnEnemy(state, profile, estimateNetSpellDamage(enemy, profile, spell, plan.damage), intel);
@@ -1295,7 +1327,7 @@ function evaluateIllusionAction(
     if (effRange > 0 && getUnitMinDistance(unit, cand) > effRange) continue;
     if (!spell.ignoreLos && !checkSpellLineOfSight(state, unit, getUnitOccupiedHexes(cand), cand).canCast) continue;
 
-    const evalRes = evaluateIllusionSpell(spell, unit, cand, state, catalog, 1);
+    const evalRes = evaluateIllusionSpell(spell, unit, cand, state, catalog);
     if (!evalRes.ok) continue;
 
     const cDef = catalog.creatures[cand.defId];
@@ -1460,6 +1492,7 @@ function evaluateAllyToAllySpell(
 function evaluateSingleUnitSpell(
   state: BattleState,
   unit: BattleUnit,
+  origin: BattleUnit,
   target: BattleUnit,
   tp: UnitThreatProfile,
   spell: SpellDef,
@@ -1546,15 +1579,15 @@ function evaluateSingleUnitSpell(
     }
     if (eff === 'poison') {
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 15, 0.4, sp, catalog);
-      if ((target.statusEffects?.poisonPower ?? 0) >= raw * 0.85) return 0;
       const net = estimateNetSpellDamage(target, tp, spell, raw);
-      return scoreDamageOnEnemy(state, tp, Math.round(net * 2.5), intel) * personality.debuffNecroBias;
+      const extraTick = estimateExtraPoisonTick(raw, target.statusEffects.poisonPower, tp.stats.magicResistance);
+      return scoreDamageOnEnemy(state, tp, net + Math.round(1.5 * extraTick), intel) * personality.debuffNecroBias;
     }
     if (eff === 'banish') {
-      const isTargetSummon = Boolean(target.isSummoned || target.isIllusion);
-      const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 75, 0.9, sp, catalog) * (isTargetSummon ? 3.2 : 0.35);
+      const multiplier = getBanishMultiplier(target);
+      const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 75, 0.9, sp, catalog) * multiplier;
       const net = estimateNetSpellDamage(target, tp, spell, raw);
-      return scoreDamageOnEnemy(state, tp, net, intel) * (isTargetSummon ? 1.25 : 0.6) * personality.controlIllusionBias;
+      return scoreDamageOnEnemy(state, tp, net, intel) * (multiplier > 1 ? 1.25 : 0.6) * personality.controlIllusionBias;
     }
     if (eff === 'holy_word') {
       const mult = isUndeadUnit(target) || target.alignment === 'death' || target.abilities.darkNature ? 1.25 : target.alignment === 'chaos' ? 0.85 : 0.5;
@@ -1629,7 +1662,14 @@ function evaluateSingleUnitSpell(
       const spW = spell.level >= 4 ? 0.8 : spell.level === 3 ? 0.6 : 0.5;
       const raw = calcEstimatedPower(unit, spell, spell.damageBase, spW, sp, catalog);
       const net = estimateNetSpellDamage(target, tp, spell, raw);
-      score += Math.max(0, scoreDamageOnEnemy(state, tp, net, intel) - mirrorRiskPenalty(raw)) * personality.nukeBias;
+      let damageScore = scoreDamageOnEnemy(state, tp, net, intel);
+      const splash = findRearSplash(state, origin, spell, target, catalog);
+      const splashProfile = splash && intel.getProfile(splash.target.id);
+      if (splash && splashProfile) {
+        const splashDamage = estimateNetSpellDamage(splash.target, splashProfile, spell, raw * splash.factor);
+        damageScore += scoreDamageOnEnemy(state, splashProfile, splashDamage, intel);
+      }
+      score += Math.max(0, damageScore - mirrorRiskPenalty(raw)) * personality.nukeBias;
     }
     if (spell.debuffModifiers?.length && !hasSpellModifier(target, spell.id) && !tp.isHardCCed) {
       score += scoreModifierListOnEnemy(spell.debuffModifiers, tp) * personality.debuffNecroBias;

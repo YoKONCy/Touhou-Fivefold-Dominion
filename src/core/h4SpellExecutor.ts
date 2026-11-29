@@ -114,12 +114,6 @@ export function executeH4CastSpell(
     return { ok: false, error: `灵力不足（需要 ${effectiveCost} MP）`, events: [] };
   }
 
-  // 施法行动解除自身圣域庇护
-  const wasProtected = unit.statusEffects.sanctuary;
-  if (wasProtected) {
-    unit.statusEffects.sanctuary = false;
-  }
-
   const { casterStats, castHook, eff, schoolMult, spellCategory, calcPower } =
     createSpellCastPowerContext(state, unit, spell, catalog);
   const lifeDurationBonus =
@@ -148,14 +142,14 @@ export function executeH4CastSpell(
   const isTargetBlockedByLiving = (t: BattleUnit) => Boolean(spell.livingOnly && isImmuneToLivingEffects(t));
   const isTargetBlockedByMind = (t: BattleUnit) => Boolean(isMindSpell && isImmuneToMindSpells(t));
   const effectiveRange = getEffectiveSpellRange(state, unit, spell);
-  let castOrigin = unit;
 
   const requireSingleUnit = (allowDead = false): BattleUnit | string => {
     const tUnit = command.targetUnitId ? state.units[command.targetUnitId] : undefined;
     if (!tUnit) return '请选择有效目标单位';
     const check = validateSpellUnitTarget(spell, unit, tUnit, state, catalog, allowDead);
     if (!check.ok) return check.reason;
-    castOrigin = getDirectSpellOrigin(state, unit, spell, tUnit);
+    const castOrigin = getDirectSpellOrigin(state, unit, spell, tUnit);
+    ctx.castOrigin = castOrigin;
     const range = castOrigin === unit ? effectiveRange : getEffectiveSpellRange(state, castOrigin, spell);
     if (range > 0 && deps.getUnitMinDistance(castOrigin, tUnit) > range) {
       return '目标超出施法距离';
@@ -181,6 +175,7 @@ export function executeH4CastSpell(
     lifeDurationBonus,
     mindDurationBonus,
     effectiveRange,
+    castOrigin: unit,
     calcPower,
     touchStatusFlag,
     pushSpellModifier,
@@ -221,10 +216,8 @@ export function executeH4CastSpell(
     abortResult = executeSingleUnitSpell(ctx);
   }
 
-  if (abortResult) {
-    if (wasProtected) unit.statusEffects.sanctuary = true;
-    return abortResult;
-  }
+  if (abortResult) return abortResult;
+  const { castOrigin } = ctx;
   if (castOrigin !== unit && state.battleSpellFlags.riftMirrors) {
     delete state.battleSpellFlags.riftMirrors[unit.side];
     state.actionLog.push(`「${spell.name}」经隙间折镜射出，镜面破碎。`);
@@ -275,6 +268,7 @@ export function executeH4CastSpell(
 
   events.push({
     type: 'SPELL_CAST',
+    bounceTargetId: ctx.bounceTargetId,
     originHex: castOrigin !== unit ? castOrigin.pos : undefined,
     casterId: unit.id,
     spellId: spell.id,
@@ -290,7 +284,7 @@ export function executeH4CastSpell(
     noteText: ctx.noteText,
   });
 
-  deps.consumeActiveUnitTurn(state, unit, events);
+  deps.consumeActiveUnitTurn(state, unit, events, command.type);
   deps.advanceTurn(state, catalog, events);
   return { ok: true, events };
 }

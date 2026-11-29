@@ -6,6 +6,8 @@ import { isImmuneToLivingHeal, isUndeadUnit } from '../creatureTypes';
 import { getHexRange, hexDistance, hexKey } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
+import { getQuicksandLimit, validateQuicksandPath } from './quicksand';
+import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import { untieBells } from './bellBond';
 import {
   canPlaceFootprintAt,
@@ -128,6 +130,18 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
     isTargetBlockedByLiving,
     isTargetBlockedByMind,
   } = ctx;
+  if (eff === 'quicksand') {
+    const path = command.targetPath ?? (command.targetHex ? [command.targetHex] : []);
+    const error = validateQuicksandPath(state, unit, path, effectiveRange, getQuicksandLimit(state, unit, catalog));
+    if (error) return { ok: false, error, events: [] };
+    const mud = new Set(state.battleSpellFlags.quicksandHexKeys);
+    for (const pos of path) mud.add(hexKey(pos));
+    state.battleSpellFlags.quicksandHexKeys = [...mud];
+    ctx.targetHex = path[0];
+    ctx.noteText = `泥沼路径（${path.length}格）`;
+    state.actionLog.push(`${unit.name}施放「泥沼陷地」，沿连续 ${path.length} 格布下流沙。`);
+    return null;
+  }
   const center = command.targetHex;
   if (!center || !state.tiles[hexKey(center)]) {
     return { ok: false, error: '请选择有效目标区域', events: [] };
@@ -140,28 +154,13 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   }
   ctx.targetHex = center;
 
-  if (eff === 'quicksand') {
-    const hexes = getHexRange(center, spell.aoeRadius ?? 1);
-    let added = 0;
-    for (const h of hexes) {
-      const k = hexKey(h);
-      const tile = state.tiles[k];
-      if (!tile || tile.blocksGround) continue;
-      if (!state.battleSpellFlags.quicksandHexKeys.includes(k)) {
-        state.battleSpellFlags.quicksandHexKeys.push(k);
-        added++;
-      }
-    }
-    ctx.noteText = `泥沼区 (${added}格)!`;
-    state.actionLog.push(`🏜 ${unit.name} 施放「泥沼陷地」，将目标区域化为吞噬脚步的流沙泥潭！`);
-    return null;
-  }
-
   const radius = spell.aoeRadius ?? 1;
   const areaHexes = getHexRange(center, radius).filter((h) =>
     eff === 'fire_ring' ? hexDistance(center, h) === 1 : true,
   );
   const areaKeys = new Set(areaHexes.map(hexKey));
+  const splash = findRearSplash(state, unit, spell, center, catalog);
+  const rawPower = calcPower(spell.damageBase ?? 26, spell.level >= 4 ? 0.6 : 0.5);
 
   for (const candidate of Object.values(state.units)) {
     if (candidate.status !== 'alive' || candidate.side === unit.side) continue;
@@ -187,19 +186,19 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
       }
       continue;
     }
-    const raw = calcPower(spell.damageBase ?? 26, spell.level >= 4 ? 0.6 : 0.5);
     ctx.damageMap[candidate.id] = computeAndApplySpellDamage(
       state,
       unit,
       candidate,
       spell,
-      raw,
+      rawPower,
       catalog,
       events,
       deps,
       0.8,
     );
   }
+  applyRearSplash(ctx, splash, rawPower, 0.8);
   state.actionLog.push(
     eff === 'cloud_of_confusion'
       ? `☁ ${unit.name} 释放「浓雾迷心」，令范围内 ${ctx.affectedUnitIds.length} 支敌军神志迷乱！`

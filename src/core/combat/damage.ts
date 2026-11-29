@@ -166,10 +166,19 @@ export function computePoisonAttackDamage(
   catalog: CombatContentCatalog,
   strikerCountOverride?: number,
 ): number {
-  const victimMr = getUnitEffectiveMagicResistance(victim, state, catalog);
-  if (victim.side !== striker.side && victimMr >= 1) {
-    return 0;
-  }
+  const power = getPoisonAttackPower(striker, victim, catalog, strikerCountOverride);
+  return getPoisonTickDamage(power, getUnitEffectiveMagicResistance(victim, state, catalog));
+}
+
+/** 剧毒与瘴疫在每轮分别取整，满魔抗免伤，负魔抗增伤。 */
+export function getPoisonTickDamage(power: number, resistance: number): number {
+  if (power <= 0 || resistance >= 1) return 0;
+  return Math.max(1, Math.round(power * (1 - resistance)));
+}
+
+export function getPoisonAttackPower(
+  striker: BattleUnit, victim: BattleUnit, catalog: CombatContentCatalog, strikerCountOverride?: number,
+): number {
   const strikerCls =
     striker.kind === 'hero'
       ? resolveActiveHeroClass(
@@ -188,9 +197,7 @@ export function computePoisonAttackDamage(
       dmg *= 0.65;
     }
   }
-  dmg *= Math.max(0, 1 - victimMr);
-  if (dmg <= 0) return 0;
-  return Math.max(1, Math.round(dmg));
+  return dmg;
 }
 
 /** 计算一次打击的期望伤害区间（纯函数，用于攻击预测与正式结算） */
@@ -523,7 +530,7 @@ export function applyDamageToUnit(
   damageCategory: 'physical' | 'magic' | 'other' = 'other',
   source?: BattleUnit,
 ): number {
-  if (target.status !== 'alive' || damage <= 0) return 0;
+  if (target.status !== 'alive' || target.statusEffects.sanctuary || damage <= 0) return 0;
 
   if (allowMartyrRedirect && target.statusEffects?.martyrProtectedByUnitId) {
     const martyr = state.units[target.statusEffects.martyrProtectedByUnitId];

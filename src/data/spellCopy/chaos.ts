@@ -18,8 +18,8 @@ export const CHAOS_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '使一名友军的移动力与先手主动性各提升 3 点，持续 5 回合。',
   },
   chaos_magic_arrow: {
-    summary: '凝结星光魔力的基础飞矢。',
-    effect: '对视线内一名敌军造成直接魔法伤害。',
+    summary: '命中后向敌军后排溅射的星光飞矢。',
+    effect: '对视线内一支敌军造成直接魔法伤害，再沿来弹方向从其后方 2×2 格内由近到远选择一支额外敌军，造成 25% 威力的魔法伤害。',
   },
   chaos_slayer: {
     summary: '专斩巨妖与魔龙的锋锐魔刃。',
@@ -132,6 +132,6 @@ export const CHAOS_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   chaos_meteor_burst: {
     summary: '倾泻一片星火的恋符连弹。',
-    effect: '对目标格及周围 1 格内所有敌军造成火焰弹幕伤害，可被擦弹与火抗减免。',
+    effect: '轰击目标格及周围 1 格内的敌军。主爆炸击中敌军后，沿来弹方向在爆区后方 2×2 格内向一支额外敌军弹射一次，造成 50% 火焰伤害。',
   },
 };

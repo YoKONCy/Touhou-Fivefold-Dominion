@@ -7,7 +7,7 @@ import type { SpellCopyEntry } from './types';
 export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   order_yesterday_anchor: {
     summary: '记下友军此刻的位置。',
-    effect: '目标下次主动行动结束后回到记录点。等待、饮药及反击不消耗坐标。若原位无法容纳整个单位，则留在现处，坐标消失。',
+    effect: '目标下次主动攻击或防御结束后回到记录点。移动、施法、等待、饮药及反击均保留坐标。若原位无法容纳整个单位，则留在现处，坐标消失。',
   },
   order_rift_mirror: {
     summary: '在空地立起一面全队可用的折镜。',
@@ -43,7 +43,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_create_illusion: {
     summary: '折射蜃楼光影的造像幻术。',
-    effect: '施法者实力显著高于目标单兵时，按目标当前血量与法强预算生成可控幻象，若己方已有同种存活幻象则直接叠加至该单位，预算不足整兵时生成残血单位，不可复制幻象或过强高阶目标。',
+    effect: '复制难度取决于目标单兵的阶位和最大生命值。施法者实力足够时，依施法威力生成可控幻象，余下的生命值折算为一名残兵。己方已有同种幻象时合并。幻象无法再次复制。',
   },
   order_flight: {
     summary: '挣脱大地束缚的浮游秘术。',
@@ -70,7 +70,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_banish: {
     summary: '撕裂境界裂隙的放逐禁术。',
-    effect: '对敌方召唤物与幻象单位造成巨额放逐伤害。',
+    effect: '对普通敌军造成 0.35 倍伤害，对幻象造成 3.2 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
   },
   order_forgetfulness: {
     summary: '令射手忘却弹幕技艺的遗忘术。',
@@ -114,7 +114,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_phantom_image: {
     summary: '映照月华水镜的高阶镜像术。',
-    effect: '施法者实力足够压制目标单兵时，高比例映照并按法强预算生成强力幻象分身，若己方已有同种存活幻象则直接叠加至该单位，预算不足整兵时生成残血单位且不可复制幻象。',
+    effect: '复制难度取决于目标单兵的阶位和最大生命值。比蜃楼幻影更容易复制强敌，依施法威力生成的幻象总生命也更高。余下的生命值折算为一名残兵，己方已有同种幻象时合并。幻象无法再次复制。',
   },
   order_hypnotize: {
     summary: '牵引心神的迷梦傀儡戏。',

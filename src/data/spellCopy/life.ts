@@ -78,7 +78,7 @@ export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   life_song_of_peace: {
     summary: '平息战意的镇魂神乐。',
-    effect: '使一名活体敌军在 2 回合内无法攻击或施法，受到伤害后立即解除。',
+    effect: '使一名活体敌军在 1 回合内无法攻击或施法，受到伤害后立即解除。',
     flavor: '“笛声一响，连最爱闹事的妖精也只想打个盹。”',
   },
   life_celestial_armor: {
@@ -132,7 +132,7 @@ export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   life_divine_intervention: {
     summary: '请动八百万神明降世的终极神迹。',
-    effect: '将全体活体非魔免友军的当前受伤单位与英雄回复至满血，并彻底净化一切负面状态与毒疫，不复活已阵亡兵力。',
+    effect: '净化全军活体友军的负面状态与毒疫。英雄回复自身最大生命值的 70%，最多回到满血。兵队补满首兵生命，并按一至四阶分别复活至多 12、6、3、1 名阵亡士兵。',
     flavor: '“赛钱箱里偶尔多出一枚铜板时，神明也会格外慷慨。”',
   },
   life_guardian_angel: {
@@ -142,7 +142,7 @@ export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   life_sanctuary: {
     summary: '隔绝尘世纷争的常世净域。',
-    effect: '使一名友军免疫一切攻击与法术直至主动行动，全队同时至多生效 1 个目标。',
+    effect: '使一名友军免疫攻击与法术，移动与施法保留净域，主动攻击时解除，全队同时至多生效 1 个目标。',
     flavor: '“暂且歇口气吧，外面的弹幕可还没停呢。”',
   },
   life_ward: {

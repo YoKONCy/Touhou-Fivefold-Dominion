@@ -46,7 +46,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 't1_b',
     footprint: '1x1',
-    description: '魔导结社 1 阶混沌系施法游击术师：虽属「短程弹幕」但贴脸「近战无衰减」，且具备 4 点灵力可施放混沌魔法「魔导星矢」，无抗性时造成等同于满额远程最高伤害的稳定法伤。',
+    description: '魔导结社 1 阶混沌系施法游击术师：虽属「短程弹幕」但贴脸「近战无衰减」，且具备 4 点灵力可施放混沌魔法「魔导星矢」，主目标无抗性时受到等同于满额远程最高伤害的法伤，后方 2×2 格内一支额外敌军受到 25% 威力的溅射。',
     baseStats: {
       attack: 11,
       defense: 12,

@@ -8,7 +8,7 @@ import { getFootprintHexes, hexEquals, minHexSetDistance, reconstructHexPath } f
 import { computeUnitStats } from '../modifiers';
 import type { BattleState, CombatEvent } from '../types';
 import { performAttackResolution } from './commands';
-import { applyDamageToUnit, clearDuelLocksOnTarget, previewAttack, rollStrikeDamage } from './damage';
+import { applyDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
 import { buildRoundTurnQueue, checkVictory } from './turnQueue';
 import type { CombatContentCatalog } from './types';
@@ -329,8 +329,8 @@ export function advanceTurn(
             state.actionLog.push(`💚 ${unit.name} 的「生生不息」回复了 ${gained} 点生命。`);
           }
         }
-        const poisonPart = se.poisonPower ?? 0;
-        const plaguePart = se.plaguePower ?? 0;
+        const poisonPart = getPoisonTickDamage(se.poisonPower ?? 0, stats.magicResistance);
+        const plaguePart = getPoisonTickDamage(se.plaguePower ?? 0, stats.magicResistance);
         const dotDmg = poisonPart + plaguePart;
         if (dotDmg > 0 && !unit.abilities.magicImmune && !se.sanctuary) {
           const sourceId = poisonPart >= plaguePart ? se.poisonSourceId : se.plagueSourceId;

@@ -71,9 +71,9 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   },
   nature_quicksand: {
     id: 'nature_quicksand', name: '泥沼陷地', spellCardPrefix: '沼符', enName: 'Quicksand',
-    alignment: 'nature', level: 2, manaCost: 3, targetType: 'hex_aoe', range: 16, aoeRadius: 1, ignoreLos: true,
+    alignment: 'nature', level: 2, manaCost: 3, targetType: 'hex_aoe', range: 16, aoeRadius: 0, ignoreLos: true,
     vfxKey: 'nature_haste', specialEffect: 'quicksand',
-    description: '自然 2 级地形术：在目标区域布设流沙泥沼，陆行单位踏入后立刻耗尽本回合剩余移动力！',
+    description: '自然 2 级地形术：连续绘制泥沼，基础 2 格，英雄每 3 点法强或兵队每 3 名现员加 1 格。陆行单位首次踏入即停步，在泥中可继续移动，完全离开后再次进入才会停步。',
   },
   nature_snake_strike: {
     id: 'nature_snake_strike', name: '白蛇迅击', spellCardPrefix: '蛇符', enName: 'Snake Strike',

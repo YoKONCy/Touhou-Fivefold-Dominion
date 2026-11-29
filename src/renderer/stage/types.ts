@@ -36,6 +36,7 @@ export interface StageOverlayHints {
   trajectoryPreview: ProjectileTrajectoryPreview | null;
   /** 悬停可达空地时的移动路径预览 */
   movePathPreview: HexCoord[] | null;
+  quicksandPath?: HexCoord[];
   /** 近战攻击敌方时，全部可达的合法落脚邻格 */
   meleeCandidateHexes: HexCoord[];
   /** 当前鼠标方位锁定的近战落脚格与目标格 */
@@ -141,6 +142,7 @@ export interface BattleStageCallbacks {
     virtualPos: { x: number; y: number } | null,
   ) => void;
   onClickHex: (coord: HexCoord) => void;
+  onQuicksandStroke?: (phase: 'start' | 'move' | 'end' | 'cancel', hex: HexCoord | null) => void;
   onRightClickHex: (coord: HexCoord, clientPos: { x: number; y: number }) => void;
   /** 触控轻触棋盘六边形（二段确认：首触预览，再触执行） */
   onTouchTapHex?: (

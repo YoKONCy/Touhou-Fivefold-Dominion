@@ -17,7 +17,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   death_corpse_lantern: {
     id: 'death_corpse_lantern', name: '尸灯·蝶葬', spellCardPrefix: '蝶符', alignment: 'death', level: 3, manaCost: 5,
-    targetType: 'corpse_unit', range: 16, ignoreLos: true, aoeRadius: 1, damageBase: 48,
+    targetType: 'corpse_unit', range: 16, ignoreLos: true, aoeRadius: 2, damageBase: 48,
     specialEffect: 'corpse_lantern', vfxKey: 'soul_rise', summary: DEATH_SPELL_COPY.death_corpse_lantern.summary,
     description: DEATH_SPELL_COPY.death_corpse_lantern.effect,
   },
@@ -106,9 +106,10 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     range: 17,
     aoeRadius: 1,
     damageBase: 26,
+    rearSplashFactor: 0.5,
     isFireSpell: true,
     vfxKey: 'star_burst',
-    description: '混沌系 3 级火系术式：在目标六边形及周围 1 环引爆星火弹幕（可被擦弹，火抗减半）。',
+    description: '轰击目标格及周围 1 格内的敌军。主爆炸击中敌军后，沿来弹方向在爆区后方 2×2 格内向一支额外敌军弹射一次，造成 50% 火焰伤害。',
   },
   nature_haste: {
     id: 'nature_haste',

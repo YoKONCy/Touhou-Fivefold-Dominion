@@ -30,7 +30,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
     id: 'death_poison', name: '铃兰剧毒', spellCardPrefix: '毒符', enName: 'Poison',
     alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
     damageBase: 15, livingOnly: true, vfxKey: 'death_curse', specialEffect: 'poison',
-    description: '死亡 1 级：释放无名之丘的铃兰猛毒，立即毒伤活体敌军且每回合持续流血直至治愈！',
+    description: '死亡 1 级：释放无名之丘的铃兰猛毒，立即毒伤活体敌军且每回合按当前魔抗结算持续毒伤直至治愈！',
   },
   death_raise_skeletons: {
     id: 'death_raise_skeletons', name: '招魂·尸壳', spellCardPrefix: '骨符', enName: 'Raise Skeletons',
@@ -57,9 +57,9 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_life_drain: {
     id: 'death_life_drain', name: '冥樱吸魂', spellCardPrefix: '樱符', enName: 'Life Drain',
-    alignment: 'death', level: 2, manaCost: 3, targetType: 'self', range: 0, ignoreLos: true,
+    alignment: 'death', level: 4, manaCost: 8, targetType: 'self', range: 0, ignoreLos: true,
     damageBase: 20, vfxKey: 'death_curse', specialEffect: 'life_drain',
-    description: '死亡 2 级（全敌）：飘散西行妖般的吸魂冥樱，汲取全场活体敌军生机并将半数化为自身生命！',
+    description: '死亡 4 级。对全场活体敌军造成伤害，满血时造成基础伤害，施法时生命越低，附加伤害越高，线性增长至 10% 血量时的 50% 上限。将敌军实际损失生命的 50% 转化为自身治疗。',
   },
   death_mire: {
     id: 'death_mire', name: '三途泥沼', spellCardPrefix: '途符', enName: 'Mire',
@@ -120,7 +120,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
     id: 'death_plague', name: '黄泉瘴疫', spellCardPrefix: '瘴符', enName: 'Plague',
     alignment: 'death', level: 3, manaCost: 5, targetType: 'self', range: 0, ignoreLos: true,
     damageBase: 14, livingOnly: true, vfxKey: 'death_curse', specialEffect: 'plague',
-    description: '死亡 3 级禁术：自黄泉比良坂散播致命瘴疫，全战场所有活体单位（不分敌我）每回合持续失血！',
+    description: '死亡 3 级禁术：自黄泉比良坂散播致命瘴疫，全战场所有活体单位（不分敌我）每回合按当前魔抗结算持续疫伤！',
   },
   death_raise_ghost: {
     id: 'death_raise_ghost', name: '招魂·怨灵', spellCardPrefix: '亡灵', enName: 'Raise Ghost',

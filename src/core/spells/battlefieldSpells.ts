@@ -1,16 +1,69 @@
 import { getUnitMinDistance, getUnitOccupiedHexes } from '../combat/spatial';
-import { minHexSetDistance } from '../hex';
+import { HEX_DIRECTIONS, hexKey, hexLine, getHexRange, minHexSetDistance, type HexCoord } from '../hex';
+import { resolveActiveHeroClass } from '../h4Skills';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
-import { canPlaceFootprintAt, computeAndApplySpellDamage, getAvailableCorpseHp, validateCorpseSpellTarget } from './helpers';
+import { canPlaceFootprintAt, computeAndApplySpellDamage, getAvailableCorpseHp, isTargetResistingHostileSpell, validateCorpseSpellTarget } from './helpers';
 
-import type { BattleState, BattleUnit } from '../types';
+import type { BattleState, BattleUnit, SpellDef } from '../types';
 import type { CombatContentCatalog } from '../combat/types';
 
-export function previewCorpseLantern(state: BattleState, caster: BattleUnit, corpse: BattleUnit, damageCap: number, catalog: CombatContentCatalog) {
+export function previewCorpseLantern(state: BattleState, caster: BattleUnit, corpse: BattleUnit, radius: number, damageCap: number, catalog: CombatContentCatalog) {
   const available = getAvailableCorpseHp(state, corpse, catalog);
   const targets = Object.values(state.units).filter((enemy) => enemy.id !== corpse.id && enemy.status === 'alive' &&
-    enemy.side !== caster.side && getUnitMinDistance(corpse, enemy) <= 1);
+    enemy.side !== caster.side && getUnitMinDistance(corpse, enemy) <= radius);
   return { available, targets, damage: Math.min(available, damageCap) };
+}
+
+/** 从主目标占地或爆区边缘沿来弹方向，在后方两排两列中选择一支额外敌军。 */
+export function findRearSplash(
+  state: BattleState, origin: BattleUnit, spell: SpellDef, impact: BattleUnit | HexCoord, catalog: CombatContentCatalog,
+) {
+  const factor = spell.rearSplashFactor;
+  if (!factor) return;
+  const center = 'pos' in impact ? impact.pos : impact;
+  const primaryHexes = 'pos' in impact ? getUnitOccupiedHexes(impact) : getHexRange(center, spell.aoeRadius ?? 0);
+  const blast = new Set(primaryHexes.map(hexKey));
+  const next = hexLine(origin.pos, center)[1];
+  const facing = next ? HEX_DIRECTIONS.findIndex((d) => origin.pos.q + d.q === next.q && origin.pos.r + d.r === next.r)
+    : origin.facing === 'right' ? 0 : 3;
+  const forward = HEX_DIRECTIONS[facing];
+  const diagonal = HEX_DIRECTIONS[(facing + 1) % 6];
+  let edge = center;
+  for (;;) {
+    const step = { q: edge.q + forward.q, r: edge.r + forward.r };
+    if (!blast.has(hexKey(step))) break;
+    edge = step;
+  }
+  const cells = [0, 1].flatMap((depth) => [forward, diagonal].map((offset) =>
+    hexKey({ q: edge.q + depth * forward.q + offset.q, r: edge.r + depth * forward.r + offset.r })));
+  const rear = new Map<string, BattleUnit>();
+  let primaryHit = false;
+  for (const enemy of Object.values(state.units)) {
+    if (enemy.status !== 'alive' || enemy.side === origin.side || enemy.abilities.magicImmune || enemy.statusEffects.sanctuary) continue;
+    const footprint = getUnitOccupiedHexes(enemy).map(hexKey);
+    const inPrimaryArea = footprint.some((key) => blast.has(key));
+    if (!inPrimaryArea && !footprint.some((key) => cells.includes(key))) continue;
+    if (isTargetResistingHostileSpell(state, origin, enemy, catalog)) continue;
+    if (spell.isFireSpell && enemy.kind === 'hero' && resolveActiveHeroClass(enemy.skills, enemy.subSkills, catalog.advancedClasses, enemy.selectedAdvancedClassId)?.passive?.grantFireSpellImmune) continue;
+    if (inPrimaryArea) primaryHit = true;
+    else for (const key of footprint) rear.set(key, enemy);
+  }
+  if (primaryHit) {
+    for (const key of cells) {
+      const enemy = rear.get(key);
+      if (enemy) return { target: enemy, factor };
+    }
+  }
+}
+
+export function applyRearSplash(ctx: SpellCastContext, splash: ReturnType<typeof findRearSplash>, rawPower: number, grazeFactor: number): void {
+  if (!splash || splash.target.status !== 'alive') return;
+  const { target, factor } = splash;
+  const hit = computeAndApplySpellDamage(ctx.state, ctx.unit, target, ctx.spell, rawPower * factor, ctx.catalog, ctx.events, ctx.deps, grazeFactor);
+  ctx.bounceTargetId = target.id;
+  ctx.affectedUnitIds.push(target.id);
+  ctx.damageMap[target.id] = hit;
+  ctx.state.actionLog.push(`「${ctx.spell.name}」溅射至后方的${target.name}，造成 ${hit.damage} 点伤害。`);
 }
 
 export function executeCorpseLantern(ctx: SpellCastContext): SpellBranchOutcome {
@@ -20,7 +73,7 @@ export function executeCorpseLantern(ctx: SpellCastContext): SpellBranchOutcome 
   const check = validateCorpseSpellTarget(spell, unit, corpse, state, catalog);
   if (!check.ok) return { ok: false, error: check.reason, events: [] };
   if (getUnitMinDistance(unit, corpse) > effectiveRange) return { ok: false, error: '残骸超出施法距离', events: [] };
-  const { available, damage, targets } = previewCorpseLantern(state, unit, corpse, calcPower(spell.damageBase!, 1), catalog);
+  const { available, damage, targets } = previewCorpseLantern(state, unit, corpse, spell.aoeRadius!, calcPower(spell.damageBase!, 1), catalog);
   corpse.statusEffects.consumedCorpseHp = (corpse.statusEffects.consumedCorpseHp ?? 0) + available;
   ctx.targetHex = corpse.pos;
   for (const enemy of targets) {

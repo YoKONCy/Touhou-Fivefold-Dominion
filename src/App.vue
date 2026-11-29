@@ -55,6 +55,7 @@ onMounted(async () => {
   stage = new BattleStage(stageHostRef.value, {
     onHoverHex: (hex, clientPos, virtualPos) => store.handleHoverHex(hex, clientPos, virtualPos),
     onClickHex: (hex) => store.handleClickHex(hex),
+    onQuicksandStroke: (phase, hex) => store.handleQuicksandStroke(phase, hex),
     onRightClickHex: (hex, clientPos) => store.handleRightClickHex(hex, clientPos),
     onTouchTapHex: (hex, clientPos, virtualPos) => store.handleTouchTapHex(hex, clientPos, virtualPos),
     onTouchScrubEnd: (hex, clientPos, virtualPos) => store.handleTouchScrubEnd(hex, clientPos, virtualPos),

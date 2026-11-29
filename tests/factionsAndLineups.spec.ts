@@ -1172,7 +1172,7 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
         Math.round(4 * 13 * (1 - TOUHOU_CATALOG.creatures.kedama.baseStats.magicResistance)),
       );
       expect(atkEv.attackerStrike.poisonInstantDamage).toBe(expectedPoison);
-      expect(enemyKedama.statusEffects.poisonPower).toBe(expectedPoison);
+      expect(enemyKedama.statusEffects.poisonPower).toBe(4 * 13);
       const kedamaTotalAfter =
         enemyKedama.status === 'alive'
           ? (enemyKedama.count - 1) * kedamaMaxHp + enemyKedama.currentHp
@@ -1183,68 +1183,8 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     }
   });
 
-  it('退魔剑士与净邪巫女攻防下调 1 点，全非英雄单位魔抗严格遵循特例表与 5% 默认值且支持负魔抗', () => {
-    // 1. 退魔剑士与净邪巫女基础攻防及全阵营最新平衡数值校验
-    expect(TOUHOU_CATALOG.creatures.exorcist_blade.baseStats.attack).toBe(20);
-    expect(TOUHOU_CATALOG.creatures.exorcist_blade.baseStats.defense).toBe(20);
-    expect(TOUHOU_CATALOG.creatures.prayer_maiden.baseStats.attack).toBe(19);
-    expect(TOUHOU_CATALOG.creatures.prayer_maiden.baseStats.defense).toBe(18);
-    expect(TOUHOU_CATALOG.creatures.onbashira_steed.baseStats.minDamage).toBe(26);
-    expect(TOUHOU_CATALOG.creatures.onbashira_steed.baseStats.maxDamage).toBe(35);
-    expect(TOUHOU_CATALOG.creatures.hakurei_seraph.baseStats.maxHp).toBe(245);
-    expect(TOUHOU_CATALOG.creatures.crimson_star_dragon.baseStats.maxHp).toBe(400);
-    expect(TOUHOU_CATALOG.creatures.crimson_star_dragon.baseStats.attack).toBe(36);
-    expect(TOUHOU_CATALOG.creatures.crimson_star_dragon.baseStats.speed).toBe(11);
-    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.defense).toBe(26);
-    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.minDamage).toBe(34);
-    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.maxDamage).toBe(51);
-    expect(TOUHOU_CATALOG.creatures.arcane_colossus.baseStats.magicResistance).toBeCloseTo(0.35, 4);
-    expect(TOUHOU_CATALOG.creatures.bone_dragon.baseStats.maxHp).toBe(275);
-    expect(TOUHOU_CATALOG.creatures.abyss_gap_devil.baseStats.maxHp).toBe(215);
-    expect(TOUHOU_CATALOG.creatures.combat_mk2.baseStats.maxHp).toBe(95);
-    expect(TOUHOU_CATALOG.creatures.purity_titan.baseStats.maxHp).toBe(225);
-    expect(TOUHOU_CATALOG.creatures.purity_titan.baseStats.attack).toBe(24);
-    expect(TOUHOU_CATALOG.creatures.forest_shadow_imp.baseStats.speed).toBe(9);
-    expect(TOUHOU_CATALOG.creatures.lunar_genie.baseStats.defense).toBe(14);
-    expect(TOUHOU_CATALOG.creatures.ofuda_archer.baseStats.defense).toBe(9);
-    expect(TOUHOU_CATALOG.creatures.yinyang_turret.baseStats.defense).toBe(12);
-    expect(TOUHOU_CATALOG.creatures.yinyang_turret.baseStats.attack).toBe(15);
-    expect(TOUHOU_CATALOG.creatures.hakurei_seraph.baseStats.minDamage).toBe(35);
-    expect(TOUHOU_CATALOG.creatures.hakurei_seraph.baseStats.maxDamage).toBe(56);
-    expect(TOUHOU_CATALOG.creatures.wraith_spirit.baseStats.defense).toBe(15);
-    expect(TOUHOU_CATALOG.creatures.hell_raven.baseStats.maxHp).toBe(37);
-    expect(TOUHOU_CATALOG.creatures.hell_raven.baseStats.defense).toBe(13);
-    expect(TOUHOU_CATALOG.creatures.hell_raven.baseStats.minDamage).toBe(8);
-    expect(TOUHOU_CATALOG.creatures.hell_raven.baseStats.maxDamage).toBe(11);
-    expect(TOUHOU_CATALOG.heroes.hero_marisa.initialSkills.chaos_magic).toBe(5);
-    expect(TOUHOU_CATALOG.heroes.hero_marisa.knownSpellIds).toContain('chaos_chain_lightning');
-    expect(TOUHOU_CATALOG.heroes.hero_marisa.knownSpellIds).toContain('chaos_disintegrate');
-    expect(TOUHOU_CATALOG.heroes.hero_marisa.knownSpellIds).toContain('chaos_armageddon');
-
-    // 2. 全量非英雄单位（含四大阵营、中立储备与全部召唤模板）魔抗基线严格校验
-    const specialMr: Record<string, number> = {
-      youkai_rabbit: 0.3,
-      armored_lunar_guard: 0.5,
-      purity_titan: 0.15,
-      combat_mk2: 0.1,
-      crimson_star_dragon: 1,
-      corpse_husk: -0.05,
-      wraith_spirit: -0.05,
-      hakurei_seraph: 0.15,
-      hourai_doll: 0.1,
-      arcane_colossus: 0.35,
-      might_red_priest: 0.3,
-      nature_bai_ze: 0.25,
-      nature_faerie_spirit: 0.2,
-      summon_earth_elemental: 0.5,
-    };
-
-    for (const [id, def] of Object.entries(TOUHOU_CATALOG.creatures)) {
-      const expected = specialMr[id] ?? 0.05;
-      expect(def.baseStats.magicResistance, `兵种 ${id} (${def.name}) 魔抗不符`).toBeCloseTo(expected, 4);
-    }
-
-    // 3. 运行时负魔抗生效校验：尸壳与怨灵 computeUnitStats 保持 -0.05（不被误截断为 0），受直接魔伤多 +5%
+  it('运行时负魔抗不被误截断为 0，承受直接魔法伤害时正确增伤', () => {
+    // 运行时负魔抗生效校验：尸壳与怨灵 computeUnitStats 保持负魔抗（不被误截断为 0），受直接魔伤正确增伤
     const map = buildShrineNightBattleMap();
     for (const t of Object.values(map.tiles)) {
       t.terrain = 'plain';

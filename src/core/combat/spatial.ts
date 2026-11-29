@@ -228,26 +228,17 @@ export function getUnitReachableMap(
 
   // H4 自然法术「流沙陷阱 (Quicksand)」：非飞行且无地形通行的陆地单位踩入流沙格立即耗尽剩余移动力停步
   const qsKeys = state.battleSpellFlags?.quicksandHexKeys ?? [];
-  let effectiveTiles = tiles;
-  if (qsKeys.length > 0 && domain === 'ground' && !ignoreTerrain) {
-    effectiveTiles = new Map(tiles);
-    const stopCost = Math.max(1, stats.speed);
-    for (const k of qsKeys) {
-      const t = effectiveTiles.get(k);
-      if (t) {
-        effectiveTiles.set(k, { ...t, moveCost: Math.max(t.moveCost, stopCost) });
-      }
-    }
-  }
+  const quicksand = qsKeys.length && domain === 'ground' && !ignoreTerrain ? new Set(qsKeys) : undefined;
 
   return computeReachableHexes(
     unit.pos,
     stats.speed,
-    effectiveTiles,
+    tiles,
     occupied,
     domain,
     ignoreTerrain,
     unit.footprint,
+    quicksand,
   );
 }
 

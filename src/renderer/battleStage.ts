@@ -124,6 +124,7 @@ export class BattleStage {
   private currentState: BattleState | null = null;
   private currentTilesMap = new Map<string, HexTile>();
   private currentHints: StageOverlayHints | null = null;
+  private drawingPointer: number | null = null;
   /** 当前悬停单位 ID（触发临时层级浮起与防遮挡光环） */
   private hoveredUnitId: string | null = null;
 
@@ -401,6 +402,7 @@ export class BattleStage {
     const groundHex = pixelToHex(vx, vy, STAGE_PROJECTION, this.currentTilesMap);
     const groundValid = this.currentTilesMap.has(hexKey(groundHex));
 
+    if (this.currentHints?.quicksandPath) return groundValid ? groundHex : null;
     if (state) {
       const groundUnit = groundValid ? findUnitAtHex(state, groundHex, includeKnockedOut) : null;
       const activeUnit = state.activeUnitId ? state.units[state.activeUnitId] : null;
@@ -503,7 +505,18 @@ export class BattleStage {
     });
   }
 
+  private strokeHex(e: PointerEvent): HexCoord | null {
+    const pt = this.clientToVirtual(e.clientX, e.clientY);
+    if (!pt) return null;
+    const h = pixelToHex(pt.x, pt.y, STAGE_PROJECTION, this.currentTilesMap);
+    return this.currentTilesMap.has(hexKey(h)) ? h : null;
+  }
+
   private handlePointerMove = (e: PointerEvent): void => {
+    if (this.drawingPointer !== null) {
+      if (e.pointerId === this.drawingPointer) this.callbacks.onQuicksandStroke?.('move', this.strokeHex(e));
+      return;
+    }
     if (e.pointerType === 'touch') {
       if (e.pointerId !== this.activeTouchPointerId || !this.touchStartClient) return;
       const dist = Math.hypot(e.clientX - this.touchStartClient.x, e.clientY - this.touchStartClient.y);
@@ -532,6 +545,13 @@ export class BattleStage {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
+    if (this.drawingPointer !== null) return;
+    if (e.button === 0 && this.currentHints?.quicksandPath && this.callbacks.onQuicksandStroke) {
+      this.drawingPointer = e.pointerId;
+      this.app?.canvas.setPointerCapture(e.pointerId);
+      this.callbacks.onQuicksandStroke('start', this.strokeHex(e));
+      return;
+    }
     const pt = this.clientToVirtual(e.clientX, e.clientY);
     if (e.pointerType === 'touch') {
       this.lastTouchTimestamp = performance.now();
@@ -633,10 +653,20 @@ export class BattleStage {
   }
 
   private handlePointerUp = (e: PointerEvent): void => {
+    if (e.pointerId === this.drawingPointer) {
+      this.drawingPointer = null;
+      this.callbacks.onQuicksandStroke?.('end', this.strokeHex(e));
+      return;
+    }
     this.finishTouchGesture(e, false);
   };
 
   private handlePointerCancel = (e: PointerEvent): void => {
+    if (e.pointerId === this.drawingPointer) {
+      this.drawingPointer = null;
+      this.callbacks.onQuicksandStroke?.('cancel', null);
+      return;
+    }
     this.finishTouchGesture(e, true);
   };
 

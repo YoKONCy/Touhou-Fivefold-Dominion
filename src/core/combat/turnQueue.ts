@@ -8,7 +8,7 @@ import { clearBindingsFromSource } from './damage';
 import { hexEquals } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
-import type { BattleState, BattleUnit, CombatEvent } from '../types';
+import type { BattleState, BattleUnit, CombatCommand, CombatEvent } from '../types';
 import type { CombatContentCatalog, MoraleLuckRates } from './types';
 
 /**
@@ -174,9 +174,9 @@ export function syncMidRoundMorale(
 }
 
 /** 将当前活跃单位标记为已行动并从队列中移除 */
-export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[] = []): void {
+export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[], action: CombatCommand['type']): void {
   const anchor = unit.statusEffects.yesterdayAnchor;
-  if (anchor && anchor.castCommand !== state.commandSeq) {
+  if (anchor && (action === 'ATTACK' || action === 'ATTACK_HEX' || action === 'DEFEND')) {
     delete unit.statusEffects.yesterdayAnchor;
     if (unit.status === 'alive' && !hexEquals(unit.pos, anchor.pos)) {
       if (canPlaceFootprintAt(state, anchor.pos, unit.footprint, unit.id, unit.abilities.flying)) {

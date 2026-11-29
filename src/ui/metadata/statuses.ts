@@ -4,7 +4,8 @@
 
 import { ALIGNMENT_META } from '@core/alignment';
 import { isUnitOnHighlandPlatform } from '@core/h4SpellExecutor';
-import { isStealthDeepened } from '@core/modifiers';
+import { getPoisonTickDamage } from '@core/combat/damage';
+import { getUnitEffectiveMagicResistance, isStealthDeepened } from '@core/modifiers';
 import type { BattleState, BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { SPELL_POLARITY_META } from '@ui/semanticFormat';
@@ -131,7 +132,7 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
   if (se.yesterdayAnchor) {
     const { q, r } = se.yesterdayAnchor.pos;
     pushStatus('st_anchor', 'order_magic', '坐标', '刻符「昨日坐标」', `记录点（${q}, ${r}）`,
-      ['下次主动行动结束后归位。原位受阻时停留在现处。'], true, 'order_yesterday_anchor');
+      ['下次主动攻击或防御结束后归位。移动与施法保留坐标。原位受阻时停留在现处。'], true, 'order_yesterday_anchor');
   }
 
   if (se?.blindRounds && se.blindRounds > 0) {
@@ -153,10 +154,10 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     pushStatus('st_hypno', 'spell_curse', '傀儡', '梦符「迷梦傀儡」', `剩余 ${se.hypnotizedRounds} 回合`, ['已被敌方迷梦操控，暂时转为对方阵营作战。'], false, 'order_hypnotize', `${se.hypnotizedRounds}`);
   }
   if (se?.poisonPower && se.poisonPower > 0) {
-    pushStatus('st_poison', 'spell_curse', '铃兰毒', '毒符「铃兰剧毒」', `-${se.poisonPower}/回`, ['每回合开始承受持续剧毒流血伤害。'], false, 'death_poison', '毒');
+    pushStatus('st_poison', 'spell_curse', '铃兰毒', '毒符「铃兰剧毒」', `-${getPoisonTickDamage(se.poisonPower, getUnitEffectiveMagicResistance(unit, state, TOUHOU_CATALOG))}/回`, ['每回合开始承受持续剧毒流血伤害。'], false, 'death_poison', '毒');
   }
   if (se?.plaguePower && se.plaguePower > 0) {
-    pushStatus('st_plague', 'death_magic', '瘴疫', '瘴符「黄泉瘴疫」', `-${se.plaguePower}/回`, ['每回合开始承受持续黄泉瘴疫折损。'], false, 'death_plague', '疫');
+    pushStatus('st_plague', 'death_magic', '瘴疫', '瘴符「黄泉瘴疫」', `-${getPoisonTickDamage(se.plaguePower, getUnitEffectiveMagicResistance(unit, state, TOUHOU_CATALOG))}/回`, ['每回合开始承受持续黄泉瘴疫折损。'], false, 'death_plague', '疫');
   }
   if (se?.frozenRounds && se.frozenRounds > 0) {
     pushStatus('st_frozen', 'freezingAttack', '冰封', '寒霜冻结', `剩余 ${se.frozenRounds} 回合`, ['被深渊寒冰彻底冻结，轮到行动时强制跳过。'], false, undefined, `${se.frozenRounds}`);
@@ -220,7 +221,7 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     );
   }
   if (se?.sanctuary) {
-    pushStatus('st_sanctuary', 'spell_ward', '净域', '净域「常世净域」', '绝对无敌', ['隐入常世免疫一切攻击与法术，一旦移动、攻击或施法即解除。'], true, 'life_sanctuary', '绝');
+    pushStatus('st_sanctuary', 'spell_ward', '净域', '净域「常世净域」', '绝对无敌', ['隐入常世免疫一切攻击与法术，移动与施法时保留，主动攻击时解除。'], true, 'life_sanctuary', '绝');
   }
   if (se?.martyrProtectedByUnitId) {
     const protector = state.units[se.martyrProtectedByUnitId];
