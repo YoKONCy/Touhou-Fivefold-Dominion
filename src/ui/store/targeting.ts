@@ -17,9 +17,9 @@ import {
   previewSpellSummonForecast,
   validateCorpseSpellTarget,
 } from '@core/combatEngine';
+import { previewWindmill } from '@core/spells/windmill';
 import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
 import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
-import { createSpellCastPowerContext } from '@core/spells/summonForecast';
 import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
 import { getPeaceRestriction } from '@core/combat/actionRestrictions';
@@ -141,6 +141,15 @@ export function computeHoverSpellContext(params: {
     const traj = buildSpellTrajectoryPreview(st, act, spell, hex, null, effRange);
     const outOfRange = effRange > 0 && distance > effRange;
     const losBlocked = !spell.ignoreLos && !checkSpellLineOfSight(st, act, [hex]).canCast;
+    if (spell.specialEffect === 'hell_windmill') {
+      const clockwise = previewWindmill(st, act, hex, 'clockwise', TOUHOU_CATALOG).length;
+      const counterclockwise = previewWindmill(st, act, hex, 'counterclockwise', TOUHOU_CATALOG).length;
+      const canCast = !outOfRange && (clockwise > 0 || counterclockwise > 0);
+      const reason = outOfRange ? '超出射程' : '周围没有可转动的单位';
+      return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast,
+        shortLabel: canCast ? '选择风车轴心' : reason, reason: canCast ? undefined : reason,
+        forecastDetail: `顺时针可移动 ${clockwise} 支部队，逆时针可移动 ${counterclockwise} 支。`, trajectory: traj };
+    }
     if (spell.specialEffect === 'quicksand') {
       const canCast = canDrawQuicksand(st, act, hex, effRange);
       return {
@@ -165,7 +174,7 @@ export function computeHoverSpellContext(params: {
       canCast,
       reason,
       shortLabel,
-      forecastDetail: splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : undefined,
+      forecastDetail: spell.specialEffect === 'starfall' ? '标记中心及周围三圈，施法者下次行动开始时落星，波及敌我。' : splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : undefined,
       trajectory: traj,
     };
   }
@@ -289,9 +298,8 @@ export function computeHoverSpellContext(params: {
     const reason = outOfRange ? `超出施法射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）` : undefined;
     let lanternDetail: string | undefined;
     if (!outOfRange && spell.specialEffect === 'corpse_lantern') {
-      const { calcPower } = createSpellCastPowerContext(st, act, spell, TOUHOU_CATALOG);
-      const plan = previewCorpseLantern(st, act, corpse, spell.aoeRadius!, calcPower(spell.damageBase!, 1), TOUHOU_CATALOG);
-      lanternDetail = `消耗残骸生命 ${plan.available} · 波及敌军 ${plan.targets.length} 队 · 每队基础伤害 ${plan.damage}`;
+      const plan = previewCorpseLantern(st, act, corpse, TOUHOU_CATALOG);
+      lanternDetail = `消耗残骸生命 ${plan.available} · 波及敌军 ${plan.targets.length} 队 · 每队基础伤害 ${Math.round(plan.damage)}（上限 ${Math.round(plan.damageCap)}）`;
     }
     const forecast = !outOfRange
       ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, corpse)

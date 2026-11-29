@@ -50,6 +50,8 @@ const STATUS_FLAG_DETECTORS: Array<{
 }> = [
   { key: 'bellBond', label: '缘结双铃', isActive: (se) => Boolean(se.bellBond), clear: untieBells },
   { key: 'yesterdayAnchor', label: '昨日坐标', isActive: (se) => Boolean(se.yesterdayAnchor), clear: (u) => { delete u.statusEffects.yesterdayAnchor; } },
+  { key: 'manaOverload', label: '魔力过载', isActive: (se) => Boolean(se.manaOverload), clear: (u) => { delete u.statusEffects.manaOverload; } },
+  { key: 'grazeEmber', label: '擦火还礼', isActive: (se) => Boolean(se.grazeEmber), clear: (u) => { delete u.statusEffects.grazeEmber; } },
   { key: 'farewell', label: '亡者谢幕', isActive: (se) => Boolean(se.farewell), clear: (u) => { delete u.statusEffects.farewell; } },
   {
     key: 'stunnedRounds',

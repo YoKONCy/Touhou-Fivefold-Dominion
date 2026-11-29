@@ -176,6 +176,8 @@ export function evaluatePositiveBuffScore(unit: BattleUnit): number {
   if (se.vampiricTouch) score += 52;
   if (se.auraOfFear) score += 36;
   if (se.fireAura) score += 28;
+  if (se.manaOverload) score += se.manaOverload.charges * 18;
+  if (se.grazeEmber) score += Math.min(40, se.grazeEmber.power * unit.baseStats.grazeChance);
   if (se.retribution) score += 28;
   if (se.painMirror) score += 45;
   if (se.magicMirror) score += 32;
@@ -493,10 +495,14 @@ export function buildBattlefieldIntel(
   const allEnemiesWakeCCed =
     enemies.length > 0 && enemies.every((e) => Boolean(unitProfiles.get(e.id)?.isWakeOnDamageCC));
 
+  const starfalls = allAlive.flatMap((u) => u.pendingStarfall ? [u.pendingStarfall] : []);
   const getFootprintDanger = (anchor: HexCoord, footprint: FootprintSize): number => {
-    if (!profile.enableThreatMap || enemyThreatZones.length === 0) return 0;
+    if (!profile.enableThreatMap || (!enemyThreatZones.length && !starfalls.length)) return 0;
     const foot = getFootprintHexes(anchor, footprint);
     let totalDanger = 0;
+    for (const mark of starfalls) {
+      if (minHexSetDistance(foot, [mark.center]) <= mark.radius) totalDanger += mark.power;
+    }
     for (const z of enemyThreatZones) {
       if (minHexSetDistance(foot, z.hexes) <= z.threatRadius) {
         totalDanger += z.meleeThreat;

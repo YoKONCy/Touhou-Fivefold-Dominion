@@ -44,13 +44,14 @@ export type CombatSoundId =
 
 /** 法术、秘药、姿态、符卡宣言与胜负终局演出类音效标识 */
 export type SpellSoundId =
-  // 四、五系术式、元素专效、秘药与姿态（11）
+  // 四、五系术式、元素专效、秘药与姿态
   | 'spell_heal'
   | 'spell_buff'
   | 'spell_debuff'
   | 'spell_orb'
   | 'spell_star_bolt'
   | 'spell_aoe'
+  | 'spell_starfall_descent'
   | 'spell_ice'
   | 'spell_lightning'
   | 'potion_drink'

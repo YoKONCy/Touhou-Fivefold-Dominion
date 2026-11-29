@@ -38,7 +38,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     accentColor: '#f6c945',
   },
 
-  /** 混沌 T1-B（对标 H4 Orc）：魔法使 · 短程弹幕 + 近战无衰减 + 施法(魔导星矢) */
+  /** 混沌 T1-B（对标 H4 Orc）：魔法使 · 短程弹幕、近战无衰减、魔导星矢与擦火还礼 */
   broom_caster: {
     id: 'broom_caster',
     name: '魔法使',
@@ -46,7 +46,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 't1_b',
     footprint: '1x1',
-    description: '魔导结社 1 阶混沌系施法游击术师：虽属「短程弹幕」但贴脸「近战无衰减」，且具备 4 点灵力可施放混沌魔法「魔导星矢」，主目标无抗性时受到等同于满额远程最高伤害的法伤，后方 2×2 格内一支额外敌军受到 25% 威力的溅射。',
+    description: '魔导结社 1 阶混沌系游击术师，具备「短程弹幕」「近战无衰减」和 5 点灵力。「魔导星矢」对无抗性主目标造成等同于满额远程最高伤害的法伤，并向后方 2×2 格内一支敌军溅射 25% 威力。「擦火还礼」可为自身或友军附上 3 轮火印，每轮首次擦弹时，以施印魔法使的「七曜火矢」100% 威力还击敌人。',
     baseStats: {
       attack: 11,
       defense: 12,
@@ -62,7 +62,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
       magicResistance: 0.05,
       grazeChance: 0.05,
       spellPower: 2,
-      maxMana: 4,
+      maxMana: 5,
     },
     abilities: {
       ranged: true,
@@ -70,7 +70,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
       noMeleePenalty: true,
       spellcaster: true,
     },
-    knownSpellIds: ['chaos_magic_arrow'],
+    knownSpellIds: ['chaos_magic_arrow', 'chaos_graze_ember'],
     voxelBlueprintId: 'creature_broom_caster',
     themeColor: '#f2b84b',
     accentColor: '#e85d3f',
@@ -133,7 +133,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
       magicResistance: 0.05,
       grazeChance: 0.05,
       spellPower: 5,
-      maxMana: 24,
+      maxMana: 28,
     },
     abilities: {
       ranged: true,
@@ -144,7 +144,7 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
       spellcaster: true,
       darkNature: true,
     },
-    knownSpellIds: ['death_curse', 'chaos_star_bolt'],
+    knownSpellIds: ['death_curse', 'chaos_star_bolt', 'chaos_misfortune', 'death_sorrow', 'death_animate_dead'],
     voxelBlueprintId: 'creature_grimoire',
     themeColor: '#a86bf5',
     accentColor: '#f6c945',

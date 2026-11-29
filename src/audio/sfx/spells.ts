@@ -273,6 +273,21 @@ export const SPELL_SFX_CATALOG: Record<SpellSoundId, SoundRecipe> = {
     },
   },
 
+  spell_starfall_descent: {
+    bus: 'sfx', cooldownMs: 120, defaultGain: 0.66, reverbSend: 0.24,
+    render: (env, p) => {
+      const out = createVoiceInput(env, { pan: p.pan, gain: p.gain, reverbSend: 0.24, hallSend: 0.32 });
+      // 先听见远处的低弦，再让掠过的风啸逼近，给触地的重鼓留出空隙。
+      scheduleWarmEnsembleNote(env.ctx, out, p.now, {
+        freq: f(98, p), freqEnd: f(55, p), timbre: 'dark_strings', attack: 0.12, duration: 0.59, peak: 0.28,
+      });
+      scheduleWhoosh(env, out, p.now, {
+        delay: 0.16, duration: 0.47, peakTimeRatio: 0.7, freqStart: 360, freqPeak: 2200, freqEnd: 180,
+        color: 'brown', peak: 0.62, airMix: 0.46, q: 1.5,
+      });
+    },
+  },
+
   spell_aoe: {
     bus: 'sfx',
     cooldownMs: 110,

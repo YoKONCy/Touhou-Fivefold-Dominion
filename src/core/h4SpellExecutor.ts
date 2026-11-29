@@ -46,6 +46,7 @@ import {
   executeNecromancySpell,
   executeSummonCreatureSpell,
 } from './spells/summonAndNecromancy';
+import { usesManaOverload } from './spells/helpers';
 import { createSpellCastPowerContext } from './spells/summonForecast';
 import {
   executeAllyToAllySpell,
@@ -109,6 +110,7 @@ export function executeH4CastSpell(
     return { ok: false, error: peace.reason, events: [] };
   }
 
+  const overloaded = usesManaOverload(unit, spell);
   const effectiveCost = getEffectiveSpellManaCost(state, unit, spell, catalog.advancedClasses);
   if ((unit.mana ?? 0) < effectiveCost) {
     return { ok: false, error: `灵力不足（需要 ${effectiveCost} MP）`, events: [] };
@@ -247,6 +249,8 @@ export function executeH4CastSpell(
 
   // 结算灵力扣除、魔力虹吸与法术枷锁反伤
   unit.mana = Math.max(0, (unit.mana ?? 0) - effectiveCost);
+  const overload = unit.statusEffects.manaOverload;
+  if (overloaded && overload && --overload.charges === 0) delete unit.statusEffects.manaOverload;
   if (unit.kind === 'hero') {
     unit.spellCardCharge = Math.min(100, (unit.spellCardCharge ?? 0) + 5);
   }
@@ -268,6 +272,7 @@ export function executeH4CastSpell(
 
   events.push({
     type: 'SPELL_CAST',
+    phase: eff === 'starfall' ? 'mark' : undefined,
     bounceTargetId: ctx.bounceTargetId,
     originHex: castOrigin !== unit ? castOrigin.pos : undefined,
     casterId: unit.id,

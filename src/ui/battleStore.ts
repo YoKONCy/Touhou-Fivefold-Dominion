@@ -130,6 +130,7 @@ export const useBattleStore = defineStore('battle', () => {
   const selectedSpellId = ref<string | null>(null);
   /** 二步法术（如瞬息传送 unit_to_hex、殉道替伤/血祭复生 ally_to_ally）已选定的第一位单位 ID */
   const pendingSpellFirstUnitId = ref<string | null>(null);
+  const windmillCenter = ref<HexCoord | null>(null);
   const quicksandPath = ref<HexCoord[]>([]);
   const declaringSpellCard = ref(false);
   /** 掷山大力鬼专属：飞石轰击瞄空投岩模式（允许点击全图任意空地或单位格投掷 2 环 AOE 巨岩） */
@@ -1149,7 +1150,7 @@ export const useBattleStore = defineStore('battle', () => {
       state: battleState.value,
       activeUnit: activeUnit.value,
       inspectedUnitId: inspectedUnitId.value,
-      hoveredHex: hoveredHex.value,
+      hoveredHex: windmillCenter.value ?? hoveredHex.value,
       hoveredUnitId: hoveredUnit.value?.id ?? null,
       isHumanTurn: isHumanTurn.value,
       isAnimating: isAnimating.value,
@@ -1195,6 +1196,7 @@ export const useBattleStore = defineStore('battle', () => {
     quicksandPath.value = [];
     selectedSpellId.value = null;
     pendingSpellFirstUnitId.value = null;
+    windmillCenter.value = null;
     declaringSpellCard.value = false;
     areaRangedAimMode.value = false;
     touchPreviewHex.value = null;
@@ -1214,6 +1216,7 @@ export const useBattleStore = defineStore('battle', () => {
       forceMeleeMode.value = false;
       selectedSpellId.value = null;
       pendingSpellFirstUnitId.value = null;
+      windmillCenter.value = null;
       declaringSpellCard.value = false;
       manualApproachHex.value = null;
       showToast('已开启【飞石轰击】瞄空模式：点击全图任意空地或单位格（含超射程）投掷 2 环全伤巨岩（右键取消）');
@@ -1240,6 +1243,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (forceMeleeMode.value) areaRangedAimMode.value = false;
     selectedSpellId.value = null;
     pendingSpellFirstUnitId.value = null;
+    windmillCenter.value = null;
     declaringSpellCard.value = false;
     manualApproachHex.value = null;
     soundEngine.play('ui_click');
@@ -1657,7 +1661,7 @@ export const useBattleStore = defineStore('battle', () => {
     }
 
     if (
-      act.abilities.areaRanged &&
+      !selectedSpellId.value && act.abilities.areaRanged &&
       (areaRangedAimMode.value || isAutoAreaRangedHex(st, act, hex, activeReachableHexKeys.value))
     ) {
       if (getUnitOccupiedHexes(act).some((h) => hexEquals(h, hex))) {
@@ -1672,6 +1676,17 @@ export const useBattleStore = defineStore('battle', () => {
       const spell = TOUHOU_CATALOG.spells[selectedSpellId.value];
       if (!spell) {
         clearTargeting();
+        return;
+      }
+      if (spell.specialEffect === 'hell_windmill') {
+        const hint = computeHoverSpellContext({ state: st, activeUnit: act, spell, hoveredHex: hex, pendingSpellFirstUnitId: null });
+        if (!hint?.canCast) {
+          showToast(hint?.reason ?? '请选择可转动的轴心');
+          return;
+        }
+        windmillCenter.value = { ...hex };
+        touchPreviewHex.value = null;
+        refreshStageOverlay();
         return;
       }
       if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_empty') {
@@ -1820,6 +1835,13 @@ export const useBattleStore = defineStore('battle', () => {
     }
   }
 
+  function castWindmill(rotation: 'clockwise' | 'counterclockwise'): void {
+    const act = activeUnit.value;
+    const center = windmillCenter.value;
+    if (!act || !center || selectedSpellId.value !== 'chaos_hell_windmill' || !isHumanTurn.value || isAnimating.value) return;
+    void executeCommand({ type: 'CAST_SPELL', unitId: act.id, spellId: selectedSpellId.value, targetHex: center, rotation });
+  }
+
   function selectSpell(spellId: string): void {
     const act = activeUnit.value;
     if (!act || !isHumanTurn.value || isAnimating.value) return;
@@ -1858,6 +1880,7 @@ export const useBattleStore = defineStore('battle', () => {
     soundEngine.play('ui_click');
     declaringSpellCard.value = false;
     pendingSpellFirstUnitId.value = null;
+    windmillCenter.value = null;
     quicksandPath.value = [];
     selectedSpellId.value = selectedSpellId.value === spellId ? null : spellId;
     if (selectedSpellId.value) {
@@ -1912,6 +1935,7 @@ export const useBattleStore = defineStore('battle', () => {
     }
 
     selectedSpellId.value = null;
+    windmillCenter.value = null;
     activeDrawer.value = 'none';
     if (card.targetType === 'field_self') {
       void executeCommand({ type: 'DECLARE_SPELL_CARD', unitId: act.id });
@@ -2097,6 +2121,8 @@ export const useBattleStore = defineStore('battle', () => {
     toggleAttackMode,
     toggleAreaRangedAimMode,
     clearTargeting,
+    windmillCenter,
+    castWindmill,
     cycleGridMode,
     restartBattle,
     switchLineupVariant,

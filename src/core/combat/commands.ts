@@ -12,7 +12,7 @@ import {
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
 import { executeH4CastSpell } from '../h4SpellExecutor';
-import { hexEquals, hexKey, hexRay, reconstructHexPath, type HexCoord } from '../hex';
+import { hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
 import {
@@ -32,6 +32,7 @@ import type {
 import {
   applyBonusKills,
   applyDamageToUnit,
+  applyMagicDamageToUnit,
   applyHitStatusEffect,
   clearBindingsFromSource,
   computeLightningStrikeDamage,
@@ -126,7 +127,7 @@ export function dispatchCombatCommand(
       getUnitMinDistance,
       findUnitAtHex,
       checkSpellLineOfSight,
-      applyDamageToUnit: (s, target, damage, data, out, source) => applyDamageToUnit(s, target, damage, data, out, true, 'magic', source),
+      applyDamageToUnit: applyMagicDamageToUnit,
       applyBonusKills: (s, target, count, out) => applyBonusKills(s, target, count, out, undefined, unit, catalog),
       grantGrazeReward,
       handlePostKillRewards,
@@ -219,7 +220,7 @@ function executeAreaRangedCommand(
     );
     if (!strike.blocked) {
       strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical', unit);
-      if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog);
+      if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog, unit, events);
       if (victim.side !== unit.side) {
         handlePostKillRewards(state, unit, victim, strike.kills);
       }
@@ -305,7 +306,7 @@ export function performAttackResolution(
     if (strike.blocked) return;
 
     strike.kills = applyDamageToUnit(state, victim, strike.damage, catalog, events, true, 'physical', striker);
-    if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog);
+    if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog, striker, events);
     handlePostKillRewards(state, striker, victim, strike.kills);
     resolveStoneGazeOnHit(state, striker, victim, strike, catalog, events, strikerCountOverride);
     applyHitStatusEffect(state, victim, strike.appliedStatus, striker);
@@ -752,11 +753,12 @@ function executeSpellCardCommand(
       return { ok: false, error: '请指定符卡炮击方向格', events: [] };
     }
     unit.facing = targetHex.q >= unit.pos.q ? 'right' : 'left';
-    lineHexes = hexRay(
+    lineHexes = spellCardRay(
       unit.pos,
       targetHex,
       card.lineLength ?? 9,
       (c) => Boolean(state.tiles[hexKey(c)]),
+      card.lineWidth,
     );
     const lineKeySet = new Set(lineHexes.map(hexKey));
     for (const candidate of Object.values(state.units)) {
@@ -811,7 +813,7 @@ function executeSpellCardCommand(
         true,
         isMightPhysicalCard ? 'physical' : 'magic', unit,
       );
-      if (grazed) grantGrazeReward(state, candidate, 4, catalog);
+      if (grazed) grantGrazeReward(state, candidate, 4, catalog, unit, events);
       damageMap[candidate.id] = { damage: finalDmg, kills, grazed };
       handlePostKillRewards(state, unit, candidate, kills);
     }

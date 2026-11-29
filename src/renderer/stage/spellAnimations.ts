@@ -7,9 +7,10 @@ import { getHexRange, hexDistance, hexKey, hexToPixel } from '@core/hex';
 import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
 import type { RangedProjectileKind } from '../rangedProjectileFx';
-import { getSpellVfxChoreography } from '../spellVfxCatalog';
+import { getSpellVfxChoreography, type SpellVfxChoreography } from '../spellVfxCatalog';
 import { TOUHOU_WEATHER_FX_SET } from '../touhouCustomFx';
 import { sleep } from './geometry';
+import { animateStarfall } from './starfallAnimation';
 import {
   STAGE_PROJECTION,
   VIRTUAL_HEIGHT,
@@ -28,14 +29,16 @@ export async function animateSpellCast(
   if (!state) return;
   const tile = state.tiles[hexKey(ev.targetHex)];
   const targetPx = hexToPixel(ev.targetHex, STAGE_PROJECTION, tile?.elevation ?? 1);
-  const choreo = getSpellVfxChoreography(ev.spellId);
+  const choreo = getSpellVfxChoreography(
+    ev.spellId === 'chaos_graze_ember' && ev.phase === 'impact' ? 'chaos_fire_bolt' : ev.spellId,
+  );
   const casterNode = ctx.unitNodes.get(ev.casterId);
   const origin = ev.originHex && hexToPixel(ev.originHex, STAGE_PROJECTION, state.tiles[hexKey(ev.originHex)]?.elevation ?? 1);
   const casterX = origin?.x ?? casterNode?.baseX ?? targetPx.x;
   const casterY = (origin?.y ?? casterNode?.baseY ?? targetPx.y) - 14;
 
   // 阶段 1：施法者转向抬手 + 专属起手阵/蓄力灵光
-  if (casterNode) {
+  if (casterNode && ev.phase !== 'impact') {
     if (Math.abs(targetPx.x - casterNode.baseX) > 2) {
       casterNode.facing = targetPx.x >= casterNode.baseX ? 'right' : 'left';
     }
@@ -51,6 +54,110 @@ export async function animateSpellCast(
     await sleep(115);
   }
 
+  if (choreo.travel === 'starfall') {
+    const completed = await animateStarfall(ctx, state, ev.targetHex, ev.casterId, ev.phase === 'mark', choreo);
+    if (!completed) return;
+  } else {
+    await animateSpellTravelAndImpact(ctx, ev, state, targetPx, casterX, casterY, choreo);
+  }
+
+  // 阶段 4：同步召唤/幻象/隙间瞬移与变身法术（如「兔化」）后的单位视觉节点并绽放登场灵光！
+  if (casterNode) {
+    const updatedCaster = finalState.units[ev.casterId];
+    if (updatedCaster && updatedCaster.voxelBlueprintId !== casterNode.blueprintId) {
+      ctx.syncUnitNode(casterNode, updatedCaster, finalState);
+    }
+  }
+  if (ev.summonedUnitIds && ev.summonedUnitIds.length > 0) {
+    for (const sid of ev.summonedUnitIds) {
+      const sUnit = finalState.units[sid];
+      if (!sUnit) continue;
+      const sNode = ctx.ensureAndSyncUnitNode(sUnit, finalState);
+      ctx.fxBridge.spawnEffect(choreo.impactFx, sNode.baseX, sNode.baseY - 12, {
+        paletteKey: choreo.impactPalette,
+        light: 1.5,
+        maxDuration: 1.3,
+      });
+    }
+  }
+  if (ev.displacedUnits && ev.displacedUnits.length > 0) {
+    for (const disp of ev.displacedUnits) {
+      const dUnit = finalState.units[disp.unitId];
+      const dNode = ctx.unitNodes.get(disp.unitId);
+      if (dUnit && dNode) {
+        ctx.syncUnitNode(dNode, dUnit, finalState);
+        ctx.fxBridge.spawnEffect(choreo.secondaryFx ?? 'blink_in', dNode.baseX, dNode.baseY - 12, {
+          paletteKey: choreo.impactPalette,
+          light: 1.5,
+          maxDuration: 1.1,
+        });
+      }
+    }
+  }
+  if (ev.noteText) {
+    ctx.spawnFloatingText(targetPx.x, targetPx.y - 38, ev.noteText, '#ffe885');
+  }
+
+  if (ev.damageMap) {
+    for (const [uid, info] of Object.entries(ev.damageMap)) {
+      const node = ctx.unitNodes.get(uid);
+      if (!node) continue;
+      node.flashTimer = 0.22;
+      setNodeAnim(node, 'hit', 9, false);
+      if (info.grazed) {
+        const spellShieldFlip =
+          casterX !== node.baseX ? casterX < node.baseX : node.facing === 'left';
+        soundEngine.playAtStageX('graze_tick', node.baseX, VIRTUAL_WIDTH);
+        ctx.fxBridge.spawn('graze_shield', node.baseX, node.baseY - 12, { flip: spellShieldFlip });
+        ctx.spawnFloatingText(node.baseX, node.baseY - 34, 'GRAZE!', '#7ae8ff');
+      }
+      ctx.spawnFloatingText(
+        node.baseX,
+        node.baseY - 30 * node.spriteScale,
+        `${info.grazed ? '擦弹 ' : ''}-${info.damage} ♥`,
+        '#ff8f6b',
+      );
+      if (!node.isHero) {
+        ctx.spawnFloatingText(
+          node.baseX,
+          node.baseY - 18 * node.spriteScale,
+          `-${info.kills} ☠`,
+          info.kills > 0 ? '#ffd875' : '#9fb0d4',
+        );
+      }
+    }
+  }
+  if (ev.reviveMap) {
+    for (const [uid, info] of Object.entries(ev.reviveMap)) {
+      const node = ctx.unitNodes.get(uid);
+      if (!node) continue;
+      if (info.revivedCount > 0) {
+        ctx.spawnFloatingText(node.baseX, node.baseY - 34 * node.spriteScale, `苏生 +${info.revivedCount} 兵!`, '#ffe680');
+      } else if (info.healedHp > 0) {
+        ctx.spawnFloatingText(node.baseX, node.baseY - 26 * node.spriteScale, `+${info.healedHp} HP`, '#6effa8');
+      }
+    }
+  } else if (ev.healMap) {
+    for (const [uid, amount] of Object.entries(ev.healMap)) {
+      const node = ctx.unitNodes.get(uid);
+      if (!node) continue;
+      ctx.spawnFloatingText(node.baseX, node.baseY - 24, `+${amount} HP`, '#6effa8');
+    }
+  }
+  await sleep(320);
+  if (casterNode) setNodeAnim(casterNode, 'idle', 6.5, true);
+  if (ev.damageMap) {
+    for (const uid of Object.keys(ev.damageMap)) {
+      const n = ctx.unitNodes.get(uid);
+      if (n) setNodeAnim(n, 'idle', 6.5, true);
+    }
+  }
+}
+
+async function animateSpellTravelAndImpact(
+  ctx: StageAnimationContext, ev: Extract<CombatEvent, { type: 'SPELL_CAST' }>, state: BattleState,
+  targetPx: { x: number; y: number }, casterX: number, casterY: number, choreo: SpellVfxChoreography,
+): Promise<void> {
   // 阶段 2：专属弹道 / 贯穿射线 / 连锁锯齿雷弧 / 业火六格环爆 / 双端隙间传送 / 吸魂回流 / 全屏天象
   const travel = choreo.travel ?? 'none';
   const travelCol = choreo.travelColor ?? 0xffe484;
@@ -234,98 +341,6 @@ export async function animateSpellCast(
 
   ctx.triggerImpactJuice(choreo.shake, choreo.hitStop ?? 0.05);
   await sleep(230);
-
-  // 阶段 4：同步召唤/幻象/隙间瞬移与变身法术（如「兔化」）后的单位视觉节点并绽放登场灵光！
-  if (casterNode) {
-    const updatedCaster = finalState.units[ev.casterId];
-    if (updatedCaster && updatedCaster.voxelBlueprintId !== casterNode.blueprintId) {
-      ctx.syncUnitNode(casterNode, updatedCaster, finalState);
-    }
-  }
-  if (ev.summonedUnitIds && ev.summonedUnitIds.length > 0) {
-    for (const sid of ev.summonedUnitIds) {
-      const sUnit = finalState.units[sid];
-      if (!sUnit) continue;
-      const sNode = ctx.ensureAndSyncUnitNode(sUnit, finalState);
-      ctx.fxBridge.spawnEffect(choreo.impactFx, sNode.baseX, sNode.baseY - 12, {
-        paletteKey: choreo.impactPalette,
-        light: 1.5,
-        maxDuration: 1.3,
-      });
-    }
-  }
-  if (ev.displacedUnits && ev.displacedUnits.length > 0) {
-    for (const disp of ev.displacedUnits) {
-      const dUnit = finalState.units[disp.unitId];
-      const dNode = ctx.unitNodes.get(disp.unitId);
-      if (dUnit && dNode) {
-        ctx.syncUnitNode(dNode, dUnit, finalState);
-        ctx.fxBridge.spawnEffect(choreo.secondaryFx ?? 'blink_in', dNode.baseX, dNode.baseY - 12, {
-          paletteKey: choreo.impactPalette,
-          light: 1.5,
-          maxDuration: 1.1,
-        });
-      }
-    }
-  }
-  if (ev.noteText) {
-    ctx.spawnFloatingText(targetPx.x, targetPx.y - 38, ev.noteText, '#ffe885');
-  }
-
-  if (ev.damageMap) {
-    for (const [uid, info] of Object.entries(ev.damageMap)) {
-      const node = ctx.unitNodes.get(uid);
-      if (!node) continue;
-      node.flashTimer = 0.22;
-      setNodeAnim(node, 'hit', 9, false);
-      if (info.grazed) {
-        const spellShieldFlip =
-          casterX !== node.baseX ? casterX < node.baseX : node.facing === 'left';
-        soundEngine.playAtStageX('graze_tick', node.baseX, VIRTUAL_WIDTH);
-        ctx.fxBridge.spawn('graze_shield', node.baseX, node.baseY - 12, { flip: spellShieldFlip });
-        ctx.spawnFloatingText(node.baseX, node.baseY - 34, 'GRAZE!', '#7ae8ff');
-      }
-      ctx.spawnFloatingText(
-        node.baseX,
-        node.baseY - 30 * node.spriteScale,
-        `${info.grazed ? '擦弹 ' : ''}-${info.damage} ♥`,
-        '#ff8f6b',
-      );
-      if (!node.isHero) {
-        ctx.spawnFloatingText(
-          node.baseX,
-          node.baseY - 18 * node.spriteScale,
-          `-${info.kills} ☠`,
-          info.kills > 0 ? '#ffd875' : '#9fb0d4',
-        );
-      }
-    }
-  }
-  if (ev.reviveMap) {
-    for (const [uid, info] of Object.entries(ev.reviveMap)) {
-      const node = ctx.unitNodes.get(uid);
-      if (!node) continue;
-      if (info.revivedCount > 0) {
-        ctx.spawnFloatingText(node.baseX, node.baseY - 34 * node.spriteScale, `苏生 +${info.revivedCount} 兵!`, '#ffe680');
-      } else if (info.healedHp > 0) {
-        ctx.spawnFloatingText(node.baseX, node.baseY - 26 * node.spriteScale, `+${info.healedHp} HP`, '#6effa8');
-      }
-    }
-  } else if (ev.healMap) {
-    for (const [uid, amount] of Object.entries(ev.healMap)) {
-      const node = ctx.unitNodes.get(uid);
-      if (!node) continue;
-      ctx.spawnFloatingText(node.baseX, node.baseY - 24, `+${amount} HP`, '#6effa8');
-    }
-  }
-  await sleep(320);
-  if (casterNode) setNodeAnim(casterNode, 'idle', 6.5, true);
-  if (ev.damageMap) {
-    for (const uid of Object.keys(ev.damageMap)) {
-      const n = ctx.unitNodes.get(uid);
-      if (n) setNodeAnim(n, 'idle', 6.5, true);
-    }
-  }
 }
 
 /** 播放四大英雄终极符卡宣言横幅与专属全屏大招天象演出 */
@@ -400,15 +415,16 @@ export async function animateSpellCardDeclared(
       });
       ctx.triggerImpactJuice(8, 0.1);
 
-      for (let i = 0; i < ev.lineHexes.length; i += 2) {
-        const h = ev.lineHexes[i];
-        const px = hexToPixel(h, STAGE_PROJECTION, state.tiles[hexKey(h)]?.elevation ?? 1);
-        ctx.fxBridge.spawnEffect('star_danmaku_spiral', px.x, px.y - 10, {
-          paletteKey: 'marisa_starlight',
-          light: 1.55,
-          speedScale: 1.45,
-          maxDuration: 0.95,
-        });
+      for (let i = 0; i < ev.lineHexes.length; i += 4) {
+        for (const h of ev.lineHexes.slice(i, i + 2)) {
+          const px = hexToPixel(h, STAGE_PROJECTION, state.tiles[hexKey(h)]?.elevation ?? 1);
+          ctx.fxBridge.spawnEffect('star_danmaku_spiral', px.x, px.y - 10, {
+            paletteKey: 'marisa_starlight',
+            light: 1.55,
+            speedScale: 1.45,
+            maxDuration: 0.95,
+          });
+        }
         await sleep(75);
       }
     }

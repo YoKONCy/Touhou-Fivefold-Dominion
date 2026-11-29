@@ -46,7 +46,7 @@ export interface HexTile {
   decorSeed: number;
 }
 
-/** 尖顶六边形 6 个邻接方向（顺时针，从右侧开始） */
+/** 尖顶六边形 6 个邻接方向（从正东向东北，逆时针排列） */
 export const HEX_DIRECTIONS: readonly HexCoord[] = [
   { q: 1, r: 0 },   // 东（正右）
   { q: 1, r: -1 },  // 东北
@@ -194,6 +194,21 @@ export function hexRay(
     result.push(step);
   }
   return result;
+}
+
+/** 双列魔炮的两条射线共用前进轴，每向前一格各占一格。 */
+export function spellCardRay(origin: HexCoord, towards: HexCoord, length: number, isValid: (h: HexCoord) => boolean, width: 1 | 2 = 1): HexCoord[] {
+  if (width === 1) return hexRay(origin, towards, length, isValid);
+  const q = towards.q - origin.q;
+  const r = towards.r - origin.r;
+  const distance = hexDistance(origin, towards);
+  if (!distance) return [];
+  const side = HEX_DIRECTIONS.find((d) => {
+    const lateral = Math.abs(q) === distance ? d.q === 0 : Math.abs(r) === distance ? d.r === 0 : d.q + d.r === 0;
+    return lateral && q * d.r - r * d.q > 0;
+  })!;
+  return hexRay(origin, towards, length, () => true)
+    .flatMap((h) => [h, { q: h.q + side.q, r: h.r + side.r }]).filter(isValid);
 }
 
 export interface LineOfSightResult {

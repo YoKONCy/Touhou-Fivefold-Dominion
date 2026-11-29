@@ -402,6 +402,13 @@ defineProps<{
       <rect x="11" y="3" width="3" height="3" fill="#b86bff" />
     </template>
 
+    <!-- 毒免：盾中的毒滴 -->
+    <template v-else-if="name === 'poisonSpellImmune'">
+      <path d="M2 2h12v7h-2v3h-2v2H6v-2H4V9H2z" fill="#9eff8a" />
+      <path d="M4 4h8v5h-2v2H6V9H4z" fill="#244d37" />
+      <path d="M7 4h2v2h1v3H6V6h1z" fill="#bc8aff" />
+    </template>
+
     <!-- 虚弱攻击：紫荆断刃衰弱印 -->
     <template v-else-if="name === 'weaknessOnHit'">
       <rect x="7" y="2" width="2" height="4" fill="#d9a6ff" />

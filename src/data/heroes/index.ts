@@ -116,6 +116,10 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       new Set([
         'chaos_star_bolt',
         'chaos_meteor_burst',
+        'chaos_starfall',
+        'chaos_hell_windmill',
+        'chaos_mana_overload',
+        'chaos_graze_ember',
         ...CHAOS_COMBAT_SPELL_IDS,
         'death_curse',
         'order_slow',

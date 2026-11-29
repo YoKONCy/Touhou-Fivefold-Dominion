@@ -6,6 +6,27 @@
 import type { SpellIconDrawFn } from './spellIconCore';
 
 export const CHAOS_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  chaos_hell_windmill: (p) => {
+    p.glow(12, 12, 9, '#e43924', 0.65);
+    p.poly([[12, 12], [5, 10], [5, 5], [10, 7]], '#ff8241');
+    p.poly([[12, 12], [14, 5], [19, 5], [17, 10]], '#ffd889');
+    p.poly([[12, 12], [19, 14], [19, 19], [14, 17]], '#ff8241');
+    p.poly([[12, 12], [10, 19], [5, 19], [7, 14]], '#ffd889');
+    p.sparkle(12, 12, '#fff4ba', 1);
+  },
+  chaos_mana_overload: (p) => {
+    p.glow(12, 13, 9, '#cf55ff', 0.65);
+    p.poly([[7, 10], [17, 10], [20, 16], [16, 20], [8, 20], [4, 16]], '#b55bdd');
+    p.line(7, 10, 17, 10, '#ffce76', 2);
+    p.poly([[14, 2], [8, 9], [12, 9], [10, 15], [17, 6], [13, 7]], '#fff29c');
+  },
+  chaos_graze_ember: (p) => {
+    p.glow(12, 12, 9, '#ff7b24', 0.62);
+    p.line(3, 15, 11, 7, '#ffb854', 2);
+    p.line(11, 7, 19, 15, '#ffe398', 2);
+    p.poly([[10, 18], [14, 12], [14, 15], [19, 11], [17, 18], [13, 20]], '#fa6539');
+    p.sparkle(6, 8, '#fff2ab', 1);
+  },
   // 1. 鬼符「鬼神狂战」Bloodlust：缠绕猩红战气的鬼族双角战斧
   chaos_bloodlust: (p) => {
     p.glow(11.5, 11, 9, '#ff4733', 0.58);
@@ -422,6 +443,17 @@ export const CHAOS_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.circle(15, 9, 2.4, '#ffffff');
     p.circle(7, 17, 2.2, '#ffe066');
     p.circle(18, 17, 2, '#9ce8ff');
+  },
+
+  chaos_starfall: (p) => {
+    p.glow(12, 15, 10, '#e05285', 0.72);
+    p.line(19, 2, 11, 13, '#ff8462', 3);
+    p.line(21, 4, 14, 13, '#ffdb98', 1);
+    p.circle(11, 13, 3, '#fff3c0');
+    p.line(3, 17, 12, 21, '#fb8697', 1);
+    p.line(12, 21, 21, 17, '#fb8697', 1);
+    p.line(5, 16, 12, 18, '#ffcf89', 1);
+    p.line(12, 18, 19, 16, '#ffcf89', 1);
   },
 
   // 27. 湮灭「星穹湮灭」Disintegrate（5级）：白炽品紫毁灭射线将目标碎成飞灰像素

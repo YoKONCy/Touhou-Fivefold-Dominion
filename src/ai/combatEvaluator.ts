@@ -12,6 +12,7 @@
 import {
   AREA_RANGED_RADIUS,
   computeLightningStrikeDamage,
+  computePoisonAttackDamage,
   computeStoneGazeCreatureKills,
   computeStoneGazeHeroDamage,
   computeStoneGazeThreshold,
@@ -196,7 +197,8 @@ function scoreAttackPreview(
   // 2. 命中附带强力特技收益（剧毒/赤雷天罚/冰冻/定身/震慑/衰老/石化）
   if (!killsAll) {
     if (unit.abilities.poisonAttack && !isImmuneToLivingEffects(enemy) && !enemy.abilities.magicImmune) {
-      score += Math.min(75, unit.count * 13 * 1.45) * ep.priorityMultiplier;
+      const poisonDamage = computePoisonAttackDamage(unit, enemy, state, catalog);
+      score += Math.min(75, poisonDamage * 1.45) * ep.priorityMultiplier;
     }
     if (!preview.isRanged && unit.abilities.lightningStrike && !enemy.abilities.magicImmune) {
       const estLight = computeLightningStrikeDamage(unit, enemy, state, catalog);

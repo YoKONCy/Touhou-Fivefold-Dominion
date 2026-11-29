@@ -3,6 +3,7 @@
  */
 
 import type { BattleUnit } from '@core/types';
+import { POISON_ATTACK_DAMAGE_PER_UNIT } from '@core/combat/damage';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
 import type { HudIconBadge } from '../types';
 import {
@@ -607,9 +608,20 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         badges: [SPEC_BADGE_CONTROL],
         summary: '浸染无名之丘铃兰瘴气的瞬发剧毒攻势。',
         lines: [
-          '远程或近战命中活体非魔免目标时，无视物理防御瞬发每只 13 点基础剧毒伤害，受魔抗与抗死结界减免。',
+          `远程或近战命中活体非魔免目标时，无视物理防御瞬发每只 ${ab.poisonDamagePerUnit ?? POISON_ATTACK_DAMAGE_PER_UNIT} 点基础剧毒伤害，受魔抗与抗死结界减免。`,
           '同时使目标中毒，每轮按目标当时的魔抗结算持续毒伤，直至治愈。',
         ],
+      },
+    });
+  }
+
+  if (ab.poisonSpellImmune) {
+    list.push({
+      id: 'poisonSpellImmune', icon: 'poisonSpellImmune', polarity: 'positive', shortLabel: '毒免',
+      accent: '#9eff8a', bg: 'rgba(20, 48, 22, 0.94)', border: '#5ec952',
+      tooltip: {
+        title: '毒免', tag: '被动特技', accent: '#9eff8a', badges: [SPEC_BADGE_DEFENSE],
+        summary: '免疫毒法术。', lines: ['「铃兰剧毒」和「黄泉瘴疫」的即时伤害与持续效果均无效。'],
       },
     });
   }

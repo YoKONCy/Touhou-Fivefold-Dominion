@@ -8,6 +8,7 @@ import { computeUnitStats } from '../modifiers';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import { getQuicksandLimit, validateQuicksandPath } from './quicksand';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
+import { previewWindmill } from './windmill';
 import { untieBells } from './bellBond';
 import {
   canPlaceFootprintAt,
@@ -98,6 +99,7 @@ export function executeAllyToAllySpell(ctx: SpellCastContext): SpellBranchOutcom
   const fStats = computeUnitStats(first, state, catalog);
   const sacrificedHp = (first.count - 1) * fStats.maxHp + first.currentHp;
   untieBells(first, state);
+  delete first.pendingStarfall;
   delete first.statusEffects.yesterdayAnchor;
   delete first.statusEffects.farewell;
   first.count = 0;
@@ -155,6 +157,28 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   ctx.targetHex = center;
 
   const radius = spell.aoeRadius ?? 1;
+  if (eff === 'hell_windmill') {
+    if (command.rotation !== 'clockwise' && command.rotation !== 'counterclockwise') {
+      return { ok: false, error: '请选择地狱风车的转向', events: [] };
+    }
+    const moves = previewWindmill(state, unit, center, command.rotation, catalog);
+    if (!moves.length) return { ok: false, error: '这个方向没有可移动的单位', events: [] };
+    for (const { unit: moved, to } of moves) {
+      moved.pos = { ...to };
+      ctx.affectedUnitIds.push(moved.id);
+      ctx.displacedUnits.push({ unitId: moved.id, to: { ...to } });
+    }
+    const direction = command.rotation === 'clockwise' ? '顺时针' : '逆时针';
+    ctx.noteText = direction + '转动一格';
+    state.actionLog.push(`${unit.name}施放「地狱风车」，${moves.length} 支部队${direction}转动一格。`);
+    return null;
+  }
+  if (eff === 'starfall') {
+    unit.pendingStarfall = { center: { q: center.q, r: center.r }, radius, power: calcPower(spell.damageBase!, spell.damageSpellPowerFactor!) };
+    ctx.noteText = '天罚标记';
+    state.actionLog.push(`${unit.name}标记了「灭世天罚」的落点（${center.q}, ${center.r}），下次行动开始时落星。`);
+    return null;
+  }
   const areaHexes = getHexRange(center, radius).filter((h) =>
     eff === 'fire_ring' ? hexDistance(center, h) === 1 : true,
   );

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
 import { computed, ref } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
 import { HERO_TRAIT_REGISTRY } from '@core/traits';
@@ -158,6 +159,8 @@ const modifierSummaries = computed(() => {
           :style="{ color: summonHpTheme?.hpTextColor ?? '#d9ffe7' }"
         >{{ unit.currentHp }}/{{ stats.maxHp }}</span>
       </div>
+
+      <UnitShieldBar :unit="unit" />
 
       <div v-if="unit.kind === 'hero'" class="grid grid-cols-2 gap-2 text-[10px]">
         <div class="flex items-center justify-between rounded bg-[#0c1529] px-1.5 py-0.5 text-[#9bc6ff]">

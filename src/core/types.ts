@@ -115,6 +115,8 @@ export interface UnitAbilities {
   threeHeadedAttack?: boolean;    // 三翼裂袭（主动近战横扫前方扁弧，近排 3 格、外沿 5 格）
   lifeDraining?: boolean;         // 吸血复苏（近战伤害的 50% 转化为自身治疗并复活同堆叠阵亡兵力）
   poisonAttack?: boolean;         // 剧毒喷射（远程或近战命中活体目标时附加持续剧毒流血）
+  poisonDamagePerUnit?: number;   // 剧毒喷射的单兵基础威力
+  poisonSpellImmune?: boolean;    // 毒免（免疫剧毒与瘴疫法术）
   weaknessOnHit?: boolean;        // 虚弱攻击（远程或近战命中活体非魔免目标时必定施加 4 回合虚弱：伤害 -25%）
   fearAttack?: boolean;           // 死灵恐惧（主动近战攻击非心智免疫目标时压制敌方反击）
   coldResistant?: boolean;        // 寒冰抗性（免疫寒冰系法术，承受寒冰打击伤害减半）
@@ -153,6 +155,8 @@ export interface UnitAbilities {
 /** 单位受控异常与法术附魔状态（完整覆盖 HoMM4 五系 142 法术全机制！） */
 export interface UnitStatusEffects {
   bellBond?: { partnerId: string; rounds: number; healing: number; lastRound: number };
+  manaOverload?: { rounds: number; charges: number };
+  grazeEmber?: { rounds: number; casterId: string; power: number; lastRound?: number };
   farewell?: { rounds: number; count: number };
   yesterdayAnchor?: { pos: HexCoord };
   /** 定身剩余回合（轮到行动时强制跳过并解除） */
@@ -189,6 +193,8 @@ export interface UnitStatusEffects {
   regenPerRound?: number;
   /** 圣盾临时额外生命（Heavenly Shield） */
   tempShieldHp?: number;
+  /** 最近一次施加吸收盾后的总盾量。 */
+  shieldCapacity?: number;
   /** 命符「战争血祭」限时临时护盾生命与剩余回合 */
   bloodSacrificeShieldHp?: number;
   bloodSacrificeShieldRounds?: number;
@@ -480,6 +486,10 @@ export type SpellSpecialEffect =
   | 'fire_ring'
   | 'magic_mirror'
   | 'cat_reflexes'
+  | 'hell_windmill'
+  | 'mana_overload'
+  | 'graze_ember'
+  | 'starfall'
   | 'armageddon'
   | 'chain_lightning'
   | 'disintegrate'
@@ -538,6 +548,7 @@ export interface SpellDef {
   isDemonSummon?: boolean;
   /** 效果参数 */
   damageBase?: number;
+  damageSpellPowerFactor?: number;
   /** 命中后向后方 2×2 格内一支额外敌军溅射的威力倍率。 */
   rearSplashFactor?: number;
   healBase?: number;
@@ -568,6 +579,7 @@ export interface SpellCardDef {
   /** 需要符卡充能值（0~100） */
   chargeCost: number;
   targetType: 'field_self' | 'hex_line';
+  lineWidth?: 1 | 2;
   lineLength?: number;
   damageBase?: number;
   /** 展开的战场结界领域配置 */
@@ -682,6 +694,8 @@ export interface BattleUnit {
   footprint: FootprintSize;
   facing: 'right' | 'left';
   status: 'alive' | 'knocked_out' | 'dead';
+  /** 等待下次实际行动时落下的星陨，威力在施法时确定。 */
+  pendingStarfall?: { center: HexCoord; radius: number; power: number };
   /** 数量与生命（英雄固定 count=1，兵种可堆叠） */
   count: number;
   maxCount: number;
@@ -835,6 +849,7 @@ export type CombatCommand =
       secondTargetHex?: HexCoord;
       /** 泥沼陷地一次施法绘制的连续格，按笔画顺序排列。 */
       targetPath?: HexCoord[];
+      rotation?: 'clockwise' | 'counterclockwise';
     }
   | { type: 'DECLARE_SPELL_CARD'; unitId: string; targetHex?: HexCoord }
   | { type: 'USE_POTION'; unitId: string; potionId: string }
@@ -955,6 +970,7 @@ export type CombatEvent =
   | { type: 'DUEL_CLEARED'; unitId: string; reason: 'target_defeated' | 'target_hidden' }
   | {
       type: 'SPELL_CAST';
+      phase?: 'mark' | 'impact';
       originHex?: HexCoord;
       bounceTargetId?: string;
       casterId: string;

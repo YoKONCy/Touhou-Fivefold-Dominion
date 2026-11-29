@@ -9,8 +9,9 @@ import {
   getHexNeighbors,
   getHexRange,
   getProjectedHexPolygon,
+  hexDistance,
   hexKey,
-  hexRay,
+  spellCardRay,
   hexToPixel,
   minHexSetDistance,
   type HexCoord,
@@ -59,7 +60,7 @@ function drawHexOn(
 }
 
 /**
- * 绘制集合外圈六边形发光轮廓线（几何最近两顶点法，严格适配任意斜投影旋转与压扁）
+ * 由六边形邻接关系确定外沿，再按本格高程绘制，避免斜投影和高低差改变所选边。
  */
 export function drawHexSetBoundary(
   g: PIXI.Graphics,
@@ -75,31 +76,14 @@ export function drawHexSetBoundary(
     if (!tile) continue;
     const poly = getProjectedHexPolygon(c, STAGE_PROJECTION, tile.elevation, 0.96);
     const neighbors = getHexNeighbors(c);
-    for (const nb of neighbors) {
+    for (const [direction, nb] of neighbors.entries()) {
       if (keySet.has(hexKey(nb))) continue;
-      const nbElev = state.tiles[hexKey(nb)]?.elevation ?? tile.elevation;
-      const nbPt = hexToPixel(nb, STAGE_PROJECTION, nbElev);
-      // 找出距离该邻格中心最近的 2 个多边形顶点，即该方向的共享边
-      let i1 = 0;
-      let i2 = 1;
-      let d1 = Infinity;
-      let d2 = Infinity;
-      for (let idx = 0; idx < poly.length; idx++) {
-        const dx = poly[idx].x - nbPt.x;
-        const dy = poly[idx].y - nbPt.y;
-        const d = dx * dx + dy * dy;
-        if (d < d1) {
-          d2 = d1;
-          i2 = i1;
-          d1 = d;
-          i1 = idx;
-        } else if (d < d2) {
-          d2 = d;
-          i2 = idx;
-        }
-      }
-      g.moveTo(poly[i1].x, poly[i1].y)
-        .lineTo(poly[i2].x, poly[i2].y)
+      // 正东邻格对应顶点 0、1；邻格由东向东北枚举，顶点则由右上向右下枚举。
+      const edge = (6 - direction) % 6;
+      const from = poly[edge];
+      const to = poly[(edge + 1) % 6];
+      g.moveTo(from.x, from.y)
+        .lineTo(to.x, to.y)
         .stroke({ width: strokeWidth, color: strokeColor, alpha: strokeAlpha });
     }
   }
@@ -336,6 +320,7 @@ export function computeHoverOverlaySignature(staticSig: string, hints: StageOver
     hints.meleeTargetHex ? hexKey(hints.meleeTargetHex) : '',
     hints.movePathPreview ? hints.movePathPreview.length : 0,
     hints.aoeRadius,
+    hints.aoeRingOnly,
     hints.quicksandPath?.map(hexKey).join(';'),
     hints.areaRangedPreview
       ? `${hexKey(hints.areaRangedPreview.centerHex)}:${hints.areaRangedPreview.radius}:${hints.areaRangedPreview.valid ? 1 : 0}`
@@ -473,6 +458,25 @@ export function renderStaticOverlay(
     }
   }
 
+  for (const caster of Object.values(state.units)) {
+    const mark = caster.pendingStarfall;
+    if (!mark || caster.status !== 'alive' || state.phase === 'finished') continue;
+    const centerTile = state.tiles[hexKey(mark.center)];
+    if (!centerTile) continue;
+    const cells = getHexRange(mark.center, mark.radius).filter((h) => state.tiles[hexKey(h)]);
+    for (const h of cells) {
+      const distance = hexDistance(mark.center, h);
+      drawHexOn(sg, state, h, 0xa72c4d, 0.34 - distance * 0.045, 0xff996f, 0.40, 1);
+    }
+    const keys = new Set(cells.map(hexKey));
+    drawHexSetBoundary(sg, cells, keys, state, 0x6b2238, 0.84, 3.8);
+    drawHexSetBoundary(sg, cells, keys, state, 0xffab71, 0.95, 1.6);
+    drawHexOn(sg, state, mark.center, 0xf4773c, 0.48, 0xffe29a, 0.95, 2);
+    const { x, y } = hexToPixel(mark.center, STAGE_PROJECTION, centerTile.elevation);
+    sg.circle(x, y, 4).fill(0x29142c).stroke({ color: 0xffcf7a, width: 1 });
+    sg.ellipse(x, y, 7, 1.8).stroke({ color: 0xffd994, width: 1 });
+  }
+
   if (activeUnit && activeUnit.status === 'alive') {
     for (const h of getUnitOccupiedHexes(activeUnit)) {
       drawHexOn(sg, state, h, 0xffe46b, 0.26, 0xfff6bd, 0.98, 2.2);
@@ -510,21 +514,24 @@ export function renderHoverOverlay(
       const losOk = hints.spellIgnoreLos || checkSpellLineOfSight(state, activeUnit, [hints.hoveredHex]).canCast;
       if (inRange && losOk) {
         for (const h of getHexRange(hints.hoveredHex, hints.aoeRadius)) {
+          if (hints.aoeRingOnly && hexKey(h) === hexKey(hints.hoveredHex)) continue;
           drawHexOn(g, state, h, 0xff6b35, 0.34, 0xffe066, 0.95, 1.5);
         }
       } else {
         // 即使被阻挡或超距，仍用淡暗红显示预期爆炸范围，配合红色拦截路径秒懂原因
         for (const h of getHexRange(hints.hoveredHex, hints.aoeRadius)) {
+          if (hints.aoeRingOnly && hexKey(h) === hexKey(hints.hoveredHex)) continue;
           drawHexOn(g, state, h, 0xff3855, 0.12, 0xff6b81, 0.42, 1.0);
         }
       }
     }
   } else if (hints.targetingMode === 'spell_card_line' && activeUnit && hints.hoveredHex) {
-    const ray = hexRay(
+    const ray = spellCardRay(
       activeUnit.pos,
       hints.hoveredHex,
       hints.lineLength,
       (c) => Boolean(state.tiles[hexKey(c)]),
+      hints.lineWidth,
     );
     for (const step of ray) {
       drawHexOn(g, state, step, 0xffcf40, 0.38, 0xfff5b8, 0.98, 1.8);

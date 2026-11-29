@@ -35,6 +35,11 @@ export function isMindSpellDef(spell: Pick<SpellDef, 'id' | 'specialEffect'>): b
   );
 }
 
+/** 毒免阻止毒法术的伤害与染毒；命中附带的剧毒喷射独立结算。 */
+export function isImmuneToPoisonSpell(unit: Pick<BattleUnit, 'abilities'>, spell: Pick<SpellDef, 'specialEffect'>): boolean {
+  return Boolean(unit.abilities.poisonSpellImmune && (spell.specialEffect === 'poison' || spell.specialEffect === 'plague'));
+}
+
 /** 机械 / 器灵构造体 */
 export function isMechanicalUnit(unit: Pick<BattleUnit, 'abilities'>): boolean {
   return Boolean(unit.abilities.mechanical);

@@ -21,6 +21,8 @@ import {
   getAvailableCorpseHp,
   getEffectiveSpellRange,
   getSchoolSpellMultiplier,
+  usesManaOverload,
+  MANA_OVERLOAD_MULTIPLIER,
   validateCorpseSpellTarget,
 } from './helpers';
 
@@ -106,6 +108,7 @@ export function createSpellCastPowerContext(
   unit: BattleUnit,
   spell: SpellDef,
   catalog: CombatContentCatalog,
+  activeCast = true,
 ) {
   const casterStats = computeUnitStats(unit, state, catalog);
   const castHook = getSpellCastTraitContext(state, unit);
@@ -147,7 +150,7 @@ export function createSpellCastPowerContext(
       casterSpellPower: casterStats.spellPower,
       schoolMult,
       subAndClassMult,
-      traitMult: castHook.damageMultiplier,
+      traitMult: castHook.damageMultiplier * (activeCast && usesManaOverload(unit, spell) ? MANA_OVERLOAD_MULTIPLIER : 1),
       catalog,
     });
 

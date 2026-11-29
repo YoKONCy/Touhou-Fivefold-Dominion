@@ -27,6 +27,7 @@ import {
   isImmuneToLivingHeal,
   isImmuneToMindSpells,
   isImmuneToMorale,
+  isImmuneToPoisonSpell,
   isMindSpellDef,
   isUndeadUnit,
 } from '@core/creatureTypes';
@@ -42,13 +43,15 @@ import {
   hexDistance,
   hexKey,
   hexRay,
+  spellCardRay,
   minHexSetDistance,
   type HexCoord,
 } from '@core/hex';
 import { getPoisonTickDamage } from '@core/combat/damage';
 import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
-import { canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionRecovery, getLifeDrainMultiplier } from '@core/spells/helpers';
+import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionRecovery, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
+import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
 import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
 import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { canReachDirectSpellTarget, canUseRiftMirror, getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
@@ -168,7 +171,7 @@ function calcEstimatedPower(
     casterSpellPower,
     schoolMult: getSchoolSpellMultiplier(unit, spell),
     subAndClassMult: 1,
-    traitMult: 1,
+    traitMult: usesManaOverload(unit, spell) ? MANA_OVERLOAD_MULTIPLIER : 1,
     catalog,
   });
 }
@@ -277,7 +280,7 @@ export function evaluateSpellCardAction(
     let bestScore = 0;
 
     for (const aim of candidateAimHexes.values()) {
-      const ray = hexRay(unit.pos, aim, card.lineLength ?? 14, (c) => Boolean(state.tiles[hexKey(c)]));
+      const ray = spellCardRay(unit.pos, aim, card.lineLength ?? 14, (c) => Boolean(state.tiles[hexKey(c)]), card.lineWidth);
       const raySet = new Set(ray.map(hexKey));
       let lineScore = 0;
       let hitCount = 0;
@@ -417,7 +420,7 @@ export function evaluateBestSpellAction(
       const aoeRes = evaluateHexAoeSpell(state, unit, spell, eff, effRange, intel, catalog);
       if (aoeRes) {
         consider(
-          { type: 'CAST_SPELL', unitId: unit.id, spellId: spell.id, targetHex: aoeRes.center, targetPath: aoeRes.path },
+          { type: 'CAST_SPELL', unitId: unit.id, spellId: spell.id, targetHex: aoeRes.center, targetPath: aoeRes.path, rotation: aoeRes.rotation },
           aoeRes.score,
           manaCost,
           `spell_aoe:${spell.id}:${hexKey(aoeRes.center)}`,
@@ -594,14 +597,8 @@ function evaluateSelfOrMassSpell(
 
   if (eff === 'war_blood_sacrifice') {
     if (unit.abilities.magicImmune) return 0;
-    const enemySide = unit.side === 'left' ? 'right' : 'left';
-    const prevEnemyPhys = state.physicalDamageTakenLastRound?.[enemySide] ?? 0;
-    if (prevEnemyPhys <= 0) return 0;
-    const shieldCap =
-      unit.kind === 'hero'
-        ? Math.max(1, Math.round(intel.activeProfile.stats.maxHp * 2))
-        : Math.max(1, unit.count) * 50;
-    const nextShield = Math.max(1, Math.min(Math.round(prevEnemyPhys * 0.35), shieldCap));
+    const { shield: nextShield } = getWarBloodSacrificeShield(state, unit);
+    if (nextShield === 0) return 0;
     const curShield = unit.statusEffects?.bloodSacrificeShieldHp ?? 0;
     const curRounds = unit.statusEffects?.bloodSacrificeShieldRounds ?? 0;
     // 已有接近新值且持续时间充裕的血盾时避免浪费回合重放
@@ -610,9 +607,13 @@ function evaluateSelfOrMassSpell(
     const danger = intel.getFootprintDanger(unit.pos, unit.footprint);
     const missingRatio = 1 - unit.currentHp / Math.max(1, intel.activeProfile.stats.maxHp);
     const netGain = Math.max(nextShield * 0.55, nextShield - curShield * 0.6);
-    const mobilityBonus = isEngagedInMelee(state, unit) ? 6 : 24;
+    const freshBuffs = (spell.buffModifiers ?? []).filter((mod) =>
+      !(mod.stat === 'morale' && (isImmuneToMorale(unit) || intel.activeProfile.stats.morale >= 10)) &&
+      !unit.modifiers.some((active) => active.spellId === spell.id && active.stat === mod.stat),
+    );
+    const buffScore = scoreModifierListOnAlly(freshBuffs, intel.activeProfile, state);
     return (
-      (netGain * intel.activeProfile.valuePerHp * 1.2 + inDangerBonus(danger, missingRatio) * 0.65 + mobilityBonus) *
+      (netGain * intel.activeProfile.valuePerHp * 1.2 + inDangerBonus(danger, missingRatio) * 0.65 + buffScore) *
       personality.buffBias
     );
   }
@@ -843,7 +844,7 @@ function evaluateSelfOrMassSpell(
     let allyPenalty = 0;
     const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 14, 0.4, sp, catalog);
     for (const e of enemies) {
-      if (e.abilities.magicImmune || isImmuneToLivingEffects(e) || e.statusEffects?.sanctuary) continue;
+      if (e.abilities.magicImmune || isImmuneToLivingEffects(e) || isImmuneToPoisonSpell(e, spell) || e.statusEffects?.sanctuary) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
       const net = estimateNetSpellDamage(e, ep, spell, raw);
@@ -851,7 +852,7 @@ function evaluateSelfOrMassSpell(
       enemyVal += scoreDamageOnEnemy(state, ep, net + Math.round(1.4 * extraTick), intel);
     }
     for (const a of allies) {
-      if (a.abilities.magicImmune || isImmuneToLivingEffects(a) || a.statusEffects?.sanctuary) continue;
+      if (a.abilities.magicImmune || isImmuneToLivingEffects(a) || isImmuneToPoisonSpell(a, spell) || a.statusEffects?.sanctuary) continue;
       const ap = intel.getProfile(a.id);
       if (!ap) continue;
       const net = estimateNetSpellDamage(a, ap, spell, raw);
@@ -1003,17 +1004,18 @@ function evaluateHexAoeSpell(
   effRange: number,
   intel: BattlefieldIntel,
   catalog: CombatContentCatalog,
-): { center: HexCoord; score: number; path?: HexCoord[] } | null {
+): { center: HexCoord; score: number; path?: HexCoord[]; rotation?: WindmillRotation } | null {
   const { enemies, profile, personality } = intel;
   const radius = spell.aoeRadius ?? 1;
   const sp = intel.activeProfile.stats.spellPower;
 
   // 收集候选中心格：宗师档扩大至每个敌军及其 1 格邻格（能精准瞄准空地夹心一炸三！）
   const candidateMap = new Map<string, HexCoord>();
-  for (const e of enemies) {
+  const candidates = eff === 'hell_windmill' ? [...enemies, ...intel.allies] : enemies;
+  for (const e of candidates) {
     for (const h of getUnitOccupiedHexes(e)) {
       candidateMap.set(hexKey(h), h);
-      if (profile.enableMasterSpellCombos || eff === 'fire_ring') {
+      if (profile.enableMasterSpellCombos || eff === 'fire_ring' || eff === 'hell_windmill') {
         for (const nb of getHexNeighbors(h)) {
           const nk = hexKey(nb);
           if (state.tiles[nk]) candidateMap.set(nk, nb);
@@ -1024,6 +1026,39 @@ function evaluateHexAoeSpell(
 
   let bestCenter: HexCoord | null = null;
   let bestScore = 0;
+
+  if (eff === 'hell_windmill') {
+    const marks = candidates.flatMap((u) => u.pendingStarfall ? [u.pendingStarfall] : []);
+    const shooters = candidates.filter((u) => u.abilities.ranged && !u.abilities.noMelee);
+    const pinned = (shooter: BattleUnit, positions: Map<string, HexCoord>) => {
+      const cells = getFootprintHexes(positions.get(shooter.id) ?? shooter.pos, shooter.footprint);
+      return candidates.some((u) => u.side !== shooter.side && minHexSetDistance(cells,
+        getFootprintHexes(positions.get(u.id) ?? u.pos, u.footprint)) === 1);
+    };
+    const before = new Map(shooters.map((u) => [u.id, Number(pinned(u, new Map()))]));
+    let best: { center: HexCoord; score: number; rotation: WindmillRotation } | null = null;
+    for (const center of candidateMap.values()) {
+      if (effRange > 0 && hexDistance(unit.pos, center) > effRange) continue;
+      for (const rotation of ['clockwise', 'counterclockwise'] as const) {
+        const moves = previewWindmill(state, unit, center, rotation, catalog);
+        if (!moves.length) continue;
+        const after = new Map(moves.map((m) => [m.unit.id, m.to]));
+        let score = 0;
+        for (const shooter of shooters) {
+          const change = Number(pinned(shooter, after)) - before.get(shooter.id)!;
+          score += change * (shooter.side === unit.side ? -1 : 1) * (50 + (intel.getProfile(shooter.id)?.expectedDps ?? 0) * 0.4);
+        }
+        for (const move of moves) {
+          for (const mark of marks) {
+            const change = Number(hexDistance(move.to, mark.center) <= mark.radius) - Number(hexDistance(move.unit.pos, mark.center) <= mark.radius);
+            score += change * (move.unit.side === unit.side ? -1 : 1) * Math.min(mark.power, intel.getProfile(move.unit.id)?.totalHp ?? mark.power);
+          }
+        }
+        if (score >= 40 && (!best || score > best.score)) best = { center, rotation, score };
+      }
+    }
+    return best;
+  }
 
   if (eff === 'quicksand') {
     const existing = new Set(state.battleSpellFlags.quicksandHexKeys);
@@ -1069,7 +1104,7 @@ function evaluateHexAoeSpell(
   const rawPower =
     eff === 'cloud_of_confusion'
       ? 0
-      : calcEstimatedPower(unit, spell, spell.damageBase ?? 26, spell.level >= 4 ? 0.6 : 0.5, sp, catalog);
+      : calcEstimatedPower(unit, spell, spell.damageBase ?? 26, spell.damageSpellPowerFactor ?? (spell.level >= 4 ? 0.6 : 0.5), sp, catalog);
 
   for (const center of candidateMap.values()) {
     if (effRange > 0 && hexDistance(unit.pos, center) > effRange) continue;
@@ -1100,6 +1135,14 @@ function evaluateHexAoeSpell(
       }
     }
 
+    if (eff === 'starfall') {
+      for (const ally of intel.allies) {
+        if (!getUnitOccupiedHexes(ally).some((h) => areaKeys.has(hexKey(h)))) continue;
+        const ap = intel.getProfile(ally.id);
+        if (ap) totalScore -= scoreDamageOnEnemy(state, ap, estimateNetSpellDamage(ally, ap, spell, rawPower), intel);
+      }
+      totalScore *= 0.7;
+    }
     const splash = affectedCount > 0 && findRearSplash(state, unit, spell, center, catalog);
     const splashProfile = splash && intel.getProfile(splash.target.id);
     if (splash && splashProfile) {
@@ -1235,8 +1278,7 @@ function evaluateNecromancySpell(
     const isAllyRevive = (eff === 'animate_dead' || eff === 'death_call') && cand.side === unit.side;
 
     if (eff === 'corpse_lantern') {
-      const cap = calcEstimatedPower(unit, spell, spell.damageBase!, 1, sp, catalog);
-      const plan = previewCorpseLantern(state, unit, cand, spell.aoeRadius!, cap, catalog);
+      const plan = previewCorpseLantern(state, unit, cand, catalog);
       for (const enemy of plan.targets) {
         const profile = intel.getProfile(enemy.id)!;
         score += scoreDamageOnEnemy(state, profile, estimateNetSpellDamage(enemy, profile, spell, plan.damage), intel);
@@ -1613,7 +1655,7 @@ function evaluateSingleUnitSpell(
       return Math.max(0, scoreDamageOnEnemy(state, tp, net, intel) - mirrorRiskPenalty(raw)) * personality.nukeBias;
     }
     if (eff === 'disintegrate') {
-      const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 85, 1.0, sp, catalog);
+      const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 85, spell.damageSpellPowerFactor ?? 1, sp, catalog);
       const net = estimateNetSpellDamage(target, tp, spell, raw);
       const antiNecroBonus =
         net >= tp.totalHp &&
@@ -1684,6 +1726,17 @@ function evaluateSingleUnitSpell(
   if (eff === 'dispel') {
     const net = tp.negativeDebuffScore - tp.positiveBuffScore * 0.95;
     return net >= 48 ? net * 1.2 * personality.healCleanseBias : 0;
+  }
+  if (eff === 'graze_ember') {
+    if (target.statusEffects.grazeEmber) return 0;
+    return Math.min(1, tp.stats.grazeChance) * Math.min(150, intel.getFootprintDanger(target.pos, target.footprint) + 45) * personality.buffBias;
+  }
+  if (eff === 'mana_overload') {
+    if (target.statusEffects.manaOverload || !target.knownSpellIds.some((id) => {
+      const attack = catalog.spells[id];
+      return attack?.damageBase && attack.specialEffect !== 'spell_shackle' && (target.mana ?? 0) >= getEffectiveSpellManaCost(state, target, attack, catalog.advancedClasses) + MANA_OVERLOAD_SURCHARGE;
+    })) return 0;
+    return (50 + tp.stats.spellPower * 2) * personality.buffBias;
   }
   if (eff === 'farewell') {
     if (target.kind !== 'creature' || target.statusEffects.farewell) return 0;

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createBattleState, dispatchCombatCommand, getAvailableCorpseHp, getUnitOccupiedHexes } from '@core/combatEngine';
 import { applyDamageToUnit } from '@core/combat/damage';
+import { getUnitShield } from '@core/combat/shields';
 import { getQuicksandLimit } from '@core/spells/quicksand';
 import { createSpellCastPowerContext } from '@core/spells/summonForecast';
 import { grantGrazeReward } from '@core/combat/strikeEffects';
 import { advanceTurn } from '@core/combat/turnFlow';
-import { computeReachableHexes, hexEquals, hexKey, offsetToAxial } from '@core/hex';
+import { getHexNeighbors, spellCardRay, computeReachableHexes, hexDistance, hexEquals, hexKey, offsetToAxial } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_CATALOG as catalog } from '@data/battlePresets';
@@ -41,6 +42,328 @@ function nextRound(state: BattleState) {
   advanceTurn(state, catalog, events);
   return events;
 }
+
+describe('灭世天罚与吸收护盾', () => {
+  const spell = catalog.spells.chaos_starfall;
+
+  it('可在 22 格落印，越界不扣费，施法威力略高于星穹湮灭', () => {
+    const { state, eirin, archers } = battle();
+    expect(catalog.heroes.hero_marisa.knownSpellIds).toContain(spell.id);
+    expect(spell).toMatchObject({ level: 5, alignment: 'chaos', spellCardPrefix: '终符', aoeRadius: 3 });
+    const atDistance = (distance: number) => Object.values(state.tiles).find((tile) => hexDistance(eirin.pos, tile) === distance)!;
+    const cast = (distance: number) => castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: atDistance(distance) }, { ensureKnown: true, mana: 20 });
+    expect(atDistance(23)).toBeDefined();
+    expect(cast(23).ok).toBe(false);
+    expect(eirin.mana).toBe(20);
+    expect(eirin.pendingStarfall).toBeUndefined();
+    state.turnQueue = [archers.id];
+    const baseline = createSpellCastPowerContext(state, eirin, catalog.spells.chaos_disintegrate, catalog).calcPower(85, 1);
+    const result = cast(22);
+    expect(result.ok, result.error).toBe(true);
+    expect(eirin.mana).toBe(8);
+    expect(eirin.pendingStarfall!.power / baseline).toBeGreaterThan(1.09);
+    expect(eirin.pendingStarfall!.power / baseline).toBeLessThan(1.12);
+  });
+
+  it('他人行动与施法者跳过行动均保留落印，落星按当时占地波及敌我且只结算一次', () => {
+    const { state, eirin, remilia, dog, maiden, archers, fur } = battle();
+    const center = { q: eirin.pos.q + 7, r: eirin.pos.r };
+    archers.pos = { ...center };
+    state.turnQueue = [remilia.id];
+    const cast = castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: center }, { ensureKnown: true });
+    expect(cast.ok, cast.error).toBe(true);
+    expect(cast.events.find((e) => e.type === 'SPELL_CAST')).toMatchObject({ phase: 'mark', affectedUnitIds: [] });
+    expect(state.activeUnitId).toBe(remilia.id);
+    const startCasterTurn = () => {
+      state.turnQueue = [eirin.id, remilia.id];
+      eirin.hasActedThisRound = remilia.hasActedThisRound = false;
+      const events: CombatEvent[] = [];
+      advanceTurn(state, catalog, events);
+      return events;
+    };
+    eirin.statusEffects.stunnedRounds = 1;
+    expect(startCasterTurn().some((e) => e.type === 'UNIT_SKIPPED_TURN' && e.unitId === eirin.id)).toBe(true);
+    expect(eirin.pendingStarfall?.center).toEqual(center);
+    archers.pos = { q: center.q + 4, r: center.r };
+    dog.footprint = '2x1';
+    dog.pos = { q: center.q - 4, r: center.r };
+    maiden.pos = { ...center };
+    fur.pos = { q: center.q + 1, r: center.r };
+    const events = startCasterTurn();
+    const impact = events.find((e) => e.type === 'SPELL_CAST' && e.phase === 'impact');
+    expect(impact?.type).toBe('SPELL_CAST');
+    if (impact?.type !== 'SPELL_CAST') throw new Error('缺少落星事件');
+    expect(events.findIndex((e) => e.type === 'TURN_STARTED' && e.unitId === eirin.id)).toBe(0);
+    expect(events.indexOf(impact)).toBeGreaterThan(0);
+    expect(impact.affectedUnitIds.sort()).toEqual([maiden.id, dog.id, fur.id].sort());
+    for (const id of [maiden.id, dog.id, fur.id]) expect(impact.damageMap![id].damage).toBeGreaterThan(0);
+    expect(state.activeUnitId).toBe(eirin.id);
+    expect(eirin.pendingStarfall).toBeUndefined();
+    expect(startCasterTurn().some((e) => e.type === 'SPELL_CAST')).toBe(false);
+  });
+
+  it('两名施法者的标记独立，落星击倒施法者后继续结算并交给下一单位', () => {
+    const { state, eirin, remilia, dog, archers } = battle();
+    const center = { ...eirin.pos };
+    eirin.currentHp = 1;
+    dog.pos = { q: center.q + 1, r: center.r };
+    remilia.pos = { q: center.q + 6, r: center.r };
+    for (const caster of [eirin, remilia]) {
+      state.turnQueue = [archers.id];
+      const targetHex = caster === eirin ? center : archers.pos;
+      expect(castSpellAsUnit(state, caster, { spellId: spell.id, targetHex }, { ensureKnown: true }).ok).toBe(true);
+    }
+    eirin.hasActedThisRound = false;
+    state.turnQueue = [eirin.id, archers.id];
+    const events: CombatEvent[] = [];
+    advanceTurn(state, catalog, events);
+    const hit = events.find((e) => e.type === 'SPELL_CAST' && e.phase === 'impact');
+    expect(hit).toMatchObject({ casterId: eirin.id, damageMap: { [dog.id]: { damage: expect.any(Number) } } });
+    expect(eirin.status).toBe('knocked_out');
+    expect(state.activeUnitId).toBe(archers.id);
+    expect(remilia.pendingStarfall?.center).toEqual(archers.pos);
+  });
+
+  it('施法者提前倒下会撤除标记', () => {
+    const { state, eirin, archers } = battle();
+    state.turnQueue = [archers.id];
+    expect(castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: archers.pos }, { ensureKnown: true }).ok).toBe(true);
+    applyDamageToUnit(state, eirin, 99999, catalog, [], true, 'magic', archers);
+    expect(eirin.status).toBe('knocked_out');
+    expect(eirin.pendingStarfall).toBeUndefined();
+  });
+
+  it('双盾叠加后先消耗血祭，剩余结界继续吸收，耗尽时总盾量归零', () => {
+    const { state, eirin, archers } = battle();
+    const cast = (spellId: string) => {
+      state.turnQueue = [archers.id];
+      return castSpellAsUnit(state, eirin, { spellId }, { ensureKnown: true });
+    };
+    expect(cast('life_heavenly_shield').ok).toBe(true);
+    const barrier = getUnitShield(eirin).hp;
+    expect(barrier).toBeGreaterThan(0);
+    state.physicalDamageTakenLastRound = { left: 0, right: 100 };
+    expect(cast('chaos_war_blood_sacrifice').ok).toBe(true);
+    expect(getUnitShield(eirin)).toEqual({ hp: barrier + 35, fraction: 1 });
+    applyDamageToUnit(state, eirin, 15, catalog, []);
+    expect(getUnitShield(eirin)).toEqual({ hp: barrier + 20, fraction: (barrier + 20) / (barrier + 35) });
+    applyDamageToUnit(state, eirin, 21, catalog, []);
+    expect(getUnitShield(eirin)).toEqual({ hp: barrier - 1, fraction: (barrier - 1) / (barrier + 35) });
+    applyDamageToUnit(state, eirin, barrier - 1, catalog, []);
+    expect(getUnitShield(eirin)).toEqual({ hp: 0, fraction: 0 });
+  });
+});
+
+describe('混沌新法术、禁忌之书与极限火花', () => {
+  it('地狱风车能同时转动满圈敌我部队，反转一格回到原位', () => {
+    const { state, eirin, archers } = battle();
+    const center = offsetToAxial(12, 8);
+    const ring = getHexNeighbors(center);
+    const units = Object.values(state.units);
+    units.forEach((u, i) => { u.pos = ring[i]; u.footprint = '1x1'; });
+    for (const rotation of ['clockwise', 'counterclockwise'] as const) {
+      state.turnQueue = [archers.id];
+      const res = castSpellAsUnit(state, eirin, { spellId: 'chaos_hell_windmill', targetHex: center, rotation }, { ensureKnown: true });
+      expect(res.ok, res.error).toBe(true);
+      expect(res.events.find((ev) => ev.type === 'SPELL_CAST')?.displacedUnits).toHaveLength(6);
+      units.forEach((u, i) => expect(u.pos).toEqual(ring[(i + (rotation === 'clockwise' ? 5 : 0)) % 6]));
+    }
+  });
+
+  it('风车受阻时保留整个堵塞队列，部分成功可转动，完全受阻不耗灵力', () => {
+    const { state, eirin, archers, dog, fur } = battle();
+    const center = offsetToAxial(13, 8);
+    const ring = getHexNeighbors(center);
+    eirin.pos = center;
+    archers.pos = ring[0];
+    dog.pos = ring[1];
+    fur.pos = ring[4];
+    state.tiles[hexKey(ring[5])].terrain = 'wall';
+    const cast = () => castSpellAsUnit(state, eirin, { spellId: 'chaos_hell_windmill', targetHex: center, rotation: 'clockwise' }, { ensureKnown: true, mana: 10 });
+    expect(cast().ok).toBe(true);
+    expect([archers.pos, dog.pos, fur.pos, eirin.pos]).toEqual([ring[0], ring[1], ring[3], center]);
+    fur.abilities.magicImmune = true;
+    expect(cast().ok).toBe(false);
+    expect(eirin.mana).toBe(10);
+  });
+
+  it('过载只给两次成功的伤害法术加价与增伤，延迟落星在落印时锁定威力', () => {
+    const { state, eirin, remilia, dog, archers, fur } = battle();
+    const bolt = catalog.spells.chaos_fire_bolt;
+    const starfall = catalog.spells.chaos_starfall;
+    archers.pos = { q: eirin.pos.q + 1, r: eirin.pos.r };
+    archers.baseStats.grazeChance = archers.baseStats.magicResistance = 0;
+    const boltBase = createSpellCastPowerContext(state, eirin, bolt, catalog).calcPower(bolt.damageBase!, 0.5);
+    const starBase = createSpellCastPowerContext(state, eirin, starfall, catalog).calcPower(starfall.damageBase!, starfall.damageSpellPowerFactor!);
+    const cast = (cmd: Parameters<typeof castSpellAsUnit>[2], mana = 30) => {
+      fur.hasActedThisRound = false;
+      state.turnQueue = [fur.id];
+      return castSpellAsUnit(state, eirin, cmd, { ensureKnown: true, mana });
+    };
+    expect(cast({ spellId: 'chaos_mana_overload', targetUnitId: dog.id }).ok).toBe(false);
+    expect(cast({ spellId: 'chaos_mana_overload', targetUnitId: eirin.id }).ok).toBe(true);
+    expect(cast({ spellId: 'chaos_graze_ember', targetUnitId: remilia.id }).ok).toBe(true);
+    expect(eirin.mana).toBe(27);
+    expect(cast({ spellId: bolt.id, targetUnitId: archers.id }, 5).ok).toBe(false);
+    expect(eirin.mana).toBe(5);
+    expect(eirin.statusEffects.manaOverload?.charges).toBe(2);
+    const hit = cast({ spellId: bolt.id, targetUnitId: archers.id });
+    expect(hit.ok, hit.error).toBe(true);
+    expect(hit.events.find((e) => e.type === 'SPELL_CAST')?.damageMap?.[archers.id].damage).toBe(Math.round(boltBase * 1.4));
+    expect(eirin.mana).toBe(24);
+    expect(eirin.statusEffects.manaOverload?.charges).toBe(1);
+    expect(cast({ spellId: starfall.id, targetHex: archers.pos }).ok).toBe(true);
+    expect(eirin.pendingStarfall?.power).toBeCloseTo(starBase * 1.4);
+    expect(eirin.mana).toBe(15);
+    expect(eirin.statusEffects.manaOverload).toBeUndefined();
+    expect(cast({ spellId: bolt.id, targetUnitId: archers.id }).ok).toBe(true);
+    expect(eirin.mana).toBe(27);
+  });
+
+  it('友军擦过敌方法术时回敬原施法者的完整火矢，每轮一次，按火抗和魔抗减伤', () => {
+    const { state, eirin, dog, fur, archers } = battle();
+    const bolt = catalog.spells.chaos_fire_bolt;
+    const base = createSpellCastPowerContext(state, eirin, bolt, catalog).calcPower(bolt.damageBase!, 0.5);
+    fur.pos = { q: dog.pos.q + 1, r: dog.pos.r };
+    fur.count = 1;
+    fur.currentHp = fur.baseStats.maxHp = 1000;
+    fur.baseStats.grazeChance = 0;
+    fur.baseStats.magicResistance = 0.5;
+    fur.abilities.fireResist25 = true;
+    dog.baseStats.grazeChance = 1;
+    dog.baseStats.maxHp = dog.currentHp = 1000;
+    state.turnQueue = [archers.id];
+    expect(castSpellAsUnit(state, eirin, { spellId: 'chaos_graze_ember', targetUnitId: dog.id }, { ensureKnown: true }).ok).toBe(true);
+    expect(dog.statusEffects.grazeEmber?.power).toBeCloseTo(base);
+    const attack = () => {
+      archers.hasActedThisRound = false;
+      state.turnQueue = [archers.id];
+      state.rng.seed = 7;
+      const res = castSpellAsUnit(state, fur, { spellId: bolt.id, targetUnitId: dog.id }, { ensureKnown: true });
+      expect(res.ok, res.error).toBe(true);
+      expect(res.events.find((e) => e.type === 'SPELL_CAST' && e.spellId === bolt.id)).toMatchObject({ damageMap: { [dog.id]: { grazed: true } } });
+      return res.events.filter((e) => e.type === 'SPELL_CAST' && e.spellId === 'chaos_graze_ember');
+    };
+    const returned = { casterId: dog.id, damageMap: { [fur.id]: { damage: Math.round(base * 0.5 * 0.75) } } };
+    expect(attack()).toMatchObject([returned]);
+    expect(attack()).toHaveLength(0);
+    nextRound(state);
+    expect(attack()).toMatchObject([returned]);
+    nextRound(state);
+    archers.count = 1;
+    archers.pos = { q: dog.pos.q + 4, r: dog.pos.r };
+    fur.pos = { q: dog.pos.q + 1, r: dog.pos.r - 2 };
+    state.activeUnitId = archers.id;
+    state.turnQueue = [fur.id];
+    state.rng.seed = 7;
+    const arrow = dispatchCombatCommand(state, { type: 'ATTACK', unitId: archers.id, targetId: dog.id }, catalog);
+    expect(arrow.ok, arrow.error).toBe(true);
+    expect(arrow.events.find((e) => e.type === 'SPELL_CAST' && e.spellId === 'chaos_graze_ember')).toMatchObject({
+      casterId: dog.id, affectedUnitIds: [archers.id],
+    });
+    nextRound(state);
+    expect(dog.statusEffects.grazeEmber).toBeUndefined();
+  });
+
+  it('魔法使可用初始灵力为自身施放擦火还礼，还击威力取自施印时的兵力', () => {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 1);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [{ kind: 'creature', defId: 'broom_caster', count: 10, col: 5, row: 8 }],
+      rightSlots: [{ kind: 'creature', defId: 'ofuda_archer', count: 100, col: 10, row: 8 }],
+      controllers: { left: 'human', right: 'human' }, seed: 814,
+    }, catalog);
+    const caster = Object.values(state.units).find((u) => u.defId === 'broom_caster')!;
+    const enemy = Object.values(state.units).find((u) => u.side === 'right')!;
+    const bolt = catalog.spells.chaos_fire_bolt;
+    const power = createSpellCastPowerContext(state, caster, bolt, catalog).calcPower(bolt.damageBase!, 0.5);
+    state.activeUnitId = caster.id;
+    state.turnQueue = [enemy.id];
+    const cast = dispatchCombatCommand(state, {
+      type: 'CAST_SPELL', unitId: caster.id, spellId: 'chaos_graze_ember', targetUnitId: caster.id,
+    }, catalog);
+    expect(cast.ok, cast.error).toBe(true);
+    expect(caster.mana).toBe(2);
+    expect(caster.statusEffects.grazeEmber).toMatchObject({ casterId: caster.id, rounds: 3, power });
+    caster.count = 1;
+    enemy.baseStats.magicResistance = enemy.baseStats.grazeChance = 0;
+    const events: CombatEvent[] = [];
+    grantGrazeReward(state, caster, 3, catalog, enemy, events);
+    expect(events.find((e) => e.type === 'SPELL_CAST')?.damageMap?.[enemy.id].damage).toBe(Math.round(power));
+    const arrow = castSpellAsUnit(state, caster, { spellId: 'chaos_magic_arrow', targetUnitId: enemy.id }, { mana: caster.mana });
+    expect(arrow.ok, arrow.error).toBe(true);
+    expect(caster.mana).toBe(0);
+  });
+
+  it('禁忌之书以自身兵力计算过载威力，释放非伤害法术保留次数', () => {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 1);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [
+        { kind: 'hero', defId: 'hero_marisa', col: 5, row: 8 },
+        { kind: 'creature', defId: 'grimoire_familiar', count: 7, col: 8, row: 8 },
+      ],
+      rightSlots: [{ kind: 'creature', defId: 'ofuda_archer', count: 100, col: 12, row: 8 }],
+      controllers: { left: 'human', right: 'human' }, seed: 19,
+    }, catalog);
+    const all = Object.values(state.units);
+    const hero = all.find((u) => u.kind === 'hero')!;
+    const book = all.find((u) => u.defId === 'grimoire_familiar')!;
+    const enemy = all.find((u) => u.side === 'right')!;
+    enemy.baseStats.grazeChance = enemy.baseStats.magicResistance = 0;
+    const spell = catalog.spells.chaos_star_bolt;
+    const raw = createSpellCastPowerContext(state, book, spell, catalog).calcPower(spell.damageBase!, 0.5);
+    expect(book.mana).toBe(28);
+    state.turnQueue = [book.id];
+    expect(castSpellAsUnit(state, hero, { spellId: 'chaos_mana_overload', targetUnitId: book.id }).ok).toBe(true);
+    state.turnQueue = [enemy.id];
+    expect(castSpellAsUnit(state, book, { spellId: 'death_sorrow', targetUnitId: enemy.id }, { mana: book.mana }).ok).toBe(true);
+    expect(book.statusEffects.manaOverload?.charges).toBe(2);
+    const before = book.mana!;
+    state.turnQueue = [enemy.id];
+    const shot = castSpellAsUnit(state, book, { spellId: spell.id, targetUnitId: enemy.id }, { mana: before });
+    expect(shot.ok, shot.error).toBe(true);
+    expect(book.mana).toBe(before - spell.manaCost - 3);
+    expect(shot.events.find((e) => e.type === 'SPELL_CAST')?.damageMap?.[enemy.id].damage).toBe(Math.round(raw * 1.4));
+  });
+
+  it('禁忌之书拥有五道术式和 28 灵力，新混沌法术可由魔理沙使用', () => {
+    const book = catalog.creatures.grimoire_familiar;
+    expect(book.baseStats.maxMana).toBe(28);
+    expect(book.knownSpellIds).toEqual(expect.arrayContaining(['death_curse', 'chaos_star_bolt', 'chaos_misfortune', 'death_sorrow', 'death_animate_dead']));
+    for (const id of ['chaos_hell_windmill', 'chaos_mana_overload', 'chaos_graze_ember']) {
+      expect(catalog.heroes.hero_marisa.knownSpellIds).toContain(id);
+      expect(catalog.spells[id].alignment).toBe('chaos');
+    }
+  });
+
+  it('极限火花向各方发射两列共 42 格，第二列与跨列的大型敌军各受击一次', () => {
+    const card = catalog.spellCards.marisa_master_spark;
+    const origin = { q: 0, r: 0 };
+    for (const direction of [...getHexNeighbors(origin), { q: 3, r: -2 }, { q: -2, r: -3 }]) {
+      const ray = spellCardRay(origin, direction, card.lineLength!, () => true, card.lineWidth);
+      const cells = new Set(ray.map(hexKey));
+      expect(cells.size).toBe(42);
+      expect(cells.has(hexKey(origin))).toBe(false);
+      for (let i = 0; i < ray.length; i += 2) expect(hexDistance(ray[i], ray[i + 1])).toBe(1);
+    }
+    const { state, eirin, archers, fur } = battle();
+    const { q, r } = eirin.pos;
+    archers.pos = { q: q + 3, r: r + 1 };
+    fur.pos = { q: q + 5, r };
+    fur.footprint = '2x2';
+    eirin.signatureSpellCardId = card.id;
+    eirin.spellCardCharge = 100;
+    eirin.mana = 30;
+    state.activeUnitId = eirin.id;
+    const res = dispatchCombatCommand(state, { type: 'DECLARE_SPELL_CARD', unitId: eirin.id, targetHex: { q: q + 1, r } }, catalog);
+    expect(res.ok, res.error).toBe(true);
+    const declaration = res.events.find((e) => e.type === 'SPELL_CARD_DECLARED');
+    expect(Object.keys(declaration?.damageMap ?? {}).sort()).toEqual([archers.id, fur.id].sort());
+  });
+});
 
 describe('英雄伤害法术平衡', () => {
   it.each([[1, 1], [0.55, 1.25], [0.1, 1.5], [0.05, 1.5]])('吸魂以施法时的 %s 血线结算全场', (ratio, multiplier) => {
@@ -423,6 +746,71 @@ describe('幻想乡五种战斗法术', () => {
     expect(dog.statusEffects.consumedCorpseHp).toBe(available);
     expect(cast().ok).toBe(false);
     expect(remilia.mana).toBe(200);
+  });
+
+  it.each([false, true])('残骸充足时尸灯与同一英雄的星穹湮灭等伤，残骸不足时按剩余生命结算（过载 %s）', (overloaded) => {
+    const { state, remilia, dog, archers, fur } = battle();
+    dog.count = 1;
+    dog.maxCount = 500;
+    dog.pos = { q: remilia.pos.q + 2, r: remilia.pos.r };
+    archers.pos = { q: remilia.pos.q + 1, r: remilia.pos.r };
+    archers.baseStats.magicResistance = 0;
+    archers.baseStats.grazeChance = 0;
+    remilia.subSkills = { ...remilia.subSkills, demonology: 5, pyromancy: 1 };
+    if (overloaded) remilia.statusEffects.manaOverload = { rounds: 3, charges: 2 };
+    state.turnQueue = [fur.id];
+    const castDamage = (s: BattleState, spellId: string, targetUnitId: string) => {
+      const cast = castSpellAsUnit(s, s.units[remilia.id], { spellId, targetUnitId }, { ensureKnown: true });
+      expect(cast.ok, cast.error).toBe(true);
+      return cast.events.find((e) => e.type === 'SPELL_CAST')?.damageMap?.[archers.id].damage;
+    };
+    const full = structuredClone(state);
+    const reference = castDamage(structuredClone(state), 'chaos_disintegrate', archers.id);
+    expect(reference).toBeGreaterThan(17);
+    expect(castDamage(full, 'death_corpse_lantern', dog.id)).toBe(reference);
+    dog.statusEffects.consumedCorpseHp = getAvailableCorpseHp(state, dog, catalog) - 17;
+    expect(castDamage(state, 'death_corpse_lantern', dog.id)).toBe(Math.round(17 * (overloaded ? 1.4 : 1)));
+    expect(getAvailableCorpseHp(state, dog, catalog)).toBe(0);
+  });
+
+  it('毒瘴妖免疫单体毒法术和波及双方的瘴疫，普通活体仍会染疫', () => {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 1);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [
+        { kind: 'hero', defId: 'hero_remilia', col: 3, row: 8 },
+        { kind: 'creature', defId: 'miasma_venom_youkai', count: 4, col: 5, row: 8 },
+      ],
+      rightSlots: [
+        { kind: 'creature', defId: 'miasma_venom_youkai', count: 3, col: 8, row: 6 },
+        { kind: 'creature', defId: 'kedama', count: 100, col: 9, row: 8 },
+      ],
+      controllers: { left: 'human', right: 'human' }, seed: 814,
+    }, catalog);
+    const units = Object.values(state.units);
+    const caster = units.find((u) => u.kind === 'hero')!;
+    const venom = units.filter((u) => u.defId === 'miasma_venom_youkai');
+    const enemy = venom.find((u) => u.side !== caster.side)!;
+    const living = units.find((u) => u.defId === 'kedama')!;
+    const before = venom.map((u) => [u.currentHp, u.count]);
+    const poison = castSpellAsUnit(state, caster, { spellId: 'death_poison', targetUnitId: enemy.id }, { ensureKnown: true, mana: 20 });
+    expect(poison.ok).toBe(false);
+    expect(poison.error).toContain('毒免');
+    expect(caster.mana).toBe(20);
+    state.turnQueue = [living.id];
+    const plague = castSpellAsUnit(state, caster, { spellId: 'death_plague' }, { ensureKnown: true });
+    expect(plague.ok, plague.error).toBe(true);
+    const event = plague.events.find((e) => e.type === 'SPELL_CAST');
+    expect(event?.affectedUnitIds).toContain(living.id);
+    expect(living.statusEffects.plaguePower).toBeGreaterThan(0);
+    expect(venom.map((u) => [u.currentHp, u.count])).toEqual(before);
+    for (const u of venom) {
+      expect(event?.affectedUnitIds).not.toContain(u.id);
+      expect(event?.damageMap?.[u.id]).toBeUndefined();
+      expect(u.statusEffects.poisonPower).toBeUndefined();
+      expect(u.statusEffects.plaguePower).toBeUndefined();
+    }
   });
 
   it('谢幕保存施法时的三成兵力，护命后保留，实际被敌方击杀时只打击一次', () => {

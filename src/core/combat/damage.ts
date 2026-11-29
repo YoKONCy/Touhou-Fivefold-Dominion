@@ -22,11 +22,13 @@ import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
 import { getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
 import { rollStrikeDamage, grantGrazeReward } from './strikeEffects';
+import { getUnitShield } from './shields';
 import { untieBells } from '../spells/bellBond';
 
 /** 在护命与重生均已结算且目标真正倒下后处理一次性诀别效果。 */
 export function onUnitDefeated(state: BattleState, target: BattleUnit, source: BattleUnit | undefined, catalog: CombatContentCatalog, events: CombatEvent[]): void {
   untieBells(target, state);
+  delete target.pendingStarfall;
   delete target.statusEffects.yesterdayAnchor;
   const farewell = target.statusEffects.farewell;
   delete target.statusEffects.farewell;
@@ -60,7 +62,7 @@ export {
   STONE_GAZE_TRIGGER_CHANCE,
 } from './strikeEffects';
 
-/** 毒瘴妖等「剧毒喷射」每单位基础剧毒威力 */
+/** 未单独指定威力时，「剧毒喷射」的每单位基础毒伤。 */
 export const POISON_ATTACK_DAMAGE_PER_UNIT = 13;
 
 /** 赤雷巨鹏「赤雷天罚」每只固定雷电魔法追击威力（无视物理防御，受雷抗与魔抗减免） */
@@ -189,7 +191,7 @@ export function getPoisonAttackPower(
         )
       : null;
   const unitCount = Math.max(1, strikerCountOverride ?? striker.count);
-  let dmg = unitCount * POISON_ATTACK_DAMAGE_PER_UNIT;
+  let dmg = unitCount * (striker.abilities.poisonDamagePerUnit ?? POISON_ATTACK_DAMAGE_PER_UNIT);
   if (!strikerCls?.passive?.ignoreEnemyWards) {
     if (victim.abilities.deathWard) {
       dmg *= 0.5;
@@ -519,6 +521,13 @@ export function simulateKills(
   return Math.max(0, target.count - newCount);
 }
 
+export function applyMagicDamageToUnit(
+  state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog,
+  events: CombatEvent[], source?: BattleUnit,
+): number {
+  return applyDamageToUnit(state, target, damage, catalog, events, true, 'magic', source);
+}
+
 /** 真正将伤害施加到目标单位（含替身雏偶、致盲/和平破控、战争血祭护盾、二重结界、御神护命、死斗解锁与符卡收取） */
 export function applyDamageToUnit(
   state: BattleState,
@@ -559,6 +568,9 @@ export function applyDamageToUnit(
   }
 
   let effectiveDamage = damage;
+  if (target.statusEffects.shieldCapacity === undefined && (target.statusEffects.bloodSacrificeShieldHp || target.statusEffects.tempShieldHp)) {
+    target.statusEffects.shieldCapacity = getUnitShield(target).hp;
+  }
   // 优先消耗限时 3 回合的「战争血祭」护盾，再消耗常规「二重结界」护盾
   if (target.statusEffects?.bloodSacrificeShieldHp && target.statusEffects.bloodSacrificeShieldHp > 0) {
     const absorbed = Math.min(target.statusEffects.bloodSacrificeShieldHp, effectiveDamage);

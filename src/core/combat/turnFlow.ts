@@ -10,6 +10,7 @@ import type { BattleState, CombatEvent } from '../types';
 import { performAttackResolution } from './commands';
 import { applyDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
+import { resolveStarfall } from '../spells/starfall';
 import { buildRoundTurnQueue, checkVictory } from './turnQueue';
 import type { CombatContentCatalog } from './types';
 
@@ -77,6 +78,15 @@ export function advanceTurn(
         events.push({ type: 'UNIT_SKIPPED_TURN', unitId: nextId, reason });
         state.actionLog.push(`${nextUnit.name} 处于「${label}」，跳过本巡行动！`);
         continue;
+      }
+
+      const startsWithStarfall = Boolean(nextUnit.pendingStarfall);
+      if (startsWithStarfall) {
+        state.activeUnitId = nextId;
+        events.push({ type: 'TURN_STARTED', unitId: nextId });
+        resolveStarfall(state, nextUnit, catalog, events);
+        if (checkVictory(state, events)) return;
+        if (nextUnit.status !== 'alive') continue;
       }
 
       if ((se.berserkRounds ?? 0) > 0) {
@@ -206,8 +216,10 @@ export function advanceTurn(
         }
       }
 
-      state.activeUnitId = nextId;
-      events.push({ type: 'TURN_STARTED', unitId: nextId });
+      if (!startsWithStarfall) {
+        state.activeUnitId = nextId;
+        events.push({ type: 'TURN_STARTED', unitId: nextId });
+      }
       return;
     }
 
@@ -235,6 +247,8 @@ export function advanceTurn(
     const units = Object.values(state.units);
     for (const { statusEffects } of units) {
       if (statusEffects.bellBond && --statusEffects.bellBond.rounds <= 0) delete statusEffects.bellBond;
+      if (statusEffects.manaOverload && --statusEffects.manaOverload.rounds <= 0) delete statusEffects.manaOverload;
+      if (statusEffects.grazeEmber && --statusEffects.grazeEmber.rounds <= 0) delete statusEffects.grazeEmber;
       if (statusEffects.farewell && --statusEffects.farewell.rounds <= 0) delete statusEffects.farewell;
     }
 

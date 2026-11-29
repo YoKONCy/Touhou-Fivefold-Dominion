@@ -7,7 +7,7 @@ import type { SpellCopyEntry } from './types';
 export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   death_corpse_lantern: {
     summary: '引燃可招魂的尸骸，放出冥蝶。',
-    effect: '耗尽一具尸骸的剩余生命池，对其占地周围 2 格内的每支敌军造成死亡魔法伤害。基础伤害等于消耗的残骸生命，受施法威力上限限制。',
+    effect: '耗尽一具尸骸的剩余生命池，对其占地周围 2 格内的每支敌军造成死亡魔法伤害。每消耗 1 点残骸生命提供 1 点基础伤害，满额威力等同于同一施法者的「星穹湮灭」。',
   },
   death_farewell: {
     summary: '为一支友军兵队敲响丧钟。',
@@ -116,7 +116,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_sacrifice: {
     summary: '以命换命的彼岸献祭禁术。',
-    effect: '先选献祭友军、再选复生友军，牺牲前者全部生机以强力复活后者。',
+    effect: '先选择一支友军作为祭品，再选择另一名友军，用祭品的全部生命为其治疗并复生。两次选取均可覆盖全图，无视地形与单位遮挡。',
     flavor: '“彼岸的天平一向公平，只是代价总由生者称量。”',
   },
   death_summon_ice_demon: {

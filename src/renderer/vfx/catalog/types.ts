@@ -13,6 +13,7 @@ export type SpellTravelStyle =
   | 'chain_arcs'
   | 'ring_burst'
   | 'meteor_rain'
+  | 'starfall'
   | 'teleport_rift'
   | 'drain_return'
   | 'screen_weather';

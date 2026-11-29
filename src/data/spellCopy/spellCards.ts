@@ -12,7 +12,7 @@ export const SPELL_CARD_COPY_CATALOG: Record<string, SpellCopyEntry> = {
   },
   marisa_master_spark: {
     summary: '以迷你八卦炉全力倾泻的极彩魔炮。',
-    effect: '沿指定直线贯穿 14 格轰击路径全部敌军，并在 2 回合内使我方攻击 +20%、法强 +4、敌方防御 -15%。',
+    effect: '沿指定方向轰击宽 2 格、长 21 格的条带，覆盖的每支敌军受击一次，并在 2 回合内使我方攻击 +20%、法强 +4、敌方防御 -15%。',
     flavor: '“所谓弹幕就是火力，一炮轰过去就完事了。”',
   },
   eirin_astronomical_entombing: {

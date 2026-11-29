@@ -189,7 +189,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'b',
     footprint: '1x1',
-    description: '幽冥公馆 3 阶死亡系铃兰瘴毒射手：高生命耐打体魄，远程投射剧毒瘴弹，命中活体目标必瞬发「剧毒喷射」（每只 13 点无视防御毒伤）并每回合持续流血！',
+    description: '幽冥公馆 3 阶死亡系铃兰瘴毒射手，生命力顽强。命中活体目标时触发「剧毒喷射」，每只造成 14 点无视防御的基础毒伤，并使目标每轮持续中毒。天生「毒免」，免疫「铃兰剧毒」与「黄泉瘴疫」。',
     baseStats: {
       attack: 17,
       defense: 19,
@@ -208,6 +208,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     abilities: {
       ranged: true,
       poisonAttack: true,
+      poisonDamagePerUnit: 14,
+      poisonSpellImmune: true,
     },
     voxelBlueprintId: 'creature_miasma_venom',
     themeColor: '#75c86b',

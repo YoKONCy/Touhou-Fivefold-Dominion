@@ -3,9 +3,11 @@
  */
 
 import type { SpellCardDef, SpellDef } from '@core/types';
+import { CHAOS_SPELL_COPY } from '../spellCopy/chaos';
 import { ORDER_SPELL_COPY } from '../spellCopy/order';
 import { DEATH_SPELL_COPY } from '../spellCopy/death';
 import { LIFE_SPELL_COPY } from '../spellCopy/life';
+import { DISINTEGRATE_POWER } from './chaos';
 
 /** 东方专属兵种术式与经典兼容法术 */
 export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
@@ -17,7 +19,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   death_corpse_lantern: {
     id: 'death_corpse_lantern', name: '尸灯·蝶葬', spellCardPrefix: '蝶符', alignment: 'death', level: 3, manaCost: 5,
-    targetType: 'corpse_unit', range: 16, ignoreLos: true, aoeRadius: 2, damageBase: 48,
+    targetType: 'corpse_unit', range: 16, ignoreLos: true, aoeRadius: 2, ...DISINTEGRATE_POWER,
     specialEffect: 'corpse_lantern', vfxKey: 'soul_rise', summary: DEATH_SPELL_COPY.death_corpse_lantern.summary,
     description: DEATH_SPELL_COPY.death_corpse_lantern.effect,
   },
@@ -94,6 +96,27 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     damageBase: 28,
     vfxKey: 'marisa_bolt',
     description: '混沌系 1 级术式：轰出高爆发星光射线，精准打击单个目标。',
+  },
+  chaos_hell_windmill: {
+    id: 'chaos_hell_windmill', name: '地狱风车', spellCardPrefix: '轮符', alignment: 'chaos', level: 3, manaCost: 5,
+    targetType: 'hex_aoe', range: 16, ignoreLos: true, aoeRadius: 1, specialEffect: 'hell_windmill', vfxKey: 'star_burst',
+    summary: CHAOS_SPELL_COPY.chaos_hell_windmill.summary, description: CHAOS_SPELL_COPY.chaos_hell_windmill.effect,
+  },
+  chaos_mana_overload: {
+    id: 'chaos_mana_overload', name: '魔力过载', spellCardPrefix: '炉符', alignment: 'chaos', level: 3, manaCost: 5,
+    targetType: 'ally_unit', range: 16, ignoreLos: true, buffDuration: 3, specialEffect: 'mana_overload', vfxKey: 'star_burst',
+    summary: CHAOS_SPELL_COPY.chaos_mana_overload.summary, description: CHAOS_SPELL_COPY.chaos_mana_overload.effect,
+  },
+  chaos_graze_ember: {
+    id: 'chaos_graze_ember', name: '擦火还礼', spellCardPrefix: '火鼠', alignment: 'chaos', level: 2, manaCost: 3,
+    targetType: 'ally_unit', range: 16, ignoreLos: true, buffDuration: 3, specialEffect: 'graze_ember', vfxKey: 'marisa_bolt',
+    summary: CHAOS_SPELL_COPY.chaos_graze_ember.summary, description: CHAOS_SPELL_COPY.chaos_graze_ember.effect,
+  },
+  chaos_starfall: {
+    id: 'chaos_starfall', name: '灭世天罚', spellCardPrefix: '终符', enName: 'Doomfall',
+    alignment: 'chaos', level: 5, manaCost: 12, targetType: 'hex_aoe', range: 22, fixedRange: true, ignoreLos: true,
+    aoeRadius: 3, damageBase: 94, damageSpellPowerFactor: 1.1, vfxKey: 'star_burst', specialEffect: 'starfall',
+    summary: CHAOS_SPELL_COPY.chaos_starfall.summary, description: CHAOS_SPELL_COPY.chaos_starfall.effect,
   },
   chaos_meteor_burst: {
     id: 'chaos_meteor_burst',
@@ -204,7 +227,8 @@ export const SPELL_CARDS: Record<string, SpellCardDef> = {
     manaCost: 14,
     chargeCost: 100,
     targetType: 'hex_line',
-    lineLength: 14,
+    lineLength: 21,
+    lineWidth: 2,
     damageBase: 96,
     fieldAura: {
       id: 'aura_master_spark',
@@ -223,7 +247,7 @@ export const SPELL_CARDS: Record<string, SpellCardDef> = {
     },
     vfxKey: 'spellcard_marisa',
     description:
-      '宣言专属符卡！沿指定方向发射贯穿 14 格六边形的极彩魔炮轰击路径全部敌军，并在盘面留下 2 回合八卦星辉领域（我方攻击 +20%、法强 +4）。',
+      '宣言专属符卡！沿指定方向发射宽 2 格、长 21 格的极彩魔炮，轰击路径上的全部敌军，并在盘面留下 2 回合八卦星辉领域（我方攻击 +20%、法强 +4）。',
   },
 
   eirin_astronomical_entombing: {

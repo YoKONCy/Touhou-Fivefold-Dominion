@@ -45,6 +45,8 @@ export interface SpellExecutionDeps {
     defender: BattleUnit,
     manaGain: number,
     catalog: CombatContentCatalog,
+    source?: BattleUnit,
+    events?: CombatEvent[],
   ) => void;
   handlePostKillRewards: (
     state: BattleState,

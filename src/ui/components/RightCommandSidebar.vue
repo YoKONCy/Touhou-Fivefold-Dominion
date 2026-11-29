@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
 /**
  * 幽夜漆金战术指令与情报右侧栏（256px 上「UI 控制区」+ 下「战术信息区」）
  * - 上半区：回合铭牌、2 列切角漆金战术指令匾、动态施法瞄准条（阵营与 A/B 路线配置统一收纳于「规仪」抽屉）
@@ -104,7 +105,7 @@ const activeTargetingBanner = computed(() => {
     if (card) {
       return {
         title: `符卡 · ${card.name}`,
-        meta: `${card.manaCost} MP · 直线 ${card.lineLength ?? 14} 格`,
+        meta: `${card.manaCost} MP · ${card.lineWidth === 2 ? '宽 2 格 × 长' : '直线'} ${card.lineLength ?? 14} 格`,
         iconUrl: null as string | null,
         accent: '#f5df9e',
       };
@@ -1029,6 +1030,8 @@ function inspectDisplayUnit(e: MouseEvent): void {
               />
             </div>
           </div>
+
+          <UnitShieldBar :unit="displayUnit" />
 
           <!-- MP 条（施法单位 / 英雄显示） -->
           <div v-if="displayStats.maxMana > 0">

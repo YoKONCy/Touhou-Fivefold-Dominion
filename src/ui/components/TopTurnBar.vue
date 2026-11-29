@@ -160,15 +160,19 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
 
     <!-- 施法 / 符卡瞄准态令条（触控模式下底部已有专属确认栏，此处仅在非触控或未锁定目标时精简展示） -->
     <div
-      v-if="(store.selectedSpellId || store.declaringSpellCard) && !isTouchMode"
+      v-if="(store.selectedSpellId || store.declaringSpellCard) && (!isTouchMode || store.windmillCenter)"
       class="urushi-slip pointer-events-auto flex items-center gap-2.5 border-[#cfa75b] px-3.5 py-1 text-xs"
     >
       <span class="th-hanko px-1.5 py-0.5 text-[9.5px]">
         {{ store.declaringSpellCard ? '符卡' : '术式' }}
       </span>
       <span class="font-display text-[#f3ead8]">
-        {{ store.declaringSpellCard ? '请于棋盘择定符卡展开方位' : '请于棋盘择定术式施放目标' }}
+        {{ store.windmillCenter ? '地狱风车 · 选择转向' : store.declaringSpellCard ? '请于棋盘择定符卡展开方位' : '请于棋盘择定术式施放目标' }}
       </span>
+      <template v-if="store.windmillCenter">
+        <button class="brass-action-btn px-2 py-1" @click="store.castWindmill('clockwise')">顺时针 ↻</button>
+        <button class="brass-action-btn px-2 py-1" @click="store.castWindmill('counterclockwise')">逆时针 ↺</button>
+      </template>
       <button
         class="brass-action-btn px-2 py-0.5 text-[10px] text-[#f0b4bc]"
         @click="store.clearTargeting()"

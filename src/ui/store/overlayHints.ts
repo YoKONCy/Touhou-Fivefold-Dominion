@@ -100,6 +100,7 @@ export function buildBattleOverlayHints(params: {
         ...baseEmpty,
         targetingMode: 'spell_card_line',
         lineLength: card.lineLength ?? 14,
+        lineWidth: card.lineWidth,
       };
     }
   }
@@ -135,6 +136,7 @@ export function buildBattleOverlayHints(params: {
           spellRange: effRange,
           spellIgnoreLos: Boolean(spell.ignoreLos),
           aoeRadius: spell.aoeRadius ?? 1,
+          aoeRingOnly: spell.specialEffect === 'hell_windmill' || spell.specialEffect === 'fire_ring',
           quicksandPath: spell.specialEffect === 'quicksand' ? params.quicksandPath ?? [] : undefined,
           trajectoryPreview: spellTraj,
         };

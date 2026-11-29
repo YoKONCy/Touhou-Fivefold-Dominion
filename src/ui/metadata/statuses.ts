@@ -125,6 +125,16 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
       [`与${partner?.name ?? '友军'}系铃。任一方擦弹时，双方各恢复 ${healing} 生命。`,
         lastRound === state.round ? '本轮已触发。' : '本轮仍可触发一次。'], true, 'life_bell_bond', `${rounds}`);
   }
+  if (se.manaOverload) {
+    const { charges, rounds } = se.manaOverload;
+    pushStatus('st_overload', 'fireShield', '过载', '炉符「魔力过载」', `余 ${rounds} 轮 · ${charges} 次`,
+      ['主动伤害法术额外消耗 3 灵力，威力提高 40%。'], true, 'chaos_mana_overload', `${charges}`);
+  }
+  if (se.grazeEmber) {
+    const { rounds, power, lastRound } = se.grazeEmber;
+    pushStatus('st_ember', 'fireShield', '火鼠', '火鼠「擦火还礼」', `余 ${rounds} 轮`,
+      [`擦弹时向敌人返还约 ${Math.round(power)} 点火焰伤害。`, lastRound === state.round ? '本轮已触发。' : '本轮可触发一次。'], true, 'chaos_graze_ember', `${rounds}`);
+  }
   if (se.farewell) {
     pushStatus('st_farewell', 'death_magic', '谢幕', '丧符「亡者谢幕」', `剩余 ${se.farewell.rounds} 轮`,
       [`被敌军全灭时，以 ${se.farewell.count} 名士兵的兵力还击击杀者一次。`], true, 'death_farewell', `${se.farewell.rounds}`);

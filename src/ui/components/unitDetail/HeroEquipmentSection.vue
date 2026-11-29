@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
 /**
  * 英雄左栏：指挥官立绘神镜、四维能量标尺与十字星阵 5 格神器纸娃娃
  *
@@ -98,6 +99,8 @@ const { isTinyHeight } = useViewportInput();
             />
           </div>
         </div>
+
+        <UnitShieldBar :unit="props.unit" />
 
         <div>
           <div class="font-num flex justify-between text-[#a3c7f0]">

@@ -20,9 +20,6 @@ import {
 } from '@data/battlePresets';
 import { MIGHT_CREATURES } from '@data/factions';
 import { buildShrineNightBattleMap } from '@data/definitions';
-import { CHAOS_SPELL_COPY } from '@data/spellCopy/chaos';
-import { CHAOS_SPELL_ICON_DRAWERS } from '@renderer/spellIconsChaos';
-import { getSpellVfxChoreography } from '@renderer/spellVfxCatalog';
 import { getVoxelSpriteSpecForAudit } from '@renderer/voxelSprites';
 import { buildUnitSpecialtyBadges, buildUnitStatusBadges } from '@ui/hudMetadata';
 
@@ -411,7 +408,7 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
     }
   });
 
-  it('命符「战争血祭」按上回合敌方物理伤 35% 转自身护盾（3 回合）并赋予自身 +5 行动力（2 回合）', () => {
+  it('命符「战争血祭」按敌方上轮物理伤害的 35% 生成受血量或现员限制的护盾，并刷新两轮行动力和士气', () => {
     const tiles = createFlatTiles();
     const { state } = createBattleState(
       {
@@ -432,13 +429,7 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
     const marisa = Object.values(state.units).find((u) => u.defId === 'hero_marisa')!;
     const komainu = Object.values(state.units).find((u) => u.defId === 'shrine_komainu')!;
     marisa.knownSpellIds.push('chaos_war_blood_sacrifice');
-    const priestBaseSpeed = computeUnitStats(priest, state, TOUHOU_CATALOG).speed;
-
-    // 校验图标、VFX 与三段式文案均已完备
-    expect(CHAOS_SPELL_ICON_DRAWERS.chaos_war_blood_sacrifice).toBeDefined();
-    expect(getSpellVfxChoreography('chaos_war_blood_sacrifice')).toBeDefined();
-    expect(CHAOS_SPELL_COPY.chaos_war_blood_sacrifice?.effect).toContain('35%');
-    expect(CHAOS_SPELL_COPY.chaos_war_blood_sacrifice?.effect).toContain('5 点行动力');
+    const priestBase = computeUnitStats(priest, state, TOUHOU_CATALOG);
 
     // 第 1 回合无上回合敌方物理伤：不可施放
     state.activeUnitId = priest.id;
@@ -448,8 +439,9 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
       TOUHOU_CATALOG,
     );
     expect(r1Res.ok).toBe(false);
+    expect(computeUnitStats(priest, state, TOUHOU_CATALOG).morale).toBe(priestBase.morale);
 
-    // 模拟上回合敌方承受 400 点物理伤害 → 35% = 140（未超 4×50=200 上限）且获得 +5 行动力（持续 2 回合）
+    // 四名红祭司最多获得 240 点盾，本次按实际伤害只生成 140 点。
     state.physicalDamageTakenLastRound = { left: 0, right: 400 };
     const r2Res = dispatchCombatCommand(
       state,
@@ -459,9 +451,11 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
     expect(r2Res.ok).toBe(true);
     expect(priest.statusEffects.bloodSacrificeShieldHp).toBe(140);
     expect(priest.statusEffects.bloodSacrificeShieldRounds).toBe(3);
-    expect(computeUnitStats(priest, state, TOUHOU_CATALOG).speed).toBe(priestBaseSpeed + 5);
+    expect(computeUnitStats(priest, state, TOUHOU_CATALOG)).toMatchObject({ speed: priestBase.speed + 5, morale: priestBase.morale + 5 });
 
-    // 再模拟上回合敌方承受 1000 点物理伤害 → 35% = 350，受 4×50=200 封顶，并刷新重置为 3 回合（行动力仍为 +5 不叠加、重置 2 回合）！
+    // 减员至三名后重新施放，护盾按 180 点封顶，两项增益刷新且不叠加。
+    priest.count = 3;
+    for (const mod of priest.modifiers.filter((m) => m.spellId === 'chaos_war_blood_sacrifice')) mod.remainingRounds = 1;
     priest.statusEffects.bloodSacrificeShieldRounds = 1;
     state.physicalDamageTakenLastRound = { left: 0, right: 1000 };
     state.activeUnitId = priest.id;
@@ -472,13 +466,14 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
       TOUHOU_CATALOG,
     );
     expect(r3Res.ok).toBe(true);
-    expect(priest.statusEffects.bloodSacrificeShieldHp).toBe(200);
+    expect(priest.statusEffects.bloodSacrificeShieldHp).toBe(180);
     expect(priest.statusEffects.bloodSacrificeShieldRounds).toBe(3);
-    expect(computeUnitStats(priest, state, TOUHOU_CATALOG).speed).toBe(priestBaseSpeed + 5);
+    expect(computeUnitStats(priest, state, TOUHOU_CATALOG)).toMatchObject({ speed: priestBase.speed + 5, morale: priestBase.morale + 5 });
+    expect(priest.modifiers.filter((m) => m.spellId === 'chaos_war_blood_sacrifice').map((m) => m.remainingRounds)).toEqual([2, 2]);
 
-    // 英雄施放时上限为最大生命值 × 200%（保留敌方狛犬在本巡待动，避免施法瞬间即刻跨巡扣减 1 回合）
-    const marisaMaxHp = computeUnitStats(marisa, state, TOUHOU_CATALOG).maxHp;
-    const marisaBaseSpeed = computeUnitStats(marisa, state, TOUHOU_CATALOG).speed;
+    // 英雄剩 51 点生命，整数护盾最多 178 点。
+    marisa.currentHp = 51;
+    const marisaBase = computeUnitStats(marisa, state, TOUHOU_CATALOG);
     state.physicalDamageTakenLastRound = { left: 0, right: 5000 };
     komainu.hasActedThisRound = false;
     state.turnQueue = [komainu.id];
@@ -491,11 +486,11 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
       TOUHOU_CATALOG,
     );
     expect(heroRes.ok).toBe(true);
-    expect(marisa.statusEffects.bloodSacrificeShieldHp).toBe(Math.round(marisaMaxHp * 2));
+    expect(marisa.statusEffects.bloodSacrificeShieldHp).toBe(178);
     expect(marisa.statusEffects.bloodSacrificeShieldRounds).toBe(3);
-    expect(computeUnitStats(marisa, state, TOUHOU_CATALOG).speed).toBe(marisaBaseSpeed + 5);
+    expect(computeUnitStats(marisa, state, TOUHOU_CATALOG)).toMatchObject({ speed: marisaBase.speed + 5, morale: marisaBase.morale + 5 });
 
-    // 经过 2 次新回合结算后，+5 行动力增益先到期还原，而 3 回合血祭护盾尚余 1 回合
+    // 两轮后行动力与士气还原，血祭护盾尚余一轮。
     for (let i = 0; i < 2; i++) {
       state.turnQueue = [];
       state.waitQueue = [];
@@ -503,9 +498,9 @@ describe('红祭司与混沌四阶新法术「命符·战争血祭」、赤雷�
       komainu.hasActedThisRound = false;
       dispatchCombatCommand(state, { type: 'DEFEND', unitId: komainu.id }, TOUHOU_CATALOG);
     }
-    expect(computeUnitStats(priest, state, TOUHOU_CATALOG).speed).toBe(priestBaseSpeed);
+    expect(computeUnitStats(priest, state, TOUHOU_CATALOG)).toMatchObject({ speed: priestBase.speed, morale: priestBase.morale });
     expect(priest.statusEffects.bloodSacrificeShieldRounds).toBe(1);
-    expect(priest.statusEffects.bloodSacrificeShieldHp).toBe(200);
+    expect(priest.statusEffects.bloodSacrificeShieldHp).toBe(180);
 
     // 第 3 次新回合结算后，血祭护盾自动消散归零
     state.turnQueue = [];

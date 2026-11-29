@@ -173,8 +173,8 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_sacrifice: {
     id: 'death_sacrifice', name: '彼岸献祭', spellCardPrefix: '祭符', enName: 'Sacrifice',
-    alignment: 'death', level: 5, manaCost: 12, targetType: 'ally_to_ally', range: 18, ignoreLos: true,
+    alignment: 'death', level: 5, manaCost: 12, targetType: 'ally_to_ally', range: 0, ignoreLos: true,
     vfxKey: 'soul_rise', specialEffect: 'sacrifice',
-    description: '死亡 5 级禁术（双选友军）：先选「献祭部队」，再选「复生友军」，以献祭者全部生机强力复活后者！',
+    description: '死亡 5 级禁术。可从全战场选择献祭部队和复生友军，无视地形与单位遮挡，以献祭者全部生机复活后者的阵亡士兵。',
   },
 };

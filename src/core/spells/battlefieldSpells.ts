@@ -2,16 +2,23 @@ import { getUnitMinDistance, getUnitOccupiedHexes } from '../combat/spatial';
 import { HEX_DIRECTIONS, hexKey, hexLine, getHexRange, minHexSetDistance, type HexCoord } from '../hex';
 import { resolveActiveHeroClass } from '../h4Skills';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
-import { canPlaceFootprintAt, computeAndApplySpellDamage, getAvailableCorpseHp, isTargetResistingHostileSpell, validateCorpseSpellTarget } from './helpers';
+import { createSpellCastPowerContext } from './summonForecast';
+import { MANA_OVERLOAD_MULTIPLIER, usesManaOverload, canPlaceFootprintAt, computeAndApplySpellDamage, getAvailableCorpseHp, isTargetResistingHostileSpell, validateCorpseSpellTarget } from './helpers';
 
 import type { BattleState, BattleUnit, SpellDef } from '../types';
 import type { CombatContentCatalog } from '../combat/types';
 
-export function previewCorpseLantern(state: BattleState, caster: BattleUnit, corpse: BattleUnit, radius: number, damageCap: number, catalog: CombatContentCatalog) {
+export function previewCorpseLantern(state: BattleState, caster: BattleUnit, corpse: BattleUnit, catalog: CombatContentCatalog) {
+  const lantern = catalog.spells.death_corpse_lantern;
+  const disintegrate = catalog.spells.chaos_disintegrate;
+  const { calcPower } = createSpellCastPowerContext(state, caster, disintegrate, catalog);
+  const damageCap = calcPower(disintegrate.damageBase!, disintegrate.damageSpellPowerFactor ?? 1);
   const available = getAvailableCorpseHp(state, corpse, catalog);
   const targets = Object.values(state.units).filter((enemy) => enemy.id !== corpse.id && enemy.status === 'alive' &&
-    enemy.side !== caster.side && getUnitMinDistance(corpse, enemy) <= radius);
-  return { available, targets, damage: Math.min(available, damageCap) };
+    enemy.side !== caster.side && getUnitMinDistance(corpse, enemy) <= lantern.aoeRadius!);
+  // 威力上限已含过载；残骸较小时，同样放大其实际能释放的伤害。
+  const multiplier = usesManaOverload(caster, lantern) ? MANA_OVERLOAD_MULTIPLIER : 1;
+  return { available, targets, damageCap, damage: Math.min(available * multiplier, damageCap) };
 }
 
 /** 从主目标占地或爆区边缘沿来弹方向，在后方两排两列中选择一支额外敌军。 */
@@ -67,13 +74,13 @@ export function applyRearSplash(ctx: SpellCastContext, splash: ReturnType<typeof
 }
 
 export function executeCorpseLantern(ctx: SpellCastContext): SpellBranchOutcome {
-  const { state, unit, spell, command, catalog, effectiveRange, calcPower } = ctx;
+  const { state, unit, spell, command, catalog, effectiveRange } = ctx;
   const corpse = command.targetUnitId && state.units[command.targetUnitId];
   if (!corpse) return { ok: false, error: '请选择可招魂的残骸', events: [] };
   const check = validateCorpseSpellTarget(spell, unit, corpse, state, catalog);
   if (!check.ok) return { ok: false, error: check.reason, events: [] };
   if (getUnitMinDistance(unit, corpse) > effectiveRange) return { ok: false, error: '残骸超出施法距离', events: [] };
-  const { available, damage, targets } = previewCorpseLantern(state, unit, corpse, spell.aoeRadius!, calcPower(spell.damageBase!, 1), catalog);
+  const { available, damage, targets } = previewCorpseLantern(state, unit, corpse, catalog);
   corpse.statusEffects.consumedCorpseHp = (corpse.statusEffects.consumedCorpseHp ?? 0) + available;
   ctx.targetHex = corpse.pos;
   for (const enemy of targets) {

@@ -13,6 +13,7 @@ import {
   isImmuneToLivingEffects,
   isImmuneToLivingHeal,
   isImmuneToMindSpells,
+  isImmuneToPoisonSpell,
   isImmuneToMorale,
   isMechanicalUnit,
   isMindSpellDef,
@@ -52,6 +53,14 @@ import type { SpellExecutionDeps } from './context';
 export function getLifeDrainMultiplier(currentHp: number, maxHp: number): number {
   const missingRatio = 1 - currentHp / Math.max(1, maxHp);
   return 1 + 0.5 * Math.min(1, Math.max(0, missingRatio / 0.9));
+}
+
+export function getWarBloodSacrificeShield(state: BattleState, caster: BattleUnit) {
+  const enemySide = caster.side === 'left' ? 'right' : 'left';
+  const enemyDamage = state.physicalDamageTakenLastRound?.[enemySide] ?? 0;
+  const cap = caster.kind === 'hero' ? Math.floor(caster.currentHp * 3.5) : caster.count * 60;
+  const shield = enemyDamage > 0 ? Math.min(cap, Math.max(1, Math.round(enemyDamage * 0.35))) : 0;
+  return { enemyDamage, cap, shield };
 }
 
 export function canReceiveDivineIntervention(state: BattleState, target: BattleUnit, catalog: CombatContentCatalog): boolean {
@@ -434,6 +443,14 @@ export function evaluateIllusionSpell(
   };
 }
 
+export const MANA_OVERLOAD_MULTIPLIER = 1.4;
+export const MANA_OVERLOAD_SURCHARGE = 3;
+
+/** 过载只作用于主动支付灵力的伤害法术。 */
+export function usesManaOverload(caster: BattleUnit, spell: SpellDef): boolean {
+  return Boolean(caster.statusEffects.manaOverload?.charges && spell.damageBase && spell.specialEffect !== 'spell_shackle');
+}
+
 /** 计算指定法术的实时有效灵力消耗（纳入魔力涌动 -2、星辰大魔导/巫师职业 -2、魔力枯竭/虹吸 ×2） */
 export function getEffectiveSpellManaCost(
   state: BattleState,
@@ -459,7 +476,7 @@ export function getEffectiveSpellManaCost(
   if (caster.statusEffects?.powerDrain || caster.statusEffects?.magicLeechCasterId) {
     cost *= 2;
   }
-  return Math.max(1, cost);
+  return Math.max(1, cost) + (usesManaOverload(caster, spell) ? MANA_OVERLOAD_SURCHARGE : 0);
 }
 
 /** 读取施法者在对应五系魔法的技能等级（0~5，宗师级 = 5） */
@@ -527,6 +544,9 @@ export function validateSpellUnitTarget(
   if (spell.targetType === 'ally_unit' && target.side !== caster.side) {
     return { ok: false, reason: '该术式仅可作用于友军', shortLabel: '仅限友军' };
   }
+  if (eff === 'mana_overload' && (target.isIllusion || !target.knownSpellIds.length || computeUnitStats(target, state, catalog).maxMana <= 0)) {
+    return { ok: false, reason: '魔力过载需要有灵力的友方施法者', shortLabel: '需要施法者' };
+  }
   if (eff === 'farewell' && target.kind !== 'creature') {
     return { ok: false, reason: '亡者谢幕只可施于友军兵队', shortLabel: '仅限兵队' };
   }
@@ -547,6 +567,9 @@ export function validateSpellUnitTarget(
   }
   if (isMindSpellDef(spell) && isImmuneToMindSpells(target)) {
     return { ok: false, reason: '机械/不死/幻象单位免疫心智魔法', shortLabel: '免疫心智魔法' };
+  }
+  if (isImmuneToPoisonSpell(target, spell)) {
+    return { ok: false, reason: '目标具有「毒免」，免疫毒法术及其持续伤害', shortLabel: '毒免' };
   }
   if ((spell.livingOnly || eff === 'hand_of_death') && isImmuneToLivingEffects(target)) {
     return { ok: false, reason: '该术式仅对活体生物生效（对机械/不死/元素/幻象无效）', shortLabel: '仅对活体生效' };
@@ -699,6 +722,8 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
 /** 消除单位身上的全部正面法术效果（魔力消除 Cancellation / 驱散 Dispel） */
 export function cleansePositiveEffects(target: BattleUnit, state?: BattleState): StatModifier[] {
   untieBells(target, state);
+  delete target.statusEffects.grazeEmber;
+  delete target.statusEffects.manaOverload;
   delete target.statusEffects.farewell;
   delete target.statusEffects.yesterdayAnchor;
   const stolen: StatModifier[] = [];
@@ -934,10 +959,10 @@ export function computeAndApplySpellDamage(
   rawDamage: number,
   catalog: CombatContentCatalog,
   events: CombatEvent[],
-  deps: SpellExecutionDeps,
+  deps: Pick<SpellExecutionDeps, 'applyDamageToUnit' | 'grantGrazeReward' | 'handlePostKillRewards'>,
   grazeFactor = 0.7,
 ): { damage: number; kills: number; grazed: boolean } {
-  if (target.abilities.magicImmune || target.statusEffects?.sanctuary) {
+  if (target.abilities.magicImmune || target.statusEffects?.sanctuary || isImmuneToPoisonSpell(target, spell)) {
     return { damage: 0, kills: 0, grazed: false };
   }
   if (target.abilities.coldResistant && spell.isColdSpell) {
@@ -1023,7 +1048,7 @@ export function computeAndApplySpellDamage(
   }
   const finalDmg = Math.max(1, Math.round(dmg));
   const kills = deps.applyDamageToUnit(state, target, finalDmg, catalog, events, caster);
-  if (grazed) deps.grantGrazeReward(state, target, 3, catalog);
+  if (grazed) deps.grantGrazeReward(state, target, 3, catalog, caster, events);
   deps.handlePostKillRewards(state, caster, target, kills);
   return { damage: finalDmg, kills, grazed };
 }

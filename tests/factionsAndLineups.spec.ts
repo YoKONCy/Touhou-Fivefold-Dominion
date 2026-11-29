@@ -483,7 +483,7 @@ describe('博丽生命(8兵) vs 魔法使混沌(8兵) 7v7 双编队与全套 H4 
     expect(meleePrev.exchangeMode).toBe('simultaneous');
   });
 
-  it('禁忌之书暗系特质生效；魔法使具备施法与 4 MP 上限，魔导星矢无抗性伤害严格等于满额远程最高值', () => {
+  it('禁忌之书暗系特质生效；魔法使具备施法与 5 MP 上限，魔导星矢无抗性伤害严格等于满额远程最高值', () => {
     const map = buildShrineNightBattleMap();
     flattenAllMapTiles(map.tiles);
     const { state } = createBattleState(
@@ -513,13 +513,13 @@ describe('博丽生命(8兵) vs 魔法使混沌(8兵) 7v7 双编队与全套 H4 
     expect(isDarkMagicVulnerable(tome)).toBe(true);
     expect(getUnitHeaderCreatureTags(tome).some((t) => t.id === 'darkNature')).toBe(true);
 
-    // 2. 魔法使具备施法特技、4 MP 上限与魔导星矢
+    // 2. 魔法使具备施法特技、5 MP 上限与魔导星矢
     expect(broom.abilities.spellcaster).toBe(true);
-    expect(broom.mana).toBe(4);
-    expect(broom.baseStats.maxMana).toBe(4);
+    expect(broom.mana).toBe(5);
+    expect(broom.baseStats.maxMana).toBe(5);
     expect(broom.knownSpellIds).toContain('chaos_magic_arrow');
 
-    // 3. 对 0 魔抗、0 擦弹活体目标施放魔导星矢，10 人应精确造成 5×10=50 点伤害，耗 2 MP 剩 2 MP
+    // 3. 对 0 魔抗、0 擦弹活体目标施放魔导星矢，10 人应精确造成 5×10=50 点伤害，耗 2 MP 剩 3 MP
     target.baseStats.magicResistance = 0;
     target.baseStats.grazeChance = 0;
     target.baseStats.maxHp = 500;
@@ -531,12 +531,12 @@ describe('博丽生命(8兵) vs 魔法使混沌(8兵) 7v7 双编队与全套 H4 
       TOUHOU_CATALOG,
     );
     expect(cast1.ok, cast1.error).toBe(true);
-    expect(broom.mana).toBe(2);
+    expect(broom.mana).toBe(3);
     const ev1 = cast1.events.find((e) => e.type === 'SPELL_CAST');
     const dmg1 = ev1?.type === 'SPELL_CAST' ? (ev1.damageMap?.[target.id]?.damage ?? 0) : 0;
     expect(dmg1).toBe(broom.baseStats.maxDamage * 10);
 
-    // 4. 23 名魔法使再放第二发，精确造成 5×23=115 点伤害且 MP 归零
+    // 4. 23 名魔法使再放第二发，精确造成 5×23=115 点伤害，剩余 1 MP
     broom.count = 23;
     broom.hasActedThisRound = false;
     state.activeUnitId = broom.id;
@@ -546,7 +546,7 @@ describe('博丽生命(8兵) vs 魔法使混沌(8兵) 7v7 双编队与全套 H4 
       TOUHOU_CATALOG,
     );
     expect(cast2.ok, cast2.error).toBe(true);
-    expect(broom.mana).toBe(0);
+    expect(broom.mana).toBe(1);
     const ev2 = cast2.events.find((e) => e.type === 'SPELL_CAST');
     const dmg2 = ev2?.type === 'SPELL_CAST' ? (ev2.damageMap?.[target.id]?.damage ?? 0) : 0;
     expect(dmg2).toBe(broom.baseStats.maxDamage * 23);
@@ -1151,7 +1151,7 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(imp.mana).toBe(4);
     expect(enemyKedama.statusEffects.curse).toBe(true);
 
-    // 3d. 毒瘴妖面板为 15-20 伤，远程命中活体毛玉后瞬发「每只 13 点」无视防御剧毒扣血并挂上等额持续毒伤
+    // 3d. 毒瘴妖面板为 15-20 伤，远程命中活体毛玉后瞬发「每只 14 点」无视防御剧毒扣血并挂上等额持续毒伤
     expect(TOUHOU_CATALOG.creatures.miasma_venom_youkai.baseStats.minDamage).toBe(15);
     expect(TOUHOU_CATALOG.creatures.miasma_venom_youkai.baseStats.maxDamage).toBe(20);
     venom.pos = offsetToAxial(10, 10);
@@ -1169,10 +1169,10 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     if (atkEv && atkEv.type === 'COMBAT_EXCHANGE' && atkEv.attackerStrike) {
       const expectedPoison = Math.max(
         1,
-        Math.round(4 * 13 * (1 - TOUHOU_CATALOG.creatures.kedama.baseStats.magicResistance)),
+        Math.round(4 * 14 * (1 - TOUHOU_CATALOG.creatures.kedama.baseStats.magicResistance)),
       );
       expect(atkEv.attackerStrike.poisonInstantDamage).toBe(expectedPoison);
-      expect(enemyKedama.statusEffects.poisonPower).toBe(4 * 13);
+      expect(enemyKedama.statusEffects.poisonPower).toBe(4 * 14);
       const kedamaTotalAfter =
         enemyKedama.status === 'alive'
           ? (enemyKedama.count - 1) * kedamaMaxHp + enemyKedama.currentHp

@@ -5,6 +5,7 @@
 import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
+import { computeAndApplySpellDamage } from '../spells/helpers';
 import { ringGrazeBells } from '../spells/bellBond';
 import { nextInt, nextRandom } from '../rng';
 import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
@@ -19,6 +20,7 @@ import type {
 } from '../types';
 import {
   applyDamageToUnit,
+  applyMagicDamageToUnit,
   calculateDamageRange,
   onUnitDefeated,
   clearBindingsFromSource,
@@ -437,14 +439,39 @@ export function resolveFireShield(
   state.actionLog.push(`🔥 ${defender.name} 的「烈焰护盾」灼伤 ${attacker.name}，反弹 ${fsDamage} 点火焰伤害${resistTxt}${loss}！`);
 }
 
+/** 每轮第一次对敌擦弹时，以挂符时的七曜火矢威力还击。 */
+function triggerGrazeEmber(
+  state: BattleState, defender: BattleUnit, attacker: BattleUnit, catalog: CombatContentCatalog, events: CombatEvent[],
+): void {
+  const mark = defender.statusEffects.grazeEmber;
+  if (!mark || mark.lastRound === state.round || attacker.side === defender.side ||
+      attacker.status !== 'alive' || defender.status !== 'alive') return;
+  const caster = state.units[mark.casterId];
+  if (!caster) return;
+  mark.lastRound = state.round;
+  const hit = computeAndApplySpellDamage(state, caster, attacker, catalog.spells.chaos_fire_bolt, mark.power, catalog, events, {
+    applyDamageToUnit: applyMagicDamageToUnit, handlePostKillRewards,
+    // 还礼火矢仍可擦弹领取奖励，但不会再次引发还礼。
+    grantGrazeReward: (st, target, mana, content) => grantGrazeReward(st, target, mana, content),
+  });
+  const spell = catalog.spells.chaos_graze_ember;
+  events.push({ type: 'SPELL_CAST', casterId: defender.id, spellId: spell.id, spellName: spell.name,
+    phase: 'impact', originHex: { ...defender.pos }, targetHex: { ...attacker.pos }, vfxKey: spell.vfxKey,
+    affectedUnitIds: [attacker.id], damageMap: { [attacker.id]: hit } });
+  state.actionLog.push(`${defender.name}触发「擦火还礼」，向${attacker.name}回敬火矢，造成 ${hit.damage} 点伤害。`);
+}
+
 /** 擦弹成功后，为己方英雄补充灵力与符卡充能 */
 export function grantGrazeReward(
   state: BattleState,
   defender: BattleUnit,
   manaGain: number,
   catalog: CombatContentCatalog,
+  source?: BattleUnit,
+  events?: CombatEvent[],
 ): void {
   ringGrazeBells(state, defender, catalog);
+  if (source && events) triggerGrazeEmber(state, defender, source, catalog, events);
   if (manaGain <= 0) return;
   const heroes = Object.values(state.units).filter(
     (u) => u.side === defender.side && u.status === 'alive' && u.kind === 'hero',

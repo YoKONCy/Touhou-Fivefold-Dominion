@@ -9,6 +9,7 @@ import { chooseTacticalAiCommand } from '@ai/tacticalAi';
 import {
   applyHeroBaseClassTemplate,
   canModifyHeroClassOrBuild,
+  checkSpellLineOfSight,
   createBattleState,
   dispatchCombatCommand,
   findUnitAtHex,
@@ -604,12 +605,20 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(castAsReimu({ spellId: 'nature_necromancy_ward' }).ok).toBe(true);
     expect(castAsReimu({ spellId: 'death_raise_ghosts', targetUnitId: imp.id }).ok).toBe(false);
 
-    // 4. 血祭复生（Sacrifice）：献祭毛玉复活已战损的剑士
+    // 4. 从远端隔着障碍献祭毛玉，复生剑士。
+    const originalPos = reimu.pos;
+    const farTile = Object.values(state.tiles).find((tile) => tile.terrain === 'plain' &&
+      [kedama, blade].every((target) => hexDistance(tile, target.pos) > 20 &&
+        !checkSpellLineOfSight(state, { ...reimu, pos: tile }, [target.pos], target).canCast));
+    if (!farTile) throw new Error('战场缺少与两个目标均相隔障碍的远端地格');
+    reimu.pos = { q: farTile.q, r: farTile.r };
     blade.count = 4;
+    expect(TOUHOU_CATALOG.spells.death_sacrifice).toMatchObject({ range: 0, ignoreLos: true });
     const sacRes = castAsReimu({ spellId: 'death_sacrifice', targetUnitId: kedama.id, secondTargetUnitId: blade.id });
-    expect(sacRes.ok).toBe(true);
+    expect(sacRes.ok, sacRes.error).toBe(true);
     expect(kedama.status).toBe('dead');
     expect(blade.count).toBeGreaterThan(4);
+    reimu.pos = originalPos;
 
     // 5. 吸血鬼之触（Vampiric Touch）& 猫之敏捷（Cat's Reflexes 赋予双重攻击）
     expect(castAsReimu({ spellId: 'death_vampiric_touch', targetUnitId: blade.id }).ok).toBe(true);

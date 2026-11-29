@@ -14,6 +14,7 @@ import { hexEquals, hexKey, hexRay } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
 import { getPoisonTickDamage } from '../combat/damage';
+import { createSpellCastPowerContext } from './summonForecast';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
@@ -72,7 +73,17 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     }
   };
 
-  if (eff === 'farewell') {
+  if (eff === 'mana_overload') {
+    tUnit.statusEffects.manaOverload = { rounds: spell.buffDuration!, charges: 2 };
+    touchStatusFlag(tUnit, 'manaOverload');
+    ctx.noteText = '魔力过载 ×2';
+  } else if (eff === 'graze_ember') {
+    const bolt = catalog.spells.chaos_fire_bolt;
+    const power = createSpellCastPowerContext(state, unit, bolt, catalog, false).calcPower(bolt.damageBase!, 0.5);
+    tUnit.statusEffects.grazeEmber = { rounds: spell.buffDuration!, casterId: unit.id, power, lastRound: tUnit.statusEffects.grazeEmber?.lastRound };
+    touchStatusFlag(tUnit, 'grazeEmber');
+    ctx.noteText = '擦火还礼';
+  } else if (eff === 'farewell') {
     tUnit.statusEffects.farewell = { rounds: spell.buffDuration!, count: Math.ceil(tUnit.count * 0.3) };
     touchStatusFlag(tUnit, 'farewell');
     ctx.noteText = '丧钟已鸣';
@@ -363,7 +374,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     }
     triggerMagicMirror(raw);
   } else if (eff === 'disintegrate') {
-    const raw = calcPower(spell.damageBase ?? 85, 1.0);
+    const raw = calcPower(spell.damageBase ?? 85, spell.damageSpellPowerFactor ?? 1);
     ctx.damageMap[tUnit.id] = computeAndApplySpellDamage(state, unit, tUnit, spell, raw, catalog, events, deps, 0.35);
     if (ctx.damageMap[tUnit.id].kills > 0 || tUnit.status === 'dead') {
       tUnit.statusEffects.disintegrated = true;

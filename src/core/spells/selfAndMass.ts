@@ -6,8 +6,10 @@ import {
   isImmuneToLivingEffects,
   isImmuneToLivingHeal,
   isImmuneToMorale,
+  isImmuneToPoisonSpell,
   isUndeadUnit,
 } from '../creatureTypes';
+import { getUnitShield } from '../combat/shields';
 import { computeUnitStats } from '../modifiers';
 import { nextRandom } from '../rng';
 import type { StatModifier } from '../types';
@@ -15,6 +17,7 @@ import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
   canReceiveDivineIntervention,
   getDivineInterventionRecovery,
+  getWarBloodSacrificeShield,
   reviveAndHealUnit,
   cleanseNegativeEffects,
   cleansePositiveEffects,
@@ -90,6 +93,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
   if (eff === 'heavenly_shield') {
     const shield = Math.round(calcPower(spell.healBase ?? 48, 1.0));
     unit.statusEffects.tempShieldHp = (unit.statusEffects.tempShieldHp ?? 0) + shield;
+    unit.statusEffects.shieldCapacity = getUnitShield(unit).hp;
     touchStatusFlag(unit, 'tempShieldHp');
     ctx.affectedUnitIds.push(unit.id);
     ctx.noteText = `二重结界 +${shield}!`;
@@ -101,35 +105,25 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     if (unit.abilities.magicImmune) {
       return { ok: false, error: '全魔法免疫状态下无法施放命符「战争血祭」', events: [] };
     }
-    const enemySide = unit.side === 'left' ? 'right' : 'left';
-    const prevEnemyPhys = state.physicalDamageTakenLastRound?.[enemySide] ?? 0;
-    if (prevEnemyPhys <= 0) {
+    const { enemyDamage, cap, shield } = getWarBloodSacrificeShield(state, unit);
+    if (enemyDamage <= 0) {
       return { ok: false, error: '上一回合敌方未承受物理伤害，尚无法发动命符「战争血祭」', events: [] };
     }
-    const rawShield = Math.round(prevEnemyPhys * 0.35);
-    const shieldCap =
-      unit.kind === 'hero'
-        ? Math.max(1, Math.round(casterStats.maxHp * 2))
-        : Math.max(1, unit.count) * 50;
-    const finalShield = Math.max(1, Math.min(rawShield, shieldCap));
-    unit.statusEffects.bloodSacrificeShieldHp = finalShield;
+    unit.statusEffects.bloodSacrificeShieldHp = shield;
+    unit.statusEffects.shieldCapacity = getUnitShield(unit).hp;
     unit.statusEffects.bloodSacrificeShieldRounds = 3;
     touchStatusFlag(unit, 'bloodSacrificeShieldHp');
-    unit.modifiers = unit.modifiers.filter((m) => m.id !== 'spell:chaos_war_blood_sacrifice:speed');
-    pushSpellModifier(unit, {
-      id: 'spell:chaos_war_blood_sacrifice:speed',
-      stat: 'speed',
-      mode: 'flat',
-      value: 5,
-      sourceName: '战争血祭·疾行',
-      remainingRounds: 2,
-      spellPolarity: 'positive',
-      spellId: spell.id,
-    });
+    const moraleImmune = isImmuneToMorale(unit);
+    unit.modifiers = unit.modifiers.filter((m) => m.spellId !== spell.id);
+    for (const mod of spell.buffModifiers ?? []) {
+      if (mod.stat === 'morale' && moraleImmune) continue;
+      pushSpellModifier(unit, { ...mod, id: `spell:${spell.id}:${mod.stat}`, remainingRounds: spell.buffDuration! });
+    }
     ctx.affectedUnitIds.push(unit.id);
-    ctx.noteText = `战争血祭 护盾+${finalShield} 行动力+5!`;
+    const bonusText = moraleImmune ? '行动力 +5' : '行动力 +5、士气 +5';
+    ctx.noteText = `战争血祭 护盾+${shield}，${bonusText}`;
     state.actionLog.push(
-      `🩸 ${unit.name} 发动命符「战争血祭」，转化上回合敌方所受 ${prevEnemyPhys} 点物理伤害的 35% 为自身 ${finalShield} 点血祭护盾（上限 ${shieldCap}，持续 3 回合），并额外获得 +5 行动力（持续 2 回合）！`,
+      `🩸 ${unit.name} 发动命符「战争血祭」，将上回合敌方所受 ${enemyDamage} 点物理伤害的 35% 转化为 ${shield} 点护盾（上限 ${cap}，持续 3 回合）。${bonusText}，持续 ${spell.buffDuration} 回合。`,
     );
   } else if (eff === 'mana_flare') {
     state.battleSpellFlags.manaFlareActive = true;
@@ -348,7 +342,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
   } else if (eff === 'plague') {
     const tickDmg = Math.round(calcPower(spell.damageBase ?? 14, 0.4));
     for (const u of allAlive) {
-      if (u.abilities.magicImmune || isImmuneToLivingEffects(u) || u.statusEffects?.sanctuary) continue;
+      if (u.abilities.magicImmune || isImmuneToLivingEffects(u) || isImmuneToPoisonSpell(u, spell) || u.statusEffects?.sanctuary) continue;
       if (isTargetResistingHostileSpell(state, unit, u, catalog)) continue;
       if (tickDmg >= (u.statusEffects.plaguePower ?? 0)) u.statusEffects.plagueSourceId = unit.id;
       u.statusEffects.plaguePower = Math.max(u.statusEffects.plaguePower ?? 0, tickDmg);

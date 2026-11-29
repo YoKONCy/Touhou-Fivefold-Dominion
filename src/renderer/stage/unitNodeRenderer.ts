@@ -3,6 +3,7 @@
  */
 
 import * as PIXI from 'pixi.js';
+import { getUnitShield } from '@core/combat/shields';
 import { computeUnitStats, isStealthDeepened } from '@core/modifiers';
 import { resolveUnitSummonKind, type BattleState, type BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
@@ -78,7 +79,11 @@ export function createUnitVisualNode(
   const hpBarFill = new PIXI.Graphics();
   const mpBarBg = new PIXI.Graphics();
   const mpBarFill = new PIXI.Graphics();
-  badgeContainer.addChild(hpBarBg, hpBarFill, mpBarBg, mpBarFill, badgeBg, badgeText);
+  const shieldBar = new PIXI.Graphics();
+  const shieldText = new PIXI.Text({ text: '', style: { fontFamily: 'Consolas, monospace', fontSize: 7, fontWeight: 'bold', fill: 0xffecaf, stroke: { color: 0x22182a, width: 2 } } });
+  shieldText.anchor.set(0, 0.5);
+  shieldText.resolution = 2;
+  badgeContainer.addChild(hpBarBg, hpBarFill, mpBarBg, mpBarFill, badgeBg, badgeText, shieldBar, shieldText);
 
   const modelLayer = new PIXI.Container();
   modelLayer.addChild(illusionGhostSprite, bodySprite, glowSprite, flashSprite);
@@ -133,6 +138,8 @@ export function createUnitVisualNode(
     badgeText,
     hpBarBg,
     hpBarFill,
+    shieldBar,
+    shieldText,
     mpBarBg,
     mpBarFill,
     hasManaBar: unit.kind === 'hero' || unit.baseStats.maxMana > 0,
@@ -349,6 +356,8 @@ export function updateUnitVisualNode(
   node.badgeBg.clear();
   node.hpBarBg.clear();
   node.hpBarFill.clear();
+  node.shieldBar.clear();
+  node.shieldText.visible = false;
   node.mpBarBg.clear();
   node.mpBarFill.clear();
 
@@ -394,6 +403,15 @@ export function updateUnitVisualNode(
     // 右侧：紧贴角标的纤细高对比血蓝条（四色身份编码：常规翠绿 / 幻象琉璃青 / 召唤星辉琥珀金 / 复生幽冥紫！）
     const barLeft = tagLeft + tagW + groupGap;
     const barTop = -totalBarH / 2;
+    const shield = getUnitShield(unit);
+    if (shield.hp > 0) {
+      const y = barTop - 6;
+      node.shieldBar.rect(barLeft - 1, y - 1, barW + 2, 5).fill(0x312236);
+      node.shieldBar.rect(barLeft, y, Math.max(1, barW * shield.fraction), 3).fill(0xffce78);
+      node.shieldText.text = String(shield.hp);
+      node.shieldText.position.set(barLeft + barW + 2, y + 1.5);
+      node.shieldText.visible = true;
+    }
     let hpColor: number;
     let hpHighlight: number;
     if (summonKind === 'illusion') {

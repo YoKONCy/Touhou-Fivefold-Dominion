@@ -5,6 +5,16 @@
 import type { SpellVfxChoreography } from './types';
 
 export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  chaos_hell_windmill: {
+    casterFx: 'spirit_flame', casterPalette: 'hell_inferno', impactFx: 'star_danmaku_spiral',
+    impactPalette: 'hell_inferno', sound: 'spell_buff', shake: 2.8,
+  },
+  chaos_mana_overload: {
+    casterFx: 'spell_charge', impactFx: 'spark_arc', impactPalette: 'marisa_starlight', sound: 'spell_buff', shake: 2, light: 1.5,
+  },
+  chaos_graze_ember: {
+    casterFx: 'spirit_flame', impactFx: 'spirit_flame', impactPalette: 'hell_inferno', sound: 'spell_buff', shake: 1,
+  },
   chaos_bloodlust: {
     casterFx: 'spirit_flame', casterPalette: 'crimson_blood',
     impactFx: 'status_rage', impactPalette: 'hell_inferno',
@@ -188,6 +198,11 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     secondaryFx: 'lightning_strike', secondaryPalette: 'frost_cyan',
     perTargetFx: 'electrified', perTargetPalette: 'thunder_violet',
     sound: 'spell_lightning', shake: 6.5, hitStop: 0.08, light: 1.75,
+  },
+  chaos_starfall: {
+    casterFx: 'void_orb', casterPalette: 'calamity_rose',
+    travel: 'starfall', impactFx: 'plasma_explosion', impactPalette: 'hell_inferno',
+    sound: 'spell_aoe', shake: 8.5, hitStop: 0.055, light: 1.65,
   },
   chaos_disintegrate: {
     casterFx: 'void_orb', casterPalette: 'black_void',

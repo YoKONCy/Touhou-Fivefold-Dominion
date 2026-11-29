@@ -5,6 +5,8 @@
 
 import type { SpellDef } from '@core/types';
 
+export const DISINTEGRATE_POWER = { damageBase: 85, damageSpellPowerFactor: 1 } as const;
+
 export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
   chaos_bloodlust: {
     id: 'chaos_bloodlust', name: '鬼神狂战', spellCardPrefix: '鬼符', enName: 'Bloodlust',
@@ -165,7 +167,12 @@ export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
     id: 'chaos_war_blood_sacrifice', name: '战争血祭', spellCardPrefix: '命符', enName: 'War Blood Sacrifice',
     alignment: 'chaos', level: 4, manaCost: 8, targetType: 'self', range: 0, ignoreLos: true,
     vfxKey: 'star_burst', specialEffect: 'war_blood_sacrifice',
-    description: '混沌 4 级自用血祭护盾：仅限对自身施放，将上一回合敌方全体承受的物理伤害总和的 35% 转化为自身临时护盾（持续 3 回合），并额外赋予自身 +5 行动力（持续 2 回合）；兵种护盾上限为当前存活数量乘 50，英雄上限为最大生命值的 200%，重复施放时刷新为新值并重置持续回合。',
+    buffDuration: 2,
+    buffModifiers: [
+      { stat: 'speed', mode: 'flat', value: 5, sourceName: '战争血祭·战意', spellPolarity: 'positive' },
+      { stat: 'morale', mode: 'flat', value: 5, sourceName: '战争血祭·战意', spellPolarity: 'positive' },
+    ],
+    description: '将上一回合敌方全体所受物理伤害的 35% 转化为自身护盾，持续 3 回合。英雄的护盾上限为施法时当前生命值的 350%，兵队为每名存活士兵 60 点。自身另获 5 点行动力和 5 点士气，持续 2 回合。重施时重新计算护盾并刷新持续时间。',
   },
   chaos_armageddon: {
     id: 'chaos_armageddon', name: '星陨终末', spellCardPrefix: '终末', enName: 'Armageddon',
@@ -182,7 +189,7 @@ export const CHAOS_H4_SPELLS: Record<string, SpellDef> = {
   chaos_disintegrate: {
     id: 'chaos_disintegrate', name: '星穹湮灭', spellCardPrefix: '湮灭', enName: 'Disintegrate',
     alignment: 'chaos', level: 5, manaCost: 12, targetType: 'enemy_unit', range: 21,
-    damageBase: 85, vfxKey: 'star_burst', specialEffect: 'disintegrate',
+    ...DISINTEGRATE_POWER, vfxKey: 'star_burst', specialEffect: 'disintegrate',
     description: '混沌 5 级终极单体毁灭：轰出归墟湮灭光束将敌军化为虚无，被湮灭残骸无法招魂或复活！',
   },
 };
