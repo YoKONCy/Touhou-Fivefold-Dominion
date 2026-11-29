@@ -404,20 +404,23 @@ describe('混沌与力量第三兵种线', () => {
     expect(archer.statusEffects.spiderWeb).toBeUndefined();
   });
 
-  it.each([5, 6, 7])('赤链射击距离 %i 的回击和拉拽分别结算', distance => {
+  it.each([7, 8, 9])('赤链射击距离 %i 的射程衰减、回击和拉拽分别结算', distance => {
     const { state, get, turn, run, stats } = battle([['red_chain_warrior', 6, 10, 1]], [['ofuda_archer', 6 + distance, 10, 100]]);
     const warrior = get('red_chain_warrior'), enemy = get('ofuda_archer');
     const speed = stats(enemy).speed;
     turn(warrior);
     state.turnQueue = [enemy.id];
-    expect(previewAttack(state, warrior.id, enemy.id, catalog)).toMatchObject({ valid: true, isRanged: true, willRetaliate: false });
+    const withinHookRange = distance <= 8;
+    expect(previewAttack(state, warrior.id, enemy.id, catalog)).toMatchObject({
+      valid: true, isRanged: true, willRetaliate: false, rangedPenaltyTier: withinHookRange ? 'full' : 'half',
+    });
     const attack = run({ type: 'ATTACK', unitId: warrior.id, targetId: enemy.id });
     expect(attack.ok).toBe(true);
     const pulls = attack.events.filter(event => event.type === 'UNIT_MOVED' && event.chainPullSourceId === warrior.id);
-    expect(pulls).toHaveLength(distance <= 6 ? 1 : 0);
-    if (distance <= 6) expect(pulls[0]).toMatchObject({ unitId: enemy.id, path: [at(6 + distance, 10), at(5, 10)] });
-    expect(enemy.pos).toEqual(at(distance <= 6 ? 5 : 6 + distance, 10));
-    expect(stats(enemy).speed).toBe(distance <= 6 ? Math.round(speed / 2) : speed);
+    expect(pulls).toHaveLength(withinHookRange ? 1 : 0);
+    if (withinHookRange) expect(pulls[0]).toMatchObject({ unitId: enemy.id, path: [at(6 + distance, 10), at(5, 10)] });
+    expect(enemy.pos).toEqual(at(withinHookRange ? 5 : 6 + distance, 10));
+    expect(stats(enemy).speed).toBe(withinHookRange ? Math.round(speed / 2) : speed);
   });
 
   it('链钩后方被友军占据时仍可造成射击伤害，双方保留原位', () => {

@@ -6,6 +6,7 @@ import { getRangedSealLabel } from '@core/combat/actionRestrictions';
 import { PUPPET_CONVERSION_PERCENT } from '@core/spells/puppets';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
 import type { BattleUnit } from '@core/types';
+import { RED_CHAIN_WARRIOR_RANGE } from '@data/factions/might/creatures';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
 import type { HudIconBadge } from '../types';
 import {
@@ -334,7 +335,7 @@ const CREATURE_TACTIC_BADGES = [
   ['preventReturnFire', 'ranged', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
   ['arcaneShot', 'spell_debuff', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
   ['taiko', 'morale', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],
-  ['chainHook', 'bindOnHit', '链钩', '赤链钩索', '6 格内主动射击命中后将目标拉到自身正后方，移动力减半至其下次行动结束。退路受阻时只造成射击伤害。'],
+  ['chainHook', 'bindOnHit', '链钩', '赤链钩索', `${RED_CHAIN_WARRIOR_RANGE} 格内主动射击命中后将目标拉到自身正后方，移动力减半至其下次行动结束。退路受阻时只造成射击伤害。`],
   ['oniThrow', 'cleaveAllAround', '摔投', '鬼王摔投', '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],
 ] as const;
 

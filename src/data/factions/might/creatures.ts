@@ -4,6 +4,8 @@
 
 import type { CreatureDefinition } from '@core/types';
 
+export const RED_CHAIN_WARRIOR_RANGE = 8;
+
 export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
   taiko_drummer: {
     id: 'taiko_drummer', name: '太鼓手', tier: 1, alignment: 'might', branchTag: 't1_c', footprint: '1x1',
@@ -29,10 +31,10 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
   },
   red_chain_warrior: {
     id: 'red_chain_warrior', name: '赤链武者', tier: 3, alignment: 'might', branchTag: 'c', footprint: '1x1',
-    description: '无限弹药，近战无衰减。主动射击无法被远程回击。6 格内命中时将目标拉到自身正后方，并使移动力减半至目标下次行动结束。落点受阻时只造成射击伤害。',
+    description: `无限弹药，近战无衰减。主动射击无法被远程回击。${RED_CHAIN_WARRIOR_RANGE} 格内命中时将目标拉到自身正后方，并使移动力减半至目标下次行动结束。落点受阻时只造成射击伤害。`,
     baseStats: {
       attack: 21, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 83,
-      speed: 7, initiative: 11, range: 6, ammo: 0, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.06,
+      speed: 7, initiative: 11, range: RED_CHAIN_WARRIOR_RANGE, ammo: 0, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.06,
     },
     abilities: { ranged: true, unlimitedShots: true, noMeleePenalty: true, preventReturnFire: true, chainHook: true },
     voxelBlueprintId: 'creature_red_chain_warrior', themeColor: '#b3473d', accentColor: '#e7ad75',
