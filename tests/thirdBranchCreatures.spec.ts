@@ -178,8 +178,58 @@ describe('混沌与力量第三兵种线', () => {
     expect(doll).toMatchObject({ count: 8, currentHp: 46 });
   });
 
-  it('丝偶易位交换全图双方落点，只有大师减伤 80%，到自己下次行动开始解除', () => {
-    const { state, get, turn, cast } = battle([['puppet_master', 3, 10, 1], ['hourai_doll', 18, 10]], [['kedama', 12, 5]]);
+  it.each([
+    { dollId: 'hourai_doll', puppetCount: 5, headHp: 21, masters: 1, masterHp: 150, healing: 135, nextCount: 2, nextHp: 120 },
+    { dollId: 'mobile_doll', puppetCount: 8, headHp: 27, masters: 2, masterHp: 160, healing: 170, nextCount: 3, nextHp: 165 },
+  ])('回收 $dollId 按剩余生命治疗大师并补员，施法后可再行动一次', cfg => {
+    const { state, get, turn, cast, run } = battle([['puppet_master', 3, 10, 3], [cfg.dollId, 19, 10, 8]], [['kedama', 4, 10, 100]]);
+    const master = get('puppet_master'), puppet = get(cfg.dollId), enemy = get('kedama');
+    const spell = catalog.spells.puppet_recycle;
+    master.count = cfg.masters;
+    master.currentHp = cfg.masterHp;
+    puppet.count = cfg.puppetCount;
+    puppet.currentHp = cfg.headHp;
+    puppet.isSummoned = cfg.dollId === 'mobile_doll';
+    puppet.statusEffects.tempShieldHp = 50;
+    state.waitQueue = [puppet.id];
+    state.turnQueue = [enemy.id];
+    Object.assign(state.tiles[hexKey(at(12, 10))], { terrain: 'wall', elevation: 3, losObstruction: 'full' });
+    turn(master);
+    expect(checkSpellLineOfSight(state, master, [puppet.pos], puppet).canCast).toBe(false);
+    expect(cast(master, spell.id, master).ok).toBe(false);
+    expect(cast(master, spell.id, enemy).ok).toBe(false);
+    master.mana = 3;
+    expect(cast(master, spell.id, puppet).ok).toBe(false);
+    expect(puppet.status).toBe('alive');
+    master.mana = 24;
+    expect(previewSpellSummonForecast(state, master, spell, catalog, puppet)).toMatchObject({
+      hpPool: cfg.healing, unitName: master.name, count: 1, currentHp: cfg.nextHp,
+    });
+    const result = cast(master, spell.id, puppet);
+    expect(result.ok, result.error).toBe(true);
+    expect(master).toMatchObject({ mana: 20, count: cfg.nextCount, currentHp: cfg.nextHp });
+    expect(puppet).toMatchObject({ status: 'dead', count: 0, currentHp: 0, statusEffects: { disintegrated: true } });
+    expect(result.events.find(e => e.type === 'SPELL_CAST')).toMatchObject({
+      reviveMap: { [master.id]: { revivedCount: 1, healedHp: cfg.healing } },
+    });
+    expect(result.events.filter(e => e.type === 'UNIT_DIED')).toEqual([{ type: 'UNIT_DIED', unitId: puppet.id }]);
+    expect(result.events.some(e => e.type === 'SPELL_CAST' && e.spellId === 'puppet_conversion')).toBe(false);
+    expect(state.waitQueue).not.toContain(puppet.id);
+    expect(state.activeUnitId).toBe(master.id);
+    expect(master.statusEffects.puppetSwapGuard).toBeUndefined();
+    expect(run({ type: 'CAST_SPELL', unitId: master.id, spellId: 'puppet_summon', targetHex: at(3, 9) })).toMatchObject({
+      ok: false, error: expect.stringContaining('仅可移动或攻击一次'),
+    });
+    const followUp = puppet.isSummoned
+      ? run({ type: 'ATTACK', unitId: master.id, targetId: enemy.id })
+      : run({ type: 'MOVE', unitId: master.id, to: at(2, 10) });
+    expect(followUp.ok, followUp.error).toBe(true);
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
+    expect(state.activeUnitId).toBe(enemy.id);
+  });
+
+  it('丝偶易位保留一次移动，只有大师减伤 25%，到下次常规行动开始解除', () => {
+    const { state, get, turn, cast, run } = battle([['puppet_master', 3, 10, 1], ['hourai_doll', 18, 10]], [['kedama', 12, 5]]);
     const master = get('puppet_master'), doll = get('hourai_doll'), enemy = get('kedama');
     const masterPos = { ...master.pos }, dollPos = { ...doll.pos };
     turn(master);
@@ -189,22 +239,37 @@ describe('混沌与力量第三兵种线', () => {
     state.tiles[hexKey(dollPos)].terrain = 'wall';
     expect(cast(master, 'puppet_swap', doll).ok).toBe(false);
     expect(master.mana).toBe(24);
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
     expect(master.pos).toEqual(masterPos);
     state.tiles[hexKey(dollPos)].terrain = 'plain';
     state.tiles[hexKey(at(10, 10))].terrain = 'wall';
     const result = cast(master, 'puppet_swap', doll);
     expect(result.ok, result.error).toBe(true);
+    expect(state.activeUnitId).toBe(master.id);
+    expect(state.pendingPostSpellActionUnitId).toBe(master.id);
+    expect(state.turnQueue).toEqual([enemy.id, doll.id]);
+    expect(result.events.some(e => e.type === 'TURN_STARTED')).toBe(false);
+    expect(cast(master, 'puppet_swap', doll).ok).toBe(false);
+    expect(cast(master, 'puppet_recall', doll).ok).toBe(false);
+    expect(run({ type: 'WAIT', unitId: master.id }).ok).toBe(false);
+    expect(run({ type: 'DEFEND', unitId: master.id }).ok).toBe(false);
+    expect(run({ type: 'MOVE', unitId: master.id, to: dollPos }).ok).toBe(false);
     expect(master).toMatchObject({ mana: 20, pos: dollPos, statusEffects: { puppetSwapGuard: true } });
     expect(doll.pos).toEqual(masterPos);
     expect(doll.statusEffects.puppetSwapGuard).toBeUndefined();
     expect(result.events.find(e => e.type === 'SPELL_CAST')).toMatchObject({ displacedUnits: [
       { unitId: master.id, to: dollPos }, { unitId: doll.id, to: masterPos },
     ] });
+    expect(run({ type: 'MOVE', unitId: master.id, to: at(17, 10) }).ok).toBe(true);
+    expect(master.pos).toEqual(at(17, 10));
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
+    expect(state.activeUnitId).toBe(enemy.id);
+    expect(run({ type: 'ATTACK', unitId: master.id, targetId: enemy.id }).ok).toBe(false);
     master.statusEffects.tempShieldHp = 12;
     for (const category of ['physical', 'magic', 'other'] as const) {
-      expect(dealDamageToUnit(state, master, 100, catalog, [], true, category).damage).toBe(20);
+      expect(dealDamageToUnit(state, master, 40, catalog, [], true, category).damage).toBe(30);
     }
-    expect(master.currentHp).toBe(165 - 48);
+    expect(master.currentHp).toBe(165 - (3 * 30 - 12));
     expect(dealDamageToUnit(state, doll, 20, catalog, []).damage).toBe(20);
     state.turnQueue = [master.id];
     master.hasActedThisRound = false;
@@ -212,6 +277,69 @@ describe('混沌与力量第三兵种线', () => {
     expect(state.activeUnitId).toBe(master.id);
     expect(master.statusEffects.puppetSwapGuard).toBeUndefined();
     expect(dealDamageToUnit(state, master, 20, catalog, []).damage).toBe(20);
+    expect(cast(master, 'puppet_swap', doll).ok).toBe(true);
+    expect(run({ type: 'END_POST_SPELL_ACTION', unitId: master.id }).ok).toBe(true);
+    expect(master.isDefending).toBeFalsy();
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
+  });
+
+  it('大师换位到敌军身旁后，AI 可立即攻击一次，友军人形仍有自己的行动', () => {
+    const { state, get, turn, cast, run } = battle([['puppet_master', 2, 10, 3], ['hourai_doll', 16, 10]], [['kedama', 17, 10, 8], ['taiko_drummer', 22, 10]]);
+    const master = get('puppet_master'), doll = get('hourai_doll'), enemy = get('kedama');
+    turn(master);
+    state.turnQueue = [doll.id, enemy.id];
+    expect(cast(master, 'puppet_swap', doll).ok).toBe(true);
+    const command = chooseTacticalAiCommand(state, catalog);
+    expect(command).toMatchObject({ type: 'ATTACK', unitId: master.id });
+    const attack = run(command!);
+    expect(attack.ok, attack.error).toBe(true);
+    expect(attack.events.some(e => e.type === 'COMBAT_EXCHANGE')).toBe(true);
+    expect(master.hasActedThisRound).toBe(true);
+    expect(master.statusEffects.puppetSwapGuard).toBe(true);
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
+    expect(state.activeUnitId).toBe(doll.id);
+  });
+
+  it('大师在换位施法反噬中阵亡时直接推进到下一单位', () => {
+    const { state, get, turn, cast } = battle([['puppet_master', 3, 10, 1], ['hourai_doll', 18, 10]], [['kedama', 12, 5]]);
+    const master = get('puppet_master'), doll = get('hourai_doll');
+    turn(master);
+    state.turnQueue = [doll.id];
+    master.currentHp = 1;
+    master.statusEffects.spellShacklePower = 20;
+    expect(cast(master, 'puppet_swap', doll).ok).toBe(true);
+    expect(master.status).toBe('dead');
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
+    expect(state.activeUnitId).toBe(doll.id);
+  });
+
+  it('易位后主动攻击和反击均按一半防御结算，穿甲在下次常规行动开始时结束', () => {
+    const { state, get, cast, run, turn } = battle([['puppet_master', 4, 10, 1], ['mobile_doll', 5, 9, 1]], [['taiko_drummer', 5, 10, 20]]);
+    const master = get('puppet_master'), doll = get('mobile_doll'), enemy = get('taiko_drummer');
+    master.baseStats = { ...master.baseStats, minDamage: 40, maxDamage: 40 };
+    enemy.baseStats = { ...enemy.baseStats, defense: 20, minDamage: 1, maxDamage: 1 };
+    turn(master);
+    state.turnQueue = [enemy.id, doll.id];
+    const preview = () => previewAttack(state, master.id, enemy.id, catalog);
+    const halfArmorDamage = preview().expectedMinDamage;
+    enemy.baseStats.defense = 40;
+    const fullArmorDamage = preview().expectedMinDamage;
+    expect(halfArmorDamage).toBeGreaterThan(fullArmorDamage);
+
+    expect(cast(master, 'puppet_swap', doll).ok).toBe(true);
+    expect(preview()).toMatchObject({ expectedMinDamage: halfArmorDamage, expectedMaxDamage: halfArmorDamage });
+    const attack = withRoll(0.99, () => run({ type: 'ATTACK', unitId: master.id, targetId: enemy.id }));
+    expect(attack.events.find(e => e.type === 'COMBAT_EXCHANGE')).toMatchObject({ attackerStrike: { damage: halfArmorDamage } });
+    expect(state.activeUnitId).toBe(enemy.id);
+    expect(previewAttack(state, enemy.id, master.id, catalog)).toMatchObject({ willRetaliate: true, retaliationMinDamage: halfArmorDamage });
+    const reply = withRoll(0.99, () => run({ type: 'ATTACK', unitId: enemy.id, targetId: master.id }));
+    expect(reply.events.find(e => e.type === 'COMBAT_EXCHANGE')).toMatchObject({ defenderStrike: { damage: halfArmorDamage } });
+
+    state.turnQueue = [master.id];
+    master.hasActedThisRound = false;
+    advanceTurn(state, catalog, []);
+    expect(state.activeUnitId).toBe(master.id);
+    expect(preview().expectedMinDamage).toBe(fullArmorDamage);
   });
 
   it.each([

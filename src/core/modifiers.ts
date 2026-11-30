@@ -82,7 +82,8 @@ export function getDamageRecipient(state: BattleState, target: BattleUnit): Batt
   return martyr?.status === 'alive' && martyr.side === target.side ? martyr : target;
 }
 
-export const PUPPET_SWAP_REDUCTION_PERCENT = 80;
+export const PUPPET_SWAP_REDUCTION_PERCENT = 25;
+export const PUPPET_SWAP_ARMOR_PIERCE_PERCENT = 50;
 
 /** 易位的全伤害减免在护盾吸收前统一结算。 */
 export function getDamageAfterPuppetGuard(unit: BattleUnit, damage: number): number {

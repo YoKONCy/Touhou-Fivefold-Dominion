@@ -2,7 +2,8 @@
  * 东方专属兵种术式、招牌兼容法术与英雄专属符卡宣言数据表
  */
 
-import { PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
+import { PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
+import { PUPPET_RECYCLE_PERCENT } from '@core/spells/puppets';
 import type { SpellCardDef, SpellDef } from '@core/types';
 import { CHAOS_SPELL_COPY } from '../spellCopy/chaos';
 import { ORDER_SPELL_COPY } from '../spellCopy/order';
@@ -30,12 +31,17 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   puppet_swap: {
     id: 'puppet_swap', name: '丝偶易位', alignment: 'chaos', level: 2, manaCost: 4,
     range: 0, targetType: 'ally_unit', specialEffect: 'puppet_swap', ignoreLos: true, isCreatureOnly: true,
-    vfxKey: 'order_bless', description: `与全图任意一队存活的友军人形交换位置。换位后，大师受到的所有伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，持续到大师下次行动开始。`,
+    vfxKey: 'order_bless', description: `与全图任意一队存活的友军人形交换位置。换位后，大师可立即移动或攻击一次，无法再次施法。直到大师下次常规行动开始，其受到的所有伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，主动攻击和反击均无视目标 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御。`,
   },
   puppet_repair: {
     id: 'puppet_repair', name: '丝线修缮', alignment: 'chaos', level: 2, manaCost: 4,
     range: 0, ignoreLos: true, targetType: 'ally_unit', specialEffect: 'puppet_repair', isCreatureOnly: true,
     vfxKey: 'life_heal', description: '可修缮全图任意一队存活的友军人形，无视障碍物。每位大师可修复相当于 3.5 只目标人形的生命，补回损毁人形，最多补至该队原有数量。',
+  },
+  puppet_recycle: {
+    id: 'puppet_recycle', name: '回收人形', alignment: 'chaos', level: 2, manaCost: 4,
+    range: 0, ignoreLos: true, targetType: 'ally_unit', specialEffect: 'puppet_recycle', isCreatureOnly: true,
+    vfxKey: 'life_heal', description: `回收全图一整队存活的友军人形，无视遮挡。以人形当前总生命的 ${PUPPET_RECYCLE_PERCENT}% 治疗大师，可补回减员，最多恢复至原有兵力。施法后可立即移动或攻击一次，无法再次施法。`,
   },
   puppet_summon: {
     id: 'puppet_summon', name: '召唤机动人形', alignment: 'chaos', level: 3, manaCost: 6,

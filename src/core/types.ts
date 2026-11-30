@@ -525,7 +525,7 @@ export type SpellSpecialEffect =
   | 'necromancy_ward'
   | 'summon_creature'
   | 'rabbit_transform'
-  | 'spider_web' | 'puppet_control' | 'puppet_recall' | 'puppet_repair' | 'puppet_swap'
+  | 'spider_web' | 'puppet_control' | 'puppet_recall' | 'puppet_repair' | 'puppet_swap' | 'puppet_recycle'
   | 'adventure_only';
 
 export interface SpellDef {
@@ -823,6 +823,8 @@ export interface ActiveFieldAura {
 /** 单场战斗的完整确定性状态树 */
 export interface BattleState {
   controlledPuppetId?: string;
+  /** 施法后仍在本次行动中，可移动、攻击或直接结束。 */
+  pendingPostSpellActionUnitId?: string;
   pendingOniThrow?: { attackerId: string; targetId: string; damage: number };
   battleId: string;
   mapWidth: number;
@@ -867,6 +869,7 @@ export interface BattleState {
 
 /** 玩家/AI 派发至引擎的确定性指令 */
 export type CombatCommand =
+  | { type: 'END_POST_SPELL_ACTION'; unitId: string }
   | { type: 'THROW'; unitId: string; to?: HexCoord }
   | { type: 'MOVE'; unitId: string; to: HexCoord }
   | { type: 'ATTACK'; unitId: string; targetId: string; moveTo?: HexCoord; forceMelee?: boolean }

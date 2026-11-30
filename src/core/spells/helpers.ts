@@ -562,7 +562,7 @@ export function validateSpellUnitTarget(
   if (eff === 'mana_overload' && (target.isIllusion || !target.knownSpellIds.length || computeUnitStats(target, state, catalog).maxMana <= 0)) {
     return { ok: false, reason: '魔力过载需要有灵力的友方施法者', shortLabel: '需要施法者' };
   }
-  if (eff === 'puppet_control' || eff === 'puppet_recall' || eff === 'puppet_repair' || eff === 'puppet_swap') {
+  if (eff === 'puppet_control' || eff === 'puppet_recall' || eff === 'puppet_repair' || eff === 'puppet_swap' || eff === 'puppet_recycle') {
     if (!target.abilities.puppet) return { ok: false, reason: '请选择友军人形', shortLabel: '仅限人形' };
     if (eff === 'puppet_control' && !canControlPuppet(state, target)) {
       return { ok: false, reason: '该人形本轮已受操纵或当前无法行动', shortLabel: '无法操纵' };

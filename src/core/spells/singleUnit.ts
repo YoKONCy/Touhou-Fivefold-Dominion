@@ -11,14 +11,14 @@ import {
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
 import { hexEquals, hexKey, hexLine, hexRay } from '../hex';
-import { computeUnitStats, PUPPET_SWAP_REDUCTION_PERCENT } from '../modifiers';
+import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '../modifiers';
 import { nextRandom } from '../rng';
-import { getPoisonTickDamage } from '../combat/damage';
+import { clearBindingsFromSource, clearDuelLocksOnTarget, getPoisonTickDamage, onUnitDefeated } from '../combat/damage';
 import { recallLanding } from '../combat/displacement';
 import { moveThroughEmbers } from '../combat/creatureTactics';
 import { getFireBoltPower } from './summonForecast';
 import { clearPoison, getActivePoison } from './poison';
-import { getPuppetRepairHp } from './puppets';
+import { getPuppetRecycleHp, getPuppetRepairHp } from './puppets';
 import { applyRedStarRam } from './redStarRam';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
@@ -102,10 +102,29 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     moveThroughEmbers(state, tUnit, [dollOrigin, masterOrigin], catalog, events, moveOptions);
     ctx.displacedUnits.push({ unitId: unit.id, to: dollOrigin }, { unitId: tUnit.id, to: masterOrigin });
     ctx.affectedUnitIds.push(unit.id);
-    ctx.noteText = `丝偶易位 · 大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%`;
+    ctx.noteText = `丝偶易位 · 大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%、穿甲 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}%`;
   } else if (eff === 'puppet_repair') {
     ctx.reviveMap[tUnit.id] = reviveAndHealUnit(state, tUnit, getPuppetRepairHp(unit.count, tStats.maxHp), catalog);
     ctx.noteText = '人形修缮';
+  } else if (eff === 'puppet_recycle') {
+    const healing = getPuppetRecycleHp(tUnit, tStats.maxHp);
+    const puppetCount = tUnit.count;
+    tUnit.count = 0;
+    tUnit.currentHp = 0;
+    tUnit.status = 'dead';
+    tUnit.statusEffects.disintegrated = true;
+    state.turnQueue = state.turnQueue.filter(id => id !== tUnit.id);
+    state.waitQueue = state.waitQueue.filter(id => id !== tUnit.id);
+    // 主动回收消耗整队人形，不产生击杀者或可用残骸。
+    onUnitDefeated(state, tUnit, undefined, catalog, events, 0);
+    clearDuelLocksOnTarget(state, tUnit.id, 'target_defeated', events);
+    clearBindingsFromSource(state, tUnit.id);
+    events.push({ type: 'UNIT_DIED', unitId: tUnit.id });
+    const recovery = reviveAndHealUnit(state, unit, healing, catalog);
+    ctx.affectedUnitIds.push(unit.id);
+    ctx.reviveMap[unit.id] = recovery;
+    ctx.noteText = `回收人形 · 回复 ${recovery.healedHp} 生命`;
+    state.actionLog.push(`${unit.name}回收${tUnit.name} ×${puppetCount}，恢复 ${recovery.healedHp} 点生命，补回 ${recovery.revivedCount} 名大师。`);
   } else if (eff === 'mana_overload') {
     tUnit.statusEffects.manaOverload = { rounds: spell.buffDuration!, charges: 2 };
     touchStatusFlag(tUnit, 'manaOverload');

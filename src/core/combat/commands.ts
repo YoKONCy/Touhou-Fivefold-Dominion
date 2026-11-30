@@ -87,6 +87,18 @@ export function dispatchCombatCommand(
   }
 
   const events: CombatEvent[] = [];
+  const postSpellAction = state.pendingPostSpellActionUnitId === unit.id;
+  if (command.type === 'END_POST_SPELL_ACTION') {
+    if (!postSpellAction) return { ok: false, error: '当前没有待结束的施法后行动', events: [] };
+    state.commandSeq++;
+    state.actionLog.push(`${unit.name}在施法后结束行动。`);
+    consumeActiveUnitTurn(state, unit, events, catalog, command.type);
+    advanceTurn(state, catalog, events);
+    return { ok: true, events };
+  }
+  if (postSpellAction && command.type !== 'MOVE' && command.type !== 'ATTACK' && command.type !== 'ATTACK_HEX') {
+    return { ok: false, error: '此次施法后仅可移动或攻击一次，也可直接结束行动。', events: [] };
+  }
   if (state.pendingOniThrow || command.type === 'THROW') {
     if (command.type !== 'THROW' || !resolveOniThrow(state, unit, command.to, catalog, events)) {
       return { ok: false, error: '请选择合法投掷落点，或放弃投掷', events: [] };

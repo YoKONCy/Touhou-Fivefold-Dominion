@@ -185,5 +185,6 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
       <button class="brass-action-btn px-2 py-1" @click="store.skipThrow()">放弃投掷</button>
     </div>
     <div v-else-if="store.battleState.controlledPuppetId" class="urushi-slip px-3 py-1 text-xs">丝偶操演 · 人形额外行动</div>
+    <div v-else-if="store.battleState.pendingPostSpellActionUnitId" class="urushi-slip px-3 py-1 text-xs">大师可继续移动或攻击一次</div>
   </header>
 </template>

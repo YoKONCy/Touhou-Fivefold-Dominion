@@ -77,6 +77,24 @@ export const CHAOS_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     p.line(18, 12, 19, 14, '#ff6b80');
   },
 
+  // 人形关节解成金丝，在掌心聚为红心。
+  puppet_recycle: (p) => {
+    p.glow(13, 12, 9, '#c95074', 0.5);
+    p.line(5, 11, 8, 9, '#e6b26e', 2);
+    p.poly([[5, 8], [9, 7], [10, 11], [7, 13]], '#ab5879');
+    p.circle(6, 5, 2.5, '#ab7b55');
+    p.rect(5, 4, 3, 2, '#ffe8ab');
+    p.line(7, 13, 5, 17, '#edbf7f');
+    p.line(9, 12, 12, 14, '#e6b26e');
+    p.line(10, 8, 14, 6, '#cc935d');
+    p.px(12, 10, '#ffde8c');
+    p.poly([[13, 9], [15, 7], [17, 9], [19, 7], [21, 9], [21, 11], [17, 15], [13, 11]], '#e05375');
+    p.hline(14, 9, 2, '#ffb7ad');
+    p.line(11, 17, 15, 19, '#c68a64', 2);
+    p.line(15, 19, 21, 14, '#ffd38e', 2);
+    p.hline(13, 16, 4, '#ffe6b5');
+  },
+
   // 丝偶易位：红金两根丝线反向穿梭，在两枚人形线轴之间交换位置。
   puppet_swap: (p) => {
     p.glow(12, 12, 9, '#bf5790', 0.48);

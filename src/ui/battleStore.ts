@@ -986,6 +986,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function toggleDrawer(drawer: SecondaryDrawerType): void {
+    if (drawer === 'spells' && battleState.value.pendingPostSpellActionUnitId) return;
     detailModal.value = null;
     touchPreviewHex.value = null;
     manualApproachHex.value = null;
@@ -1875,6 +1876,10 @@ export const useBattleStore = defineStore('battle', () => {
   function selectSpell(spellId: string): void {
     const act = activeUnit.value;
     if (!act || !isHumanTurn.value || isAnimating.value) return;
+    if (battleState.value.pendingPostSpellActionUnitId === act.id) {
+      showToast('此次施法后仅可移动或攻击一次。');
+      return;
+    }
     if (act.isIllusion) {
       soundEngine.play('ui_blocked');
       showToast('幻象分身无法施放任何法术');
@@ -1994,7 +1999,8 @@ export const useBattleStore = defineStore('battle', () => {
   function defendTurn(): void {
     const act = activeUnit.value;
     if (!act || !isHumanTurn.value || isAnimating.value) return;
-    void executeCommand({ type: 'DEFEND', unitId: act.id });
+    const type = battleState.value.pendingPostSpellActionUnitId === act.id ? 'END_POST_SPELL_ACTION' : 'DEFEND';
+    void executeCommand({ type, unitId: act.id });
   }
 
   function restartBattle(

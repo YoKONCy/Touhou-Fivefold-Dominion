@@ -82,7 +82,7 @@ const recentLogs = computed(() => {
           </button>
           <button
             class="rounded border border-[#7ea8ff]/40 bg-[#15203b] px-2.5 py-0.5 text-[11px] font-semibold text-[#cde0ff] transition hover:bg-[#1f3059] disabled:opacity-40"
-            :disabled="!store.isHumanTurn || store.isAnimating || store.activeUnit.hasWaitedThisRound || Boolean(store.battleState.controlledPuppetId || store.battleState.pendingOniThrow)"
+            :disabled="!store.isHumanTurn || store.isAnimating || store.activeUnit.hasWaitedThisRound || Boolean(store.battleState.controlledPuppetId || store.battleState.pendingOniThrow || store.battleState.pendingPostSpellActionUnitId)"
             title="HoMM4 等待：推迟至本回合末后手行动"
             @click="store.waitTurn()"
           >
@@ -91,10 +91,10 @@ const recentLogs = computed(() => {
           <button
             class="rounded border border-[#e4c16f]/45 bg-[#292318] px-2.5 py-0.5 text-[11px] font-semibold text-[#ffe8ad] transition hover:bg-[#3d3422] disabled:opacity-40"
             :disabled="!store.isHumanTurn || store.isAnimating || Boolean(store.battleState.pendingOniThrow)"
-            title="防御姿态：本轮防御 +35%"
+            :title="store.battleState.pendingPostSpellActionUnitId ? '放弃施法后的移动或攻击' : '防御姿态：本轮防御 +35%'"
             @click="store.defendTurn()"
           >
-            防御
+            {{ store.battleState.pendingPostSpellActionUnitId ? '结束行动' : '防御' }}
           </button>
         </div>
       </div>

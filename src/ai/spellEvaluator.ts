@@ -32,6 +32,7 @@ import {
 } from '@core/creatureTypes';
 import {
   computeDualTrackSpellPower,
+  computeReviveAndHealProjection,
   getSchoolSpellMultiplier,
   validateSpellUnitTarget,
 } from '@core/h4SpellExecutor';
@@ -52,7 +53,7 @@ import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/typ
 import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, getStackableSummonUnits, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionHealing, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
 import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
 import { getStarfallDamageFactor } from '@core/spells/starfall';
-import { getPuppetRepairHp } from '@core/spells/puppets';
+import { getPuppetRecycleHp, getPuppetRepairHp } from '@core/spells/puppets';
 import { recallLanding } from '@core/combat/displacement';
 import {
   computeAnimateAllyPlan,
@@ -1531,6 +1532,12 @@ function evaluateSingleUnitSpell(
   if (eff === 'spider_web') return target.statusEffects.spiderWeb ? 0 : tp.expectedDps * (target.abilities.ranged ? 0.55 : 1) + 32;
   if (eff === 'puppet_control') return tp.expectedDps * (intel.enemies.some(e => getUnitMinDistance(target, e) <= tp.stats.speed + 1) ? 1.35 : 0.25);
   if (eff === 'puppet_repair') return Math.min(target.maxCount * tp.stats.maxHp - tp.totalHp, getPuppetRepairHp(unit.count, tp.stats.maxHp));
+  if (eff === 'puppet_recycle') {
+    const master = intel.activeProfile;
+    const budget = getPuppetRecycleHp(target, tp.stats.maxHp);
+    const { healedHp } = computeReviveAndHealProjection(unit, budget, master.stats.maxHp);
+    return Math.max(0, healedHp * master.valuePerHp * personality.healCleanseBias - tp.totalHp * tp.valuePerHp);
+  }
   if (eff === 'puppet_swap') {
     const danger = intel.getFootprintDanger(unit.pos, unit.footprint);
     const afterSwap = intel.getFootprintDanger(target.pos, unit.footprint);

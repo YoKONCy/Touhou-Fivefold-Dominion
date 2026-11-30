@@ -5,6 +5,12 @@ import type { CombatContentCatalog } from '../combat/types';
 import { allocateHpPoolToStack, canPlaceFootprintAt, findNearestOpenAnchor, spawnSummonedStack } from './helpers';
 
 export const PUPPET_CONVERSION_PERCENT = 90;
+export const PUPPET_RECYCLE_PERCENT = 66;
+
+export function getPuppetRecycleHp(puppet: BattleUnit, unitMaxHp: number): number {
+  const remainingHp = (puppet.count - 1) * unitMaxHp + puppet.currentHp;
+  return Math.round(remainingHp * PUPPET_RECYCLE_PERCENT / 100);
+}
 
 /** 主动召唤与密偶化共用每位大师 2.7 只人形的生命预算。 */
 export function getPuppetSummonHp(masterCount: number, unitMaxHp: number): number {

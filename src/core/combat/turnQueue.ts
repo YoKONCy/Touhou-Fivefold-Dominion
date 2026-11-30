@@ -176,6 +176,7 @@ export function syncMidRoundMorale(
 /** 将当前活跃单位标记为已行动并从队列中移除 */
 export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, events: CombatEvent[], catalog: CombatContentCatalog, action?: CombatCommand['type']): void {
   const isExtraAction = state.controlledPuppetId === unit.id;
+  if (state.pendingPostSpellActionUnitId === unit.id) delete state.pendingPostSpellActionUnitId;
   const anchor = unit.statusEffects.yesterdayAnchor;
   if (anchor && (action === 'ATTACK' || action === 'ATTACK_HEX' || action === 'DEFEND')) {
     delete unit.statusEffects.yesterdayAnchor;

@@ -5,7 +5,7 @@
  * 幻象实力门槛与同种叠堆合并算法，确保悬浮提示/战场瞄准数字与实战结算 100% 一致。
  */
 
-import { getPuppetRepairHp, getPuppetSummonHp } from './puppets';
+import { getPuppetRecycleHp, getPuppetRepairHp, getPuppetSummonHp } from './puppets';
 import { getUnitMinDistance } from '../combat/spatial';
 import type { CombatContentCatalog } from '../combat/types';
 import { computeHeroSpellEffectivenessMultiplier, resolveActiveHeroClass } from '../h4Skills';
@@ -48,7 +48,7 @@ export interface SpellSummonMergePreview {
 }
 
 export interface SpellSummonForecast {
-  kind: 'summon' | 'raise_undead' | 'animate_ally' | 'animate_enemy' | 'illusion' | 'repair';
+  kind: 'summon' | 'raise_undead' | 'animate_ally' | 'animate_enemy' | 'illusion' | 'repair' | 'recycle';
   unitName: string;
   count: number;
   currentHp: number;
@@ -71,6 +71,7 @@ export function classifySpellCategory(spell: SpellDef): HeroSpellCategory {
   if (spell.reviveBase || eff === 'guardian_angel') return 'revive';
   if (
     spell.healBase ||
+    eff === 'puppet_recycle' ||
     eff === 'divine_intervention' ||
     eff === 'heavenly_shield' ||
     eff === 'regeneration'
@@ -751,15 +752,19 @@ export function previewSpellSummonForecast(
 ): SpellSummonForecast | null {
   if (!caster || caster.isIllusion) return null;
   const eff = spell.specialEffect ?? 'standard';
-  if (eff === 'puppet_repair') {
+  if (eff === 'puppet_repair' || eff === 'puppet_recycle') {
     if (!targetUnit?.abilities.puppet || targetUnit.side !== caster.side || targetUnit.status !== 'alive') return null;
-    const unitMaxHp = computeUnitStats(targetUnit, state, catalog).maxHp;
-    const hp = getPuppetRepairHp(caster.count, unitMaxHp);
-    const repair = computeReviveAndHealProjection(targetUnit, hp, unitMaxHp);
-    const detail = `恢复 ${repair.healedHp} 生命 · 数量 ${targetUnit.count} → ${repair.nextCount} · 队首 ${repair.nextCurrentHp}/${unitMaxHp} HP`;
+    const puppetMaxHp = computeUnitStats(targetUnit, state, catalog).maxHp;
+    const recycle = eff === 'puppet_recycle';
+    const recipient = recycle ? caster : targetUnit;
+    const unitMaxHp = recycle ? computeUnitStats(caster, state, catalog).maxHp : puppetMaxHp;
+    const hp = recycle ? getPuppetRecycleHp(targetUnit, puppetMaxHp) : getPuppetRepairHp(caster.count, puppetMaxHp);
+    const repair = computeReviveAndHealProjection(recipient, hp, unitMaxHp);
+    const prefix = recycle ? `消耗${targetUnit.name} ×${targetUnit.count}，${caster.name}` : '';
+    const detail = `${prefix}恢复 ${repair.healedHp} 生命 · 数量 ${recipient.count} → ${repair.nextCount} · 队首 ${repair.nextCurrentHp}/${unitMaxHp} HP`;
     return {
-      kind: 'repair', unitName: targetUnit.name, count: repair.revivedCount, currentHp: repair.nextCurrentHp,
-      unitMaxHp, hpPool: repair.healedHp, shortLabel: `修缮·${targetUnit.name}`, hoverDetail: detail, tooltipLines: [detail],
+      kind: recycle ? 'recycle' : 'repair', unitName: recipient.name, count: repair.revivedCount, currentHp: repair.nextCurrentHp,
+      unitMaxHp, hpPool: repair.healedHp, shortLabel: `${recycle ? '回收' : '修缮'}·${targetUnit.name}`, hoverDetail: detail, tooltipLines: [detail],
     };
   }
   const isSummon = eff === 'summon_creature';

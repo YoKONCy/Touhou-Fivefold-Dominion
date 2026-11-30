@@ -50,6 +50,7 @@ const canOpenSpellbook = computed(() =>
   Boolean(
     store.activeUnit &&
       store.isHumanTurn &&
+      !store.battleState.pendingPostSpellActionUnitId &&
       !store.activeUnit.isIllusion &&
       (store.activeUnit.kind === 'hero' || store.activeUnit.knownSpellIds.length > 0),
   ),
@@ -491,7 +492,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             'animate-makie-ready border-[#f5df9e]': spellCardReady,
           }"
           :disabled="!canOpenSpellbook || store.isAnimating"
-          title="展开魔导折本与专属术式"
+          :title="store.battleState.pendingPostSpellActionUnitId ? '本次行动已施法' : '展开魔导折本与专属术式'"
           @click="store.toggleDrawer('spells')"
         >
           <span
@@ -523,7 +524,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
         <button
           class="lacquer-plaque-btn group flex h-8 items-center justify-center gap-1.5 px-2 disabled:opacity-32"
           :disabled="!store.isHumanTurn || store.isAnimating || Boolean(store.battleState.pendingOniThrow)"
-          title="防御姿态 (+35% 防御)"
+          :title="store.battleState.pendingPostSpellActionUnitId ? '放弃施法后的移动或攻击' : '防御姿态 (+35% 防御)'"
           @click="store.defendTurn()"
         >
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
@@ -534,13 +535,13 @@ function inspectDisplayUnit(e: MouseEvent): void {
             <rect x="7" y="4" width="2" height="7" fill="#f5df9e" />
             <rect x="5" y="6" width="6" height="2" fill="#f5df9e" />
           </svg>
-          <span class="font-display text-[10.5px] text-[#d9c8a8] group-hover:text-[#f5df9e]">防御</span>
+          <span class="font-display text-[10.5px] text-[#d9c8a8] group-hover:text-[#f5df9e]">{{ store.battleState.pendingPostSpellActionUnitId ? '结束行动' : '防御' }}</span>
         </button>
 
         <!-- 伺机等待 -->
         <button
           class="lacquer-plaque-btn group flex h-8 items-center justify-center gap-1.5 px-2 disabled:opacity-32"
-          :disabled="!store.isHumanTurn || store.isAnimating || Boolean(store.activeUnit?.hasWaitedThisRound || store.battleState.controlledPuppetId || store.battleState.pendingOniThrow)"
+          :disabled="!store.isHumanTurn || store.isAnimating || Boolean(store.activeUnit?.hasWaitedThisRound || store.battleState.controlledPuppetId || store.battleState.pendingOniThrow || store.battleState.pendingPostSpellActionUnitId)"
           title="等待（延迟至本巡末尾行动）"
           @click="store.waitTurn()"
         >

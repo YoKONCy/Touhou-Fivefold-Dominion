@@ -10,6 +10,7 @@
  */
 
 import { getPeaceRestriction } from './combat/actionRestrictions';
+import { checkVictory } from './combat/turnQueue';
 import { getDirectSpellOrigin } from './combat/terrainAndTrajectory';
 import { getDemonSummonRank } from './h4Skills';
 import type { CombatContentCatalog } from './combatEngine';
@@ -290,6 +291,12 @@ export function executeH4CastSpell(
     displacedUnits: ctx.displacedUnits.length > 0 ? ctx.displacedUnits : undefined,
     noteText: ctx.noteText,
   });
+
+  // 换位或回收是同一次行动的前半段，保留行动权与行动结束时才消退的状态。
+  if ((eff === 'puppet_swap' || eff === 'puppet_recycle') && unit.status === 'alive') {
+    if (!checkVictory(state, events)) state.pendingPostSpellActionUnitId = unit.id;
+    return { ok: true, events };
+  }
 
   deps.consumeActiveUnitTurn(state, unit, events, catalog, command.type);
   const doll = eff === 'puppet_control' && command.targetUnitId ? state.units[command.targetUnitId] : undefined;

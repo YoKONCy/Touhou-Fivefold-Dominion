@@ -17,7 +17,7 @@ import {
   resolveActiveHeroClass,
 } from '../h4Skills';
 import { getFootprintHexes, hexKey, type HexCoord } from '../hex';
-import { computeUnitStats, PUPPET_SWAP_REDUCTION_PERCENT, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
+import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
 import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
 import { getUnitOccupiedHexes } from './spatial';
@@ -265,6 +265,10 @@ export function calculateDamageRange(
     hookCtx.damageMultiplier *= 1.5;
     hookCtx.defensePenetration = 0.3;
     hookCtx.notes.push('丝偶操演（伤害 +50%，穿甲 30%）');
+  }
+  if (attacker.statusEffects.puppetSwapGuard) {
+    hookCtx.defensePenetration = Math.max(hookCtx.defensePenetration, PUPPET_SWAP_ARMOR_PIERCE_PERCENT / 100);
+    hookCtx.notes.push(`丝偶易位（无视 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御）`);
   }
   if (attacker.abilities.puppeteer && defender.abilities.mechanical) hookCtx.damageMultiplier *= 1.25;
   if (isRanged && attacker.statusEffects.spiderWeb) hookCtx.damageMultiplier *= 0.65;
