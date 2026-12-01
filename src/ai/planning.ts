@@ -9,7 +9,8 @@ import {
   isEngagedInMelee,
   type CombatContentCatalog,
 } from '@core/combatEngine';
-import { getFootprintHexes, hexKey, minHexSetDistance, type HexCoord } from '@core/hex';
+import { projectedBoundaryMark } from '@core/spells/ferryBoundary';
+import { getFootprintHexes, hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
 import type { BattleState, BattleUnit, CombatCommand } from '@core/types';
 import type { BattlefieldIntel } from './threatMap';
 import type { ScoredAiCommand } from './types';
@@ -177,7 +178,9 @@ export function evaluateBestMoveOrDefend(
       ...enemies.map((e) => minHexSetDistance(foot, getUnitOccupiedHexes(e))),
     );
     const stepOnQuicksand = avoidsQuicksand && foot.some((h) => quicksandSet.has(hexKey(h)));
-    const quicksandPenalty = stepOnQuicksand ? 65 : 0;
+    const crossing = state.battleSpellFlags.ferryBoundaries?.length && unit.alignment !== 'death'
+      && projectedBoundaryMark(state, unit, reconstructHexPath(reachable, tile) ?? []);
+    const hazardPenalty = (stepOnQuicksand ? 65 : 0) + (crossing ? 50 : 0);
 
     // 1. 法系/远程后排英雄（严禁前顶：安全第一、抢高台扩射程、超距时主动前压至射界内避免双方僵持）
     if (isBacklineHero) {
@@ -194,7 +197,7 @@ export function evaluateBestMoveOrDefend(
         allies.length > 1
           ? -Math.max(0, Math.min(...allies.filter((a) => a.id !== unit.id).map((a) => minHexSetDistance(foot, getUnitOccupiedHexes(a)))) - 5) * 6
           : 0;
-      return highGroundBonus + distScore + allyCohesion - safetyPenalty - tooClosePenalty - quicksandPenalty;
+      return highGroundBonus + distScore + allyCohesion - safetyPenalty - tooClosePenalty - hazardPenalty;
     }
 
     // 2. 常规远程射手（拉扯安全距离、抢高台、避开贴脸与高威胁冲锋区；超出射程则主动推进）
@@ -205,7 +208,7 @@ export function evaluateBestMoveOrDefend(
       const tooClosePenalty = nearestEnemyDist <= 2 ? 95 : 0;
       const safetyPenalty = Math.min(110, danger * 0.85) * profile.threatAvoidanceWeight * personality.caution;
       const highGroundBonus = maxElev >= 2 ? 28 : 0;
-      return highGroundBonus + distScore - safetyPenalty - tooClosePenalty - quicksandPenalty;
+      return highGroundBonus + distScore - safetyPenalty - tooClosePenalty - hazardPenalty;
     }
 
     // 3. 辅助施法兵种（跟在主力后面 2~5 格内安全支援）
@@ -213,11 +216,11 @@ export function evaluateBestMoveOrDefend(
       const safetyPenalty = Math.min(85, danger * 0.7) * profile.threatAvoidanceWeight * personality.caution;
       const highGroundBonus = maxElev >= 2 ? 24 : 0;
       const idealDist = -Math.abs(nearestEnemyDist - 6) * 8;
-      return highGroundBonus + idealDist - safetyPenalty - quicksandPenalty;
+      return highGroundBonus + idealDist - safetyPenalty - hazardPenalty;
     }
 
     // 4. 近战 / 飞行突击手 / 格斗前顶英雄（必须持续压迫推进，避险惩罚封顶绝不缩在出生点干瞪眼！）
-    let score = -distToNav * 20 * personality.aggression + (maxElev >= 2 ? 12 : 0) - quicksandPenalty;
+    let score = -distToNav * 20 * personality.aggression + (maxElev >= 2 ? 12 : 0) - hazardPenalty;
 
     // 顺路贴死敌方自由射手的高额奖励！
     if (profile.rangedPinWeight > 0) {

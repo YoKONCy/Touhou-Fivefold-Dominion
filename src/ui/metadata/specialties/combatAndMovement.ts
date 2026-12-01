@@ -3,7 +3,9 @@
  */
 
 import { getRangedSealLabel } from '@core/combat/actionRestrictions';
+import { MOUNTED_SPEED_BONUS } from '@core/combat/shields';
 import { PUPPET_CONVERSION_PERCENT } from '@core/spells/puppets';
+import { creatureSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
 import type { BattleUnit } from '@core/types';
 import { RED_CHAIN_WARRIOR_RANGE } from '@data/factions/might/creatures';
@@ -328,15 +330,19 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
 }
 
 const CREATURE_TACTIC_BADGES = [
+  ['debuffWard', 'undead', '尸身', '不坏尸身', '免疫非伤害型技能的减益。'],
+  ['finalJudgment', 'spell_damage', '裁决', '阎魔裁决', '亲手击杀的兵力无法复活，其残骸仍可招魂。对召唤物、招魂造物与幻象额外造成 150% 伤害。'],
+  ['counterSuppression', 'firstStrike', '反禁手', '反禁手', '敌方的近战禁手无法阻止骑士正常反击。'],
+  ['mountHpPerRider', 'charge', '冥驹', '死亡骑士', `全队共享冥驹生命，受击优先扣除马血。只要还有马血，全队移动力 +${MOUNTED_SPEED_BONUS}，并可发动冲锋。`],
   ['emberTrail', 'fireShield', '余烬', '炉灰余烬', '走过的最后五格留火两轮，每只火鼠提供 5 点基础火伤。同一队敌军单次移动只会被同一火鼠队灼伤一次。'],
   ['puppet', 'mechanical', '人形', '机关人形', '接受友军密偶大师的连线、操纵、召回、换位和修缮。'],
   ['puppeteer', 'spell_heal', '丝线', '密偶连线', '全场友军人形获得 10 个百分点擦弹率，攻击、防御和移动力各加 2。大师攻击机械增伤 25%。'],
-  ['puppetConversion', 'mechanical', '密偶化', '密偶化', `大师本人攻击或反击时，若该次命中的最高伤害足以消灭整队，则必定打出最高伤害。亲自击倒非元素、非幻象单位时，在倒下处生成己方武装人形。人形总生命取最后一击实际扣除生命的 ${PUPPET_CONVERSION_PERCENT}%，每位参战大师最多提供 2.7 只武装人形的生命预算。`],
+  ['puppetConversion', 'mechanical', '密偶化', '密偶化', `攻击或反击时，若最高伤害足以全灭目标，则必定打出最高伤害。大师亲自击倒非元素、非幻象单位后，在其倒下处造出武装人形。最后一击实际扣除生命的 ${PUPPET_CONVERSION_PERCENT}% 化为人形生命，上限与${creatureSpellTitle('puppet_summon_armed')}相同。`],
   ['preventReturnFire', 'ranged', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
   ['arcaneShot', 'spell_debuff', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
   ['taiko', 'morale', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],
   ['chainHook', 'bindOnHit', '链钩', '赤链钩索', `${RED_CHAIN_WARRIOR_RANGE} 格内主动射击命中后将目标拉到自身正后方，移动力减半至其下次行动结束。退路受阻时只造成射击伤害。`],
-  ['oniThrow', 'cleaveAllAround', '摔投', '鬼王摔投', '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],
+  ['oniThrow', 'cleaveAllAround', '摔投', ONI_THROW_TITLE, '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],
 ] as const;
 
 /** 构造连击、长手、射程修正、冲锋、抗死结界与格挡特技徽章 */

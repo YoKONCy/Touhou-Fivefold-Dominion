@@ -40,7 +40,8 @@ import {
   validateSpellUnitTarget,
 } from './spells/helpers';
 import { executeSelfAndMassSpell } from './spells/selfAndMass';
-import { executeCorpseLantern, placeRiftMirror } from './spells/battlefieldSpells';
+import { formatBattleSpellTitle } from './spells/titles';
+import { executeRaiseSteeds, executeCorpseLantern, placeRiftMirror } from './spells/battlefieldSpells';
 import { executeSingleUnitSpell } from './spells/singleUnit';
 import {
   executeIllusionSpell,
@@ -197,7 +198,9 @@ export function executeH4CastSpell(
 
   // 按目标模型与术式类型分发至对应子执行器
   let abortResult: SpellBranchOutcome = null;
-  if (eff === 'corpse_lantern') {
+  if (eff === 'raise_steeds') {
+    abortResult = executeRaiseSteeds(ctx);
+  } else if (eff === 'corpse_lantern') {
     abortResult = executeCorpseLantern(ctx);
   } else if (eff === 'rift_mirror') {
     abortResult = placeRiftMirror(ctx);
@@ -211,7 +214,7 @@ export function executeH4CastSpell(
     abortResult = executeAllyToAllySpell(ctx);
   } else if (eff === 'create_illusion' || eff === 'phantom_image') {
     abortResult = executeIllusionSpell(ctx);
-  } else if (spell.targetType === 'hex_aoe') {
+  } else if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_path') {
     abortResult = executeHexAoeSpell(ctx);
   } else if (spell.targetType === 'self') {
     abortResult = executeSelfAndMassSpell(ctx);
@@ -280,9 +283,10 @@ export function executeH4CastSpell(
     originHex: castOrigin !== unit ? castOrigin.pos : undefined,
     casterId: unit.id,
     spellId: spell.id,
-    spellName: spell.name,
+    spellName: formatBattleSpellTitle(spell),
     vfxKey: spell.vfxKey,
     targetHex: ctx.targetHex,
+    targetPath: spell.targetType === 'hex_path' ? command.targetPath?.map(({ q, r }) => ({ q, r })) : undefined,
     affectedUnitIds: ctx.affectedUnitIds,
     damageMap: Object.keys(ctx.damageMap).length > 0 ? ctx.damageMap : undefined,
     healMap: Object.keys(ctx.healMap).length > 0 ? ctx.healMap : undefined,

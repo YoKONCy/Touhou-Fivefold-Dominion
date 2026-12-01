@@ -25,6 +25,7 @@ export const arcaneHexer: SpriteRigSpec = {
   hdDraw(p, pose) {
     const x = 29 + Math.round(pose.leanX * 0.6), y = Math.round(pose.breathY - pose.stepLift * 0.6);
     const hy = 25 + y, sway = pose.flutter * 1.7;
+    const casting = pose.state === 'attack';
     // 兜帽的后半片连着一整幅星图披风，尖角向后坠落。
     p.setPart(PART.BACK_ACC);
     p.poly([[x - 5, hy - 16], [x + 6, hy - 9], [x + 4, hy + 10], [x + 13, 56 + y], [x + 5, 60 + y],
@@ -34,7 +35,7 @@ export const arcaneHexer: SpriteRigSpec = {
     for (const [dx, dy] of [[-13, 44], [-16, 49], [-12, 52]]) p.px(x + dx, dy + y, '#ffda65');
     drawStaggeredLegs64(p, x, 50 + y, 65, pose, {
       sockShadow: '#555068', sockLight: '#8f8198',
-      shoeDark: '#392d46', shoeMain: '#714b59', shoeHighlight: '#dab47d'
+      shoeDark: '#392d46', shoeMain: '#714b59', shoeHighlight: '#dab47d', airborneMove: true
     });
     p.setPart(PART.SKIRT);
     p.poly([[x - 5, 36 + y], [x + 5, 36 + y], [x + 11, 57 + y], [x + 5, 61 + y], [x + 1, 57 + y], [x - 5, 62 + y], [x - 12, 57 + y]], '#261341');
@@ -54,8 +55,9 @@ export const arcaneHexer: SpriteRigSpec = {
     p.poly([[x - 5, 32 + y], [x + 2, 32 + y], [x + 5, 35 + y], [x + 1, 38 + y]], '#f4f4ff');
     p.line(x - 5, 40 + y, x + 6, 39 + y, '#ffcd54', 2);
     p.setPart(PART.BACK_ARM);
-    p.bezierRibbon([x - 6, 34 + y], [x - 12, 39 + y], [x - 13, 43 + y], 5.4, 3.4, '#472371');
-    const bookX = x - 12, bookY = 43 + y + pose.armAction * 2;
+    const bookX = x - 12 + (casting ? [4, -2, -1, 1][pose.frame] : 0);
+    const bookY = 43 + y + (casting ? [-7, 0, 2, 0][pose.frame] : pose.armAction * 2);
+    p.bezierRibbon([x - 6, 34 + y], [x - 12, 39 + y], [bookX, bookY], 5.4, 3.4, '#472371');
     starAtlas(p, bookX, bookY, Math.round(pose.flutter));
     drawKawaiiHead64(p, x, hy, pose, {
       skinLight: '#fff0d9', skinMain: '#f5c5a6', skinShade: '#c88575',
@@ -79,7 +81,9 @@ export const arcaneHexer: SpriteRigSpec = {
     p.ellipse(x - 12 + sway, hy + 12, 1.6, 2.1, '#b7a0ed', true);
     p.stamp(x - 6, hy - 17, ['..gg.', '.gh..', 'hg...', 'hg..g', '.ggh.'], { g: '#ffda63', h: '#fff5bb' });
     p.setPart(PART.FRONT_ARM);
-    const handX = x + 10 + Math.round(pose.armAction * 4), handY = 39 + y - pose.armAction * 4;
+    // 先向胸前星图取咒，再伸掌把星盘推向敌人。
+    const handX = x + (casting ? [2, 20, 16, 11][pose.frame] : 10 + Math.round(pose.armAction * 4));
+    const handY = y + (casting ? [37, 32, 35, 39][pose.frame] : 39 - pose.armAction * 4);
     p.bezierRibbon([x + 5, 34 + y], [x + 7, 42 + y], [handX - 1, handY + 1], 5.4, 3, '#6033a4');
     p.line(handX - 3, handY + 1, handX, handY - 1, '#e4b87a', 2);
     p.line(handX, handY, handX + 3, handY - 2, '#f8ccb0', 2);

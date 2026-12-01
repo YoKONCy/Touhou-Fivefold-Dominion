@@ -19,6 +19,7 @@ import { moveThroughEmbers } from '../combat/creatureTactics';
 import { getFireBoltPower } from './summonForecast';
 import { clearPoison, getActivePoison } from './poison';
 import { getPuppetRecycleHp, getPuppetRepairHp } from './puppets';
+import { formatSpellCardTitle } from './titles';
 import { applyRedStarRam } from './redStarRam';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
@@ -82,14 +83,17 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     tUnit.statusEffects.spiderWeb = true;
     touchStatusFlag(tUnit, 'spiderWeb');
     ctx.noteText = '缚足 · 射击伤害 -35%';
+    state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，缚住${tUnit.name}。`);
   } else if (eff === 'puppet_control') {
     tUnit.lastPuppetControlRound = state.round;
     ctx.noteText = '人形额外行动';
+    state.actionLog.push(`${unit.name}发动${formatSpellCardTitle(spell)}，让${tUnit.name}代为行动。`);
   } else if (eff === 'puppet_recall') {
     const pos = recallLanding(state, unit, tUnit)!;
-    moveThroughEmbers(state, tUnit, [tUnit.pos, pos], catalog, events, { forced: true, spellMovement: true });
+    moveThroughEmbers(state, tUnit, [tUnit.pos, pos], catalog, events, { forced: true, teleport: true, spellMovement: true });
     ctx.displacedUnits.push({ unitId: tUnit.id, to: tUnit.pos });
-    ctx.noteText = '丝引归阵';
+    ctx.noteText = '人形归阵';
+    state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，召回${tUnit.name}。`);
   } else if (eff === 'puppet_swap') {
     const masterOrigin = unit.pos;
     const dollOrigin = tUnit.pos;
@@ -97,15 +101,17 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     tUnit.pos = masterOrigin;
     unit.statusEffects.puppetSwapGuard = true;
     touchStatusFlag(unit, 'puppetSwapGuard');
-    const moveOptions = { forced: true, spellMovement: true };
+    const moveOptions = { teleport: true, forced: true, spellMovement: true };
     moveThroughEmbers(state, unit, [masterOrigin, dollOrigin], catalog, events, moveOptions);
     moveThroughEmbers(state, tUnit, [dollOrigin, masterOrigin], catalog, events, moveOptions);
     ctx.displacedUnits.push({ unitId: unit.id, to: dollOrigin }, { unitId: tUnit.id, to: masterOrigin });
     ctx.affectedUnitIds.push(unit.id);
-    ctx.noteText = `丝偶易位 · 大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%、穿甲 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}%`;
+    ctx.noteText = `大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%、穿甲 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}%`;
+    state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，与${tUnit.name}交换位置。`);
   } else if (eff === 'puppet_repair') {
     ctx.reviveMap[tUnit.id] = reviveAndHealUnit(state, tUnit, getPuppetRepairHp(unit.count, tStats.maxHp), catalog);
     ctx.noteText = '人形修缮';
+    state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，为${tUnit.name}修复 ${ctx.reviveMap[tUnit.id].healedHp} 点生命。`);
   } else if (eff === 'puppet_recycle') {
     const healing = getPuppetRecycleHp(tUnit, tStats.maxHp);
     const puppetCount = tUnit.count;
@@ -123,8 +129,8 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     const recovery = reviveAndHealUnit(state, unit, healing, catalog);
     ctx.affectedUnitIds.push(unit.id);
     ctx.reviveMap[unit.id] = recovery;
-    ctx.noteText = `回收人形 · 回复 ${recovery.healedHp} 生命`;
-    state.actionLog.push(`${unit.name}回收${tUnit.name} ×${puppetCount}，恢复 ${recovery.healedHp} 点生命，补回 ${recovery.revivedCount} 名大师。`);
+    ctx.noteText = `回复 ${recovery.healedHp} 生命`;
+    state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，回收${tUnit.name} ×${puppetCount}，恢复 ${recovery.healedHp} 点生命，补回 ${recovery.revivedCount} 名大师。`);
   } else if (eff === 'mana_overload') {
     tUnit.statusEffects.manaOverload = { rounds: spell.buffDuration!, charges: 2 };
     touchStatusFlag(tUnit, 'manaOverload');
@@ -424,7 +430,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
         effectivePower <= 0
           ? 0
           : Math.max(1, Math.min(tUnit.count, Math.floor(effectivePower / Math.max(12, tStats.maxHp))));
-      const actual = deps.applyBonusKills(state, tUnit, directKills, events);
+      const actual = deps.applyBonusKills(state, tUnit, directKills, events, 'hand_of_death');
       ctx.damageMap[tUnit.id] = { damage: actual * tStats.maxHp, kills: actual, grazed: false };
       deps.handlePostKillRewards(state, unit, tUnit, actual);
       state.actionLog.push(`💀 ${unit.name} 施放「冥府勾魂」，直接夺命抹杀 ${tUnit.name} ${actual} 名兵力！`);

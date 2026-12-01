@@ -237,22 +237,31 @@ export const javelineerSpec: SpriteRigSpec = {
 
     if (isAtk && f === 0) {
       // 蓄力帧：右臂向身侧外展后拉瞄准，长标枪斜指右上方蓄势破空（远离脸部 10px+，100% 不挡脸！）
-      rHandX = bx + 14;
-      rHandY = 33 + by;
-      javTailX = bx + 7;
-      javTailY = 46 + by;
+      rHandX = bx + 3;
+      rHandY = 36 + by;
+      javTailX = bx - 8;
+      javTailY = 43 + by;
       tipX = Math.min(59, bx + 29);
       tipY = 17 + by;
     } else if (isAtk && (f === 1 || f === 2)) {
       // 爆发帧：弓步顺肩平掷破空，长标枪如虹直穿前方（严格 x<=60 零裁切！）
-      rHandX = bx + 15;
-      rHandY = 34 + by;
+      rHandX = bx + (f === 1 ? 20 : 16);
+      rHandY = (f === 1 ? 34 : 39) + by;
       javTailX = bx + 7;
       javTailY = 34 + by;
       tipX = 60;
       tipY = 34 + by;
+    } else if (isMove) {
+      // 跑动时枪尾和枪尖围绕握点前后摆动。
+      javTailX -= pose.stride * 3;
+      tipX += pose.stride * 3;
     }
     drawSoftChibiArm64(p, bx + 7, 36 + by, rHandX, rHandY, '#ffe6d8', '#dfb4a0');
+
+    if (isAtk && f === 2) {
+      drawWrappedHand64(p, rHandX, rHandY, '#26140c', '#8c4b24', '#ffe078');
+      return;
+    }
 
     // 修长寒银破甲重标枪绘制
     p.setPart(SPRITE_PART.WEAPON);

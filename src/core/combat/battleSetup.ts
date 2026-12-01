@@ -118,6 +118,7 @@ function createCreatureUnit(
     status: 'alive',
     count,
     maxCount: count,
+    ...(def.abilities?.mountHpPerRider ? { mountHp: count * def.abilities.mountHpPerRider } : {}),
     roundStartCounts: { previous: count, current: count },
     currentHp: def.baseStats.maxHp,
     baseStats: {

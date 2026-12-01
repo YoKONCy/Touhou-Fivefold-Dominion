@@ -3,6 +3,7 @@
  */
 
 import { soundEngine } from '@audio/index';
+import { CREATURE_SPELL_NAMES } from '@core/spells/titles';
 import { getHexRange, hexDistance, hexKey, hexToPixel } from '@core/hex';
 import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
@@ -39,6 +40,9 @@ export async function animateSpellCast(
 
   // 阶段 1：施法者转向抬手 + 专属起手阵/蓄力灵光
   if (casterNode && ev.phase !== 'impact') {
+    if (Object.hasOwn(CREATURE_SPELL_NAMES, ev.spellId) || ev.spellId === 'oni_throw') {
+      ctx.spawnFloatingText(casterX, casterY - 25, ev.spellName, '#ffe885');
+    }
     if (Math.abs(targetPx.x - casterNode.baseX) > 2) {
       casterNode.facing = targetPx.x >= casterNode.baseX ? 'right' : 'left';
     }
@@ -54,7 +58,13 @@ export async function animateSpellCast(
     await sleep(115);
   }
 
-  if (choreo.travel === 'starfall') {
+  if (ev.spellId === 'ferry_boundary' && ev.targetPath?.length) {
+    if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+    soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
+    ctx.fxBridge.spawnEffect(choreo.impactFx, targetPx.x, targetPx.y, { paletteKey: choreo.impactPalette, light: 1.15, maxDuration: 0.65 });
+    await sleep(ctx.inscribeBoundary(state, ev.targetPath));
+    if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+  } else if (choreo.travel === 'starfall') {
     const completed = await animateStarfall(ctx, state, ev.targetHex, ev.casterId, ev.phase === 'mark', choreo);
     if (!completed) return;
   } else {

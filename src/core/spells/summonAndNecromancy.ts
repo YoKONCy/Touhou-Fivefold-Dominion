@@ -5,6 +5,7 @@
 
 import { hexEquals, hexKey, minHexSetDistance } from '../hex';
 import { computeUnitStats } from '../modifiers';
+import { formatSpellCardTitle } from './titles';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
   canPlaceFootprintAt,
@@ -27,6 +28,7 @@ import {
 /** 自然召唤、双修恶魔召唤与兵种召唤共用落点和同种叠加规则 */
 export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOutcome {
   const { state, unit, spell, command, catalog, deps, effectiveRange, calcPower } = ctx;
+  const castTitle = spell.isCreatureOnly ? formatSpellCardTitle(spell) : `「${spell.name}」`;
   const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
   if (!template) return { ok: false, error: '未找到召唤生物模板', events: [] };
 
@@ -55,7 +57,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
     ctx.affectedUnitIds.push(existing.id);
     ctx.noteText = `叠加 ${existing.name} +${merged.addedCount} (共×${existing.count})!`;
     state.actionLog.push(
-      `✦ ${unit.name} 施放「${spell.name}」，将 ${merged.addedCount} 名召唤兵力叠加至已有 ${existing.name}（现共 ×${existing.count}）！`,
+      `✦ ${unit.name} 施放${castTitle}，将 ${merged.addedCount} 名召唤兵力叠加至已有 ${existing.name}（现共 ×${existing.count}）！`,
     );
     return null;
   }
@@ -82,7 +84,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
   ctx.summonedUnitIds.push(spawned.id);
   ctx.affectedUnitIds.push(spawned.id);
   ctx.noteText = `召唤 ${spawned.name} ×${spawned.count}!`;
-  state.actionLog.push(`✦ ${unit.name} 施放「${spell.name}」，召唤 ${spawned.name} ×${spawned.count} 降临战阵！`);
+  state.actionLog.push(`✦ ${unit.name} 施放${castTitle}，召唤 ${spawned.name} ×${spawned.count} 降临战阵！`);
   return null;
 }
 
@@ -165,7 +167,7 @@ export function executeNecromancySpell(ctx: SpellCastContext): SpellBranchOutcom
     return null;
   }
 
-  // Animate Dead / Death Call：友军战损/阵亡原地复生，敌军残骸转化为尸壳 / 怨灵（已有同种招魂堆时直接叠加）
+  // Animate Dead / Death Call：友军战损/阵亡原地复生，敌军残骸转化为僵尸 / 怨灵（已有同种招魂堆时直接叠加）
   if (tUnit.side === unit.side && !tUnit.abilities.magicImmune) {
     const plan = computeAnimateAllyPlan(state, tUnit, eff, spell, calcPower, catalog);
     if (plan.recoverableMissing <= 0) {

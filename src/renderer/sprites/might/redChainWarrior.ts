@@ -33,6 +33,7 @@ export const redChainWarrior: SpriteRigSpec = {
   hdDraw(p, pose) {
     const x = 27 + Math.round(pose.leanX * 0.6), y = Math.round(pose.breathY - pose.stepLift * 0.6);
     const hy = 25 + y, sway = pose.flutter * 2, strike = pose.slashAlpha;
+    const castingHook = pose.state === 'attack';
     p.setPart(PART.BACK_HAIR);
     p.bezierRibbon([x - 8, hy - 5], [x - 22, hy - 4], [x - 16 + sway, hy + 16], 6.2, 1, '#19223d');
     p.bezierRibbon([x - 8, hy - 6], [x - 20, hy - 5], [x - 17 + sway, hy + 10], 3.4, 0.7, '#5c689b');
@@ -52,7 +53,8 @@ export const redChainWarrior: SpriteRigSpec = {
     p.line(x - 6, 42 + y, x + 6, 40 + y, '#f7bb43', 2);
     p.bezierRibbon([x, 41 + y], [x - 1, 47 + y], [x - 4 + sway, 53 + y], 2.8, 1.2, '#e92a40');
     p.setPart(PART.BACK_ARM);
-    const rearX = x - 13, rearY = 45 + y - pose.armAction * 2;
+    const rearX = x + (castingHook ? [-9, -16, -8, -13][pose.frame] : -13);
+    const rearY = 45 + y - pose.armAction * 2;
     p.bezierRibbon([x - 7, 33 + y], [x - 15, 39 + y], [rearX, rearY], 5.8, 3.1, '#2d324c');
     lacquerPlates(p, x - 13, 31 + y, 7, 3, -0.7);
     p.hline(rearX - 1, rearY - 1, 3, '#edba9c');
@@ -78,7 +80,8 @@ export const redChainWarrior: SpriteRigSpec = {
     p.poly([[x - 4, hy + 4], [x + 2, hy + 5], [x + 9, hy + 2], [x + 8, hy + 6], [x + 3, hy + 9], [x - 3, hy + 7]], '#77132c');
     p.line(x - 1, hy + 5, x + 3, hy + 7, '#e5444b');
     p.setPart(PART.FRONT_ARM);
-    const wristX = x + 10 + Math.round(pose.armAction * 5), wristY = 41 + y - strike * 5;
+    const wristX = x + (castingHook ? [5, 20, 13, 9][pose.frame] : 10 + Math.round(pose.armAction * 5));
+    const wristY = y + (castingHook ? [32, 36, 39, 41][pose.frame] : 41);
     p.bezierRibbon([x + 5, 33 + y], [x + 9, 43 + y], [wristX, wristY], 5, 3.1, '#364563');
     lacquerPlates(p, x + 4, 32 + y, 6, 2, 0.5);
     const hookX = Math.min(50, wristX + 1 + strike * 6), hookY = wristY - 1;

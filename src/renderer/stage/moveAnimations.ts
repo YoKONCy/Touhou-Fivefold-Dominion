@@ -8,7 +8,12 @@ import type { HexCoord } from '@core/hex';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
 import { getFootprintCenterPixel, sleep } from './geometry';
 import { VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
-import { setNodeAnim } from './unitNodeRenderer';
+import { applyNodeAnimFrame, setNodeAnim } from './unitNodeRenderer';
+
+function showTravelFrame(node: UnitVisualNode, phase: number): void {
+  node.travelFrame = Math.floor(phase) % 4;
+  applyNodeAnimFrame(node);
+}
 
 /**
  * 魔王（深渊隙间恶魔）专属三段式「撕裂空间瞬移」电影级舞台演出：
@@ -312,6 +317,7 @@ export async function animateUnitMove(
       });
       for (let s = 1; s <= 5; s++) {
         const t = s / 5;
+        showTravelFrame(node, (s - 1) * 2 / 5);
         node.container.alpha = Math.max(0, 1 - t);
         node.offsetY = -t * 5;
         node.container.position.set(node.baseX, node.baseY + node.offsetY);
@@ -333,6 +339,7 @@ export async function animateUnitMove(
       });
       for (let s = 1; s <= 5; s++) {
         const t = s / 5;
+        showTravelFrame(node, 2 + (s - 1) * 2 / 5);
         node.container.alpha = Math.min(1, t);
         node.offsetY = -(1 - t) * 5;
         node.container.position.set(node.baseX, node.baseY + node.offsetY);
@@ -348,6 +355,7 @@ export async function animateUnitMove(
     if (node.isFloating) {
       const dist = Math.hypot(endCenter.x - startCenter.x, endCenter.y - startCenter.y);
       const flightSteps = Math.max(14, Math.min(28, Math.round(dist / 8)));
+      const flightCycles = Math.max(1, Math.round(flightSteps * 0.016 * moveFps / 4));
       const peakHeight = isWraithOrbFlight
         ? Math.min(24, 12 + dist * 0.05)
         : Math.min(34, 16 + dist * 0.08);
@@ -396,6 +404,7 @@ export async function animateUnitMove(
       let departed = 0;
       for (let s = 1; s <= flightSteps; s++) {
         const t = s / flightSteps;
+        showTravelFrame(node, (s - 1) * flightCycles * 4 / flightSteps);
         const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
         if (leaveHex) {
           const crossed = Math.round(ease * (path.length - 1));
@@ -495,17 +504,20 @@ export async function animateUnitMove(
         VIRTUAL_WIDTH,
       );
 
+      // 短移也走完左右脚交替的一轮；长路线每格迈一步，转弯时沿用上一格的支撑脚。
+      const framesPerHex = path.length === 2 ? 4 : 2;
       const steps = 8;
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
+        const gait = ((i - 1) + (s - 1) / steps) * framesPerHex;
+        showTravelFrame(node, gait);
         if (s === steps / 2) leaveHex?.(path[i - 1]);
-        const stepBounce = Math.sin(t * Math.PI) * 2.5;
         node.baseX = fromPos.x + (toPos.x - fromPos.x) * t;
         node.baseY = fromPos.y + (toPos.y - fromPos.y) * t + 4;
-        node.offsetY = -stepBounce;
+        node.offsetY = 0;
         node.container.position.set(node.baseX, node.baseY + node.offsetY);
         node.container.zIndex = Math.round(node.baseY);
-        await sleep(16);
+        await sleep(path.length === 2 ? 24 : 16);
       }
       node.offsetY = 0;
     }

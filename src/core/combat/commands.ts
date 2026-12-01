@@ -11,7 +11,9 @@ import {
   isUndeadUnit,
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
+import { BOULDER_THROW_TITLE } from '../spells/titles';
 import { executeH4CastSpell } from '../h4SpellExecutor';
+import { getRevivalCountLimit } from './stackHealth';
 import { findClosestHexPair, hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
@@ -154,7 +156,7 @@ export function dispatchCombatCommand(
       findUnitAtHex,
       checkSpellLineOfSight,
       applyDamageToUnit: applyMagicDamageToUnit,
-      applyBonusKills: (s, target, count, out) => applyBonusKills(s, target, count, out, undefined, unit, catalog),
+      applyBonusKills: (s, target, count, out, cause) => applyBonusKills(s, target, count, out, undefined, unit, catalog, cause),
       grantGrazeReward,
       handlePostKillRewards,
       consumeActiveUnitTurn,
@@ -271,8 +273,8 @@ function executeAreaRangedCommand(
 
   state.actionLog.push(
     hits.length > 0
-      ? `🪨 【飞石轰击】${unit.name} 投掷巨岩砸向 (${targetHex.q}, ${targetHex.r})，2 环波及：${logParts.join('、')}！`
-      : `🪨 【飞石轰击】${unit.name} 将巨岩砸向空地 (${targetHex.q}, ${targetHex.r})，烟尘四起但未击中任何单位。`,
+      ? `🪨 ${unit.name}发动${BOULDER_THROW_TITLE}，巨岩砸向 (${targetHex.q}, ${targetHex.r})，2 环波及：${logParts.join('、')}！`
+      : `🪨 ${unit.name}发动${BOULDER_THROW_TITLE}，巨岩砸向空地 (${targetHex.q}, ${targetHex.r})，烟尘四起但未击中任何单位。`,
   );
 
   events.push({
@@ -464,7 +466,7 @@ export function performAttackResolution(
       const sStats = computeUnitStats(striker, state, catalog);
       const maxHp = Math.max(1, sStats.maxHp);
       const curTotal = (striker.count - 1) * maxHp + striker.currentHp;
-      const capTotal = striker.maxCount * maxHp;
+      const capTotal = getRevivalCountLimit(striker) * maxHp;
       const nextTotal = Math.min(capTotal, curTotal + drain);
       if (nextTotal > curTotal) {
         const nextCount = Math.max(1, Math.ceil(nextTotal / maxHp));
@@ -897,6 +899,7 @@ function executeSpellCardCommand(
     state.activeFieldAura = {
       id: card.fieldAura.id,
       spellCardId: card.id,
+      damageBearing: Boolean(card.damageBase),
       name: card.fieldAura.name,
       casterUnitId: unit.id,
       casterSide: unit.side,

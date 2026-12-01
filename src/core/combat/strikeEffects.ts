@@ -24,6 +24,7 @@ import {
   applyMagicDamageToUnit,
   calculateDamageRange,
   canRebirth,
+  getRebirthCount,
   canStrikeDefeatUnit,
   onUnitDefeated,
   clearBindingsFromSource,
@@ -176,14 +177,14 @@ export function rollStrikeDamage(
   const immuneToControl = Boolean(isImmuneToLivingEffects(defender) || defender.abilities.magicImmune);
   let appliedStatus: 'stunned' | 'terrified' | 'frozen' | 'aged' | 'poisoned' | 'blinded' | 'bound' | 'weakened' | undefined;
 
-  if (!isRanged && attacker.abilities.freezingAttack && !defender.abilities.coldResistant && !defender.abilities.magicImmune) {
+  if (!isRanged && attacker.abilities.freezingAttack && !defender.abilities.debuffWard && !defender.abilities.coldResistant && !defender.abilities.magicImmune) {
     if (nextRandom(state.rng) < 0.3) {
       appliedStatus = 'frozen';
     }
   }
 
   // 大天狗「天狗风缚」（遵循 H4 螳螂捆绑定身）：近战命中非魔免目标必定束缚定身
-  if (!appliedStatus && !isRanged && attacker.abilities.bindOnHit && !defender.abilities.magicImmune) {
+  if (!appliedStatus && !isRanged && attacker.abilities.bindOnHit && !defender.abilities.debuffWard && !defender.abilities.magicImmune) {
     appliedStatus = 'bound';
   }
 
@@ -296,13 +297,18 @@ export function applyBonusKills(
   resetTopHpToMax?: number,
   source?: BattleUnit,
   catalog?: CombatContentCatalog,
+  cause: 'petrify' | 'hand_of_death' = 'petrify',
 ): number {
   if (target.status !== 'alive' || target.kind !== 'creature' || bonusKills <= 0) return 0;
   const actual = Math.min(target.count, bonusKills);
+  if (target.abilities.mountHpPerRider) {
+    target.mountHp = Math.min(target.mountHp ?? 0, (target.count - actual) * target.abilities.mountHpPerRider);
+  }
+  if (cause === 'hand_of_death' || source?.abilities.finalJudgment) target.soulReapedCount = (target.soulReapedCount ?? 0) + actual;
   if (actual === target.count) {
     if (canRebirth(target)) {
       target.statusEffects.rebirthUsed = true;
-      const rebornCount = Math.max(1, Math.ceil(target.maxCount * 0.5));
+      const rebornCount = getRebirthCount(target);
       target.count = rebornCount;
       target.currentHp = resetTopHpToMax && resetTopHpToMax > 0 ? resetTopHpToMax : target.baseStats.maxHp;
       target.statusEffects.stunnedRounds = 0;
@@ -317,7 +323,7 @@ export function applyBonusKills(
       target.modifiers = target.modifiers.filter((m) => m.spellPolarity !== 'negative');
       events.push({ type: 'UNIT_REBORN', unitId: target.id, rebornCount });
       state.actionLog.push(
-        `🔥 【浴火重生】${target.name} 自石像灰烬中涅槃复生，重聚 ${rebornCount} 只满血不死鸟（每战限 1 次）！`,
+        `🔥 【浴火重生】${target.name} 自灰烬中涅槃复生，重聚 ${rebornCount} 只满血不死鸟（每战限 1 次）！`,
       );
       return actual;
     }
@@ -328,7 +334,7 @@ export function applyBonusKills(
     target.status = 'dead';
     target.statusEffects.duelTargetUnitId = undefined;
     events.push({ type: 'UNIT_DIED', unitId: target.id });
-    state.actionLog.push(`${target.name} 在魔眼石化下全军化作雕像！`);
+    state.actionLog.push(cause === 'hand_of_death' ? `${target.name}被冥府勾魂抹杀，全军覆没。` : `${target.name} 在魔眼石化下全军化作雕像！`);
     clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
     clearBindingsFromSource(state, target.id);
     if (catalog) onUnitDefeated(state, target, source, catalog, events, lostHp);

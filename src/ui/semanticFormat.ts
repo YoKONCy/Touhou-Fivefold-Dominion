@@ -109,6 +109,8 @@ const UTILITY_EFFECTS = new Set([
   'dispel',
   'steal_enchantment',
   'quicksand',
+  'ferry_boundary',
+  'raise_steeds',
   'necromancy_ward',
   'sacrifice',
 ]);

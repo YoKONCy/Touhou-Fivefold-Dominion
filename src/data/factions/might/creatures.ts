@@ -3,6 +3,7 @@
  */
 
 import type { CreatureDefinition } from '@core/types';
+import { creatureSpellTitle } from '@core/spells/titles';
 
 export const RED_CHAIN_WARRIOR_RANGE = 8;
 
@@ -19,7 +20,7 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
   },
   mountain_spider: {
     id: 'mountain_spider', name: '山蜘蛛', tier: 2, alignment: 'might', branchTag: 'c', footprint: '1x1',
-    description: '拥有 6 MP。缚足蛛丝消耗 3 MP，在 5 格内束缚一支敌军，使其无法移动且远程射击伤害降低 35%，持续至目标下次行动结束。',
+    description: `拥有 6 MP。${creatureSpellTitle('spider_web')}消耗 3 MP，在 5 格内束缚一支敌军，使其无法移动且远程射击伤害降低 35%，持续至目标下次行动结束。`,
     baseStats: {
       attack: 15, defense: 14, minDamage: 8, maxDamage: 12, maxHp: 42,
       speed: 7, initiative: 10, range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.1, grazeChance: 0.09,

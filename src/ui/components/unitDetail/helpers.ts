@@ -7,6 +7,7 @@
 
 import { ALIGNMENT_META } from '@core/alignment';
 import { getRangedSealLabel, isRangedSealed } from '@core/combat/actionRestrictions';
+import { getRevivalCountLimit } from '@core/combat/stackHealth';
 import {
   computeMoraleLuckRates,
   getEffectiveSpellManaCost,
@@ -450,7 +451,10 @@ export function buildStatRows(
       '#84e0a8',
       ['maxHp'],
       unit.kind === 'creature'
-        ? [`当前堆叠总生命：${(unit.count - 1) * stats.maxHp + unit.currentHp} / ${unit.maxCount * stats.maxHp}`]
+        ? [
+            `当前堆叠总生命：${unit.count > 0 ? (unit.count - 1) * stats.maxHp + unit.currentHp : 0} / ${getRevivalCountLimit(unit) * stats.maxHp}`,
+            ...(unit.soulReapedCount ? [`已判死 ${unit.soulReapedCount} 名，本场最多可恢复至 ${getRevivalCountLimit(unit)} 名。`] : []),
+          ]
         : [],
     ),
     mk(

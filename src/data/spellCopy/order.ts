@@ -43,7 +43,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_create_illusion: {
     summary: '折射蜃楼光影的造像幻术。',
-    effect: '复制难度取决于目标单兵的阶位和最大生命值。施法者实力足够时，依施法威力生成可控幻象，余下的生命值折算为一名残兵。己方已有同种幻象时合并。幻象无法再次复制。',
+    effect: '以目标兵种为原型造出己方幻象，难度取决于单兵的阶位和生命上限。同类幻象合队，幻象本身无法复制。',
   },
   order_flight: {
     summary: '挣脱大地束缚的浮游秘术。',
@@ -114,7 +114,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_phantom_image: {
     summary: '映照月华水镜的高阶镜像术。',
-    effect: '复制难度取决于目标单兵的阶位和最大生命值。比蜃楼幻影更容易复制强敌，依施法威力生成的幻象总生命也更高。余下的生命值折算为一名残兵，己方已有同种幻象时合并。幻象无法再次复制。',
+    effect: '比「蜃楼幻影」更容易复制强大的单兵，召出的幻象总生命更高。同类幻象合队，幻象本身无法复制。',
   },
   order_hypnotize: {
     summary: '牵引心神的迷梦傀儡戏。',

@@ -99,14 +99,17 @@ export const fourArmOni: SpriteRigSpec = {
   portraitCrop: { x: 0, y: 0, w: 64, h: 69 },
   hdDraw(p, pose) {
     const reach = pose.armAction;
-    const crouch = pose.state === 'attack' && pose.frame === 0 ? 2 : 0;
+    const grappling = pose.state === 'attack';
+    const crouch = grappling ? [3, 1, -1, 0][pose.frame] : 0;
     const x = 30 + Math.round(pose.leanX * 0.65);
     const y = Math.max(-1, Math.round(pose.breathY - pose.stepLift * 0.5)) + crouch;
     const stride = Math.round(pose.stride * 3);
     const hipX = x - 2, waistY = 44 + y;
 
     const rearFist: Point = [x - 20 + Math.round(reach * 3), 22 + y + crouch];
-    const highFist: Point = [x + 19 - Math.round(reach * 3), 18 + y - Math.round(reach * 3)];
+    const highFist: Point = grappling
+      ? [x + [10, 23, 14, 18][pose.frame], y + [16, 25, 15, 18][pose.frame]]
+      : [x + 19 - Math.round(reach * 3), 18 + y - Math.round(reach * 3)];
     drawArm(p, [x - 7, 30 + y], [x - 19, 32 + y], rearFist, false);
     p.stamp(rearFist[0] - 3, rearFist[1] - 5, fist, farSkin);
     drawArm(p, [x + 7, 29 + y], [x + 19, 28 + y], highFist, false);
@@ -152,7 +155,10 @@ export const fourArmOni: SpriteRigSpec = {
     drawHead(p, x + 2, 21 + y, pose);
 
     const lowFist: Point = [x - 12 + Math.round(reach * 4), 43 + y - Math.round(reach * 5)];
-    const openHand: Point = [Math.min(56, x + 19 + Math.round(reach * 6)), 40 + y - Math.round(reach * 8)];
+    // 两条近臂先探低擒拿，再把抓到的目标提向肩头。
+    const openHand: Point = grappling
+      ? [Math.min(56, x + [11, 24, 17, 18][pose.frame]), y + [43, 40, 20, 37][pose.frame]]
+      : [x + 19 + Math.round(reach * 6), 40 + y - Math.round(reach * 8)];
     drawArm(p, [x - 9, 34 + y], [x - 20, 42 + y], lowFist, true);
     p.stamp(lowFist[0] - 2, lowFist[1] - 4, fist, nearSkin);
     drawArm(p, [x + 8, 34 + y], [x + 13 + Math.round(reach * 5), 42 + y - Math.round(reach * 6)], openHand, true);

@@ -5,6 +5,10 @@
 import type { SpellVfxChoreography } from './types';
 
 export const DEATH_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  ferry_boundary: {
+    casterFx: 'shrine_bell_ripple', casterPalette: 'bone_pale',
+    impactFx: 'soul_rise', impactPalette: 'abyss_frost', sound: 'spell_debuff', shake: 0,
+  },
   death_corpse_lantern: {
     casterFx: 'soul_rise', casterPalette: 'death_nether',
     impactFx: 'nether_butterfly_flock', impactPalette: 'saigyou_sakura',

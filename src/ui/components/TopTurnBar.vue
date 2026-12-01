@@ -5,6 +5,7 @@
  * - 直接复用纯代码精雕像素立绘头像（零静态资源，画风 100% 一体化）
  */
 import { resolveUnitSummonKind } from '@core/types';
+import { creatureSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
 import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import { useViewportInput } from '@ui/composables/useViewportInput';
@@ -181,10 +182,10 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
       </button>
     </div>
     <div v-if="store.battleState.pendingOniThrow && store.isHumanTurn" class="urushi-slip pointer-events-auto flex items-center gap-3 px-3 py-1 text-xs">
-      鬼王摔投 · 点击高亮落点
+      {{ ONI_THROW_TITLE }} · 点击高亮落点
       <button class="brass-action-btn px-2 py-1" @click="store.skipThrow()">放弃投掷</button>
     </div>
-    <div v-else-if="store.battleState.controlledPuppetId" class="urushi-slip px-3 py-1 text-xs">丝偶操演 · 人形额外行动</div>
+    <div v-else-if="store.battleState.controlledPuppetId" class="urushi-slip px-3 py-1 text-xs">{{ creatureSpellTitle('puppet_control') }} · 人形额外行动</div>
     <div v-else-if="store.battleState.pendingPostSpellActionUnitId" class="urushi-slip px-3 py-1 text-xs">大师可继续移动或攻击一次</div>
   </header>
 </template>

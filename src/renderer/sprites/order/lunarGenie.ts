@@ -130,6 +130,7 @@ export const lunarGenieRigSpec: SpriteRigSpec = {
       shoeDark: '#263a94',
       shoeMain: '#668ef5',
       shoeHighlight: '#ffe885',
+      airborneMove: true,
     });
     p.setPart(SPRITE_PART.GLOW_FX);
     p.px(bx - 9, 65, '#9ee8ff', true);

@@ -33,6 +33,7 @@ import { sleep } from './stage/geometry';
 import { animateChainPull, animateUnitMove } from './stage/moveAnimations';
 import { ChainHookShot } from './stage/chainHookShot';
 import { EmberTrailLayer } from './stage/emberTrail';
+import { FerryBoundaryLayer } from './stage/ferryBoundary';
 import {
   computeHoverOverlaySignature,
   computeStaticOverlaySignature,
@@ -124,6 +125,7 @@ export class BattleStage {
   private projectiles: ProjectileTrail[] = [];
   private readonly chains = new Set<ChainHookShot>();
   private readonly emberTrail = new EmberTrailLayer();
+  private readonly ferryBoundary = new FerryBoundaryLayer();
 
   private currentState: BattleState | null = null;
   private currentTilesMap = new Map<string, HexTile>();
@@ -192,6 +194,7 @@ export class BattleStage {
       fxBridge: this.fxBridge,
       callbacks: this.callbacks,
       getCurrentState: () => this.currentState,
+      inscribeBoundary: (state, path) => this.ferryBoundary.inscribe(state, path),
       getUnitRangedShotSound: (node) => this.getUnitRangedShotSound(node),
       spawnUnitRangedShot: (fromNode, toNode, hold) => this.spawnUnitRangedShot(fromNode, toNode, hold),
       spawnProjectile: (fromX, fromY, toX, toY, color, opts) =>
@@ -254,6 +257,7 @@ export class BattleStage {
       this.magicCircle.container,
       this.staticOverlayGraphics,
       this.emberTrail.container,
+      this.ferryBoundary.graphic,
       this.hoverOverlayGraphics,
       this.unitLayer,
       this.lightLayer,
@@ -699,6 +703,7 @@ export class BattleStage {
     this.currentState = state;
     this.currentTilesMap = new Map(Object.entries(state.tiles));
     this.emberTrail.sync(state);
+    this.ferryBoundary.sync(state);
     for (const chain of this.chains) chain.release();
 
     // 首次烘焙五层景深暗夜实景大地 + 极淡贴地六边形网格 + 可深度混排的竹林/玄石碑
@@ -818,6 +823,7 @@ export class BattleStage {
       if (ev.type === 'ROUND_STARTED') {
         round = ev.round;
         this.emberTrail.expire(finalState, round);
+        this.ferryBoundary.expire(round);
         if (ev.round > 1) {
           soundEngine.play('ui_round_bell');
         }
@@ -955,6 +961,13 @@ export class BattleStage {
           const leave = ev.leavesEmbers ? (hex: HexCoord) => this.emberTrail.leave(finalState, ev.unitId, hex, round) : undefined;
           await animateUnitMove(animCtx, ev.unitId, ev.path, leave);
         }
+      } else if (ev.type === 'BOUNDARY_CROSSED') {
+        const tile = finalState.tiles[hexKey(ev.hex)];
+        const p = hexToPixel(ev.hex, STAGE_PROJECTION, tile?.elevation ?? 1);
+        soundEngine.playAtStageX('spell_debuff', p.x, VIRTUAL_WIDTH, { volume: 0.55 });
+        this.fxBridge.spawnEffect('shrine_bell_ripple', p.x, p.y, { paletteKey: 'abyss_frost', light: 1.35, maxDuration: 0.65 });
+        this.fxBridge.spawnEffect('soul_rise', p.x, p.y - 5, { paletteKey: 'bone_pale', light: 1.1, maxDuration: 0.65 });
+        this.spawnFloatingText(p.x, p.y - 20, '越界', '#a1ffe7');
       } else if (ev.type === 'COMBAT_EXCHANGE') {
         const next = events[index + 1];
         const pullsTarget = next?.type === 'UNIT_MOVED' && next.chainPullSourceId === ev.attackerId && next.unitId === ev.defenderId;
@@ -1159,6 +1172,7 @@ export class BattleStage {
     // 2. 更新盘面符卡结界旋转大阵
     this.magicCircle.update(dt);
     this.emberTrail.update(this.globalTime);
+    this.ferryBoundary.update();
 
     // 3. 驱动全角色多状态骨骼像素帧动画、脚底旋转法阵光环、幻象虚化与头顶剑菱指针
     tickUnitVisualNodes(
@@ -1237,6 +1251,7 @@ export class BattleStage {
     for (const chain of this.chains) chain.destroy();
     this.chains.clear();
     this.emberTrail.destroy();
+    this.ferryBoundary.graphic.destroy();
     this.clearTouchHoldTimer();
     if (this.pendingResizeTimer !== null) {
       window.clearTimeout(this.pendingResizeTimer);

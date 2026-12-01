@@ -8,7 +8,8 @@
  * - 悬停选位、施法诊断、指针计算与舞台高亮构建已拆分至 src/ui/store/*
  */
 
-import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
+import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
+import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import {
@@ -649,7 +650,7 @@ export const useBattleStore = defineStore('battle', () => {
                 : '投岩 1/8';
         return {
           mode: areaPrev.valid ? 'attack' : 'blocked',
-          title: '飞石轰击 · 2 环全伤',
+          title: `${BOULDER_THROW_TITLE} · 2 环全伤`,
           detail: areaPrev.valid
             ? areaPrev.targets.length > 0
               ? `波及 ${areaPrev.targets.length} 支单位（敌我不分 100% 伤害）· 再次轻触或确认投岩`
@@ -667,7 +668,7 @@ export const useBattleStore = defineStore('battle', () => {
       }
       return {
         mode: 'spell',
-        title: '飞石轰击 · 瞄空投岩',
+        title: BOULDER_THROW_TITLE,
         detail: '轻触全图任意单位或空地（含超射程）即可预览 2 环 100% 物理轰炸落点',
         badgeText: '投岩',
         badgeTone: 'warn',
@@ -719,10 +720,10 @@ export const useBattleStore = defineStore('battle', () => {
     if (selectedSpellId.value && act && isHumanTurn.value) {
       const sp = selectedSpell.value;
       const spCtx = hoverSpellContext.value;
-      if (sp?.specialEffect === 'quicksand') {
-        const limit = getQuicksandLimit(battleState.value, act, TOUHOU_CATALOG);
+      if (isGroundStroke(sp)) {
+        const { limit, label } = groundStrokeRules(sp, battleState.value, act, TOUHOU_CATALOG);
         return {
-          mode: 'targeting_idle', title: '绘制泥沼', detail: '按住地面拖动，松开施放',
+          mode: 'targeting_idle', title: label, detail: '按住地面拖动，松开施放',
           badgeText: `${quicksandPath.value.length}/${limit} 格`, badgeTone: 'mana', canConfirm: false,
           confirmLabel: '', inspectUnitId: null, approachCount: 0, approachIndex: 0, isTargeting: true,
         };
@@ -736,7 +737,7 @@ export const useBattleStore = defineStore('battle', () => {
           spCtx.canCast && spCtx.forecastDetail ? `${spCtx.shortLabel} · ` : targetName;
         return {
           mode: 'spell',
-          title: `术式 · ${sp.name}`,
+          title: `术式 · ${formatBattleSpellTitle(sp)}`,
           detail: spCtx.canCast
             ? `${previewPrefix}-${spCtx.manaCost} MP · ${isFirstStep ? '锁定首位目标' : '再触或点确认施放'}`
             : spCtx.reason ?? spCtx.shortLabel,
@@ -752,7 +753,7 @@ export const useBattleStore = defineStore('battle', () => {
       }
       return {
         mode: 'targeting_idle',
-        title: `术式 · ${sp?.name ?? '施法'}`,
+        title: `术式 · ${sp ? formatBattleSpellTitle(sp) : '施法'}`,
         detail: pendingSpellFirstUnitId.value
           ? '【第2步】请轻触棋盘择定第二目标'
           : '轻触棋盘目标以预览范围与视线，再点确认施放',
@@ -1237,7 +1238,7 @@ export const useBattleStore = defineStore('battle', () => {
       windmillCenter.value = null;
       declaringSpellCard.value = false;
       manualApproachHex.value = null;
-      showToast('已开启【飞石轰击】瞄空模式：点击全图任意空地或单位格（含超射程）投掷 2 环全伤巨岩（右键取消）');
+      showToast(`${BOULDER_THROW_TITLE} · 点击目标格投岩，波及周围 2 环，右键取消`);
     } else {
       showToast('已退出飞石瞄空模式');
     }
@@ -1618,20 +1619,20 @@ export const useBattleStore = defineStore('battle', () => {
     const caster = activeUnit.value;
     const spell = selectedSpell.value;
     if (phase === 'cancel' || phase === 'start') quicksandPath.value = [];
-    if (phase === 'cancel' || !caster || spell?.specialEffect !== 'quicksand' || !isHumanTurn.value ||
+    if (phase === 'cancel' || !caster || !isGroundStroke(spell) || !isHumanTurn.value ||
       isAnimating.value || detailModal.value) {
       refreshStageOverlay();
       return;
     }
     const state = battleState.value;
+    const { minLength, limit, canDraw, startHint } = groundStrokeRules(spell, state, caster, TOUHOU_CATALOG);
     const path = quicksandPath.value;
     const last = path[path.length - 1];
     if (hex && (phase === 'start' || last) && (!last || !hexEquals(last, hex))) {
       const range = getEffectiveSpellRange(state, caster, spell);
-      const limit = getQuicksandLimit(state, caster, TOUHOU_CATALOG);
       const segment = last ? hexLine(last, hex).slice(1) : [hex];
       for (const cell of segment) {
-        if (!canDrawQuicksand(state, caster, cell, range)) break;
+        if (!canDraw(state, caster, cell, range)) break;
         if (path.length > 1 && hexEquals(path[path.length - 2], cell)) { path.pop(); continue; }
         if (path.length >= limit || path.some((h) => hexEquals(h, cell))) break;
         path.push(cell);
@@ -1641,9 +1642,9 @@ export const useBattleStore = defineStore('battle', () => {
     if (phase === 'end') {
       const targetPath = path.slice();
       quicksandPath.value = [];
-      if (targetPath.length && hex) {
+      if (targetPath.length >= minLength && hex) {
         void executeCommand({ type: 'CAST_SPELL', spellId: spell.id, unitId: caster.id, targetHex: targetPath[0], targetPath });
-      } else if (hex) showToast('请从射程内可通行的陆地起笔');
+      } else if (hex) showToast(targetPath.length ? `按住拖过至少 ${minLength} 格，松开布界` : startHint);
     }
     refreshStageOverlay();
   }
@@ -1715,6 +1716,7 @@ export const useBattleStore = defineStore('battle', () => {
         refreshStageOverlay();
         return;
       }
+      if (spell.targetType === 'hex_path') return;
       if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_empty') {
         void executeCommand({
           type: 'CAST_SPELL',
@@ -1920,8 +1922,9 @@ export const useBattleStore = defineStore('battle', () => {
     selectedSpellId.value = selectedSpellId.value === spellId ? null : spellId;
     if (selectedSpellId.value) {
       activeDrawer.value = 'none';
-      if (spell.specialEffect === 'quicksand') {
-        showToast(`按住地面拖动绘制泥沼，最多 ${getQuicksandLimit(battleState.value, act, TOUHOU_CATALOG)} 格，松开施放`);
+      if (isGroundStroke(spell)) {
+        const { label, limit } = groundStrokeRules(spell, battleState.value, act, TOUHOU_CATALOG);
+        showToast(`按住地面拖动${label}，最多 ${limit} 格，松开施放`);
       } else if (spell.targetType === 'unit_to_hex') {
         showToast(`【第1步】请点击要施放「${spell.name}」传送的己方友军`);
       } else if (spell.targetType === 'ally_to_ally') {

@@ -14,6 +14,9 @@ import { getThrowLandings, hookLanding } from './displacement';
 import { EMBER_LIFETIME_ROUNDS, recordEmber } from './emberTrail';
 import type { CombatContentCatalog } from './types';
 
+import { markBoundaryCrossing } from '../spells/ferryBoundary';
+import { ONI_THROW_TITLE } from '../spells/titles';
+
 function magicDamageDeps() {
   return { applyDamageToUnit: applyMagicDamageToUnit, grantGrazeReward, handlePostKillRewards };
 }
@@ -22,10 +25,10 @@ function abilityMagicDamage(state: BattleState, source: BattleUnit, target: Batt
   return computeAndApplySpellDamage(state, source, target, spell, power, catalog, events, magicDamageDeps(), grazeFactor);
 }
 
-/** 沿实际路线逐格结算。每队火鼠对同一次移动仅灼伤一次，瞬移只检查落脚格。 */
+/** 沿实际路线结算越界与余烬。瞬移跳过界限，但仍会接触落脚处的余烬。 */
 export function moveThroughEmbers(
   state: BattleState, unit: BattleUnit, path: HexCoord[], catalog: CombatContentCatalog, events: CombatEvent[],
-  options: { forced?: boolean; spellMovement?: boolean; chainPullSourceId?: string } = {},
+  options: { teleport?: boolean; forced?: boolean; spellMovement?: boolean; chainPullSourceId?: string } = {},
 ) {
   if (path.length < 2 || (path.length === 2 && hexEquals(path[0], path[1]))) return;
   const hit = new Set<string>();
@@ -40,8 +43,17 @@ export function moveThroughEmbers(
   for (let step = 1; step < path.length; step++) {
     const pos = path[step];
     const previous = path[step - 1];
+    const teleport = options.teleport || (!options.forced && (unit.abilities.teleport || unit.abilities.globalTeleport));
+    const flying = !options.forced && unit.abilities.flying;
+    const crossings = !teleport && (!flying || step === path.length - 1)
+      ? markBoundaryCrossing(state, unit, flying ? path[0] : previous, pos) : [];
     unit.pos = { ...pos };
     walked.push(pos);
+    if (crossings.length) {
+      emitMovement();
+      walked = [pos];
+      for (const hex of crossings) events.push({ type: 'BOUNDARY_CROSSED', unitId: unit.id, hex });
+    }
     if (leavesEmbers) {
       flags.embers = recordEmber(flags.embers ?? [], {
         key: hexKey(previous), sourceId: unit.id, side: unit.side,
@@ -83,7 +95,8 @@ export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target
   const effect = ARCANE_SHOT_POOL[Math.floor(nextRandom(state.rng) * ARCANE_SHOT_POOL.length)];
   const spell = catalog.spells[ARCANE_SHOT_EFFECTS[effect].spellId];
   if (effect !== 'sparks') {
-    const valid = validateSpellUnitTarget(spell, attacker, target, state, catalog);
+    // 咒弹本身会造成伤害，附带减益仍须遵守目标固有的心智与生物类型免疫。
+    const valid = validateSpellUnitTarget(spell, attacker, target, state, catalog, false, true);
     if (!valid.ok) {
       state.actionLog.push(`${attacker.name}的咒弹抽中「${spell.name}」，${valid.reason}。`);
       return;
@@ -166,8 +179,8 @@ export function resolveOniThrow(state: BattleState, carrier: BattleUnit, to: Hex
     if (victim.side !== carrier.side) handlePostKillRewards(state, carrier, victim, hit.kills);
     damageMap[victim.id] = { ...hit, grazed: false };
   }
-  events.push({ type: 'SPELL_CAST', casterId: carrier.id, spellId: 'oni_throw', spellName: '鬼王摔投', targetHex: to,
+  events.push({ type: 'SPELL_CAST', casterId: carrier.id, spellId: 'oni_throw', spellName: ONI_THROW_TITLE, targetHex: to,
     vfxKey: 'star_burst', affectedUnitIds: Object.keys(damageMap), damageMap });
-  state.actionLog.push(`${carrier.name}投出${target.name}，落点周围受到 ${damage} 点冲击伤害。`);
+  state.actionLog.push(`${carrier.name}发动${ONI_THROW_TITLE}，投出${target.name}，落点周围受到 ${damage} 点冲击伤害。`);
   return true;
 }

@@ -4,10 +4,12 @@
 
 import { getActivePoison } from '@core/spells/poison';
 import { ARCANE_HEXES } from '@core/spells/arcaneHex';
+import { creatureSpellTitle } from '@core/spells/titles';
 import { ALIGNMENT_META } from '@core/alignment';
 import { isUnitOnHighlandPlatform } from '@core/h4SpellExecutor';
 import { getPoisonTickDamage } from '@core/combat/damage';
-import { getUnitEffectiveMagicResistance, isStealthDeepened, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
+import { getMountCapacity, getMountHp, MOUNTED_SPEED_BONUS } from '@core/combat/shields';
+import { getFieldAuraModifiers, getUnitEffectiveMagicResistance, isStealthDeepened, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { BattleState, BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { SPELL_POLARITY_META } from '@ui/semanticFormat';
@@ -120,7 +122,13 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
-  if (se.spiderWeb) pushStatus('st_spider_web', 'bindOnHit', '缚足', '缚足蛛丝', '至下次行动结束',
+  if (se.boundaryMark) pushStatus('boundaryMark', 'spell_debuff', '越界', creatureSpellTitle('ferry_boundary'), '至下次行动结束', ['防御与魔抗减半。布界的摆渡人对本队增伤 50%。'], false, 'ferry_boundary');
+  if (unit.abilities.mountHpPerRider) {
+    const hp = getMountHp(unit);
+    pushStatus('steeds', 'charge', hp > 0 ? '骑乘' : '落马', '冥驹', hp > 0 ? '骑乘中' : '徒步',
+      [`整队马血 ${hp} / ${getMountCapacity(unit)}`, hp > 0 ? `移动力 +${MOUNTED_SPEED_BONUS}，可发动冲锋。` : '可在两格内唤回冥驹。'], hp > 0, 'raise_steeds');
+  }
+  if (se.spiderWeb) pushStatus('st_spider_web', 'bindOnHit', '缚足', creatureSpellTitle('spider_web'), '至下次行动结束',
     ['无法移动，远程射击伤害降低 35%。'], false, 'spider_web');
   if (se.hookSlow) pushStatus('st_chain_slow', 'bindOnHit', '减速', '赤链钩索', '至下次行动结束', ['移动力降低 50%。'], false);
   if (se.arcaneHex) {
@@ -128,7 +136,7 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     const rounds = Math.max(1, (se.arcaneHexExpiresRound ?? state.round + 1) - state.round);
     pushStatus('st_arcane_hex', 'spell_debuff', name, name, `剩余 ${rounds} 轮`, [description], false, spellId, String(rounds));
   }
-  if (se.puppetSwapGuard) pushStatus('st_puppet_swap', 'spell_buff', `减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%`, '丝偶易位', '至大师下次常规行动开始',
+  if (se.puppetSwapGuard) pushStatus('st_puppet_swap', 'spell_buff', `减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%`, creatureSpellTitle('puppet_swap'), '至大师下次常规行动开始',
     [`受到的所有伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，再由护盾吸收。`, `主动攻击和反击均无视目标 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御。`], true, 'puppet_swap');
   if (se.fearShotSeal) {
     pushStatus('st_fear_shot_seal', 'fearAttack', '禁射', '死灵恐惧', '至下次行动结束',
@@ -431,7 +439,8 @@ function appendBattlefieldAndAuraStatuses(unit: BattleUnit, state: BattleState, 
   if (state.activeFieldAura) {
     const aura = state.activeFieldAura;
     const isAlly = aura.casterSide === unit.side;
-    const mods = isAlly ? aura.allyModifiers : aura.enemyModifiers;
+    const mods = getFieldAuraModifiers(unit, aura);
+    if (!mods.length) return;
     const polMeta = isAlly ? SPELL_POLARITY_META.buff : SPELL_POLARITY_META.debuff;
     list.push({
       id: `aura_${aura.id}`,

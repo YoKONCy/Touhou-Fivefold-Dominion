@@ -9,6 +9,7 @@
  * 5. 严防误打醒被致盲 / 镇魂神乐控制的敌方核心主力
  */
 
+import { getUnitShield } from '@core/combat/shields';
 import {
   AREA_RANGED_RADIUS,
   computeLightningStrikeDamage,
@@ -28,6 +29,7 @@ import {
   type CombatContentCatalog,
 } from '@core/combatEngine';
 import { isImmuneToLivingEffects, isImmuneToLivingHeal, isUndeadUnit } from '@core/creatureTypes';
+import { getRevivalCountLimit } from '@core/combat/stackHealth';
 import {
   getFootprintHexes,
   getHexRange,
@@ -169,10 +171,11 @@ function scoreAttackPreview(
     hasDouble && preview.expectedMinKills < enemy.count ? 1.65 : 1.0;
   const avgDeal = singleAvgDeal * doubleFactor;
 
-  const effectiveDeal = Math.min(avgDeal, ep.totalHp);
+  const protectedHp = ep.totalHp + getUnitShield(enemy).hp;
+  const effectiveDeal = Math.min(avgDeal, protectedHp);
   const killsAll =
     preview.expectedMinKills >= enemy.count ||
-    (hasDouble && avgDeal >= ep.totalHp * 1.08);
+    (hasDouble && avgDeal >= protectedHp * 1.08);
   const estKills = killsAll
     ? enemy.count
     : Math.min(enemy.count, Math.max(preview.expectedMaxKills, Math.floor(avgDeal / Math.max(1, ep.stats.maxHp))));
@@ -216,10 +219,10 @@ function scoreAttackPreview(
         score += estHeroDmg * ep.valuePerHp * STONE_GAZE_TRIGGER_CHANCE * 0.95;
       }
     }
-    if ((unit.abilities.freezingAttack || unit.abilities.terrorOnHit || unit.abilities.stunOnHit || unit.abilities.blindOnHit) && !ep.isHardCCed) {
+    if ((unit.abilities.freezingAttack || unit.abilities.terrorOnHit || unit.abilities.stunOnHit || unit.abilities.blindOnHit) && !ep.isHardCCed && !enemy.abilities.debuffWard) {
       score += ep.threatScore * 0.22;
     }
-    if (unit.abilities.bindOnHit && !enemy.abilities.magicImmune && !(enemy.statusEffects?.boundRounds && enemy.statusEffects.boundRounds > 0)) {
+    if (unit.abilities.bindOnHit && !enemy.abilities.debuffWard && !enemy.abilities.magicImmune && !(enemy.statusEffects?.boundRounds && enemy.statusEffects.boundRounds > 0)) {
       score += ep.threatScore * 0.28;
     }
     if (unit.abilities.agingOnHit && !(enemy.statusEffects?.agedRounds && enemy.statusEffects.agedRounds > 0)) {
@@ -242,7 +245,7 @@ function scoreAttackPreview(
     (!isImmuneToLivingHeal(unit) || isUndeadUnit(unit)) &&
     !isImmuneToLivingEffects(enemy)
   ) {
-    const missingSelf = Math.max(0, unit.maxCount * activeProfile.stats.maxHp - activeProfile.totalHp);
+    const missingSelf = Math.max(0, getRevivalCountLimit(unit) * activeProfile.stats.maxHp - activeProfile.totalHp);
     if (missingSelf > 0) {
       score += Math.min(missingSelf, avgDeal * 0.5) * activeProfile.valuePerHp * 0.72;
     }

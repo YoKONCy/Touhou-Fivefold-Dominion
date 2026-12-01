@@ -26,10 +26,7 @@ export const H4_SPELLS: Record<string, SpellDef> = {
   ...NATURE_H4_SPELLS,
 };
 
-/** 格式化法术的东方双层符卡全称（如 结界「二重结界」，无前缀时回退为术名） */
-export function formatSpellCardTitle(spell: SpellDef): string {
-  return spell.spellCardPrefix ? `${spell.spellCardPrefix}「${spell.name}」` : spell.name;
-}
+export { formatSpellCardTitle } from '@core/spells/titles';
 
 /** 按五系与 1~5 阶排序的完整 142 个 H4 官方标准法术 ID 列表 */
 export const ALL_H4_SPELL_IDS: string[] = Object.keys(H4_SPELLS);

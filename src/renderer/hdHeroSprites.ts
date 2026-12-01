@@ -139,6 +139,7 @@ export const HD_HERO_REIMU_SPEC: SpriteRigSpec = {
       shoeDark: '#9e1534',
       shoeMain: '#eb2a4e',
       shoeHighlight: '#fff0d6',
+      airborneMove: true,
     });
 
     // [4] 左后臂：优雅修长分体宽振袖（先露娇俏裸肩小臂，再自然垂出秀气宽白袖，绝非拳击手套！）
@@ -420,6 +421,7 @@ export const HD_HERO_REMILIA_SPEC: SpriteRigSpec = {
       shoeDark: '#9e0e35',
       shoeMain: '#eb1f54',
       shoeHighlight: '#ffe899',
+      airborneMove: true,
       skinColor: '#ffe4d8',
     });
 

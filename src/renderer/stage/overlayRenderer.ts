@@ -20,6 +20,7 @@ import {
 } from '@core/hex';
 import type { BattleState, ProjectileTrajectoryPreview } from '@core/types';
 import { getFootprintCenterPixel, hexPolyFlatFromCoord } from './geometry';
+import { drawFerryLine, projectBoundary } from './ferryBoundary';
 import { STAGE_PROJECTION, type StageOverlayHints } from './types';
 
 /** 绘制当前待行动单位头顶的精致和风漆金双层剑菱指针 ▼（高对比锐利轮廓，零干扰人物像素） */
@@ -402,6 +403,7 @@ export function renderStaticOverlay(
     }
   } else if (
     (hints.targetingMode === 'spell_unit' ||
+      hints.targetingMode === 'spell_path' ||
       hints.targetingMode === 'spell_aoe' ||
       hints.targetingMode === 'spell_empty_hex') &&
     activeUnit
@@ -523,6 +525,18 @@ export function renderHoverOverlay(
     const pos = hints.hoveredHex;
     if (pos && getThrowLandings(state, activeUnit, target).some(h => hexKey(h) === hexKey(pos))) {
       for (const h of getHexRange(pos, 1)) drawHexOn(g, state, h, 0xff9148, 0.29, 0xffbd80, 0.8, 1.3);
+    }
+    return;
+  }
+  if (hints.targetingMode === 'spell_path' && activeUnit) {
+    const path = hints.quicksandPath ?? [];
+    if (path.length) {
+      for (const h of path) drawHexOn(g, state, h, 0x24485b, 0.28, 0x77efd6, 0.66, 1);
+      drawFerryLine(g, projectBoundary(state, path), 0);
+    } else if (hints.hoveredHex) {
+      const valid = minHexSetDistance(getUnitOccupiedHexes(activeUnit), [hints.hoveredHex]) <= hints.spellRange;
+      drawHexOn(g, state, hints.hoveredHex, valid ? 0x24485b : 0x632631, 0.34, valid ? 0x77efd6 : 0xff8293, 0.85, 1.3);
+      if (valid) drawFerryLine(g, projectBoundary(state, [hints.hoveredHex]), 0);
     }
     return;
   }

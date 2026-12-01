@@ -84,51 +84,53 @@ export const purityTitanRigSpec: SpriteRigSpec = {
 
     // [4] 修长威严 3/4 跨步深海蓝×白金神胫甲与高筒圣靴（彻底摆脱灯笼阔腿裤！）
     p.setPart(SPRITE_PART.LEGS);
-    const stride = Math.round(pose.stride * 2.8);
+    const stride = Math.round(pose.stride * 4.5);
+    const rearLift = pose.state === 'move' && f === 1 ? 5 : 0;
+    const foreLift = pose.state === 'move' && f === 3 ? 5 : 0;
     // 后撑左神腿
     p.poly(
       [
-        [bx - 7 - stride, 43],
-        [bx - 2 - stride, 43],
-        [bx - 5 - stride, 62],
-        [bx - 10 - stride, 62],
+        [bx - 7, 43 + by],
+        [bx - 2, 43 + by],
+        [bx - 5 - stride, 62 - rearLift],
+        [bx - 10 - stride, 62 - rearLift],
       ],
       '#213878',
     );
     p.poly(
       [
-        [bx - 6 - stride, 49],
-        [bx - 2 - stride, 49],
-        [bx - 5 - stride, 61],
-        [bx - 9 - stride, 61],
+        [bx - 6 - stride / 2, 49 - rearLift / 2],
+        [bx - 2 - stride / 2, 49 - rearLift / 2],
+        [bx - 5 - stride, 61 - rearLift],
+        [bx - 9 - stride, 61 - rearLift],
       ],
       '#c2d4f2',
     );
-    p.rect(bx - 9 - stride, 49, 6, 3, '#e0af42'); // 金护膝
-    p.poly([[bx - 11 - stride, 61], [bx - 3 - stride, 61], [bx - 3 - stride, 66], [bx - 12 - stride, 66]], '#dce7fc');
-    p.hline(bx - 10 - stride, 62, 7, '#ffe078');
+    p.rect(bx - 9 - stride / 2, 49 - rearLift / 2, 6, 3, '#e0af42');
+    p.poly([[bx - 11 - stride, 61 - rearLift], [bx - 3 - stride, 61 - rearLift], [bx - 3 - stride, 66 - rearLift], [bx - 12 - stride, 66 - rearLift]], '#dce7fc');
+    p.hline(bx - 10 - stride, 62 - rearLift, 7, '#ffe078');
     // 前跨右神腿
     p.poly(
       [
-        [bx + 2 + stride, 43],
-        [bx + 7 + stride, 43],
-        [bx + 11 + stride, 63],
-        [bx + 5 + stride, 63],
+        [bx + 2, 43 + by],
+        [bx + 7, 43 + by],
+        [bx + 11 + stride, 63 - foreLift],
+        [bx + 5 + stride, 63 - foreLift],
       ],
       '#2b4a9c',
     );
     p.poly(
       [
-        [bx + 3 + stride, 49],
-        [bx + 8 + stride, 49],
-        [bx + 10 + stride, 62],
-        [bx + 5 + stride, 62],
+        [bx + 3 + stride / 2, 49 - foreLift / 2],
+        [bx + 8 + stride / 2, 49 - foreLift / 2],
+        [bx + 10 + stride, 62 - foreLift],
+        [bx + 5 + stride, 62 - foreLift],
       ],
       '#edf5ff',
     );
-    p.rect(bx + 3 + stride, 49, 6, 3, '#ffd966');
-    p.poly([[bx + 5 + stride, 62], [bx + 13 + stride, 62], [bx + 14 + stride, 67], [bx + 5 + stride, 67]], '#ffffff');
-    p.hline(bx + 6 + stride, 63, 7, '#ffe680');
+    p.rect(bx + 3 + stride / 2, 49 - foreLift / 2, 6, 3, '#ffd966');
+    p.poly([[bx + 5 + stride, 62 - foreLift], [bx + 13 + stride, 62 - foreLift], [bx + 14 + stride, 67 - foreLift], [bx + 5 + stride, 67 - foreLift]], '#ffffff');
+    p.hline(bx + 6 + stride, 63 - foreLift, 7, '#ffe680');
 
     // [5] 修长霸气分体神将战裙甲 + 窄长中央金纹战旌 + V 字白金蓝胸铠！
     p.setPart(SPRITE_PART.SKIRT);
@@ -203,14 +205,14 @@ export const purityTitanRigSpec: SpriteRigSpec = {
 
     // [8] 右臂高擎宏伟「苍雷三叉天戟」+ 完整零裁切净秽裁决苍雷长枪光束！
     p.setPart(SPRITE_PART.FRONT_ARM);
-    const handX = isAtk && f === 0 ? bx + 11 : isAtk && (f === 1 || f === 2) ? bx + 15 : bx + 14;
-    const handY = isAtk ? 33 + by : 37 + by;
+    const handX = bx + (isAtk ? [8, 20, 16, 13][f] : 14);
+    const handY = by + (isAtk ? [36, 31, 34, 37][f] : 37);
     p.line(bx + 10, 29 + by, handX, handY, '#dce7fc', 3);
     p.line(bx + 10, 28 + by, handX, handY - 1, '#ffffff', 1);
 
     p.setPart(SPRITE_PART.WEAPON);
     if (isAtk && (f === 1 || f === 2)) {
-      const tipX = bx + 24;
+      const tipX = handX + 10;
       const tipY = handY - 2;
       p.line(bx - 2, handY + 2, tipX, tipY, '#d9a436', 2);
       p.line(bx - 1, handY + 1, tipX, tipY - 1, '#fff2ad', 1);

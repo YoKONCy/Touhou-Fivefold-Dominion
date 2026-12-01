@@ -3,6 +3,7 @@
  */
 
 import type { BattleUnit } from '@core/types';
+import { BOULDER_THROW_TITLE } from '@core/spells/titles';
 import { POISON_ATTACK_DAMAGE_PER_UNIT } from '@core/combat/damage';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
 import type { HudIconBadge } from '../types';
@@ -417,7 +418,7 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
       bg: 'rgba(54, 30, 18, 0.94)',
       border: '#cc7a3d',
       tooltip: {
-        title: '飞石轰击',
+        title: BOULDER_THROW_TITLE,
         tag: '进攻特技',
         accent: '#f2aa5c',
         badges: [SPEC_BADGE_OFFENSE],

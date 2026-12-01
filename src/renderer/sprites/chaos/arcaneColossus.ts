@@ -49,13 +49,13 @@ export const CREATURE_ARCANE_COLOSSUS_RIG_SPEC: SpriteRigSpec = {
 
     // [2] 3/4 雄迈外八重装「黑曜符文石柱战胫」（左后撑腿 + 右前踏重腿，彻底告别呆板平行柱！）
     p.setPart(SPRITE_PART.LEGS);
-    const lLift = pose.stride > 0.3 ? -2 : 0;
-    const rLift = pose.stride < -0.3 ? -2 : 0;
+    const lLift = pose.state === 'move' && f === 1 ? -5 : 0;
+    const rLift = pose.state === 'move' && f === 3 ? -5 : 0;
     // 左后蹬支撑黑曜腿
     p.poly(
       [
-        [bx - 11 - st, 44 + lLift],
-        [bx - 3 - st, 44 + lLift],
+        [bx - 11, 44 + by],
+        [bx - 3, 44 + by],
         [bx - 6 - st, 63 + lLift],
         [bx - 17 - st, 63 + lLift],
       ],
@@ -63,8 +63,8 @@ export const CREATURE_ARCANE_COLOSSUS_RIG_SPEC: SpriteRigSpec = {
     );
     p.poly(
       [
-        [bx - 10 - st, 45 + lLift],
-        [bx - 4 - st, 45 + lLift],
+        [bx - 10, 45 + by],
+        [bx - 4, 45 + by],
         [bx - 7 - st, 61 + lLift],
         [bx - 14 - st, 61 + lLift],
       ],
@@ -80,8 +80,8 @@ export const CREATURE_ARCANE_COLOSSUS_RIG_SPEC: SpriteRigSpec = {
     // 右前跨受光黑曜重腿（3/4 立体高光面 + 紫晶灵脉！）
     p.poly(
       [
-        [bx + 3 + st, 44 + rLift],
-        [bx + 11 + st, 44 + rLift],
+        [bx + 3, 44 + by],
+        [bx + 11, 44 + by],
         [bx + 18 + st, 64 + rLift],
         [bx + 6 + st, 64 + rLift],
       ],
@@ -89,8 +89,8 @@ export const CREATURE_ARCANE_COLOSSUS_RIG_SPEC: SpriteRigSpec = {
     );
     p.poly(
       [
-        [bx + 4 + st, 45 + rLift],
-        [bx + 10 + st, 45 + rLift],
+        [bx + 4, 45 + by],
+        [bx + 10, 45 + by],
         [bx + 15 + st, 62 + rLift],
         [bx + 7 + st, 62 + rLift],
       ],
@@ -176,8 +176,8 @@ export const CREATURE_ARCANE_COLOSSUS_RIG_SPEC: SpriteRigSpec = {
     // 肩顶紫水晶刺
     p.poly([[lShOut + 2, 18 + by], [lShOut + 4, 13 + by], [lShOut + 7, 19 + by]], '#d470ff', true);
 
-    const lfX = Math.max(8, bx - 21);
-    const lfY = isAtk && f === 0 ? 33 + by : 39 + by - Math.round(pose.stride * 2.2);
+    const lfX = Math.max(8, bx + (isAtk ? [-13, -18, -7, -17][f] : -21));
+    const lfY = by + (isAtk ? [33, 40, 29, 37][f] : 39 - Math.round(pose.stride * 2.2));
     p.setPart(SPRITE_PART.GLOW_FX);
     p.line(lShOut + 5, 31 + by, lfX + 1, lfY, '#c759ff', 2, true);
     p.line(lShOut + 6, 31 + by, lfX + 2, lfY, '#ffffff', 1, true);
@@ -201,8 +201,8 @@ export const CREATURE_ARCANE_COLOSSUS_RIG_SPEC: SpriteRigSpec = {
       rfX = bx + 15;
       rfY = 25 + by;
     } else if (isAtk && (f === 1 || f === 2)) {
-      rfX = Math.min(52, bx + 24);
-      rfY = 31 + by;
+      rfX = f === 1 ? 54 : bx + 17;
+      rfY = (f === 1 ? 27 : 37) + by;
     }
     p.setPart(SPRITE_PART.GLOW_FX);
     p.line(rShOut - 5, 31 + by, rfX - 2, rfY + 2, '#d470ff', 2, true);

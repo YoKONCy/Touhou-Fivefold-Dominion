@@ -163,22 +163,25 @@ export const tanukiIllusionistRigSpec: SpriteRigSpec = {
 
     // [8] 前振袖展开华丽「绘月金骨大折扇」+ 攻击挥洒青金幻术妖火！
     p.setPart(SPRITE_PART.FRONT_ARM);
-    const fanPivotX = isAtk && f === 0 ? bx + 6 : isAtk && (f === 1 || f === 2) ? bx + 15 : bx + 11;
-    const fanPivotY = isAtk && f === 0 ? 35 + by : 39 + by;
+    const walking = pose.state === 'move';
+    const fanPivotX = bx + (isAtk ? [5, 17, 14, 10][f] : walking ? 10 - pose.stride * 2 : 11);
+    const fanPivotY = by + (isAtk ? [31, 36, 42, 38][f] : walking ? 43 : 39);
     p.poly([[bx + 5, 36 + by], [fanPivotX, fanPivotY - 2], [fanPivotX - 2, fanPivotY + 5], [bx + 5, 43 + by]], '#3263bf');
     p.line(fanPivotX, fanPivotY - 2, fanPivotX - 2, fanPivotY + 5, '#ffe078', 1);
 
     p.setPart(SPRITE_PART.WEAPON);
-    const fanSpread = isAtk && (f === 1 || f === 2) ? 1.25 : 1.0;
+    const fanSpread = isAtk ? [0.48, 1.25, 1.08, 0.8][f] : walking ? 0.65 : 1;
+    // 扇骨绕铆钉开合，收扇后的骨条仍有原来的长度。
+    const fanHeight = isAtk || walking ? 1.1 : 1;
     const fx = fanPivotX + 2;
     const fy = fanPivotY - 2;
     // 扇面深海月蓝 + 鎏金扇骨 + 发光弯月徽纹
     p.poly(
       [
         [fx, fy + 2],
-        [fx - Math.round(4 * fanSpread), fy - Math.round(10 * fanSpread)],
-        [fx + Math.round(5 * fanSpread), fy - Math.round(12 * fanSpread)],
-        [fx + Math.round(12 * fanSpread), fy - Math.round(6 * fanSpread)],
+        [fx - Math.round(4 * fanSpread), fy - Math.round(10 * fanHeight)],
+        [fx + Math.round(5 * fanSpread), fy - Math.round(12 * fanHeight)],
+        [fx + Math.round(12 * fanSpread), fy - Math.round(6 * fanHeight)],
         [fx + Math.round(10 * fanSpread), fy + 2],
       ],
       '#162e66',
@@ -186,19 +189,19 @@ export const tanukiIllusionistRigSpec: SpriteRigSpec = {
     p.poly(
       [
         [fx + 1, fy + 1],
-        [fx - Math.round(2 * fanSpread), fy - Math.round(9 * fanSpread)],
-        [fx + Math.round(5 * fanSpread), fy - Math.round(10 * fanSpread)],
-        [fx + Math.round(10 * fanSpread), fy - Math.round(5 * fanSpread)],
+        [fx - Math.round(2 * fanSpread), fy - Math.round(9 * fanHeight)],
+        [fx + Math.round(5 * fanSpread), fy - Math.round(10 * fanHeight)],
+        [fx + Math.round(10 * fanSpread), fy - Math.round(5 * fanHeight)],
         [fx + Math.round(8 * fanSpread), fy + 1],
       ],
       '#2b58b3',
     );
     // 鎏金扇骨与扇面新月
-    p.line(fx, fy + 2, fx - Math.round(3 * fanSpread), fy - Math.round(9 * fanSpread), '#ffd966', 1);
+    p.line(fx, fy + 2, fx - Math.round(3 * fanSpread), fy - Math.round(9 * fanHeight), '#ffd966', 1);
     p.line(fx, fy + 2, fx + Math.round(10 * fanSpread), fy + 1, '#ffd966', 1);
-    p.line(fx, fy + 2, fx + Math.round(4 * fanSpread), fy - Math.round(10 * fanSpread), '#ffe48a', 1);
-    p.ellipse(fx + Math.round(5 * fanSpread), fy - Math.round(5 * fanSpread), 2.3, 2.3, '#ffe885', true);
-    p.ellipse(fx + Math.round(6 * fanSpread), fy - Math.round(6 * fanSpread), 1.6, 1.6, '#2b58b3');
+    p.line(fx, fy + 2, fx + Math.round(4 * fanSpread), fy - Math.round(10 * fanHeight), '#ffe48a', 1);
+    p.ellipse(fx + Math.round(5 * fanSpread), fy - Math.round(5 * fanHeight), 2.3 * fanSpread, 2.3, '#ffe885', true);
+    p.ellipse(fx + Math.round(6 * fanSpread), fy - Math.round(6 * fanHeight), 1.6 * fanSpread, 1.6, '#2b58b3');
     drawWrappedHand(p, fanPivotX, fanPivotY);
 
     if (isAtk && (f === 1 || f === 2)) {

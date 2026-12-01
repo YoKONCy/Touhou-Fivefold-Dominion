@@ -21,6 +21,7 @@ export const puppetMaster: SpriteRigSpec = {
     const headY = 24 + y;
     const sway = Math.round(pose.flutter * 1.8);
     const gesture = pose.armAction;
+    const pulling = pose.state === 'attack';
 
     // 黑天鹅绒后摆向左翻开，露出一整片朱红里衬。
     p.setPart(PART.BACK_ACC);
@@ -69,8 +70,8 @@ export const puppetMaster: SpriteRigSpec = {
 
     // 后手低提裙侧，指尖从蕾丝袖口探出。
     p.setPart(PART.BACK_ARM);
-    const leftX = x - 15 + Math.round(gesture * 2);
-    const leftY = 43 + y + Math.round(gesture * 2);
+    const leftX = x + (pulling ? [-9, -18, -14, -15][pose.frame] : -15 + Math.round(gesture * 2));
+    const leftY = y + (pulling ? [33, 42, 36, 41][pose.frame] : 43 + Math.round(gesture * 2));
     p.bezierRibbon([x - 7, 33 + y], [x - 13, 32 + y], [leftX, leftY], 6.3, 4.2, '#941039');
     p.bezierRibbon([x - 8, 32 + y], [x - 12, 33 + y], [leftX - 1, leftY - 2], 3, 1.5, '#fc3b58');
     p.stamp(leftX - 6, leftY - 2, ['...aaw', '...wwa', '..aww.', '.ahww.', 'www.w.', '.a....'], {
@@ -100,8 +101,8 @@ export const puppetMaster: SpriteRigSpec = {
     });
 
     // 近手从宽袖中翻掌，食指领拍；袖、袖口和手共用一个腕点。
-    const wristX = x + 17 + Math.round(gesture * 3);
-    const wristY = 37 + y - Math.round(gesture * 5);
+    const wristX = x + (pulling ? [8, 22, 15, 16][pose.frame] : 17 + Math.round(gesture * 3));
+    const wristY = y + (pulling ? [27, 38, 29, 36][pose.frame] : 37 - Math.round(gesture * 5));
     p.setPart(PART.FRONT_ARM);
     p.bezierRibbon([x + 7, 33 + y], [x + 11, 44 + y], [wristX, wristY], 6.6, 4.5, '#860e36');
     p.bezierRibbon([x + 7, 32 + y], [x + 11, 41 + y], [wristX - 1, wristY - 1], 4, 2.3, '#ef2851');

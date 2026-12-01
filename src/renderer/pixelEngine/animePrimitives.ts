@@ -437,6 +437,8 @@ export function drawStaggeredLegs64(
     shoeMain: string;
     shoeHighlight?: string;
     skinColor?: string;
+    airborneMove?: boolean;
+    getaTooth?: string;
   },
 ): void {
   p.setPart(SPRITE_PART.LEGS);
@@ -444,19 +446,38 @@ export function drawStaggeredLegs64(
   const backLift = pose.stride > 0.25 ? -2 : 0;
   const frontLift = pose.stride < -0.25 ? -2 : 0;
 
-  const drawLeg = (lx: number, fy: number, isFront: boolean) => {
+  const drawLeg = (hipX: number, fy: number, isFront: boolean) => {
+    const side = isFront ? 1 : -1;
+    let lx = hipX + side * stride;
     const legTop = topY + (isFront ? frontLift : backLift);
-    const legFoot = fy + (isFront ? frontLift : backLift);
-    const h = Math.max(5, legFoot - legTop);
+    let legFoot = fy + (isFront ? frontLift : backLift);
     const sockCol = isFront ? opts.sockLight : opts.sockShadow;
 
-    // 纤细少女小腿（3px 精致洁净）
-    p.rect(lx - 1, legTop, 4, Math.max(2, h - 4), sockCol);
-    p.rect(lx, legTop + Math.max(2, h - 4), 3, 4, sockCol);
-    if (opts.skinColor) {
-      p.rect(lx - 1, legTop, 4, 2, opts.skinColor);
+    if (pose.state === 'move' || pose.state === 'attack') {
+      // 经过支撑脚时抬膝、收脚跟。进攻时后脚钉地，身体压到跨出的前腿上。
+      const walking = pose.state === 'move';
+      let lift = walking && pose.frame === (isFront ? 3 : 1) ? 5 : 0;
+      let reach = walking ? side * pose.stride * 5 : side * pose.armAction * 3 - pose.leanX * 0.6;
+      if (walking && opts.airborneMove) {
+        // 掠行时后腿向后收，前脚尖低垂，两腿随上身起伏。
+        lift = (isFront ? 2 : 5) + pose.stepLift;
+        reach = (isFront ? -2 : -6) + pose.flutter;
+      }
+      lx = Math.round(hipX + reach);
+      legFoot = fy - lift;
+      const kneeX = Math.round(hipX + reach * 0.5 + lift * 0.85 + (walking ? 0 : 2));
+      const kneeY = Math.round((topY + legFoot - 3) / 2);
+      p.line(hipX, topY, kneeX, kneeY, sockCol, 4);
+      p.line(kneeX, kneeY, lx, legFoot - 3, sockCol, 3);
+      p.line(kneeX + 1, kneeY, lx + 1, legFoot - 4, isFront ? '#ffffff' : opts.sockLight);
+      if (opts.skinColor) p.rect(hipX - 1, topY, 3, 2, opts.skinColor);
+    } else {
+      const h = Math.max(5, legFoot - legTop);
+      p.rect(lx - 1, legTop, 4, Math.max(2, h - 4), sockCol);
+      p.rect(lx, legTop + Math.max(2, h - 4), 3, 4, sockCol);
+      if (opts.skinColor) p.rect(lx - 1, legTop, 4, 2, opts.skinColor);
+      p.vline(lx + 1, legTop + 1, Math.max(2, h - 4), isFront ? '#ffffff' : opts.sockLight);
     }
-    p.vline(lx + 1, legTop + 1, Math.max(2, h - 4), isFront ? '#ffffff' : opts.sockLight);
 
     // 优雅朝右圆头小鞋（3/4 透视鞋尖朝右探出！）
     p.rect(lx - 1, legFoot - 3, 6, 3, opts.shoeDark);
@@ -465,11 +486,12 @@ export function drawStaggeredLegs64(
     if (opts.shoeHighlight) {
       p.px(lx + 3, legFoot - 3, opts.shoeHighlight);
     }
+    if (opts.getaTooth) p.rect(lx + 1, legFoot, 2, 2, opts.getaTooth);
   };
 
   // 后脚略靠左上方（y = footY - 2），前脚靠右下方（y = footY）→ 一秒立出 3/4 立体地面透视！
-  drawLeg(cx - 5 - stride, footY - 2, false);
-  drawLeg(cx + 3 + stride, footY, true);
+  drawLeg(cx - 5, footY - 2, false);
+  drawLeg(cx + 3, footY, true);
 }
 
 /**

@@ -4,6 +4,7 @@
  */
 
 import type { SpellDef } from '@core/types';
+import { ORDER_SPELL_COPY } from '../spellCopy/order';
 
 export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   order_blur: {
@@ -52,7 +53,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
     id: 'order_create_illusion', name: '蜃楼幻影', spellCardPrefix: '镜符', enName: 'Create Illusion',
     alignment: 'order', level: 2, manaCost: 3, targetType: 'any_unit', range: 16,
     vfxKey: 'soul_rise', specialEffect: 'create_illusion',
-    description: '秩序 2 级：按目标单兵的阶位和最大生命值判定复制难度。施法者实力足够时，依施法威力生成可控幻象，允许生成残兵。幻象无法再次复制。',
+    description: ORDER_SPELL_COPY.order_create_illusion.effect,
   },
   order_flight: {
     id: 'order_flight', name: '御空浮游', spellCardPrefix: '空符', enName: 'Flight',
@@ -133,7 +134,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_berserk: {
     id: 'order_berserk', name: '月狂赤瞳', spellCardPrefix: '狂符', enName: 'Berserk',
-    alignment: 'order', level: 4, manaCost: 8, targetType: 'enemy_unit', range: 18,
+    alignment: 'order', level: 4, manaCost: 8, targetType: 'enemy_unit', range: 12,
     vfxKey: 'death_curse', specialEffect: 'berserk',
     description: '秩序 4 级心智控场：以狂气赤瞳令非心智免疫敌军理智崩坏，轮到行动时不分敌我猛攻最近单位！',
   },
@@ -158,7 +159,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
     id: 'order_phantom_image', name: '月镜分身', spellCardPrefix: '月镜', enName: 'Phantom Image',
     alignment: 'order', level: 4, manaCost: 8, targetType: 'any_unit', range: 18,
     vfxKey: 'soul_rise', specialEffect: 'phantom_image',
-    description: '秩序 4 级：按目标单兵的阶位和最大生命值判定复制难度。比蜃楼幻影更容易复制强敌，依施法威力生成的幻象总生命也更高。余下的生命值折算为一名残兵。',
+    description: ORDER_SPELL_COPY.order_phantom_image.effect,
   },
   order_hypnotize: {
     id: 'order_hypnotize', name: '迷梦傀儡', spellCardPrefix: '梦符', enName: 'Hypnotize',

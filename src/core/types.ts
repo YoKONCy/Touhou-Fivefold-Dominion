@@ -82,6 +82,10 @@ export interface ComputedUnitStats {
 
 /** 单位通用特技标签（完整覆盖 H4 本体 + 两部资料片经典特技体系） */
 export interface UnitAbilities {
+  debuffWard?: boolean;
+  finalJudgment?: boolean;
+  counterSuppression?: boolean;
+  mountHpPerRider?: number;
   emberTrail?: boolean;
   puppet?: boolean;
   puppeteer?: boolean;
@@ -164,6 +168,7 @@ export interface UnitAbilities {
 
 /** 单位受控异常与法术附魔状态（完整覆盖 HoMM4 五系 142 法术全机制！） */
 export interface UnitStatusEffects {
+  boundaryMark?: { casterIds: string[]; expiresOnTurnEnd: boolean };
   spiderWeb?: boolean;
   hookSlow?: boolean;
   puppetSwapGuard?: boolean;
@@ -425,6 +430,7 @@ export type SpellTargetType =
   | 'any_unit'
   | 'self'
   | 'hex_line'
+  | 'hex_path'
   | 'hex_aoe'
   | 'hex_empty'
   | 'unit_to_hex'
@@ -519,6 +525,7 @@ export type SpellSpecialEffect =
   | 'terrain_walk'
   | 'giant_strength'
   | 'dragon_strength'
+  | 'ferry_boundary' | 'raise_steeds'
   | 'quicksand'
   | 'wasp_swarm'
   | 'anti_magic'
@@ -725,6 +732,10 @@ export interface BattleUnit {
   /** 数量与生命（英雄固定 count=1，兵种可堆叠） */
   count: number;
   maxCount: number;
+  /** 本场被勾魂或阎魔判死的兵数，仍保留招魂残骸。 */
+  soulReapedCount?: number;
+  /** 整支骑士部队共享的剩余马血。 */
+  mountHp?: number;
   currentHp: number;
   /** 兵队在上一轮和本轮开始时的存活数，入场时均取初始兵力。 */
   roundStartCounts?: { previous: number; current: number };
@@ -808,6 +819,7 @@ export function resolveUnitSummonKind(
 export interface ActiveFieldAura {
   id: string;
   spellCardId: string;
+  damageBearing?: boolean;
   name: string;
   casterUnitId: string;
   casterSide: SideId;
@@ -847,6 +859,7 @@ export interface BattleState {
   battleSpellFlags: {
     manaFlareSides?: Partial<Record<SideId, boolean>>;
     necromancyWardActive: boolean;
+    ferryBoundaries?: { casterId: string; keys: string[]; expiresRound: number }[];
     quicksandHexKeys: string[];
     embers?: Array<{ key: string; sourceId: string; side: SideId; power: number; expiresRound: number }>;
     riftMirrors?: Partial<Record<SideId, { pos: HexCoord; expiresRound: number }>>;
@@ -882,7 +895,7 @@ export type CombatCommand =
       targetHex?: HexCoord;
       secondTargetUnitId?: string;
       secondTargetHex?: HexCoord;
-      /** 泥沼陷地一次施法绘制的连续格，按笔画顺序排列。 */
+      /** 在地面连续绘制的棋格，按落笔顺序排列。 */
       targetPath?: HexCoord[];
       rotation?: 'clockwise' | 'counterclockwise';
     }
@@ -984,6 +997,7 @@ export type CombatEvent =
       morale: number;
     }
   | { type: 'UNIT_MOVED'; unitId: string; path: HexCoord[]; leavesEmbers?: boolean; chainPullSourceId?: string }
+  | { type: 'BOUNDARY_CROSSED'; unitId: string; hex: HexCoord }
   | {
       type: 'COMBAT_EXCHANGE';
       attackerId: string;
@@ -1007,6 +1021,7 @@ export type CombatEvent =
       type: 'SPELL_CAST';
       phase?: 'mark' | 'impact';
       originHex?: HexCoord;
+      targetPath?: HexCoord[];
       bounceTargetId?: string;
       casterId: string;
       spellId: string;

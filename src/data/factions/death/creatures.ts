@@ -5,6 +5,38 @@
 import type { CreatureDefinition } from '@core/types';
 
 export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
+  zombie: {
+    id: 'zombie', name: '僵尸', tier: 1, alignment: 'death', branchTag: 'c', footprint: '1x1',
+    description: '迟缓而坚韧的不死步兵，免疫非伤害技能施加的减益。',
+    baseStats: { attack: 9, defense: 13, minDamage: 3, maxDamage: 4, maxHp: 25, speed: 6,
+      initiative: 6, range: 1, ammo: 0, morale: 0, luck: 0, magicResistance: 0, grazeChance: 0 },
+    abilities: { undead: true, debuffWard: true },
+    voxelBlueprintId: 'creature_zombie', themeColor: '#797fe0', accentColor: '#ffe77c',
+  },
+  ferryman: {
+    id: 'ferryman', name: '摆渡人', tier: 2, alignment: 'death', branchTag: 'c', footprint: '1x1',
+    description: '以渡篙划开阴阳两界，追击越界者。',
+    baseStats: { attack: 15, defense: 14, minDamage: 7, maxDamage: 10, maxHp: 43, speed: 6,
+      initiative: 11, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.15, grazeChance: 0.05, spellPower: 3, maxMana: 8 },
+    abilities: { spellcaster: true }, knownSpellIds: ['ferry_boundary'],
+    voxelBlueprintId: 'creature_ferryman', themeColor: '#477eb8', accentColor: '#69fff3',
+  },
+  yama: {
+    id: 'yama', name: '阎魔', tier: 3, alignment: 'death', branchTag: 'c', footprint: '1x1',
+    description: '手执悔悟棒审判幻象与召唤物，亲手判死的兵力无法复活。',
+    baseStats: { attack: 22, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 88, speed: 8,
+      initiative: 13, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.25, grazeChance: 0.05 },
+    abilities: { finalJudgment: true },
+    voxelBlueprintId: 'creature_yama', themeColor: '#df2d48', accentColor: '#ffdb77',
+  },
+  headless_knight: {
+    id: 'headless_knight', name: '无头骑士', tier: 4, alignment: 'death', branchTag: 'c', footprint: '2x1',
+    description: '持黑暗大剑的亡骑，以战马承伤。落马后可借附近残骸重新上马。',
+    baseStats: { attack: 26, defense: 26, minDamage: 37, maxDamage: 53, maxHp: 215, speed: 8,
+      initiative: 12, range: 1, ammo: 0, morale: 0, luck: 0, magicResistance: 0.2, grazeChance: 0, spellPower: 3, maxMana: 16 },
+    abilities: { undead: true, mountHpPerRider: 60, longWeapon: true, counterSuppression: true, charge: true, spellcaster: true },
+    knownSpellIds: ['raise_steeds'], voxelBlueprintId: 'creature_headless_knight', themeColor: '#5d6e99', accentColor: '#48f2df',
+  },
   /** 死亡 T1-A（对标 H4 Skeleton）：尸壳 · 不死 + 骸骨体质（远程防御 +100%） */
   corpse_husk: {
     id: 'corpse_husk',

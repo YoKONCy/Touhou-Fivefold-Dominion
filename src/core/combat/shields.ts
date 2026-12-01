@@ -1,11 +1,23 @@
 import type { BattleUnit } from '../types';
 
-/** 各层护盾共用最近一次施加后的总量作为刻度，分层耗尽时仍连续下降。 */
+export const MOUNTED_SPEED_BONUS = 3;
+
+export function getMountCapacity(unit: BattleUnit): number {
+  return unit.count * (unit.abilities.mountHpPerRider ?? 0);
+}
+
+export function getMountHp(unit: BattleUnit): number {
+  return unit.status === 'alive' ? Math.min(unit.mountHp ?? 0, getMountCapacity(unit)) : 0;
+}
+
+export function getSpellShieldHp(unit: BattleUnit): number {
+  return (unit.statusEffects.tempShieldHp ?? 0) + (unit.statusEffects.bloodSacrificeShieldHp ?? 0);
+}
+
+/** 马血与法术护盾共用血条，法术盾的容量单独记录。 */
 export function getUnitShield(unit: BattleUnit) {
-  const se = unit.statusEffects;
-  const barrier = se.tempShieldHp ?? 0;
-  const blood = se.bloodSacrificeShieldHp ?? 0;
-  const hp = unit.status === 'alive' ? barrier + blood : 0;
-  const capacity = Math.max(hp, se.shieldCapacity ?? 0);
+  const spellHp = getSpellShieldHp(unit);
+  const hp = unit.status === 'alive' ? spellHp + getMountHp(unit) : 0;
+  const capacity = Math.max(spellHp, unit.statusEffects.shieldCapacity ?? 0) + getMountCapacity(unit);
   return { hp, fraction: capacity > 0 ? hp / capacity : 0 };
 }

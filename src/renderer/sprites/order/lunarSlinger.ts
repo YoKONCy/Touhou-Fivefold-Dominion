@@ -162,9 +162,10 @@ export const lunarSlingerRigSpec: SpriteRigSpec = {
     p.hline(bx - 1, headY - 8, 3, '#ffe480');
 
     // [5] 左后臂（主动拉紧弹弓金弦瞄准！）+ 右前臂高举大号雕花「月木鎏金战弹弓」！
-    const forkX = isAtk && (f === 1 || f === 2) ? bx + 18 : isAtk && f === 0 ? bx + 18 : bx + 17;
-    const forkY = isAtk ? 36 + by : 37 + by;
-    const pouchX = isAtk && f === 0 ? bx + 5 : isAtk && (f === 1 || f === 2) ? forkX : bx + 9;
+    const jogging = pose.state === 'move';
+    const forkX = bx + (isAtk ? [16, 21, 16, 17][f] : jogging ? 14 - pose.stride * 2 : 17);
+    const forkY = by + (isAtk ? [35, 34, 38, 37][f] : jogging ? 42 + pose.stride * 2 : 37);
+    const pouchX = isAtk && f === 0 ? bx + 1 : isAtk && (f === 1 || f === 2) ? forkX : forkX - 8;
     const pouchY = isAtk && f === 0 ? forkY - 4 : forkY - 5;
 
     // 后臂拉弓手（待机拉弦瞄准，发射后利落向后甩臂释放弹性！）

@@ -8,6 +8,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { soundEngine } from '@audio/index';
+import { formatBattleSpellTitle } from '@core/spells/titles';
 import { ALIGNMENT_META, type Alignment } from '@core/alignment';
 import { getEffectiveSpellManaCost, getEffectiveSpellRange } from '@core/combatEngine';
 import { computeUnitStats } from '@core/modifiers';
@@ -795,12 +796,12 @@ function confirmTouchInspector(): void {
 
                     <img
                       :src="getSpellIconDataUrl(sp.id)"
-                      :alt="sp.name"
+                      :alt="formatBattleSpellTitle(sp)"
                       class="pixel-art mt-1 shrink-0 transition-transform group-hover:scale-105"
                       :class="isTinyHeight ? 'h-[36px] w-[36px]' : 'h-[48px] w-[48px]'"
                     />
                     <div class="font-display mt-1 max-w-full truncate text-[10px] font-bold text-[#f3ead8] group-hover:text-[#f5df9e]">
-                      {{ sp.name }}
+                      {{ formatBattleSpellTitle(sp) }}
                     </div>
 
                     <!-- 底部 2px 极性色光条 -->

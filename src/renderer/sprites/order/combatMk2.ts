@@ -131,28 +131,29 @@ export const combatMk2RigSpec: SpriteRigSpec = {
     p.setPart(SPRITE_PART.BACK_ACC);
     const sub4ElbowX = bx + 15;
     const sub4ElbowY = 34 + by;
-    const sub4HandX = isAtk && f === 1 ? bx + 21 : bx + 19;
-    const sub4HandY = isAtk && f === 1 ? 31 + by : 36 + by;
+    // 上臂劈下之后，中段副臂接一记反向横斩。
+    const sub4HandX = isAtk ? bx + [12, 10, 23, 17][f] : bx + 19;
+    const sub4HandY = isAtk ? by + [38, 40, 29, 35][f] : 36 + by;
     p.line(bx + 8, 31 + by, sub4ElbowX, sub4ElbowY, '#495a6e', 3);
     p.line(sub4ElbowX, sub4ElbowY, sub4HandX, sub4HandY, '#e3eef7', 3);
     p.ellipse(sub4ElbowX, sub4ElbowY, 2.0, 2.0, '#ffd966');
     drawPlasmaBlade(
       sub4HandX,
       sub4HandY,
-      isAtk && f === 1 ? Math.min(59, bx + 33) : Math.min(58, bx + 28),
-      isAtk && f === 1 ? 27 + by : 25 + by,
+      isAtk ? Math.min(60, sub4HandX + [2, 3, 13, 7][f]) : Math.min(58, bx + 28),
+      isAtk ? sub4HandY + [9, 12, -5, -8][f] : 25 + by,
       1.6,
     );
 
     // [2] 超帅 3/4 英雄外八跨步机动长腿（彻底告别立正军姿！外斜撑地 + 尖锐翠青护膝与侧喷翼！）
     p.setPart(SPRITE_PART.LEGS);
-    const lLift = pose.stride > 0.3 ? -2 : 0;
-    const rLift = pose.stride < -0.3 ? -2 : 0;
+    const lLift = pose.state === 'move' && f === 1 ? -5 : 0;
+    const rLift = pose.state === 'move' && f === 3 ? -5 : 0;
     // 后撤外斜左机械长腿
     p.poly(
       [
-        [bx - 8 - stride, 43 + lLift],
-        [bx - 2 - stride, 43 + lLift],
+        [bx - 8, 43 + by],
+        [bx - 2, 43 + by],
         [bx - 7 - stride, 62 + lLift],
         [bx - 14 - stride, 62 + lLift],
       ],
@@ -160,8 +161,8 @@ export const combatMk2RigSpec: SpriteRigSpec = {
     );
     p.poly(
       [
-        [bx - 7 - stride, 44 + lLift],
-        [bx - 3 - stride, 44 + lLift],
+        [bx - 7, 44 + by],
+        [bx - 3, 44 + by],
         [bx - 8 - stride, 60 + lLift],
         [bx - 13 - stride, 60 + lLift],
       ],
@@ -176,8 +177,8 @@ export const combatMk2RigSpec: SpriteRigSpec = {
     // 前跨霸气外八右机械长腿（受光高亮钛白 + 侧喷装甲鳍！）
     p.poly(
       [
-        [bx + 2 + stride, 43 + rLift],
-        [bx + 8 + stride, 43 + rLift],
+        [bx + 2, 43 + by],
+        [bx + 8, 43 + by],
         [bx + 15 + stride, 63 + rLift],
         [bx + 7 + stride, 63 + rLift],
       ],
@@ -185,8 +186,8 @@ export const combatMk2RigSpec: SpriteRigSpec = {
     );
     p.poly(
       [
-        [bx + 3 + stride, 44 + rLift],
-        [bx + 7 + stride, 44 + rLift],
+        [bx + 3, 44 + by],
+        [bx + 7, 44 + by],
         [bx + 13 + stride, 61 + rLift],
         [bx + 8 + stride, 61 + rLift],
       ],

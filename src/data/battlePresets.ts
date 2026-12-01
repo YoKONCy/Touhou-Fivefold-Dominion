@@ -100,6 +100,8 @@ export const PLAYABLE_FACTION_META: Record<
     name: '幽冥公馆',
     heroName: '蕾米莉亚',
     themeColor: '#b556e8',
+    variantCName: '彼岸行军',
+    variantCSummary: '僵尸、摆渡人、阎魔与无头骑士率队渡过彼岸。',
     variantAName: '红魔亡灵',
     variantBName: '深渊瘴毒',
     variantASummary: '蕾米莉亚率骸骨巨龙 / 血族眷属吸血 / 怨灵衰老与小恶魔吸蓝强袭',
@@ -150,7 +152,7 @@ export const LINEUP_VARIANT_META: Record<
   C: {
     short: '阵C',
     title: 'C 阵 · 阵营特色编队',
-    summary: '混沌丝偶工坊、力量鬼王鼓阵、自然万象式神，其余阵营使用 B 阵。',
+    summary: '混沌丝偶工坊、力量鬼王鼓阵、死亡彼岸行军、自然万象式神，其余阵营使用 B 阵。',
   },
 };
 
@@ -171,9 +173,10 @@ export function buildFactionArmySlots(
   side: SideId,
   variant: LineupVariant,
 ): ArmyPlacementSlot[] {
-  if (variant === 'C' && (faction === 'chaos' || faction === 'might')) {
+  if (variant === 'C' && (faction === 'chaos' || faction === 'might' || faction === 'death')) {
     const replacements: Record<string, string> = faction === 'chaos'
       ? { forest_shadow_imp: 'cinder_mouse', grimoire_familiar: 'mobile_doll', miasma_nightmare: 'arcane_hexer', arcane_colossus: 'puppet_master' }
+      : faction === 'death' ? { corpse_husk: 'zombie', wraith_spirit: 'ferryman', crimson_vampire: 'yama', bone_dragon: 'headless_knight' }
       : { might_berserker: 'taiko_drummer', might_roaming_hound: 'mountain_spider', might_mountain_thrower: 'red_chain_warrior', might_crimson_thunderbird: 'four_arm_oni' };
     return buildFactionArmySlots(faction, side, 'A').map(slot => ({ ...slot, defId: replacements[slot.defId] ?? slot.defId }));
   }

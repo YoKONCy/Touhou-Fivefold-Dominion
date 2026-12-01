@@ -160,11 +160,9 @@ export const HD_NATURE_TENGU_SPEC: SpriteRigSpec = {
       shoeDark: '#690d18',
       shoeMain: '#de2238',
       shoeHighlight: '#ffe478',
+      airborneMove: true,
+      getaTooth: '#9e1424',
     });
-    // 标志性一本齿红木屐底齿细节
-    p.setPart(SPRITE_PART.LEGS);
-    p.rect(bx - 5, 65, 2, 2, '#9e1424');
-    p.rect(bx + 4, 65, 2, 2, '#9e1424');
 
     // [4] 猎猎飞扬「深绯鎏金山伏大口战袴裙 + 纯白内衬」
     drawCleanAnimeSkirt64(p, {

@@ -18,8 +18,8 @@ import {
   validateCorpseSpellTarget,
 } from '@core/combatEngine';
 import { previewWindmill } from '@core/spells/windmill';
-import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
-import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
+import { findRearSplash, getRemountBudget, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { traceRedStarPush } from '@core/spells/redStarRam';
 import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
@@ -137,6 +137,18 @@ export function computeHoverSpellContext(params: {
     };
   }
 
+  if (isGroundStroke(spell)) {
+    const rules = groundStrokeRules(spell, st, act, TOUHOU_CATALOG);
+    const distance = minHexSetDistance(casterHexes, [hex]);
+    const canCast = rules.canDraw(st, act, hex, effRange);
+    return {
+      spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit: null, canCast,
+      shortLabel: canCast ? rules.label : distance > effRange ? '超出射程' : rules.startHint,
+      reason: canCast ? undefined : rules.startHint,
+      forecastDetail: `按住拖过 ${rules.minLength} 至 ${rules.limit} 格，松开施放`, trajectory: null,
+    };
+  }
+
   if (spell.targetType === 'hex_aoe') {
     const distance = minHexSetDistance(casterHexes, [hex]);
     const targetUnit = findUnitAtHex(st, hex, false);
@@ -151,15 +163,6 @@ export function computeHoverSpellContext(params: {
       return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast,
         shortLabel: canCast ? '选择风车轴心' : reason, reason: canCast ? undefined : reason,
         forecastDetail: `顺时针可移动 ${clockwise} 支部队，逆时针可移动 ${counterclockwise} 支。`, trajectory: traj };
-    }
-    if (spell.specialEffect === 'quicksand') {
-      const canCast = canDrawQuicksand(st, act, hex, effRange);
-      return {
-        spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast,
-        shortLabel: canCast ? '绘制泥沼' : outOfRange ? '超出射程' : '需要陆地',
-        reason: canCast ? undefined : '请在射程内可通行的陆地绘制',
-        forecastDetail: `按住拖动，最多 ${getQuicksandLimit(st, act, TOUHOU_CATALOG)} 格，松开施放`, trajectory: traj,
-      };
     }
     const canCast = !outOfRange && !losBlocked;
     const reason = !canCast ? traj?.reason : undefined;
@@ -299,6 +302,9 @@ export function computeHoverSpellContext(params: {
     const outOfRange = effRange > 0 && distance > effRange;
     const reason = outOfRange ? `超出施法射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）` : undefined;
     let lanternDetail: string | undefined;
+    if (!outOfRange && spell.specialEffect === 'raise_steeds') {
+      lanternDetail = '消耗残骸生命 ' + getRemountBudget(st, act, corpse, TOUHOU_CATALOG) + '，等量恢复马血，重新获得骑乘移速与冲锋。';
+    }
     if (!outOfRange && spell.specialEffect === 'corpse_lantern') {
       const plan = previewCorpseLantern(st, act, corpse, TOUHOU_CATALOG);
       lanternDetail = `消耗残骸生命 ${plan.available} · 波及敌军 ${plan.targets.length} 队 · 每队基础伤害 ${Math.round(plan.damage)}（上限 ${Math.round(plan.damageCap)}）`;
@@ -316,7 +322,7 @@ export function computeHoverSpellContext(params: {
       targetUnit: corpse,
       canCast: !outOfRange,
       reason,
-      shortLabel: outOfRange ? '超出射程' : (forecast?.shortLabel ?? `${spell.specialEffect === 'corpse_lantern' ? '引燃残骸' : '招魂'}·${corpse.name}`),
+      shortLabel: outOfRange ? '超出射程' : (forecast?.shortLabel ?? `${spell.specialEffect === 'corpse_lantern' ? '引燃残骸' : spell.specialEffect === 'raise_steeds' ? spell.name : '招魂'}·${corpse.name}`),
       forecastDetail: lanternDetail ?? forecast?.hoverDetail,
       trajectory: buildSpellTrajectoryPreview(st, act, { ...spell, ignoreLos: true }, hex, corpse, effRange),
     };

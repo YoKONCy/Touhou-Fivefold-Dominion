@@ -1,14 +1,10 @@
-/**
- * 幽冥公馆 · 死亡阵营其余 9 位单位 64×72 新一代精雕像素绘谱聚合索引（与 v8 蕾米莉亚 100% 统一画风！）
- *
- * 严格遵循 v8 黄金像素美学标准：
- * - 7 位东方萌系美少女（小恶魔 / 怨灵 / 地狱鸦 / 血族眷属 / 毒瘴妖 / 深渊隙间恶魔 / 深渊冰魔）：
- *   2.3 头身圆润苹果脸 + 4×4 水灵朝右宝石大眼 + 干净大色块发团与波浪裙摆 + 3/4 斜错步 + 2px 软萌少女小臂！
- * - 2 位硬核帅气骨系单位（尸壳 / 骸骨巨龙）：
- *   全画幅立体骸骨结构、镂空胸肋幽焰、凶猛獠牙骨首与撕裂冥焰蝠翼，帅气凶狠绝不敷衍！
- */
+/** 幽冥公馆的战场像素模型，包含无头骑士的骑乘与徒步形态。 */
 
 import type { SpriteRigSpec } from '../../voxelSprites';
+import { zombieSpec } from './zombie';
+import { ferrymanSpec } from './ferryman';
+import { yamaSpec } from './yama';
+import { mountedKnightSpec, dismountedKnightSpec } from './headlessKnight';
 import { abyssGapDevilSpec } from './abyssGapDevil';
 import { abyssIceDemonSpec } from './abyssIceDemon';
 import { boneDragonSpec } from './boneDragon';
@@ -20,6 +16,11 @@ import { miasmaVenomSpec } from './miasmaVenom';
 import { wraithSpiritSpec } from './wraithSpirit';
 
 export const HD_DEATH_FACTION_RIG_SPECS: Record<string, SpriteRigSpec> = {
+  creature_zombie: zombieSpec,
+  creature_ferryman: ferrymanSpec,
+  creature_yama: yamaSpec,
+  creature_headless_knight: mountedKnightSpec,
+  creature_headless_knight_dismounted: dismountedKnightSpec,
   creature_corpse_husk: corpseHuskSpec,
   creature_koakuma_imp: koakumaImpSpec,
   creature_wraith_spirit: wraithSpiritSpec,

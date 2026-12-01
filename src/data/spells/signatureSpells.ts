@@ -4,6 +4,7 @@
 
 import { PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_RECYCLE_PERCENT } from '@core/spells/puppets';
+import { CREATURE_SPELL_NAMES } from '@core/spells/titles';
 import type { SpellCardDef, SpellDef } from '@core/types';
 import { CHAOS_SPELL_COPY } from '../spellCopy/chaos';
 import { ORDER_SPELL_COPY } from '../spellCopy/order';
@@ -13,45 +14,55 @@ import { DISINTEGRATE_POWER, FIRE_BOLT_BASE } from './chaos';
 
 /** 东方专属兵种术式与经典兼容法术 */
 export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
+  ferry_boundary: {
+    id: 'ferry_boundary', ...CREATURE_SPELL_NAMES.ferry_boundary, alignment: 'death', level: 2, manaCost: 4,
+    range: 7, fixedRange: true, targetType: 'hex_path', specialEffect: 'ferry_boundary', isCreatureOnly: true,
+    ignoreLos: true, vfxKey: 'ferry_boundary', description: '按住地面，连续划过 2 至 5 格，松开后留下持续两轮的界限。非死亡系部队越界时防御与魔抗减半，施术者对其增伤 50%，直至目标的下次行动结束。飞行和强制位移可触发，瞬移可越界。',
+  },
+  raise_steeds: {
+    id: 'raise_steeds', ...CREATURE_SPELL_NAMES.raise_steeds, alignment: 'death', level: 4, manaCost: 12,
+    range: 2, fixedRange: true, targetType: 'corpse_unit', specialEffect: 'raise_steeds', isCreatureOnly: true,
+    ignoreLos: true, vfxKey: 'soul_rise', description: '落马后消耗附近一处有效残骸的生命，等量恢复整队马血，重新获得骑乘移速与冲锋。',
+  },
   spider_web: {
-    id: 'spider_web', name: '缚足蛛丝', alignment: 'might', level: 2, manaCost: 3,
+    id: 'spider_web', ...CREATURE_SPELL_NAMES.spider_web, alignment: 'might', level: 2, manaCost: 3,
     range: 5, fixedRange: true, targetType: 'enemy_unit', specialEffect: 'spider_web', isCreatureOnly: true,
     vfxKey: 'death_curse', description: '束缚 5 格内的敌军，直到其下次行动结束。目标无法移动，可以射击和施法，射击伤害降低 35%。',
   },
   puppet_control: {
-    id: 'puppet_control', name: '丝偶操演', alignment: 'chaos', level: 3, manaCost: 0,
+    id: 'puppet_control', ...CREATURE_SPELL_NAMES.puppet_control, alignment: 'chaos', level: 3, manaCost: 0,
     range: 0, targetType: 'ally_unit', specialEffect: 'puppet_control', ignoreLos: true, isCreatureOnly: true,
-    vfxKey: 'order_bless', description: '大师交出本次行动，指挥友军人形额外行动一次。此次伤害与防御提高 50%，忽略目标 30% 防御，主动近战封锁反击。每队人形每轮至多受操纵一次。',
+    vfxKey: 'order_bless', description: '让一队友军人形代大师行动。此次行动伤害与防御提高 50%，无视目标 30% 防御，主动近战时敌方无法反击。每队人形每轮限一次。',
   },
   puppet_recall: {
-    id: 'puppet_recall', name: '丝引归阵', alignment: 'chaos', level: 2, manaCost: 0,
+    id: 'puppet_recall', ...CREATURE_SPELL_NAMES.puppet_recall, alignment: 'chaos', level: 2, manaCost: 0,
     range: 0, targetType: 'ally_unit', specialEffect: 'puppet_recall', ignoreLos: true, isCreatureOnly: true,
-    vfxKey: 'order_bless', description: '消耗大师的行动，从全图召回一队友军人形至身后。正后方受阻时选用侧后方，人形保留自己的行动。',
+    vfxKey: 'order_bless', description: '从全图召回一队友军人形至大师身后，正后方受阻时落在侧后方。人形保留自己的行动。',
   },
   puppet_swap: {
-    id: 'puppet_swap', name: '丝偶易位', alignment: 'chaos', level: 2, manaCost: 4,
+    id: 'puppet_swap', ...CREATURE_SPELL_NAMES.puppet_swap, alignment: 'chaos', level: 2, manaCost: 4,
     range: 0, targetType: 'ally_unit', specialEffect: 'puppet_swap', ignoreLos: true, isCreatureOnly: true,
-    vfxKey: 'order_bless', description: `与全图任意一队存活的友军人形交换位置。换位后，大师可立即移动或攻击一次，无法再次施法。直到大师下次常规行动开始，其受到的所有伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，主动攻击和反击均无视目标 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御。`,
+    vfxKey: 'order_bless', description: `与全图任意一队友军人形换位，随后仅可移动或攻击一次。至大师下次常规行动开始，受到的伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，攻击和反击均无视 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御。`,
   },
   puppet_repair: {
-    id: 'puppet_repair', name: '丝线修缮', alignment: 'chaos', level: 2, manaCost: 4,
+    id: 'puppet_repair', ...CREATURE_SPELL_NAMES.puppet_repair, alignment: 'chaos', level: 2, manaCost: 4,
     range: 0, ignoreLos: true, targetType: 'ally_unit', specialEffect: 'puppet_repair', isCreatureOnly: true,
-    vfxKey: 'life_heal', description: '可修缮全图任意一队存活的友军人形，无视障碍物。每位大师可修复相当于 3.5 只目标人形的生命，补回损毁人形，最多补至该队原有数量。',
+    vfxKey: 'life_heal', description: '无视距离与遮挡，修复一队存活的友军人形，并补回损毁的人形。',
   },
   puppet_recycle: {
-    id: 'puppet_recycle', name: '回收人形', alignment: 'chaos', level: 2, manaCost: 4,
+    id: 'puppet_recycle', ...CREATURE_SPELL_NAMES.puppet_recycle, alignment: 'chaos', level: 2, manaCost: 4,
     range: 0, ignoreLos: true, targetType: 'ally_unit', specialEffect: 'puppet_recycle', isCreatureOnly: true,
-    vfxKey: 'life_heal', description: `回收全图一整队存活的友军人形，无视遮挡。以人形当前总生命的 ${PUPPET_RECYCLE_PERCENT}% 治疗大师，可补回减员，最多恢复至原有兵力。施法后可立即移动或攻击一次，无法再次施法。`,
+    vfxKey: 'life_heal', description: `无视距离与遮挡，回收一整队友军人形，以其剩余总生命的 ${PUPPET_RECYCLE_PERCENT}% 治疗大师，可补回减员。随后仅可移动或攻击一次。`,
   },
   puppet_summon: {
-    id: 'puppet_summon', name: '召唤机动人形', alignment: 'chaos', level: 3, manaCost: 6,
+    id: 'puppet_summon', ...CREATURE_SPELL_NAMES.puppet_summon, alignment: 'chaos', level: 3, manaCost: 6,
     range: 10, targetType: 'hex_empty', specialEffect: 'summon_creature', summonTemplateId: 'mobile_doll',
-    ignoreLos: true, isCreatureOnly: true, vfxKey: 'star_burst', description: '每位大师召来相当于 2.7 只机动人形的生命，立即接入友军丝线。同类召唤人形合为一队。',
+    ignoreLos: true, isCreatureOnly: true, vfxKey: 'star_burst', description: '召来数只机动人形，受丝线加护，并与同类召唤人形合队。',
   },
   puppet_summon_armed: {
-    id: 'puppet_summon_armed', name: '召唤武装人形', alignment: 'chaos', level: 3, manaCost: 6,
+    id: 'puppet_summon_armed', ...CREATURE_SPELL_NAMES.puppet_summon_armed, alignment: 'chaos', level: 3, manaCost: 6,
     range: 10, targetType: 'hex_empty', specialEffect: 'summon_creature', summonTemplateId: 'hourai_doll',
-    ignoreLos: true, isCreatureOnly: true, vfxKey: 'star_burst', description: '每位大师召来相当于 2.7 只武装人形的生命，立即接入友军丝线。同类召唤人形合为一队。',
+    ignoreLos: true, isCreatureOnly: true, vfxKey: 'star_burst', description: '召来数只武装人形，受丝线加护，并与同类召唤人形合队。',
   },
   life_soul_slash: {
     id: 'life_soul_slash', name: '封魔斩魂', spellCardPrefix: '斩符', alignment: 'life', level: 4, manaCost: 8,
@@ -235,7 +246,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     summonTemplateId: 'abyss_ice_demon',
     specialEffect: 'summon_creature',
     vfxKey: 'death_curse',
-    description: '深渊隙间恶魔专属召唤术：撕裂深渊寒霜隙间，在指定空地召出暗系「深渊冰魔」战队（具备寒冰抗性与寒霜冻结）助战！',
+    description: DEATH_SPELL_COPY.death_summon_ice_demon.effect,
   },
 };
 

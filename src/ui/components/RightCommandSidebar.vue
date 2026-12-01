@@ -11,6 +11,7 @@ import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
  */
 import { computed, ref, watch } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
+import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   getEffectiveSpellManaCost,
@@ -83,6 +84,7 @@ const statusWord = computed(() => {
   if (store.activePeaceRestriction) return '镇魂中';
   if (store.declaringSpellCard) return '符卡瞄准';
   if (store.areaRangedAimMode) return '投岩瞄空';
+  if (store.selectedSpell?.targetType === 'hex_path') return '拖动布界';
   if (store.selectedSpellId) return '术式选点';
   if (store.canToggleAttackMode && store.effectiveAttackMode === 'melee') return '近战模式';
   return '静候指令';
@@ -116,7 +118,7 @@ const activeTargetingBanner = computed(() => {
   }
   if (store.areaRangedAimMode && act.abilities.areaRanged) {
     return {
-      title: '飞石轰击 · 瞄空投岩',
+      title: BOULDER_THROW_TITLE,
       meta: `2 环全员 100% 物伤 · 敌我不分 · 弹药 ${act.ammo}/${act.maxAmmo}`,
       iconUrl: null as string | null,
       accent: '#ffbc73',
@@ -128,7 +130,7 @@ const activeTargetingBanner = computed(() => {
     const range = getEffectiveSpellRange(store.battleState, act, sp);
     const forecast = previewSpellSummonForecast(store.battleState, act, sp, TOUHOU_CATALOG);
     return {
-      title: sp.name,
+      title: formatBattleSpellTitle(sp),
       meta: `${cost} MP · ${range > 0 ? `射程 ${range} 格` : '全图施放'}${sp.ignoreLos ? ' · 无视视线' : ''}${forecast ? ` · ${forecast.shortLabel}` : ''}`,
       iconUrl: getSpellIconDataUrl(sp.id),
       accent: '#cfa8ff',
@@ -677,7 +679,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
         </div>
         <button
           class="shrink-0 border border-[#d66d7e]/60 bg-[#36111a] px-1.5 py-0.5 text-[9.5px] text-[#ffd1d9] transition hover:border-[#ffa3b2]"
-          title="取消施法选点 (Esc / 右键)"
+          title="取消施法 (Esc / 右键)"
           @click="store.clearTargeting()"
         >
           取消
@@ -702,7 +704,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
       >
         <div class="flex items-center justify-between gap-1">
           <span class="font-display font-bold text-[#ffd296]">
-            飞石轰击 · 2 环全伤
+            {{ BOULDER_THROW_TITLE }} · 2 环全伤
           </span>
           <div class="flex items-center gap-1">
             <span
@@ -771,7 +773,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
       >
         <div class="flex items-center justify-between gap-1">
           <span class="font-display font-bold text-[#e2ccff]">
-            施法预测 · {{ spellCtx.spell.name }}
+            施法预测 · {{ formatBattleSpellTitle(spellCtx.spell) }}
           </span>
           <span
             class="font-num border px-1 py-px text-[9px] font-bold"

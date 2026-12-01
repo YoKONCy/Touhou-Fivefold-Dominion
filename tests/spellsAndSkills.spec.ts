@@ -319,6 +319,8 @@ describe('英雄固有特质、双修进阶职业、组合神器套装、药水�
     for (const sp of Object.values(TOUHOU_CATALOG.spells)) {
       if (sp.id === 'order_hypnotize') {
         expect(sp.range, '催眠法术射程应严格为 2 格').toBe(2);
+      } else if (sp.id === 'order_berserk') {
+        expect(sp.range).toBe(12);
       } else if (sp.targetType === 'hex_empty') {
         expect(sp.range, `召唤法术 ${sp.id} 射程应为 12`).toBe(12);
       } else if (sp.range > 0) {

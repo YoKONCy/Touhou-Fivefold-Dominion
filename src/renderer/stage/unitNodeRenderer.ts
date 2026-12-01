@@ -20,13 +20,18 @@ import {
   type UnitVisualNode,
 } from './types';
 
+function battleBlueprint(unit: BattleUnit) {
+  return unit.voxelBlueprintId === 'creature_headless_knight' && !unit.mountHp
+    ? 'creature_headless_knight_dismounted' : unit.voxelBlueprintId;
+}
+
 /** 创建单位的体素精灵、脚底光环、一体化兵力血蓝条与氛围点光源节点 */
 export function createUnitVisualNode(
   unit: BattleUnit,
   ctx: UnitNodeRenderContext,
 ): UnitVisualNode {
   const container = new PIXI.Container();
-  const baked = getBakedVoxelSpriteSet(unit.voxelBlueprintId);
+  const baked = getBakedVoxelSpriteSet(battleBlueprint(unit));
   const spriteScale = FOOTPRINT_VISUAL_SCALE[unit.footprint] ?? 1;
 
   const shadow = new PIXI.Graphics();
@@ -119,7 +124,7 @@ export function createUnitVisualNode(
 
   return {
     unitId: unit.id,
-    blueprintId: unit.voxelBlueprintId,
+    blueprintId: battleBlueprint(unit),
     facing: unit.facing,
     footprint: unit.footprint,
     spriteScale,
@@ -169,17 +174,20 @@ export function setNodeAnim(
 ): void {
   node.animState = state;
   node.animTime = 0;
+  node.travelFrame = undefined;
   node.animLoop = loop;
   node.animFps = fps ?? (state === 'move' ? 11 : state === 'attack' ? 10 : state === 'hit' ? 9 : 6.5);
   applyNodeAnimFrame(node, 0);
 }
 
 /** 将指定索引的精雕像素动作帧应用至主体/辉光/受击闪白三层精灵 */
-export function applyNodeAnimFrame(node: UnitVisualNode, frameIdx: number): void {
+export function applyNodeAnimFrame(node: UnitVisualNode, frameIdx?: number): void {
   const baked = getBakedVoxelSpriteSet(node.blueprintId);
   const frames = baked.animations[node.facing][node.animState];
   if (!frames || frames.length === 0) return;
-  const idx = Math.max(0, Math.min(frames.length - 1, frameIdx));
+  const rawIdx = Math.floor(node.animTime * node.animFps);
+  const desired = frameIdx ?? node.travelFrame ?? (node.animLoop ? rawIdx % frames.length : rawIdx);
+  const idx = Math.max(0, Math.min(frames.length - 1, desired));
   const f = frames[idx];
   if (node.bodySprite.texture !== f.body) node.bodySprite.texture = f.body;
   if (node.isIllusion && node.illusionGhostSprite.texture !== f.body) {
@@ -220,7 +228,7 @@ export function updateUnitVisualNode(
   node.baseX = center.x;
   node.baseY = center.y + 4;
   node.facing = unit.facing;
-  node.blueprintId = unit.voxelBlueprintId;
+  node.blueprintId = battleBlueprint(unit);
   const baked = getBakedVoxelSpriteSet(node.blueprintId);
   node.visualHeadHeight = baked.visualHeadHeight;
   const visualSpriteScale = node.spriteScale * (baked.renderScale ?? 1);
@@ -251,9 +259,7 @@ export function updateUnitVisualNode(
     node.animState = 'hit';
     applyNodeAnimFrame(node, 0);
   } else {
-    const len = baked.animations[node.facing][node.animState].length;
-    const curIdx = Math.floor(node.animTime * node.animFps) % Math.max(1, len);
-    applyNodeAnimFrame(node, curIdx);
+    applyNodeAnimFrame(node);
   }
 
   const summonKind = resolveUnitSummonKind(unit);
@@ -485,13 +491,7 @@ export function tickUnitVisualNodes(
 
     if (unit && unit.status === 'alive') {
       node.animTime += dt;
-      const baked = getBakedVoxelSpriteSet(node.blueprintId);
-      const frames = baked.animations[node.facing][node.animState];
-      if (frames && frames.length > 0) {
-        const rawIdx = Math.floor(node.animTime * node.animFps);
-        const idx = node.animLoop ? rawIdx % frames.length : Math.min(frames.length - 1, rawIdx);
-        applyNodeAnimFrame(node, idx);
-      }
+      applyNodeAnimFrame(node);
     }
 
     // 陆地单位双脚稳稳扎根大地（动作全由内部骨骼帧驱动），仅飞行单位保留优雅离地悬浮感！

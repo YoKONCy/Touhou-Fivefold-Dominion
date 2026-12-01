@@ -158,12 +158,12 @@ export const HD_NATURE_WIND_RANGER_SPEC: SpriteRigSpec = {
     // [5] 左后臂（蓄力轻拉弓弦，严禁遮挡面部！）
     p.setPart(SPRITE_PART.BACK_ARM);
     drawPuffSleeve64(p, bx - 6.4, 36 + by, '#155c3e', '#2ea873', '#ffe078', 'left');
-    const drawHandX = isAtk && f === 0 ? bx + 5 : isAtk && (f === 1 || f === 2) ? bx + 3 : bx - 10;
-    const drawHandY = isAtk ? 38 + by : 42 + by;
-    if (!isAtk) {
-      drawSoftChibiArm64(p, bx - 7, 37 + by, drawHandX, drawHandY, '#ffe8d8', '#dfb4a0');
-      drawWrappedHand64(p, drawHandX, drawHandY, '#6e3214', '#b8622e', '#ffe078', SPRITE_PART.BACK_ARM);
-    }
+    const bowX = bx + (isAtk ? [16, 20, 17, 15][f] : isMove ? 13 - pose.stride * 2 : 15);
+    const bowY = by + (isAtk ? [37, 36, 37, 39][f] : isMove ? 42 : 38);
+    const drawHandX = bx + (isAtk ? [1, -9, -13, -9][f] : -10);
+    const drawHandY = isAtk ? bowY + (f === 2 ? -3 : 0) : 42 + by;
+    drawSoftChibiArm64(p, bx - 7, 37 + by, drawHandX, drawHandY, '#ffe8d8', '#dfb4a0');
+    drawWrappedHand64(p, drawHandX, drawHandY, '#6e3214', '#b8622e', '#ffe078', SPRITE_PART.BACK_ARM);
 
     // [6] 飒爽元气少女颜 + 碧翠锐目 + 蜂蜜暖金刘海 + 斜戴「深翠鎏金风羽猎帽」！
     drawKawaiiHead64(p, bx, headY, pose, {
@@ -224,8 +224,6 @@ export const HD_NATURE_WIND_RANGER_SPEC: SpriteRigSpec = {
     // [7] 右前臂稳举优雅「古木鎏金反曲风神长弓」+ 并列双支「流风翠金破空箭」（双重连射！）
     p.setPart(SPRITE_PART.FRONT_ARM);
     drawPuffSleeve64(p, bx + 6.4, 36 + by, '#155c3e', '#2ea873', '#ffe078', 'right');
-    const bowX = isAtk ? bx + 18 : bx + 15;
-    const bowY = 38 + by;
     drawSoftChibiArm64(p, bx + 7, 37 + by, bowX - 1, bowY, '#ffe8d8', '#dfb4a0');
 
     // 优雅弯曲古木包金反曲长弓（上下弓梢外弯，严格收于 x<=58！）
@@ -242,7 +240,7 @@ export const HD_NATURE_WIND_RANGER_SPEC: SpriteRigSpec = {
     p.ellipse(tipBackX, bowBotY, 1.6, 1.6, '#ffe478');
     p.px(bowX + 2, bowY, '#6ef5a8', true);
     // 弹性亮银弓弦（蓄力后拉成锐利 V 形！）
-    const strPullX = isAtk && f === 0 ? bowX - 13 : tipBackX;
+    const strPullX = isAtk && f === 0 ? drawHandX : tipBackX;
     p.line(tipBackX, bowTopY, strPullX, bowY, '#dce8f5', 1);
     p.line(strPullX, bowY, tipBackX, bowBotY, '#dce8f5', 1);
     drawWrappedHand64(p, bowX, bowY, '#6e3214', '#b8622e', '#ffe078');

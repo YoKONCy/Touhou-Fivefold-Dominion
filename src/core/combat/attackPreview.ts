@@ -3,6 +3,7 @@
  */
 
 import { isImmuneToLivingEffects, isUndeadUnit } from '../creatureTypes';
+import { BOULDER_THROW_TITLE } from '../spells/titles';
 import {
   getFootprintHexes,
   getHexRange,
@@ -39,10 +40,16 @@ import {
   checkRangedCapability,
   evaluateRangedRetaliation,
 } from './terrainAndTrajectory';
+import { projectedBoundaryMark } from '../spells/ferryBoundary';
 import type { CombatContentCatalog } from './types';
 
 /** 飞石轰击（areaRanged）完全范围溅射半径：落点中心 + 周围 2 环（共 19 格） */
 export const AREA_RANGED_RADIUS = 2;
+
+function isReplySuppressed(attacker: BattleUnit, defender: BattleUnit, ranged: boolean, state: BattleState): boolean {
+  if (!ranged && defender.abilities.counterSuppression) return false;
+  return Boolean(attacker.abilities.noRetaliation || (ranged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id));
+}
 
 /** 攻击预估器：悬停敌方单位时实时计算精确伤害、弹道阻挡诊断与反击风险 */
 export function previewAttack(
@@ -75,7 +82,7 @@ export function previewAttack(
     notes: [],
   });
 
-  const attacker = state.units[attackerId];
+  let attacker = state.units[attackerId];
   const defender = state.units[targetId];
   if (!attacker || !defender || attacker.status !== 'alive' || defender.status !== 'alive') {
     return invalid('无效目标');
@@ -139,8 +146,7 @@ export function previewAttack(
       const defStatsHyp = computeUnitStats(defender, state, catalog);
       const atkStatsHyp = computeUnitStats(attacker, state, catalog);
       const hypWillRet =
-        !attacker.abilities.noRetaliation &&
-        !(hypotheticalRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id) &&
+        !isReplySuppressed(attacker, defender, hypotheticalRanged, state) &&
         canUnitRetaliateThisRound(defender) &&
         (!hypotheticalRanged || Boolean(defender.abilities.ranged && !isRangedSealed(defender) && defHasAmmoHyp));
       const hypRet = hypWillRet
@@ -179,6 +185,10 @@ export function previewAttack(
     }
   }
 
+  if (movePath) {
+    const mark = projectedBoundaryMark(state, attacker, movePath);
+    if (mark) attacker = { ...attacker, statusEffects: { ...attacker.statusEffects, boundaryMark: mark } };
+  }
   const chargeSteps = !useRanged && movePath && movePath.length > 1 ? movePath.length - 1 : 0;
 
   const atkRange = calculateDamageRange(
@@ -218,8 +228,8 @@ export function previewAttack(
   let retaliationTarget: BattleUnit = attacker;
   let retaliationInterceptedBy: BattleUnit | null = null;
   let retRange = { minDamage: 0, maxDamage: 0, highGroundBonus: false, notes: [] as string[] };
-  const suppressReply = useRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id;
-  if (!suppressReply && !attacker.abilities.noRetaliation && !fearSuppressRetaliation && defenderRetaliationReady && !(useRanged && attacker.abilities.areaRanged)) {
+  const suppressReply = isReplySuppressed(attacker, defender, useRanged, state);
+  if (!suppressReply && !fearSuppressRetaliation && defenderRetaliationReady && !(useRanged && attacker.abilities.areaRanged)) {
     if (!useRanged) {
       if (!isLongWeaponPoke) {
         willRetaliate = true;
@@ -258,7 +268,7 @@ export function previewAttack(
     ? Boolean(defender.abilities.rangedFirstStrike)
     : Boolean(defender.abilities.firstStrike);
   const notes = [...atkRange.notes];
-  if (suppressReply) notes.push(useRanged ? '远程禁手（敌方无法回击）' : '操纵近战禁手（敌方无法反击）');
+  if (suppressReply && (useRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id)) notes.push(useRanged ? '远程禁手（敌方无法回击）' : '操纵近战禁手（敌方无法反击）');
   if (useRanged && attacker.abilities.arcaneShot) {
     notes.push('秘法咒弹（追加 25% 魔法伤害，九种效果等概率触发，星尘迸裂可波及目标周围 2 格内的敌军）');
   }
@@ -296,7 +306,7 @@ export function previewAttack(
   if (!useRanged && attacker.abilities.threeHeadedAttack) notes.push('三翼裂袭');
   if (!useRanged && attacker.abilities.flameBreath3) notes.push('炽焰三格吐息(100%穿透)');
   else if (!useRanged && attacker.abilities.breathAttack) notes.push('龙息贯穿');
-  if (!useRanged && attacker.abilities.bindOnHit && !defender.abilities.magicImmune) notes.push('天狗风缚(定身禁足)');
+  if (!useRanged && attacker.abilities.bindOnHit && !defender.abilities.debuffWard && !defender.abilities.magicImmune) notes.push('天狗风缚(定身禁足)');
   if (!useRanged && attacker.abilities.blindOnHit && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) notes.push('圣光致盲');
   if (defender.abilities.rebirth && !defender.statusEffects?.rebirthUsed && !defender.isIllusion) notes.push('敌方浴火重生待命');
   if (!useRanged && attacker.abilities.lifeDraining && !isImmuneToLivingEffects(defender)) notes.push('吸血复苏(50%)');
@@ -314,7 +324,7 @@ export function previewAttack(
     }
   }
   if (useRanged && attacker.abilities.areaRanged) {
-    notes.push(`飞石轰击(${AREA_RANGED_RADIUS}环全员100%物伤·敌我不分)`);
+    notes.push(`${BOULDER_THROW_TITLE}（${AREA_RANGED_RADIUS}环全员100%物伤·敌我不分）`);
   }
   if (!useRanged && attacker.abilities.strikeAndReturn) {
     notes.push('巡回突袭(攻后折返)');
@@ -327,12 +337,12 @@ export function previewAttack(
     notes.push(`魔眼石化(35%·阈值${sgThreshold})`);
   }
   if (!useRanged && attacker.abilities.agingOnHit && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) notes.push('衰老触碰');
-  if (!useRanged && attacker.abilities.freezingAttack && !defender.abilities.coldResistant && !defender.abilities.magicImmune) notes.push('寒霜冻结');
+  if (!useRanged && attacker.abilities.freezingAttack && !defender.abilities.debuffWard && !defender.abilities.coldResistant && !defender.abilities.magicImmune) notes.push('寒霜冻结');
   if (!useRanged && defender.abilities.fireShield && !attacker.abilities.fireResistant && !attacker.abilities.magicImmune) {
     notes.push(attacker.abilities.fireResist25 ? '敌方烈焰反伤(抗火-25%)' : '敌方烈焰反伤!');
   }
   if (defender.abilities.block) notes.push('敌方格挡(35%)');
-  if (attacker.abilities.noRetaliation) notes.push('不受反击');
+  if (attacker.abilities.noRetaliation) notes.push(!useRanged && defender.abilities.counterSuppression ? '反禁手（可近战反击）' : '不受反击');
   if (attacker.abilities.negateFirstStrike && defRawFS) notes.push('破先攻生效');
   if (defender.abilities.negateFirstStrike && atkRawFS) notes.push(useRanged ? '远程先攻被破除' : '先攻被破除');
   if (exchangeMode === 'simultaneous') notes.push('同时反击');
@@ -398,7 +408,7 @@ export function previewAreaRangedAttack(
     return invalid('攻击单位无效');
   }
   if (!attacker.abilities.areaRanged) {
-    return invalid('该单位不具备「飞石轰击」能力');
+    return invalid(`该单位无法发动${BOULDER_THROW_TITLE}`);
   }
   const peace = getPeaceRestriction(attacker);
   if (peace) {
@@ -447,7 +457,7 @@ export function previewAreaRangedAttack(
     };
   });
 
-  const notes: string[] = [`飞石轰击(${AREA_RANGED_RADIUS}环全员100%物伤·敌我不分)`];
+  const notes: string[] = [`${BOULDER_THROW_TITLE}（${AREA_RANGED_RADIUS}环全员100%物伤·敌我不分）`];
   if (areaCheck.penaltyTier === 'half') notes.push('远程衰减 1/2');
   if (areaCheck.penaltyTier === 'quarter') notes.push('远程衰减 1/4');
   if (areaCheck.penaltyTier === 'eighth') notes.push('远程衰减 1/8');

@@ -42,7 +42,7 @@ export interface StageOverlayHints {
   /** 当前鼠标方位锁定的近战落脚格与目标格 */
   meleeApproachHex: HexCoord | null;
   meleeTargetHex: HexCoord | null;
-  targetingMode: 'normal' | 'spell_unit' | 'spell_aoe' | 'spell_empty_hex' | 'spell_card_line';
+  targetingMode: 'normal' | 'spell_unit' | 'spell_aoe' | 'spell_path' | 'spell_empty_hex' | 'spell_card_line';
   spellRange: number;
   mirrorRange?: { origin: BattleUnit; range: number };
   /** 当前选定法术是否无视视线阻挡 */
@@ -104,6 +104,8 @@ export interface UnitVisualNode {
   animTime: number;
   animFps: number;
   animLoop: boolean;
+  /** 地面行进时由实际步程指定姿态。 */
+  travelFrame?: number;
   isFloating: boolean;
   isHero: boolean;
   /** 当前节点是否为幻象分身（驱动柔焦虚化、半透明脉冲与残影相位漂移） */
@@ -192,6 +194,7 @@ export interface StageAnimationContext {
   fxBridge: PixelFxStageBridge;
   callbacks: BattleStageCallbacks;
   getCurrentState: () => BattleState | null;
+  inscribeBoundary: (state: BattleState, path: HexCoord[]) => number;
   getUnitRangedShotSound: (node: UnitVisualNode) => ReturnType<typeof resolveRangedShotSound>;
   spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull?: boolean) => number;
   spawnProjectile: (

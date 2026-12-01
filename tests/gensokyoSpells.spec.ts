@@ -44,6 +44,98 @@ function nextRound(state: BattleState) {
   return events;
 }
 
+describe('冥府勾魂的阵亡兵力与月狂赤瞳的射程', () => {
+  function reapingBattle() {
+    const { state, remilia, eirin, archers, maiden } = battle();
+    eirin.side = archers.side;
+    remilia.pos = offsetToAxial(3, 12);
+    archers.pos = offsetToAxial(9, 12);
+    eirin.pos = offsetToAxial(12, 12);
+    const cast = (caster: typeof remilia, spellId: string) => {
+      state.turnQueue = [maiden.id];
+      maiden.hasActedThisRound = false;
+      return castSpellAsUnit(state, caster, { spellId, targetUnitId: archers.id }, { ensureKnown: true });
+    };
+    return { state, remilia, eirin, archers, cast };
+  }
+
+  it('反复勾魂只封住实际抹杀的兵数，神降仍能补回普通阵亡，苏生仍能治疗伤兵', () => {
+    const { state, remilia, eirin, archers, cast } = reapingBattle();
+    let reaped = 0;
+    for (let i = 0; i < 2; i++) {
+      const result = cast(remilia, 'death_hand_of_death');
+      expect(result.ok, result.error).toBe(true);
+      const killed = result.events.find(e => e.type === 'SPELL_CAST')!.damageMap![archers.id].kills;
+      expect(killed).toBeGreaterThan(0);
+      reaped += killed;
+    }
+    const limit = archers.maxCount - reaped;
+    expect(archers).toMatchObject({ count: limit, soulReapedCount: reaped });
+    const hp = computeUnitStats(archers, state, catalog).maxHp;
+    applyDamageToUnit(state, archers, 2 * hp + 1, catalog, []);
+    expect(archers.count).toBe(limit - 2);
+    const divine = cast(eirin, 'life_divine_intervention');
+    expect(divine.ok, divine.error).toBe(true);
+    expect(archers).toMatchObject({ count: limit, currentHp: Math.round(hp * 0.6) });
+    expect(cast(eirin, 'life_resurrection').ok).toBe(true);
+    expect(archers).toMatchObject({ count: limit, currentHp: hp });
+    expect(cast(eirin, 'life_resurrection').error).toContain('勾魂');
+    expect(getAvailableCorpseHp(state, archers, catalog)).toBe(reaped * hp);
+  });
+
+  it.each(['death_raise_skeletons', 'death_animate_dead'])('勾魂全灭阻止浴火重生和原地复生，%s 仍可将残骸转为新亡灵', spellId => {
+    const { state, remilia, eirin, archers, cast } = reapingBattle();
+    archers.count = archers.maxCount = 1;
+    archers.abilities.rebirth = true;
+    const result = cast(remilia, 'death_hand_of_death');
+    expect(result.ok, result.error).toBe(true);
+    expect(result.events.some(e => e.type === 'UNIT_REBORN')).toBe(false);
+    expect(archers).toMatchObject({ status: 'dead', count: 0, soulReapedCount: 1 });
+    for (const revival of ['death_animate_dead', 'death_death_call']) {
+      expect(cast(eirin, revival).error).toContain('勾魂');
+      expect(eirin.mana).toBe(200);
+    }
+    expect(getAvailableCorpseHp(state, archers, catalog)).toBe(computeUnitStats(archers, state, catalog).maxHp);
+    const raised = cast(remilia, spellId);
+    expect(raised.ok, raised.error).toBe(true);
+    expect(Object.values(state.units).find(u => u.summonKind === 'raised')).toMatchObject({
+      side: remilia.side, defId: 'corpse_husk', status: 'alive',
+    });
+    expect(archers.status).toBe('dead');
+    expect(getAvailableCorpseHp(state, archers, catalog)).toBe(0);
+  });
+
+  it('先以普通伤害击杀两名、再勾魂全灭时，原地复生只能救回前两名', () => {
+    const { state, remilia, eirin, archers, cast } = reapingBattle();
+    archers.count = archers.maxCount = 3;
+    const hp = computeUnitStats(archers, state, catalog).maxHp;
+    applyDamageToUnit(state, archers, 2 * hp, catalog, []);
+    expect(cast(remilia, 'death_hand_of_death').ok).toBe(true);
+    expect(archers).toMatchObject({ status: 'dead', soulReapedCount: 1 });
+    const result = cast(eirin, 'death_animate_dead');
+    expect(result.ok, result.error).toBe(true);
+    expect(archers).toMatchObject({ status: 'alive', count: 2, currentHp: hp });
+    expect(cast(eirin, 'death_death_call').error).toContain('勾魂');
+  });
+
+  it.each([12, 13])('平地相距 %i 格时按月狂赤瞳的新射程结算', distance => {
+    const { state, remilia, fur, maiden } = battle();
+    remilia.pos = offsetToAxial(2, 12);
+    fur.pos = offsetToAxial(2 + distance, 12);
+    state.turnQueue = [maiden.id];
+    const cast = castSpellAsUnit(state, remilia, { spellId: 'order_berserk', targetUnitId: fur.id }, { ensureKnown: true });
+    if (distance === 12) {
+      expect(cast.ok, cast.error).toBe(true);
+      expect(fur.statusEffects.berserkRounds).toBeGreaterThan(0);
+    } else {
+      expect(cast.ok).toBe(false);
+      expect(cast.error).toMatch(/距离|射程|范围/);
+      expect(fur.statusEffects.berserkRounds).toBeUndefined();
+      expect(remilia.mana).toBe(200);
+    }
+  });
+});
+
 describe('封魔斩魂与赤星叩关', () => {
   it('封魔斩魂覆盖友军，重施刷新到五轮，并可被驱散', () => {
     const { state, eirin, dog, maiden, fur } = battle();
@@ -612,9 +704,9 @@ describe('英雄伤害法术平衡', () => {
   it.each([[1, 1], [0.55, 1.25], [0.1, 1.5], [0.05, 1.5]])('吸魂以施法时的 %s 血线结算全场', (ratio, multiplier) => {
     const { state, remilia, archers, fur } = battle();
     const spell = catalog.spells.death_life_drain;
-    expect(spell).toMatchObject({ level: 4, manaCost: 8 });
+    expect(spell).toMatchObject({ level: 4, manaCost: 8, damageBase: 30 });
     const { casterStats, calcPower } = createSpellCastPowerContext(state, remilia, spell, catalog);
-    const expected = Math.round(calcPower(20, 0.45) * multiplier);
+    const expected = Math.round(calcPower(30, 0.45) * multiplier);
     remilia.currentHp = casterStats.maxHp * ratio;
     for (const enemy of [archers, fur]) {
       enemy.baseStats.magicResistance = 0;

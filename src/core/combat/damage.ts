@@ -4,6 +4,7 @@
  */
 
 import { clearPoison } from '../spells/poison';
+import { creatureSpellTitle } from '../spells/titles';
 import {
   DARK_VS_LIVING_DAMAGE_MULT,
   isDarkBonusTarget,
@@ -24,7 +25,9 @@ import { getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
 import { applyPhysicalStrike, rollStrikeDamage, grantGrazeReward } from './strikeEffects';
 import { convertDefeatedUnitToPuppets } from '../spells/puppets';
-import { getUnitShield } from './shields';
+import { resolveUnitSummonKind } from '../types';
+import { getUnitShield, getMountHp, getSpellShieldHp } from './shields';
+import { getRevivalCountLimit } from './stackHealth';
 import { untieBells } from '../spells/bellBond';
 
 /** 护命、重生判定完成后，结算密偶化与亡者谢幕。 */
@@ -216,9 +219,13 @@ export function getPoisonAttackPower(
   return dmg;
 }
 
+export function getRebirthCount(unit: BattleUnit): number {
+  return Math.min(Math.ceil(unit.maxCount * 0.5), getRevivalCountLimit(unit));
+}
+
 export function canRebirth(unit: BattleUnit): boolean {
   return unit.kind === 'creature' && Boolean(unit.abilities.rebirth) && !unit.statusEffects.rebirthUsed
-    && !unit.statusEffects.disintegrated && !unit.isIllusion;
+    && !unit.statusEffects.disintegrated && !unit.isIllusion && getRebirthCount(unit) > 0;
 }
 
 /** 密偶化比较的是实际承伤者的整队生命与护盾。护命或重生可保住该队。 */
@@ -264,11 +271,11 @@ export function calculateDamageRange(
   if (state.controlledPuppetId === attacker.id) {
     hookCtx.damageMultiplier *= 1.5;
     hookCtx.defensePenetration = 0.3;
-    hookCtx.notes.push('丝偶操演（伤害 +50%，穿甲 30%）');
+    hookCtx.notes.push(`${creatureSpellTitle('puppet_control')}（伤害 +50%，穿甲 30%）`);
   }
   if (attacker.statusEffects.puppetSwapGuard) {
     hookCtx.defensePenetration = Math.max(hookCtx.defensePenetration, PUPPET_SWAP_ARMOR_PIERCE_PERCENT / 100);
-    hookCtx.notes.push(`丝偶易位（无视 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御）`);
+    hookCtx.notes.push(`${creatureSpellTitle('puppet_swap')}（无视 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御）`);
   }
   if (attacker.abilities.puppeteer && defender.abilities.mechanical) hookCtx.damageMultiplier *= 1.25;
   if (isRanged && attacker.statusEffects.spiderWeb) hookCtx.damageMultiplier *= 0.65;
@@ -399,7 +406,7 @@ export function calculateDamageRange(
   }
 
   const chargeMult =
-    !isRanged && attacker.abilities.charge && chargeSteps > 0
+    !isRanged && attacker.abilities.charge && (!attacker.abilities.mountHpPerRider || getMountHp(attacker) > 0) && chargeSteps > 0
       ? 1 + Math.min(0.45, chargeSteps * 0.05)
       : 1;
   if (chargeMult > 1) {
@@ -511,7 +518,12 @@ export function calculateDamageRange(
   const balanceMult =
     state.balancePreset === 'equilibris_tuned' && attacker.kind === 'hero' ? 0.94 : 1;
 
+  const judgment = Boolean(attacker.abilities.finalJudgment && resolveUnitSummonKind(defender));
+  const ferryman = defender.statusEffects.boundaryMark?.casterIds.includes(attacker.id);
+  if (judgment) hookCtx.notes.push('阎魔裁决（对召唤物与幻象增伤150%）');
+  if (ferryman) hookCtx.notes.push(`${creatureSpellTitle('ferry_boundary')}（摆渡人增伤50%）`);
   const totalMult =
+    (judgment ? 2.5 : 1) * (ferryman ? 1.5 : 1) *
     atkDefRatio *
     highGroundMult *
     chargeMult *
@@ -553,7 +565,7 @@ export function calculateDamageRange(
   }
   const recipient = getDamageRecipient(state, defender);
   if (recipient.statusEffects.puppetSwapGuard) {
-    hookCtx.notes.push(`丝偶易位（所受伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%）`);
+    hookCtx.notes.push(`${creatureSpellTitle('puppet_swap')}（所受伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%）`);
     if (forPreview) {
       minDamage = getDamageAfterPuppetGuard(recipient, minDamage);
       maxDamage = getDamageAfterPuppetGuard(recipient, maxDamage);
@@ -570,7 +582,7 @@ export function simulateKills(
 ): number {
   if (target.status !== 'alive' || damage <= 0) return 0;
   const totalHp = (target.count - 1) * maxHpPerUnit + target.currentHp;
-  const remaining = Math.max(0, totalHp - damage);
+  const remaining = Math.max(0, totalHp - Math.max(0, damage - getUnitShield(target).hp));
   if (remaining === 0) return target.count;
   const newCount = Math.ceil(remaining / maxHpPerUnit);
   return Math.max(0, target.count - newCount);
@@ -638,8 +650,16 @@ function applyResolvedDamage(
   }
 
   let effectiveDamage = damage;
+  const mountHp = getMountHp(target);
+  if (mountHp > 0) {
+    const absorbed = Math.min(mountHp, effectiveDamage);
+    target.mountHp = mountHp - absorbed;
+    effectiveDamage -= absorbed;
+    if (target.mountHp === 0) state.actionLog.push(target.name + '的冥驹耗尽，全队落马。');
+    if (effectiveDamage <= 0) return 0;
+  }
   if (target.statusEffects.shieldCapacity === undefined && (target.statusEffects.bloodSacrificeShieldHp || target.statusEffects.tempShieldHp)) {
-    target.statusEffects.shieldCapacity = getUnitShield(target).hp;
+    target.statusEffects.shieldCapacity = getSpellShieldHp(target);
   }
   // 优先消耗限时 3 回合的「战争血祭」护盾，再消耗常规「二重结界」护盾
   if (target.statusEffects?.bloodSacrificeShieldHp && target.statusEffects.bloodSacrificeShieldHp > 0) {
@@ -670,6 +690,11 @@ function applyResolvedDamage(
   const stats = computeUnitStats(target, state, catalog);
   const maxHp = stats.maxHp;
   const oldCount = target.count;
+  const sealCasualties = (lost: number) => {
+    if (source?.abilities.finalJudgment && target.kind === 'creature' && lost > 0) {
+      target.soulReapedCount = (target.soulReapedCount ?? 0) + lost;
+    }
+  };
   const totalHp = (target.count - 1) * maxHp + target.currentHp;
   const remaining = Math.max(0, totalHp - effectiveDamage);
 
@@ -692,6 +717,7 @@ function applyResolvedDamage(
       }
       // 多人兵团：严格以受击前存活数量 oldCount 的 35% 重聚，严禁超出 oldCount
       const savedCount = Math.max(1, Math.min(oldCount, Math.round(oldCount * 0.35)));
+      sealCasualties(oldCount - savedCount);
       target.count = savedCount;
       target.currentHp = maxHp;
       state.actionLog.push(
@@ -701,9 +727,10 @@ function applyResolvedDamage(
     }
 
     // 炽焰不死鸟「浴火重生」：每战限 1 次，全灭时自灰烬涅槃复活一半初始兵力（向上取整，满血并清负面）
+    sealCasualties(oldCount);
     if (canRebirth(target)) {
       target.statusEffects.rebirthUsed = true;
-      const rebornCount = Math.max(1, Math.ceil(target.maxCount * 0.5));
+      const rebornCount = getRebirthCount(target);
       target.count = rebornCount;
       target.currentHp = maxHp;
       target.statusEffects.stunnedRounds = 0;
@@ -774,6 +801,7 @@ function applyResolvedDamage(
 
   const newCount = Math.ceil(remaining / maxHp);
   const topHp = remaining - (newCount - 1) * maxHp;
+  sealCasualties(oldCount - newCount);
   target.count = newCount;
   target.currentHp = topHp;
   return oldCount - newCount;

@@ -17,6 +17,7 @@ export const CREATURE_GRIMOIRE_RIG_SPEC: SpriteRigSpec = {
   portraitCrop: { x: 2, y: 4, w: 60, h: 62 },
   hdDraw: (p: HdPixelPainter, pose: RigPose) => {
     const isAtk = pose.state === 'attack';
+    const flying = pose.state === 'move';
     const isHit = pose.state === 'hit';
     const f = pose.frame;
     const phase = pose.phase * Math.PI * 2;
@@ -24,23 +25,18 @@ export const CREATURE_GRIMOIRE_RIG_SPEC: SpriteRigSpec = {
     const bx = isAtk && (f === 1 || f === 2) ? 26 : Math.round(32 + pose.leanX * 0.7);
     const hover = Math.round(Math.sin(phase) * 2.2 + pose.breathY * 1.4 - pose.stepLift);
     const sway = pose.flutter * 1.8;
-    const flap = isHit
-      ? 2
-      : isAtk && f === 0
-        ? 1
-        : isAtk && f === 1
-          ? -7
-          : isAtk && f === 2
-            ? -4
-            : Math.round(Math.sin(phase) * 2.8 - 1.5);
+    const flap = isAtk ? [-10, 7, 3, -2][f]
+      : flying ? [-7, 2, 8, -1][f] : isHit ? 2 : Math.round(Math.sin(phase) * 2.8 - 1.5);
+    const span = isAtk ? [17, 25, 23, 21][f] : flying ? [18, 22, 24, 20][f] : 22;
+    const trail = flying ? 6 + pose.flutter * 2 : 0;
 
     // [1] 底部真·镂空倾斜「紫金禁忌魔阵足环」+ 垂悬双绯红金穗丝绸书签带
     p.setPart(SPRITE_PART.BACK_ACC);
     drawHollowRing64(p, bx, 63, 16.5, 3.2, 0.74, '#6d22bd', '#b45cff', '#ffe885', true);
     const ribY = 51 + hover;
-    p.bezierRibbon([bx - 3, ribY], [bx - 6 + sway * 0.6, ribY + 5], [bx - 5 + sway, ribY + 10], 3.0, 1.4, '#8f1336');
-    p.bezierRibbon([bx - 3, ribY], [bx - 5 + sway * 0.6, ribY + 5], [bx - 5 + sway, ribY + 9], 1.4, 0.7, '#ff3b73');
-    p.px(Math.round(bx - 5 + sway), ribY + 10, '#ffe878', true);
+    p.bezierRibbon([bx - 3, ribY], [bx - 6 + sway * 0.6, ribY + 5], [bx - 5 + sway - trail, ribY + 10], 3.0, 1.4, '#8f1336');
+    p.bezierRibbon([bx - 3, ribY], [bx - 5 + sway * 0.6, ribY + 5], [bx - 5 + sway - trail, ribY + 9], 1.4, 0.7, '#ff3b73');
+    p.px(Math.round(bx - 5 + sway - trail), ribY + 10, '#ffe878', true);
 
     p.bezierRibbon([bx + 3, ribY], [bx + 7 - sway * 0.6, ribY + 6], [bx + 6 - sway, ribY + 12], 3.0, 1.4, '#a61942');
     p.bezierRibbon([bx + 3, ribY], [bx + 6 - sway * 0.6, ribY + 6], [bx + 6 - sway, ribY + 11], 1.4, 0.7, '#ff5989');
@@ -61,8 +57,8 @@ export const CREATURE_GRIMOIRE_RIG_SPEC: SpriteRigSpec = {
     p.setPart(SPRITE_PART.TORSO);
     const spineTop = 36 + hover;
     const spineBot = 53 + hover;
-    const wingOutL = Math.max(4, bx - 22);
-    const wingOutR = Math.min(58, bx + 22);
+    const wingOutL = Math.max(3, bx - span);
+    const wingOutR = Math.min(58, bx + span);
     const wingTopY = 30 + hover + flap;
     const wingBotY = 47 + hover + flap;
 

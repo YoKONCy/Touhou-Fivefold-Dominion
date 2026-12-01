@@ -3,6 +3,7 @@
  */
 
 import { soundEngine } from '@audio/index';
+import { BOULDER_THROW_TITLE } from '@core/spells/titles';
 import { hexKey, hexToPixel } from '@core/hex';
 import type { CombatEvent } from '@core/types';
 import { resolveUnitRangedProjectile } from '../rangedProjectileFx';
@@ -598,8 +599,8 @@ export async function animateCombatExchange(
     const follow = ev.attackerStrike?.followUpStrike;
     if (!follow) return;
     const followRanged = Boolean(ev.attackerStrike?.isRanged);
-    await sleep(90);
     setNodeAnim(atkNode, 'attack', 12, false);
+    await sleep(90);
     if (followRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode), atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.0 });
       const dur = ctx.spawnUnitRangedShot(atkNode, defNode, pullsTarget && !follow.blocked);
@@ -825,6 +826,7 @@ export async function animateAreaRangedAttack(
   const state = ctx.getCurrentState();
   const elev = state?.tiles[hexKey(ev.targetHex)]?.elevation ?? 1;
   const targetPt = hexToPixel(ev.targetHex, STAGE_PROJECTION, elev);
+  ctx.spawnFloatingText(atkNode.baseX, atkNode.baseY - 39, BOULDER_THROW_TITLE, '#ffe885');
   atkNode.facing = targetPt.x >= atkNode.baseX ? 'right' : 'left';
 
   setNodeAnim(atkNode, 'attack', 9.5, false);

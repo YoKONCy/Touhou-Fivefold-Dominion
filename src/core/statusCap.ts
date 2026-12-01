@@ -11,6 +11,7 @@
 
 import { clearPoison, getActivePoison } from './spells/poison';
 import { ARCANE_HEXES } from './spells/arcaneHex';
+import { creatureSpellTitle } from './spells/titles';
 import { untieBells } from './spells/bellBond';
 import type { BattleState, BattleUnit, StatModifier, UnitStatusEffects } from './types';
 
@@ -50,13 +51,14 @@ const STATUS_FLAG_DETECTORS: Array<{
   isActive: (se: UnitStatusEffects) => boolean;
   clear: (unit: BattleUnit, state?: BattleState) => void;
 }> = [
-  { key: 'spiderWeb', label: '缚足蛛丝', isActive: se => Boolean(se.spiderWeb), clear: u => { delete u.statusEffects.spiderWeb; } },
+  { key: 'boundaryMark', label: creatureSpellTitle('ferry_boundary'), isActive: se => Boolean(se.boundaryMark), clear: u => { delete u.statusEffects.boundaryMark; } },
+  { key: 'spiderWeb', label: creatureSpellTitle('spider_web'), isActive: se => Boolean(se.spiderWeb), clear: u => { delete u.statusEffects.spiderWeb; } },
   { key: 'hookSlow', label: '链钩减速', isActive: se => Boolean(se.hookSlow), clear: u => { delete u.statusEffects.hookSlow; } },
   { key: 'arcaneHex', label: se => ARCANE_HEXES[se.arcaneHex!].name, isActive: se => Boolean(se.arcaneHex), clear: u => {
     delete u.statusEffects.arcaneHex;
     delete u.statusEffects.arcaneHexExpiresRound;
   } },
-  { key: 'puppetSwapGuard', label: '丝偶易位', isActive: se => Boolean(se.puppetSwapGuard), clear: u => { delete u.statusEffects.puppetSwapGuard; } },
+  { key: 'puppetSwapGuard', label: creatureSpellTitle('puppet_swap'), isActive: se => Boolean(se.puppetSwapGuard), clear: u => { delete u.statusEffects.puppetSwapGuard; } },
   { key: 'bellBond', label: '缘结双铃', isActive: (se) => Boolean(se.bellBond), clear: untieBells },
   { key: 'fearShotSeal', label: '死灵恐惧', isActive: (se) => Boolean(se.fearShotSeal), clear: (u) => { delete u.statusEffects.fearShotSeal; } },
   { key: 'yesterdayAnchor', label: '昨日坐标', isActive: (se) => Boolean(se.yesterdayAnchor), clear: (u) => { delete u.statusEffects.yesterdayAnchor; } },

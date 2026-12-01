@@ -123,6 +123,8 @@ function spellTargetLabel(spell: SpellDef): string {
       return '任意单位';
     case 'hex_aoe':
       return '区域范围';
+    case 'hex_path':
+      return '连续画线';
     case 'hex_empty':
       return '空地召唤';
     case 'unit_to_hex':
@@ -160,7 +162,6 @@ export function buildSpellTooltipPayload(
   const effRange = opts.effectiveRange ?? spell.range;
   const hasHighlandRangeBoost = spell.range > 0 && effRange > spell.range;
   const subParts = [
-    align.name,
     `Lv.${spell.level}`,
     spellTargetLabel(spell),
   ];

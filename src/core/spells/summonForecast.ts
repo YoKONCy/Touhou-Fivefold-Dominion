@@ -7,6 +7,7 @@
 
 import { getPuppetRecycleHp, getPuppetRepairHp, getPuppetSummonHp } from './puppets';
 import { getUnitMinDistance } from '../combat/spatial';
+import { getRevivalCountLimit } from '../combat/stackHealth';
 import type { CombatContentCatalog } from '../combat/types';
 import { computeHeroSpellEffectivenessMultiplier, resolveActiveHeroClass } from '../h4Skills';
 import { computeUnitStats } from '../modifiers';
@@ -235,8 +236,8 @@ export function computeAnimateAllyPlan(
 ) {
   const unitMaxHp = Math.max(1, computeUnitStats(tUnit, state, catalog).maxHp);
   const curTotal = tUnit.status === 'dead' ? 0 : (tUnit.count - 1) * unitMaxHp + tUnit.currentHp;
-  const maxRecoverableTotal = Math.max(
-    curTotal,
+  const maxRecoverableTotal = Math.min(
+    getRevivalCountLimit(tUnit) * unitMaxHp,
     tUnit.maxCount * unitMaxHp - (tUnit.statusEffects?.consumedCorpseHp ?? 0),
   );
   const recoverableMissing = Math.max(0, maxRecoverableTotal - curTotal);
@@ -261,15 +262,14 @@ export function computeAnimateAllyPlan(
   };
 }
 
-/** 计算「操纵死尸 / 黄泉呼唤」敌军残骸转化为尸壳 / 怨灵的生命池与拆分结果 */
+/** 计算「操纵死尸 / 黄泉呼唤」敌军残骸转化为僵尸 / 怨灵的生命池与拆分结果 */
 export function computeEnemyCorpseConversionPlan(
   eff: string,
   availableCorpseHp: number,
   catalog: CombatContentCatalog,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
 ) {
-  // TODO: 僵尸兵种实装后，将「反魂起尸」的敌方残骸产物从尸壳换为僵尸。
-  const template = eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.corpse_husk;
+  const template = eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.zombie;
   if (!template) return null;
   const budgetHp = eff === 'death_call' ? calcPower(62, 3.2) : calcPower(52.8, 2.64);
   const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));

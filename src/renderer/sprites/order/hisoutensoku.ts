@@ -50,13 +50,13 @@ export const hisoutensokuRigSpec: SpriteRigSpec = {
 
     // [2] 雄迈 3/4 跨步超级系外八重装战胫（厚重钢铁蓝胫甲 + 尖锐金护膝 + 朱漆大重靴！）
     p.setPart(SPRITE_PART.LEGS);
-    const lLift = pose.stride > 0.3 ? -2 : 0;
-    const rLift = pose.stride < -0.3 ? -2 : 0;
+    const lLift = pose.state === 'move' && f === 1 ? -5 : 0;
+    const rLift = pose.state === 'move' && f === 3 ? -5 : 0;
     // 左后蹬重腿
     p.poly(
       [
-        [bx - 11 - legStride, 43 + lLift],
-        [bx - 3 - legStride, 43 + lLift],
+        [bx - 11, 43 + by],
+        [bx - 3, 43 + by],
         [bx - 6 - legStride, 62 + lLift],
         [bx - 17 - legStride, 62 + lLift],
       ],
@@ -64,8 +64,8 @@ export const hisoutensokuRigSpec: SpriteRigSpec = {
     );
     p.poly(
       [
-        [bx - 10 - legStride, 44 + lLift],
-        [bx - 4 - legStride, 44 + lLift],
+        [bx - 10, 44 + by],
+        [bx - 4, 44 + by],
         [bx - 7 - legStride, 60 + lLift],
         [bx - 14 - legStride, 60 + lLift],
       ],
@@ -96,8 +96,8 @@ export const hisoutensokuRigSpec: SpriteRigSpec = {
     // 右前跨重腿（受光高亮立体面！）
     p.poly(
       [
-        [bx + 3 + legStride, 43 + rLift],
-        [bx + 11 + legStride, 43 + rLift],
+        [bx + 3, 43 + by],
+        [bx + 11, 43 + by],
         [bx + 18 + legStride, 63 + rLift],
         [bx + 6 + legStride, 63 + rLift],
       ],
@@ -105,8 +105,8 @@ export const hisoutensokuRigSpec: SpriteRigSpec = {
     );
     p.poly(
       [
-        [bx + 4 + legStride, 44 + rLift],
-        [bx + 10 + legStride, 44 + rLift],
+        [bx + 4, 44 + by],
+        [bx + 10, 44 + by],
         [bx + 15 + legStride, 61 + rLift],
         [bx + 7 + legStride, 61 + rLift],
       ],
@@ -225,11 +225,11 @@ export const hisoutensokuRigSpec: SpriteRigSpec = {
     let fistX = bx + 20;
     let fistY = 33 + by + Math.round(pose.stride * 2.2);
     if (isAtk && f === 0) {
-      fistX = bx + 13;
-      fistY = 26 + by;
+      fistX = bx + 11;
+      fistY = 34 + by;
     } else if (isAtk && (f === 1 || f === 2)) {
-      fistX = Math.min(50, bx + 23);
-      fistY = 28 + by;
+      fistX = f === 1 ? 55 : bx + 19;
+      fistY = (f === 1 ? 26 : 31) + by;
     }
     p.line(bx + 18, 27 + by, fistX, fistY + 2, '#52628c', 6);
     p.line(bx + 18, 26 + by, fistX, fistY + 1, '#99addb', 2);

@@ -6,6 +6,7 @@
  */
 
 import { getActivePoison } from '@core/spells/poison';
+import { getRevivalCountLimit } from '@core/combat/stackHealth';
 import {
   canPlaceFootprintAt,
   checkSpellLineOfSight,
@@ -63,8 +64,10 @@ import {
   createSpellCastPowerContext,
   getFireBoltPower,
 } from '@core/spells/summonForecast';
-import { canDrawQuicksand, getQuicksandLimit } from '@core/spells/quicksand';
-import { findRearSplash, previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { getUnitShield } from '@core/combat/shields';
+import { blocksPureDebuff } from '@core/spells/helpers';
+import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
+import { findRearSplash, getRemountBudget, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { RED_STAR_POWER, traceRedStarPush } from '@core/spells/redStarRam';
 import { canReachDirectSpellTarget, canUseRiftMirror, getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import type { BattlefieldIntel, UnitThreatProfile } from './threatMap';
@@ -130,15 +133,16 @@ function scoreDamageOnEnemy(
   intel: BattlefieldIntel,
 ): number {
   if (netDmg <= 0) return 0;
-  const effectiveDmg = Math.min(netDmg, targetProfile.totalHp);
-  const killsAll = netDmg >= targetProfile.totalHp;
+  const protectedHp = targetProfile.totalHp + getUnitShield(targetProfile.unit).hp;
+  const effectiveDmg = Math.min(netDmg, protectedHp);
+  const killsAll = netDmg >= protectedHp;
   const kills =
     targetProfile.unit.kind === 'creature'
       ? Math.min(
           targetProfile.unit.count,
           killsAll
             ? targetProfile.unit.count
-            : Math.max(0, targetProfile.unit.count - Math.ceil((targetProfile.totalHp - netDmg) / targetProfile.stats.maxHp)),
+            : Math.max(0, targetProfile.unit.count - Math.ceil((protectedHp - netDmg) / targetProfile.stats.maxHp)),
         )
       : killsAll
         ? 1
@@ -428,7 +432,7 @@ export function evaluateBestSpellAction(
     }
 
     // ============ B. 区域范围术式 (targetType === 'hex_aoe') ============
-    if (spell.targetType === 'hex_aoe') {
+    if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_path') {
       const aoeRes = evaluateHexAoeSpell(state, unit, spell, eff, effRange, intel, catalog);
       if (aoeRes) {
         consider(
@@ -690,7 +694,7 @@ function evaluateSelfOrMassSpell(
   if (eff === 'mass_curse') {
     let val = 0;
     for (const e of enemies) {
-      if (e.abilities.magicImmune || e.statusEffects?.sanctuary || e.statusEffects?.curse) continue;
+      if (blocksPureDebuff(e, spell) || e.abilities.magicImmune || e.statusEffects?.sanctuary || e.statusEffects?.curse) continue;
       const ep = intel.getProfile(e.id);
       if (!ep || ep.isHardCCed) continue;
       const spread = Math.max(0, ep.stats.maxDamage - ep.stats.minDamage) * e.count;
@@ -840,7 +844,7 @@ function evaluateSelfOrMassSpell(
   if (eff === 'life_drain') {
     let val = 0;
     let totalDmg = 0;
-    const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 20, 0.45, sp, catalog) *
+    const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 30, 0.45, sp, catalog) *
       getLifeDrainMultiplier(unit.currentHp, intel.activeProfile.stats.maxHp);
     for (const e of enemies) {
       if (isImmuneToLivingEffects(e)) continue;
@@ -851,7 +855,7 @@ function evaluateSelfOrMassSpell(
       totalDmg += Math.min(ep.totalHp, Math.max(0, net - shield));
       val += scoreDamageOnEnemy(state, ep, net, intel);
     }
-    const selfMissing = Math.max(0, unit.maxCount * intel.activeProfile.stats.maxHp - intel.activeProfile.totalHp);
+    const selfMissing = Math.max(0, getRevivalCountLimit(unit) * intel.activeProfile.stats.maxHp - intel.activeProfile.totalHp);
     const selfHeal = Math.min(selfMissing, Math.round(totalDmg * 0.5));
     return (val + selfHeal * 1.15) * personality.debuffNecroBias;
   }
@@ -946,6 +950,7 @@ function evaluateSelfOrMassSpell(
     if (spell.massScope === 'all_enemies') {
       let val = 0;
       for (const e of enemies) {
+        if (blocksPureDebuff(e, spell)) continue;
         if (e.abilities.magicImmune || e.statusEffects?.sanctuary) continue;
         if (spell.livingOnly && isImmuneToLivingEffects(e)) continue;
         if (isMind && isImmuneToMindSpells(e)) continue;
@@ -1083,18 +1088,19 @@ function evaluateHexAoeSpell(
     return best;
   }
 
-  if (eff === 'quicksand') {
-    const existing = new Set(state.battleSpellFlags.quicksandHexKeys);
-    const groundEnemies = enemies.filter((e) => !e.abilities.flying && !e.abilities.teleport &&
-      !e.abilities.globalTeleport && !e.statusEffects.terrainWalk && !intel.getProfile(e.id)?.isHardCCed);
+  if (isGroundStroke(spell)) {
+    const { minLength, limit, canDraw } = groundStrokeRules(spell, state, unit, catalog);
+    const boundary = eff === 'ferry_boundary';
+    const existing = new Set(boundary ? state.battleSpellFlags.ferryBoundaries?.filter(line => line.casterId === unit.id).flatMap(line => line.keys) : state.battleSpellFlags.quicksandHexKeys);
+    const susceptibleEnemies = enemies.filter((e) => (boundary ? e.alignment !== 'death' && !e.abilities.debuffWard : !e.abilities.flying && !e.statusEffects.terrainWalk) && !e.abilities.teleport && !e.abilities.globalTeleport && !intel.getProfile(e.id)?.isHardCCed);
     const scores = new Map<string, { pos: HexCoord; score: number }>();
-    for (const e of groundEnemies) {
+    for (const e of susceptibleEnemies) {
       const footprint = getUnitOccupiedHexes(e);
       const nearby = new Set<string>();
       for (const hex of footprint) {
         for (const pos of getHexRange(hex, 2)) {
           const key = hexKey(pos);
-          if (nearby.has(key) || existing.has(key) || !canDrawQuicksand(state, unit, pos, effRange)) continue;
+          if (nearby.has(key) || existing.has(key) || !canDraw(state, unit, pos, effRange)) continue;
           nearby.add(key);
           const distance = minHexSetDistance(footprint, [pos]);
           if (!distance) continue;
@@ -1103,7 +1109,6 @@ function evaluateHexAoeSpell(
         }
       }
     }
-    const limit = getQuicksandLimit(state, unit, catalog);
     let bestPath: HexCoord[] = [];
     for (const start of scores.values()) {
       const path = [start.pos];
@@ -1118,7 +1123,7 @@ function evaluateHexAoeSpell(
         used.add(hexKey(next.pos));
         score += next.score;
       }
-      if (score > bestScore) { bestScore = score; bestPath = path; }
+      if (path.length >= minLength && score > bestScore) { bestScore = score; bestPath = path; }
     }
     const value = bestScore * 0.42 / Math.sqrt(Math.max(1, bestPath.length));
     return value >= 65 ? { center: bestPath[0], path: bestPath, score: value * personality.controlIllusionBias } : null;
@@ -1297,7 +1302,9 @@ function evaluateNecromancySpell(
     let score = 0;
     const isAllyRevive = (eff === 'animate_dead' || eff === 'death_call') && cand.side === unit.side;
 
-    if (eff === 'corpse_lantern') {
+    if (eff === 'raise_steeds') {
+      score = getRemountBudget(state, unit, cand, catalog) + Math.min(50, unit.count * 10);
+    } else if (eff === 'corpse_lantern') {
       const plan = previewCorpseLantern(state, unit, cand, catalog);
       for (const enemy of plan.targets) {
         const profile = intel.getProfile(enemy.id)!;
@@ -1478,16 +1485,16 @@ function evaluateAllyToAllySpell(
     // 仅当高阶核心主力折损惨重，且有极廉价炮灰兵种可献祭换大回血时触发
     const depletedCore = validAllies
       .filter((a) => {
-        if (a.kind !== 'creature' || a.count >= a.maxCount) return false;
+        if (a.kind !== 'creature' || a.count >= getRevivalCountLimit(a)) return false;
         if (isImmuneToLivingHeal(a) && !isUndeadUnit(a)) return false;
         const tier = catalog.creatures[a.defId]?.tier ?? 1;
-        return tier >= 3 && a.maxCount - a.count >= 1;
+        return tier >= 3;
       })
       .sort((a, b) => (intel.getProfile(b.id)?.tierWeight ?? 0) - (intel.getProfile(a.id)?.tierWeight ?? 0))[0];
     if (!depletedCore) return null;
 
     const dp = intel.getProfile(depletedCore.id)!;
-    const missingHp = Math.max(0, depletedCore.maxCount * dp.stats.maxHp - dp.totalHp);
+    const missingHp = Math.max(0, getRevivalCountLimit(depletedCore) * dp.stats.maxHp - dp.totalHp);
     if (missingHp < dp.stats.maxHp * 0.8) return null;
 
     const fodder = validAllies
@@ -1883,9 +1890,9 @@ function evaluateSingleUnitSpell(
 
   // 标准友方苏生 / 治疗 / 单体 Buff
   let score = 0;
-  if (spell.reviveBase && !isImmuneToLivingHeal(target) && target.count < target.maxCount) {
+  if (spell.reviveBase && !isImmuneToLivingHeal(target) && target.count < getRevivalCountLimit(target)) {
     const revPow = calcEstimatedPower(unit, spell, spell.reviveBase, 1.2, sp, catalog);
-    const missing = Math.max(0, target.maxCount * tp.stats.maxHp - tp.totalHp);
+    const missing = Math.max(0, getRevivalCountLimit(target) * tp.stats.maxHp - tp.totalHp);
     const restored = Math.min(missing, revPow);
     score += (restored * tp.valuePerHp * 1.15 + 35) * personality.healCleanseBias;
   } else if (spell.healBase && !isImmuneToLivingHeal(target)) {

@@ -130,6 +130,10 @@ export function buildBattleOverlayHints(params: {
     if (spell) {
       const effRange = getEffectiveSpellRange(st, act, spell);
       const spellTraj = hoverSpellContext?.trajectory ?? null;
+      if (spell.targetType === 'hex_path') {
+        return { ...baseEmpty, targetingMode: 'spell_path', spellRange: effRange, spellIgnoreLos: true,
+          quicksandPath: params.quicksandPath ?? [] };
+      }
       if (spell.targetType === 'hex_aoe') {
         const radius = spell.aoeRadius ?? 1;
         const coreRadius = spell.specialEffect === 'starfall' ? radius : undefined;

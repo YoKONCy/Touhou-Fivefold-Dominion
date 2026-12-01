@@ -182,7 +182,7 @@ export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, even
     delete unit.statusEffects.yesterdayAnchor;
     if (unit.status === 'alive' && !hexEquals(unit.pos, anchor.pos)) {
       if (canPlaceFootprintAt(state, anchor.pos, unit.footprint, unit.id, unit.abilities.flying)) {
-        moveThroughEmbers(state, unit, [unit.pos, anchor.pos], catalog, events, { forced: true });
+        moveThroughEmbers(state, unit, [unit.pos, anchor.pos], catalog, events, { forced: true, teleport: true });
         state.actionLog.push(`${unit.name}沿「昨日坐标」回到原位。`);
       } else {
         state.actionLog.push(`「昨日坐标」落点受阻，${unit.name}留在现处。`);
@@ -190,6 +190,7 @@ export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, even
     }
   }
   delete unit.statusEffects.fearShotSeal;
+  if (unit.statusEffects.boundaryMark?.expiresOnTurnEnd) delete unit.statusEffects.boundaryMark;
   delete unit.statusEffects.hookSlow;
   delete unit.statusEffects.spiderWeb;
   if (isExtraAction) {

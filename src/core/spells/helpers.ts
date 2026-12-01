@@ -5,6 +5,8 @@
 import { clearPoison, getActivePoison } from './poison';
 import type { Alignment } from '../alignment';
 import { getOccupiedHexKeys } from '../combat/spatial';
+import { getMountHp } from '../combat/shields';
+import { getRevivalCountLimit } from '../combat/stackHealth';
 import { untieBells } from './bellBond';
 import { canControlPuppet, canPlaceFootprintAt, canSwapPuppetPositions, recallLanding } from '../combat/displacement';
 import type { CombatContentCatalog } from '../combatEngine';
@@ -80,7 +82,8 @@ export function getDivineInterventionHealing(state: BattleState, target: BattleU
   const tier = catalog.creatures[target.defId]?.tier;
   const limit = tier ? [10, 4, 2, 1][tier - 1] : 0;
   const available = Math.floor(getAvailableCorpseHp(state, target, catalog) / maxHp);
-  const count = Math.min(limit, previousCount - target.count, available);
+  const recoverableCount = Math.min(previousCount, getRevivalCountLimit(target)) - target.count;
+  const count = Math.min(limit, recoverableCount, available);
   if (count <= 0) return missing;
   const frontHp = Math.max(1, Math.round(maxHp * 0.6));
   return count * maxHp + frontHp - target.currentHp;
@@ -225,6 +228,12 @@ export function getAvailableCorpseHp(
   return Math.max(0, totalDeadHp - consumed);
 }
 
+export function getSoulReapingRevivalRejection(target: BattleUnit, state: BattleState, catalog: CombatContentCatalog) {
+  if (!target.soulReapedCount || target.count < getRevivalCountLimit(target)) return null;
+  if (target.status === 'alive' && target.currentHp < computeUnitStats(target, state, catalog).maxHp) return null;
+  return { ok: false as const, reason: '被勾魂或阎魔判死的兵力无法复活，残骸仍可招魂', shortLabel: '无可复生兵力' };
+}
+
 /**
  * 统一校验死亡招魂系法术（corpse_unit）对目标残骸的合法性（引擎结算、UI 高亮、悬停诊断共用唯一真相源）
  */
@@ -258,8 +267,16 @@ export function validateCorpseSpellTarget(
   }
 
   const eff = spell.specialEffect ?? 'standard';
+  if (eff === 'raise_steeds' && (!caster.abilities.mountHpPerRider || getMountHp(caster) > 0)) {
+    return { ok: false, reason: '仅落马的无头骑士可以唤回冥驹', shortLabel: '须全队落马' };
+  }
   const isAllyInPlaceRevive =
     (eff === 'animate_dead' || eff === 'death_call') && target.side === caster.side;
+
+  if (isAllyInPlaceRevive) {
+    const rejection = getSoulReapingRevivalRejection(target, state, catalog);
+    if (rejection) return rejection;
+  }
 
   if (isAllyInPlaceRevive && target.status === 'dead') {
     const occupied = getOccupiedHexKeys(state);
@@ -543,7 +560,17 @@ export type SpellTargetValidationResult =
   | { ok: true }
   | { ok: false; reason: string; shortLabel: string };
 
-/** 单体法术目标合法性统一校验器（引擎结算 + UI 准星 + 战术 AI 单一事实来源） */
+/** 尸身只抵御纯减益，直接伤害、持续伤害和驱散均按各自规则结算。 */
+export function blocksPureDebuff(target: BattleUnit, spell: SpellDef): boolean {
+  if (!target.abilities.debuffWard || spell.damageBase) return false;
+  const eff = spell.specialEffect ?? 'standard';
+  return Boolean(spell.debuffModifiers?.length || [
+    'curse', 'mass_curse', 'unholy_song', 'spider_web', 'forgetfulness', 'power_drain', 'magic_leech',
+    'song_of_peace', 'blind', 'hypnotize', 'berserk', 'confusion', 'cloud_of_confusion', 'cowardice',
+  ].includes(eff));
+}
+
+/** 单体法术目标合法性统一校验器。 */
 export function validateSpellUnitTarget(
   spell: SpellDef,
   caster: BattleUnit,
@@ -551,6 +578,7 @@ export function validateSpellUnitTarget(
   state: BattleState,
   catalog: CombatContentCatalog,
   allowDead = false,
+  damageBearingSkill = false,
 ): SpellTargetValidationResult {
   const eff = spell.specialEffect ?? 'standard';
   if ((!allowDead && target.status !== 'alive') || (allowDead && target.status === 'knocked_out')) {
@@ -580,6 +608,7 @@ export function validateSpellUnitTarget(
   if (eff === 'farewell' && target.kind !== 'creature') {
     return { ok: false, reason: '亡者谢幕只可施于友军兵队', shortLabel: '仅限兵队' };
   }
+  if (!damageBearingSkill && blocksPureDebuff(target, spell)) return { ok: false, reason: '僵尸免疫非伤害技能施加的减益', shortLabel: '尸身免疫' };
   if (spell.targetType === 'enemy_unit' && target.side === caster.side) {
     return { ok: false, reason: '该术式仅可作用于敌军', shortLabel: '仅限敌军' };
   }
@@ -594,6 +623,10 @@ export function validateSpellUnitTarget(
   }
   if ((spell.healBase || spell.reviveBase || eff === 'guardian_angel') && !allowDead && isImmuneToLivingHeal(target)) {
     return { ok: false, reason: '机械/不死/元素/幻象单位无法接受活体治愈、苏生或护命', shortLabel: '非活体不可治愈' };
+  }
+  if (spell.reviveBase && spell.targetType === 'ally_unit') {
+    const rejection = getSoulReapingRevivalRejection(target, state, catalog);
+    if (rejection) return rejection;
   }
   if (isMindSpellDef(spell) && isImmuneToMindSpells(target)) {
     return { ok: false, reason: '机械/不死/幻象单位免疫心智魔法', shortLabel: '免疫心智魔法' };
@@ -691,7 +724,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
   if (se.fearShotSeal) { delete se.fearShotSeal; removed++; }
   delete se.arcaneHexExpiresRound;
-  for (const key of ['spiderWeb', 'hookSlow', 'arcaneHex'] as const) {
+  for (const key of ['spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark'] as const) {
     if (se[key]) { delete se[key]; removed++; }
   }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
@@ -871,7 +904,7 @@ export function mergeHpPoolIntoExistingStack(
   const proj = computeMergedStackProjection(target.count, target.currentHp, unitMaxHp, addedHpPool);
 
   target.count = proj.nextCount;
-  target.maxCount = Math.max(target.maxCount, proj.nextCount);
+  target.maxCount = Math.max(target.maxCount, proj.nextCount + (target.soulReapedCount ?? 0));
   target.currentHp = proj.nextCurrentHp;
 
   return proj;
@@ -911,6 +944,7 @@ export function spawnSummonedStack(
     status: 'alive',
     count: initialCount,
     maxCount: initialCount,
+    ...(def.abilities?.mountHpPerRider ? { mountHp: initialCount * def.abilities.mountHpPerRider } : {}),
     roundStartCounts: { previous: initialCount, current: initialCount },
     currentHp: clampedInitialHp,
     baseStats: {
@@ -1104,7 +1138,7 @@ export function computeReviveAndHealProjection(
   }
   const oldCount = wasDead ? 0 : target.count;
   const oldTotal = wasDead ? 0 : (target.count - 1) * maxHp + target.currentHp;
-  const maxTotal = target.maxCount * maxHp;
+  const maxTotal = getRevivalCountLimit(target) * maxHp;
   const nextTotal = Math.min(maxTotal, oldTotal + Math.max(1, Math.round(power)));
   if (nextTotal <= oldTotal) {
     return {
@@ -1126,7 +1160,7 @@ export function computeReviveAndHealProjection(
   };
 }
 
-/** 复活并治疗指定单位堆叠（支持起死回生已阵亡堆叠，上限为初始 maxCount） */
+/** 复活并治疗指定部队，补员时扣除本场已被勾魂抹杀的兵数。 */
 export function reviveAndHealUnit(
   state: BattleState,
   target: BattleUnit,

@@ -47,6 +47,7 @@ export function advanceTurn(
       nextUnit.isDefending = false;
 
       const se = nextUnit.statusEffects;
+      if (se.boundaryMark) se.boundaryMark.expiresOnTurnEnd = true;
       if (
         se.terrifiedRounds > 0 ||
         se.stunnedRounds > 0 ||
@@ -229,6 +230,7 @@ export function advanceTurn(
 
     // 本巡全员已行动完毕 → 进入新回合
     state.round += 1;
+    if (state.battleSpellFlags.ferryBoundaries) state.battleSpellFlags.ferryBoundaries = state.battleSpellFlags.ferryBoundaries.filter(line => line.expiresRound > state.round);
     if (state.battleSpellFlags.embers) {
       state.battleSpellFlags.embers = state.battleSpellFlags.embers.filter(e => e.expiresRound > state.round);
     }

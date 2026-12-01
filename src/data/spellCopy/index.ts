@@ -33,7 +33,7 @@ export function getSpellCopy(spell: SpellDef): SpellCopyEntry {
   const entry = SPELL_COPY_CATALOG[spell.id];
   if (entry) return entry;
   return {
-    summary: spell.summary ?? spell.name,
+    summary: spell.summary ?? '',
     effect: spell.effect ?? spell.description,
     flavor: spell.flavor,
   };

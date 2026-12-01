@@ -169,8 +169,9 @@ export const CREATURE_HOURAI_DOLL_RIG_SPEC: SpriteRigSpec = {
     // [6] 右前臂泡泡袖 + 「银白鎏金篮柄骑士刺剑」（严格限幅零裁边！）
     p.setPart(SPRITE_PART.FRONT_ARM);
     drawPuffSleeve64(p, bx + 6.5, 35 + by, '#cfdcf5', '#ffffff', '#386be0', 'right');
-    const rHandX = isAtk && (f === 1 || f === 2) ? bx + 15 : isAtk && f === 0 ? bx + 9 : bx + 11;
-    const rHandY = isAtk && f === 0 ? 38 + by : isAtk && (f === 1 || f === 2) ? 37 + by : 39 + by - Math.round(pose.armAction * 2);
+    const march = pose.state === 'move' ? pose.stride : 0;
+    const rHandX = bx + (isAtk ? [6, 19, 14, 11][f] : 11 - march * 3);
+    const rHandY = by + (isAtk ? [40, 34, 37, 39][f] : 39 - Math.round(pose.armAction * 2));
     drawSoftChibiArm64(p, bx + 8, 36 + by, rHandX, rHandY, '#fff0e6', '#e8b6ab');
 
     p.setPart(SPRITE_PART.WEAPON);
@@ -206,7 +207,7 @@ export const CREATURE_HOURAI_DOLL_RIG_SPEC: SpriteRigSpec = {
     // [7] 左手精雕「白银镶金蓝星红宝鸢盾」（受击瞬间高举身前绽放绝对格挡青白结界！）
     p.setPart(SPRITE_PART.BACK_ARM);
     drawPuffSleeve64(p, bx - 6.5, 35 + by, '#cfdcf5', '#ffffff', '#386be0', 'left');
-    const shX = isHit ? bx + 5 : isAtk && f === 0 ? bx - 7 : bx - 11;
+    const shX = bx + (isHit ? 5 : isAtk ? [-4, -13, -9, -10][f] : -11 + march * 2);
     const shY = isHit ? 38 + by : 44 + by - Math.round(pose.armAction * 1.5);
     drawSoftChibiArm64(p, bx - 8, 36 + by, shX + 2, shY, '#fff0e6', '#e8b6ab');
 

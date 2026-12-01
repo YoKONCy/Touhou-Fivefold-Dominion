@@ -589,7 +589,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     const secondTry = castAsRemilia('death_raise_skeletons', enemyImp.id);
     expect(secondTry.ok).toBe(false);
 
-    // 5. 「招魂·怨灵」唤出正式「怨灵 (wraith_spirit)」，「反魂起尸」转化敌残骸为正式「尸壳 (corpse_husk)」，
+    // 5. 「招魂·怨灵」唤出正式「怨灵 (wraith_spirit)」，「反魂起尸」转化敌残骸为正式「僵尸 (zombie)」，
     //    「黄泉呼唤」转化敌残骸为正式「怨灵 (wraith_spirit)」
     enemyKedama.count = 15; // 阵亡 5 只毛玉 = 90 HP
     const ghostRes = castAsRemilia('death_raise_ghost', enemyKedama.id);
@@ -601,17 +601,18 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(raisedGhost.count).toBe(expectedGhost.count);
     expect(raisedGhost.currentHp).toBe(expectedGhost.currentHp);
 
-    enemyBlade.count = 9; // 阵亡 1 只剑士，按其真实单兵生命池精确转化为正式「尸壳」含残兵
-    const bladeHp = TOUHOU_CATALOG.creatures.exorcist_blade.baseStats.maxHp;
-    const expectedHusk = allocateHpPoolToStack(bladeHp, TOUHOU_CATALOG.creatures.corpse_husk.baseStats.maxHp);
+    enemyBlade.count = 9;
+    enemyBlade.statusEffects.consumedCorpseHp = 1; // 残骸已消耗 1 点生命，转化后应留下残血首兵。
+    const remainingCorpseHp = getAvailableCorpseHp(state, enemyBlade, TOUHOU_CATALOG);
+    const expectedZombie = allocateHpPoolToStack(remainingCorpseHp, TOUHOU_CATALOG.creatures.zombie.baseStats.maxHp);
     const animEnemyRes = castAsRemilia('death_animate_dead', enemyBlade.id);
     expect(animEnemyRes.ok, animEnemyRes.error).toBe(true);
-    const raisedHusk = Object.values(state.units).find((u) => u.defId === 'corpse_husk' && u.isSummoned)!;
-    expect(raisedHusk).toBeDefined();
-    expect(raisedHusk.voxelBlueprintId).toBe('creature_corpse_husk');
-    expect(raisedHusk.count).toBe(expectedHusk.count);
-    expect(raisedHusk.currentHp).toBe(expectedHusk.currentHp);
-    expect(raisedHusk.currentHp).toBeLessThan(TOUHOU_CATALOG.creatures.corpse_husk.baseStats.maxHp);
+    const raisedZombie = Object.values(state.units).find((u) => u.defId === 'zombie' && u.isSummoned)!;
+    expect(raisedZombie).toBeDefined();
+    expect(raisedZombie.voxelBlueprintId).toBe('creature_zombie');
+    expect(raisedZombie.count).toBe(expectedZombie.count);
+    expect(raisedZombie.currentHp).toBe(expectedZombie.currentHp);
+    expect(raisedZombie.currentHp).toBeLessThan(TOUHOU_CATALOG.creatures.zombie.baseStats.maxHp);
 
     // 6. 友军尸体原地复活（「反魂起尸」复活阵亡的 225 HP 骸骨巨龙）：预算低于 225 HP 时精确复生为残血巨龙！
     allyDragon.count = 0;
@@ -1491,7 +1492,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     )!;
     expect(vampStack.count).toBe(vampForecast.count);
 
-    // 3. 操纵死尸：友军原地复生 + 敌骸转化为尸壳，悬停预测与实战结果一致
+    // 3. 操纵死尸：友军原地复生 + 敌骸转化为僵尸，悬停预测与实战结果一致
     const animSpell = TOUHOU_CATALOG.spells.death_animate_dead;
     allyImp.count = 5;
     const allyHover = computeHoverSpellContext({
@@ -1540,10 +1541,10 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
       targetUnitId: enemyArcher.id,
     });
     expect(animEnemyRes.ok, animEnemyRes.error).toBe(true);
-    const huskStack = Object.values(state.units).find(
-      (u) => u.side === 'left' && u.defId === 'corpse_husk' && u.summonKind === 'raised',
+    const zombieStack = Object.values(state.units).find(
+      (u) => u.side === 'left' && u.defId === 'zombie' && u.summonKind === 'raised',
     )!;
-    expect(huskStack.count).toBe(enemyAnimForecast.count);
+    expect(zombieStack.count).toBe(enemyAnimForecast.count);
 
     // 4. 幻象复制：法术书悬浮提示与棋盘悬停均展示精准复制数量，且提示无圆括号、标注不保留施法能力
     const phantomSpell = TOUHOU_CATALOG.spells.order_phantom_image;

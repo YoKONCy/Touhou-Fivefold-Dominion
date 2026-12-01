@@ -4,6 +4,28 @@ import type { SpellIconDrawFn } from './spellIconCore';
 import { drawSummonPortrait } from './spellSummonPortraits';
 
 export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  ferry_boundary: (p) => {
+    p.glow(12, 14, 9, '#619b9d', 0.65);
+    p.line(3, 17, 19, 9, '#4e797e', 3);
+    p.line(3, 16, 19, 8, '#b5e6d8');
+    p.line(6, 15, 6, 7, '#c4ab87', 2);
+    p.line(17, 10, 17, 4, '#c4ab87', 2);
+    p.line(4, 8, 8, 6, '#edcf97');
+    p.line(15, 5, 19, 3, '#edcf97');
+    p.circle(11, 16, 2, '#96c6d0');
+    p.px(12, 14, '#e7ede4');
+  },
+  raise_steeds: (p) => {
+    p.glow(13, 12, 9, '#8781ae', 0.6);
+    p.stamp(4, 3, [
+      '......u...U....','.....uUu.uU....','....uUvUUUu....','...uUvvvUUVu...',
+      '..uUvvvUUUuy...','.uUvvvUUuUuuy..','uUvvvUUu..uuUu.',
+      '.UvvvUu....uUu.','..vvUUu.....u..','..uUUu.........',
+      '.uUUu..........','.uuu...........','ggGGGGgg.......',
+    ]);
+    p.line(8, 19, 17, 19, '#ab9cb0');
+    p.line(10, 21, 15, 21, '#786785');
+  },
   // 吊灯下的魂火映亮灯格，蝶翼从右侧振起。
   death_corpse_lantern: (p) => {
     p.glow(8, 12, 9, '#c176a6', 0.53);

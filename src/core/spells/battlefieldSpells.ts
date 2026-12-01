@@ -1,8 +1,10 @@
+import { getMountCapacity } from '../combat/shields';
 import { getUnitMinDistance, getUnitOccupiedHexes } from '../combat/spatial';
 import { HEX_DIRECTIONS, hexKey, hexLine, getHexRange, minHexSetDistance, type HexCoord } from '../hex';
 import { resolveActiveHeroClass } from '../h4Skills';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import { createSpellCastPowerContext } from './summonForecast';
+import { formatSpellCardTitle } from './titles';
 import { MANA_OVERLOAD_MULTIPLIER, usesManaOverload, canPlaceFootprintAt, computeAndApplySpellDamage, getAvailableCorpseHp, isTargetResistingHostileSpell, validateCorpseSpellTarget } from './helpers';
 
 import type { BattleState, BattleUnit, SpellDef } from '../types';
@@ -71,6 +73,27 @@ export function applyRearSplash(ctx: SpellCastContext, splash: ReturnType<typeof
   ctx.affectedUnitIds.push(target.id);
   ctx.damageMap[target.id] = hit;
   ctx.state.actionLog.push(`「${ctx.spell.name}」溅射至后方的${target.name}，造成 ${hit.damage} 点伤害。`);
+}
+
+export function getRemountBudget(state: BattleState, caster: BattleUnit, corpse: BattleUnit, catalog: CombatContentCatalog): number {
+  return Math.min(getMountCapacity(caster), getAvailableCorpseHp(state, corpse, catalog));
+}
+
+export function executeRaiseSteeds(ctx: SpellCastContext): SpellBranchOutcome {
+  const { state, unit, spell, command, catalog, effectiveRange } = ctx;
+  const corpse = command.targetUnitId && state.units[command.targetUnitId];
+  if (!corpse) return { ok: false, error: '请选择附近的残骸', events: [] };
+  const check = validateCorpseSpellTarget(spell, unit, corpse, state, catalog);
+  if (!check.ok) return { ok: false, error: check.reason, events: [] };
+  if (getUnitMinDistance(unit, corpse) > effectiveRange) return { ok: false, error: '残骸超出召马距离', events: [] };
+  const hp = getRemountBudget(state, unit, corpse, catalog);
+  corpse.statusEffects.consumedCorpseHp = (corpse.statusEffects.consumedCorpseHp ?? 0) + hp;
+  unit.mountHp = hp;
+  ctx.targetHex = corpse.pos;
+  ctx.affectedUnitIds.push(unit.id);
+  ctx.noteText = '重新上马';
+  state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，从${corpse.name}的残骸中唤回冥驹，获得 ${hp} 点马血。`);
+  return null;
 }
 
 export function executeCorpseLantern(ctx: SpellCastContext): SpellBranchOutcome {

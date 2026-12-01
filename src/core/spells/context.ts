@@ -39,6 +39,7 @@ export interface SpellExecutionDeps {
     target: BattleUnit,
     bonusKills: number,
     events: CombatEvent[],
+    cause?: 'petrify' | 'hand_of_death',
   ) => number;
   grantGrazeReward: (
     state: BattleState,

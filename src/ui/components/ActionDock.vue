@@ -65,7 +65,7 @@ const recentLogs = computed(() => {
                 ? store.declaringSpellCard
                   ? '点击六边形选定发射方向'
                   : store.selectedSpellId
-                    ? '点击战场目标施放术式'
+                    ? (store.selectedSpell?.targetType === 'hex_path' ? '按住拖过相邻格，松开布界' : '点击战场目标施放术式')
                     : '青框移动 · 红框交锋'
                 : 'AI 战术推演中...'
             }}
@@ -141,7 +141,7 @@ const recentLogs = computed(() => {
                 : 'border-white/10 bg-[#0d111e] text-[#636e8a]',
           ]"
           :disabled="!store.isHumanTurn || store.isAnimating || (store.activeUnit.mana ?? 0) < spell.manaCost"
-          :title="`${getSpellCopy(spell).summary}\n${getSpellCopy(spell).effect}`"
+          :title="[getSpellCopy(spell).summary, getSpellCopy(spell).effect].filter(Boolean).join('\n')"
           @click="store.selectSpell(spell.id)"
         >
           <span class="font-semibold">{{ spell.name }}</span>

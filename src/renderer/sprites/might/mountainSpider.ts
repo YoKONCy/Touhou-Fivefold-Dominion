@@ -21,7 +21,10 @@ export const mountainSpider: SpriteRigSpec = {
   ...HD_MIGHT_BASE, backdropTop: '#27202d', backdropBottom: '#4b3a30', backdropGlow: '#f0b655',
   avatarCrop: { x: 15, y: 4, size: 38 }, portraitCrop: { x: 1, y: 2, w: 62, h: 65 },
   hdDraw(p, pose) {
-    const x = 32 + Math.round(pose.leanX * 0.6), y = Math.round(pose.breathY - pose.stepLift * 0.45), hy = 25 + y;
+    const attack = pose.state === 'attack';
+    const x = 32 + Math.round(pose.leanX * (attack ? 1.1 : 0.6));
+    const y = attack ? [3, -2, 0, 1][pose.frame] : Math.round(pose.breathY - pose.stepLift * 0.45);
+    const hy = 25 + y;
     const axle: Point = [x - 2, 49 + y], sway = pose.flutter * 1.4;
     // 八足分成远近两排；每排的第一、三足与第二、四足交替提起。
     const legs: Array<[Point, Point]> = [
@@ -30,9 +33,17 @@ export const mountainSpider: SpriteRigSpec = {
     ];
     const drawPair = (start: number, end: number) => {
       for (let i = start; i < end; i++) {
-        const [knee, foot] = legs[i], gait = pose.stride * (i % 2 === 0 ? 1 : -1);
-        spiderLeg(p, axle, [knee[0] + gait, knee[1] + y - Math.max(0, gait)],
-          [foot[0] + gait * 1.5, foot[1] - Math.max(0, gait * 4)], i >= 4);
+        const [knee, foot] = legs[i];
+        const group = (i % 2 === 0) !== (i >= 4);
+        const walk = pose.state === 'move';
+        const step = walk ? pose.stride * (group ? 3 : -3) : 0;
+        const lift = walk && pose.frame === (group ? 3 : 1) ? 5 : 0;
+        // 出手时后足撑地，朝敌的一对长足先屈起，再伸到身前落下。
+        const leading = attack && (i === 3 || i === 7);
+        const reach = leading ? [-7, 2, 1, -2][pose.frame] : 0;
+        const rake = leading ? [7, 11, 3, 0][pose.frame] : 0;
+        spiderLeg(p, axle, [knee[0] + step * .5 + reach, knee[1] + y - lift - rake * .5],
+          [foot[0] + step + reach, foot[1] - lift - rake], i >= 4);
       }
     };
     drawPair(0, 4);

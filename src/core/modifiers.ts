@@ -3,6 +3,8 @@
  */
 
 import { computeArmyAlignmentMorale } from './alignment';
+import { creatureSpellTitle } from './spells/titles';
+import { getMountHp, MOUNTED_SPEED_BONUS } from './combat/shields';
 import { getEquippedSets, resolveHeroEquipment } from './equipment';
 import { isImmuneToMorale, isUndeadUnit } from './creatureTypes';
 import { getFootprintHexes, minHexSetDistance } from './hex';
@@ -23,6 +25,7 @@ import {
 } from './h4Skills';
 import { HERO_TRAIT_REGISTRY } from './traits';
 import type {
+  ActiveFieldAura,
   AdvancedClassDef,
   ArtifactDef,
   ArtifactSetDef,
@@ -36,6 +39,12 @@ import type {
   StatKey,
   StatModifier,
 } from './types';
+
+export function getFieldAuraModifiers(unit: BattleUnit, aura: ActiveFieldAura) {
+  if (unit.abilities.magicImmune) return [];
+  if (unit.side === aura.casterSide) return aura.allyModifiers;
+  return unit.abilities.debuffWard && !aura.damageBearing ? [] : aura.enemyModifiers;
+}
 
 /**
  * 核心数据注册表接口（供引擎解耦注入，方便测试与后期扩展）
@@ -125,6 +134,10 @@ export function collectUnitModifiers(
   registry: GameDataRegistry,
 ): StatModifier[] {
   const list: StatModifier[] = [];
+
+  if (getMountHp(unit) > 0) {
+    list.push({ id: 'steeds:speed', sourceName: '冥驹骑乘', stat: 'speed', value: MOUNTED_SPEED_BONUS, mode: 'flat', remainingRounds: null });
+  }
 
   // 1. 阵营五角星混编士气修正（机械与不死完全免疫正负士气）
   const aliveAllies = Object.values(state.units).filter((u) => u.side === unit.side && u.status === 'alive');
@@ -540,7 +553,7 @@ export function collectUnitModifiers(
   // 6. 战场符卡结界领域加成（全魔法免疫单位同时无视友方增益与敌方减益魔法结界！）
   if (state.activeFieldAura && !unit.abilities.magicImmune) {
     const aura = state.activeFieldAura;
-    const mods = unit.side === aura.casterSide ? aura.allyModifiers : aura.enemyModifiers;
+    const mods = getFieldAuraModifiers(unit, aura);
     mods.forEach((m, idx) => {
       list.push({ ...m, id: `aura:${aura.id}:${idx}`, remainingRounds: aura.remainingRounds });
     });
@@ -688,7 +701,7 @@ export function getUnitEffectiveMagicResistance(
 
   if (state.activeFieldAura && !unit.abilities.magicImmune) {
     const aura = state.activeFieldAura;
-    const mods = unit.side === aura.casterSide ? aura.allyModifiers : aura.enemyModifiers;
+    const mods = getFieldAuraModifiers(unit, aura);
     for (const m of mods) {
       if (m.stat === 'magicResistance') {
         total += m.mode === 'percent' ? unit.baseStats.magicResistance * m.value : m.value;
@@ -702,7 +715,8 @@ export function getUnitEffectiveMagicResistance(
     }
   }
 
-  return Math.max(-0.5, Math.min(1.0, Number(total.toFixed(3))));
+  const capped = Math.max(-0.5, Math.min(1, total));
+  return Number((unit.statusEffects.boundaryMark ? capped / 2 : capped).toFixed(3));
 }
 
 const STAT_KEYS: readonly StatKey[] = [
@@ -781,7 +795,11 @@ export function computeUnitStats(
     let finalVal = base * (1 + percentSum) + flatSum;
     if (key === 'defense' && state.controlledPuppetId === unit.id) {
       finalVal *= 1.5;
-      items.push({ sourceName: '丝偶操演', deltaText: '+50%' });
+      items.push({ sourceName: creatureSpellTitle('puppet_control'), deltaText: '+50%' });
+    }
+    if (unit.statusEffects.boundaryMark && (key === 'defense' || key === 'magicResistance')) {
+      finalVal = (key === 'magicResistance' ? Math.max(-0.5, Math.min(1, finalVal)) : finalVal) / 2;
+      items.push({ sourceName: creatureSpellTitle('ferry_boundary'), deltaText: '减半' });
     }
     if (key === 'speed' && unit.statusEffects.hookSlow) {
       finalVal *= 0.5;

@@ -6,6 +6,8 @@ import { isImmuneToLivingHeal, isUndeadUnit } from '../creatureTypes';
 import { getHexRange, hexDistance, hexKey } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
+import { FERRY_BOUNDARY_ROUNDS, validateBoundary } from './ferryBoundary';
+import { formatSpellCardTitle } from './titles';
 import { getQuicksandLimit, validateQuicksandPath } from './quicksand';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import { previewWindmill } from './windmill';
@@ -14,6 +16,7 @@ import { untieBells } from './bellBond';
 import {
   canPlaceFootprintAt,
   computeAndApplySpellDamage,
+  getSoulReapingRevivalRejection,
   isTargetResistingHostileSpell,
   reviveAndHealUnit,
 } from './helpers';
@@ -35,7 +38,7 @@ export function executeTeleportSpell(ctx: SpellCastContext): SpellBranchOutcome 
   if (!dest || !canPlaceFootprintAt(state, dest, tUnit.footprint, tUnit.id, Boolean(tUnit.abilities.flying))) {
     return { ok: false, error: '目标落点不可通行或已被占据', events: [] };
   }
-  moveThroughEmbers(state, tUnit, [tUnit.pos, dest], ctx.catalog, ctx.events, { forced: true, spellMovement: true });
+  moveThroughEmbers(state, tUnit, [tUnit.pos, dest], ctx.catalog, ctx.events, { forced: true, teleport: true, spellMovement: true });
   ctx.targetHex = dest;
   ctx.affectedUnitIds.push(tUnit.id);
   ctx.displacedUnits.push({ unitId: tUnit.id, to: { ...dest } });
@@ -97,6 +100,8 @@ export function executeAllyToAllySpell(ctx: SpellCastContext): SpellBranchOutcom
   if (isImmuneToLivingHeal(second) && !isUndeadUnit(second)) {
     return { ok: false, error: '机械/元素/幻象单位无法接受彼岸献祭复生', events: [] };
   }
+  const rejection = getSoulReapingRevivalRejection(second, state, catalog);
+  if (rejection) return { ok: false, error: rejection.reason, events: [] };
   const fStats = computeUnitStats(first, state, catalog);
   const sacrificedHp = (first.count - 1) * fStats.maxHp + first.currentHp;
   untieBells(first, state);
@@ -133,6 +138,16 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
     isTargetBlockedByLiving,
     isTargetBlockedByMind,
   } = ctx;
+  if (eff === 'ferry_boundary') {
+    const path = command.targetPath ?? [];
+    const error = validateBoundary(state, unit, path, effectiveRange);
+    if (error) return { ok: false, error, events: [] };
+    (state.battleSpellFlags.ferryBoundaries ??= []).push({ casterId: unit.id, keys: path.map(hexKey), expiresRound: state.round + FERRY_BOUNDARY_ROUNDS });
+    ctx.targetHex = path[0];
+    ctx.noteText = '界限已成';
+    state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，划下持续两轮的界限。`);
+    return null;
+  }
   if (eff === 'quicksand') {
     const path = command.targetPath ?? (command.targetHex ? [command.targetHex] : []);
     const error = validateQuicksandPath(state, unit, path, effectiveRange, getQuicksandLimit(state, unit, catalog));
@@ -204,7 +219,7 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
       continue;
     }
     if (eff === 'cloud_of_confusion') {
-      if (!isTargetBlockedByLiving(candidate) && !isTargetBlockedByMind(candidate)) {
+      if (!candidate.abilities.debuffWard && !isTargetBlockedByLiving(candidate) && !isTargetBlockedByMind(candidate)) {
         candidate.statusEffects.confusionRounds = Math.max(
           candidate.statusEffects.confusionRounds ?? 0,
           1 + mindDurationBonus,

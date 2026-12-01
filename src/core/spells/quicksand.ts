@@ -1,7 +1,8 @@
 import type { CombatContentCatalog } from '../combat/types';
 import { getFootprintHexes, hexDistance, hexKey, minHexSetDistance, type HexCoord } from '../hex';
 import { computeUnitStats } from '../modifiers';
-import type { BattleState, BattleUnit } from '../types';
+import { canDrawBoundary, FERRY_LINE_LIMIT, FERRY_LINE_MIN } from './ferryBoundary';
+import type { BattleState, BattleUnit, SpellDef } from '../types';
 
 export function getQuicksandLimit(state: BattleState, caster: BattleUnit, catalog: CombatContentCatalog): number {
   const power = caster.kind === 'hero' ? computeUnitStats(caster, state, catalog).spellPower : caster.count;
@@ -13,6 +14,16 @@ export function canDrawQuicksand(state: BattleState, caster: BattleUnit, pos: He
   const tile = state.tiles[hexKey(pos)];
   return Boolean(tile && !tile.blocksGround && tile.terrain !== 'water' &&
     minHexSetDistance(getFootprintHexes(caster.pos, caster.footprint), [pos]) <= range);
+}
+
+export function isGroundStroke(spell: SpellDef | null | undefined): spell is SpellDef & {specialEffect: 'quicksand' | 'ferry_boundary'} {
+  return spell?.specialEffect === 'quicksand' || spell?.specialEffect === 'ferry_boundary';
+}
+
+export function groundStrokeRules(spell: SpellDef, state: BattleState, caster: BattleUnit, catalog: CombatContentCatalog) {
+  return spell.specialEffect === 'ferry_boundary'
+    ? { label: '绘制界限', minLength: FERRY_LINE_MIN, limit: FERRY_LINE_LIMIT, canDraw: canDrawBoundary, startHint: '请从射程内的战场格起笔' }
+    : { label: '绘制泥沼', minLength: 1, limit: getQuicksandLimit(state, caster, catalog), canDraw: canDrawQuicksand, startHint: '请从射程内可通行的陆地起笔' };
 }
 
 export function validateQuicksandPath(state: BattleState, caster: BattleUnit, path: HexCoord[], range: number, limit: number): string | undefined {

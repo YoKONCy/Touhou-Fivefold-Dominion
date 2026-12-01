@@ -9,7 +9,7 @@ import {
   isImmuneToPoisonSpell,
   isUndeadUnit,
 } from '../creatureTypes';
-import { getUnitShield } from '../combat/shields';
+import { getSpellShieldHp } from '../combat/shields';
 import { resolveSparks } from './sparks';
 import { clearPoison } from './poison';
 import { computeUnitStats } from '../modifiers';
@@ -26,6 +26,7 @@ import {
   computeAndApplySpellDamage,
   getLifeDrainMultiplier,
   grantTempAbility,
+  blocksPureDebuff,
   isTargetResistingHostileSpell,
 } from './helpers';
 
@@ -95,7 +96,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
   if (eff === 'heavenly_shield') {
     const shield = Math.round(calcPower(spell.healBase ?? 48, 1.0));
     unit.statusEffects.tempShieldHp = (unit.statusEffects.tempShieldHp ?? 0) + shield;
-    unit.statusEffects.shieldCapacity = getUnitShield(unit).hp;
+    unit.statusEffects.shieldCapacity = getSpellShieldHp(unit);
     touchStatusFlag(unit, 'tempShieldHp');
     ctx.affectedUnitIds.push(unit.id);
     ctx.noteText = `二重结界 +${shield}!`;
@@ -112,7 +113,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
       return { ok: false, error: '上一回合双方均未承受物理伤害，尚无法发动命符「战争血祭」', events: [] };
     }
     unit.statusEffects.bloodSacrificeShieldHp = shield;
-    unit.statusEffects.shieldCapacity = getUnitShield(unit).hp;
+    unit.statusEffects.shieldCapacity = getSpellShieldHp(unit);
     unit.statusEffects.bloodSacrificeShieldRounds = 3;
     touchStatusFlag(unit, 'bloodSacrificeShieldHp');
     const moraleImmune = isImmuneToMorale(unit);
@@ -171,6 +172,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     state.actionLog.push(`✨ ${unit.name} 施放「八百万神祝」，全队攻击恒定打出最大伤害！`);
   } else if (eff === 'mass_curse') {
     for (const e of enemies) {
+      if (blocksPureDebuff(e, spell)) continue;
       if (e.abilities.magicImmune || e.statusEffects?.sanctuary || isTargetResistingHostileSpell(state, unit, e, catalog)) {
         continue;
       }
@@ -320,7 +322,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     }
     state.actionLog.push(`✝ ${unit.name} 发出「阴阳叱咤」，退魔灵光震慑全场 ${ctx.affectedUnitIds.length} 支异变敌军！`);
   } else if (eff === 'life_drain') {
-    const raw = calcPower(spell.damageBase ?? 20, 0.45) * getLifeDrainMultiplier(unit.currentHp, casterStats.maxHp);
+    const raw = calcPower(spell.damageBase ?? 30, 0.45) * getLifeDrainMultiplier(unit.currentHp, casterStats.maxHp);
     // 汇总敌方实际生命差，计入替身承伤，扣除护盾、溢出伤害及护命恢复。
     const stacks = enemies.map((enemy) => ({ enemy, maxHp: computeUnitStats(enemy, state, catalog).maxHp }));
     const remainingHp = () => stacks.reduce((sum, { enemy, maxHp }) =>
@@ -385,6 +387,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
         spell.debuffModifiers?.some((m) => m.stat === 'morale'),
     );
     for (const t of pool) {
+      if (blocksPureDebuff(t, spell)) continue;
       if (t.abilities.magicImmune || t.statusEffects?.sanctuary) continue;
       if (isTargetResistingHostileSpell(state, unit, t, catalog)) continue;
       if (isTargetBlockedByMind(t) || isTargetBlockedByLiving(t)) continue;
