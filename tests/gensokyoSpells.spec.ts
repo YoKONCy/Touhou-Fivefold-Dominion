@@ -83,7 +83,10 @@ describe('冥府勾魂的阵亡兵力与月狂赤瞳的射程', () => {
     expect(getAvailableCorpseHp(state, archers, catalog)).toBe(reaped * hp);
   });
 
-  it.each(['death_raise_skeletons', 'death_animate_dead'])('勾魂全灭阻止浴火重生和原地复生，%s 仍可将残骸转为新亡灵', spellId => {
+  it.each([
+    ['death_raise_skeletons', 'corpse_husk'],
+    ['death_animate_dead', 'zombie'],
+  ])('勾魂全灭阻止浴火重生和原地复生，%s 仍可将残骸转为 %s', (spellId, creatureId) => {
     const { state, remilia, eirin, archers, cast } = reapingBattle();
     archers.count = archers.maxCount = 1;
     archers.abilities.rebirth = true;
@@ -99,7 +102,7 @@ describe('冥府勾魂的阵亡兵力与月狂赤瞳的射程', () => {
     const raised = cast(remilia, spellId);
     expect(raised.ok, raised.error).toBe(true);
     expect(Object.values(state.units).find(u => u.summonKind === 'raised')).toMatchObject({
-      side: remilia.side, defId: 'corpse_husk', status: 'alive',
+      side: remilia.side, defId: creatureId, status: 'alive',
     });
     expect(archers.status).toBe('dead');
     expect(getAvailableCorpseHp(state, archers, catalog)).toBe(0);
