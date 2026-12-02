@@ -119,6 +119,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
         'chaos_starfall',
         'chaos_hell_windmill',
         'chaos_mana_overload',
+        'chaos_shadow_veil',
         'chaos_graze_ember',
         'chaos_red_star_ram',
         ...CHAOS_COMBAT_SPELL_IDS,

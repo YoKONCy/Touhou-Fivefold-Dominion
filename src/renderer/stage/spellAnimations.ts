@@ -13,6 +13,8 @@ import type { RangedProjectileKind } from '../rangedProjectileFx';
 import { getSpellVfxChoreography, type SpellVfxChoreography } from '../spellVfxCatalog';
 import { TOUHOU_WEATHER_FX_SET } from '../touhouCustomFx';
 import { sleep } from './geometry';
+import { animateOniThrow } from './oniThrow';
+import { animateKnightMount } from './knightMount';
 import { animateStarfall } from './starfallAnimation';
 import {
   STAGE_PROJECTION,
@@ -30,6 +32,19 @@ export async function animateSpellCast(
 ): Promise<void> {
   const state = ctx.getCurrentState();
   if (!state) return;
+  // 对仍在潜行的单位施放单体效果时，不向敌方标出它所在的格子。
+  if (ev.affectedUnitIds.length === 1 && !ev.displacedUnits?.length) {
+    const id = ev.affectedUnitIds[0];
+    const unit = state.units[id];
+    if (unit && hexKey(unit.pos) === hexKey(ev.targetHex) && ctx.unitNodes.get(id)?.container.visible === false &&
+        !ev.damageMap && !ev.summonedUnitIds?.length) return;
+  }
+  if (ev.spellId === 'oni_throw') {
+    const casterX = ctx.unitNodes.get(ev.casterId)?.baseX ?? 0;
+    await animateOniThrow(ctx, state, ev, () => showSpellDamage(ctx, ev, casterX));
+    if (ctx.getCurrentState() === state && !ctx.projectileLayer.destroyed) resetHitPoses(ctx, ev);
+    return;
+  }
   if (ev.spellId === 'emp_mine' && ev.phase !== 'impact') {
     const mine = finalState.battleSpellFlags.empMines?.find(m => m.casterId === ev.casterId && hexKey(m.center) === hexKey(ev.targetHex));
     if (mine && !mineVisibleTo(mine, battlefieldViewer(state))) return;
@@ -39,14 +54,16 @@ export async function animateSpellCast(
   const choreo = getSpellVfxChoreography(
     ev.spellId === 'chaos_graze_ember' && ev.phase === 'impact' ? 'chaos_fire_bolt' : ev.spellId === 'emp_mine' && ev.phase === 'impact' ? 'emp_detonation' : ev.spellId,
   );
-  const casterNode = ctx.unitNodes.get(ev.casterId);
-  const origin = ev.originHex && hexToPixel(ev.originHex, STAGE_PROJECTION, state.tiles[hexKey(ev.originHex)]?.elevation ?? 1);
+  const sourceNode = ctx.unitNodes.get(ev.casterId);
+  const casterNode = sourceNode?.container.visible ? sourceNode : undefined;
+  const remounting = ev.spellId === 'raise_steeds' && casterNode !== undefined;
+  const origin = casterNode && ev.originHex && hexToPixel(ev.originHex, STAGE_PROJECTION, state.tiles[hexKey(ev.originHex)]?.elevation ?? 1);
   const casterX = origin?.x ?? casterNode?.baseX ?? targetPx.x;
   const casterY = (origin?.y ?? casterNode?.baseY ?? targetPx.y) - 14;
 
   // 阶段 1：施法者转向抬手 + 专属起手阵/蓄力灵光
-  if (casterNode && ev.phase !== 'impact') {
-    if (Object.hasOwn(CREATURE_SPELL_NAMES, ev.spellId) || ev.spellId === 'oni_throw') {
+  if (casterNode && ev.phase !== 'impact' && !remounting) {
+    if (Object.hasOwn(CREATURE_SPELL_NAMES, ev.spellId)) {
       ctx.spawnFloatingText(casterX, casterY - 25, formatBattleSpellTitle(ev.spellName), '#ffe885');
     }
     if (Math.abs(targetPx.x - casterNode.baseX) > 2) {
@@ -64,7 +81,11 @@ export async function animateSpellCast(
     await sleep(115);
   }
 
-  if (ev.spellId === 'hundred_rend_slash' && state.units[ev.casterId]) {
+  if (remounting) {
+    ctx.spawnFloatingText(casterX, casterY - 25, formatBattleSpellTitle(ev.spellName), '#9de1da');
+    await animateKnightMount(ctx, state, casterNode, ev.targetHex);
+    if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+  } else if (ev.spellId === 'hundred_rend_slash' && state.units[ev.casterId]) {
     const area = hundredRendHexes(state, state.units[ev.casterId].pos, ev.targetHex);
     const points = area.map(cell => hexToPixel(cell, STAGE_PROJECTION, state.tiles[hexKey(cell)].elevation));
     soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
@@ -90,7 +111,7 @@ export async function animateSpellCast(
   }
 
   // 阶段 4：同步召唤/幻象/隙间瞬移与变身法术（如「兔化」）后的单位视觉节点并绽放登场灵光！
-  if (casterNode) {
+  if (casterNode && !remounting) {
     const updatedCaster = finalState.units[ev.casterId];
     if (updatedCaster && updatedCaster.voxelBlueprintId !== casterNode.blueprintId) {
       ctx.syncUnitNode(casterNode, updatedCaster, finalState);
@@ -122,39 +143,11 @@ export async function animateSpellCast(
       }
     }
   }
-  if (ev.noteText) {
+  if (ev.noteText && !remounting) {
     ctx.spawnFloatingText(targetPx.x, targetPx.y - 38, ev.noteText, '#ffe885');
   }
 
-  if (ev.damageMap) {
-    for (const [uid, info] of Object.entries(ev.damageMap)) {
-      const node = ctx.unitNodes.get(uid);
-      if (!node) continue;
-      node.flashTimer = 0.22;
-      setNodeAnim(node, 'hit', 9, false);
-      if (info.grazed) {
-        const spellShieldFlip =
-          casterX !== node.baseX ? casterX < node.baseX : node.facing === 'left';
-        soundEngine.playAtStageX('graze_tick', node.baseX, VIRTUAL_WIDTH);
-        ctx.fxBridge.spawn('graze_shield', node.baseX, node.baseY - 12, { flip: spellShieldFlip });
-        ctx.spawnFloatingText(node.baseX, node.baseY - 34, 'GRAZE!', '#7ae8ff');
-      }
-      ctx.spawnFloatingText(
-        node.baseX,
-        node.baseY - 30 * node.spriteScale,
-        `${info.grazed ? '擦弹 ' : ''}-${info.damage} ♥`,
-        '#ff8f6b',
-      );
-      if (!node.isHero) {
-        ctx.spawnFloatingText(
-          node.baseX,
-          node.baseY - 18 * node.spriteScale,
-          `-${info.kills} ☠`,
-          info.kills > 0 ? '#ffd875' : '#9fb0d4',
-        );
-      }
-    }
-  }
+  showSpellDamage(ctx, ev, casterX);
   if (ev.reviveMap) {
     for (const [uid, info] of Object.entries(ev.reviveMap)) {
       const node = ctx.unitNodes.get(uid);
@@ -172,13 +165,36 @@ export async function animateSpellCast(
       ctx.spawnFloatingText(node.baseX, node.baseY - 24, `+${amount} HP`, '#6effa8');
     }
   }
-  await sleep(320);
+  if (!remounting || ev.damageMap) await sleep(320);
   if (casterNode) setNodeAnim(casterNode, 'idle', 6.5, true);
-  if (ev.damageMap) {
-    for (const uid of Object.keys(ev.damageMap)) {
-      const n = ctx.unitNodes.get(uid);
-      if (n) setNodeAnim(n, 'idle', 6.5, true);
+  resetHitPoses(ctx, ev);
+}
+
+function showSpellDamage(ctx: StageAnimationContext, ev: Extract<CombatEvent, { type: 'SPELL_CAST' }>, casterX: number) {
+  for (const [uid, info] of Object.entries(ev.damageMap ?? {})) {
+    const node = ctx.unitNodes.get(uid);
+    if (!node?.container.visible) continue;
+    node.flashTimer = 0.22;
+    setNodeAnim(node, 'hit', 9, false);
+    if (info.grazed) {
+      const flip = casterX !== node.baseX ? casterX < node.baseX : node.facing === 'left';
+      soundEngine.playAtStageX('graze_tick', node.baseX, VIRTUAL_WIDTH);
+      ctx.fxBridge.spawn('graze_shield', node.baseX, node.baseY - 12, { flip });
+      ctx.spawnFloatingText(node.baseX, node.baseY - 34, 'GRAZE!', '#7ae8ff');
     }
+    ctx.spawnFloatingText(node.baseX, node.baseY - 30 * node.spriteScale,
+      `${info.grazed ? '擦弹 ' : ''}-${info.damage} ♥`, '#ff8f6b');
+    if (!node.isHero) {
+      ctx.spawnFloatingText(node.baseX, node.baseY - 18 * node.spriteScale,
+        `-${info.kills} ☠`, info.kills > 0 ? '#ffd875' : '#9fb0d4');
+    }
+  }
+}
+
+function resetHitPoses(ctx: StageAnimationContext, ev: Extract<CombatEvent, { type: 'SPELL_CAST' }>) {
+  for (const uid of Object.keys(ev.damageMap ?? {})) {
+    const node = ctx.unitNodes.get(uid);
+    if (node && !node.container.destroyed) setNodeAnim(node, 'idle', 6.5, true);
   }
 }
 
@@ -234,7 +250,7 @@ async function animateSpellTravelAndImpact(
     // 先在被传送单位原位置撕开隙间消隐
     const disp = ev.displacedUnits?.[0];
     const oldNode = disp ? ctx.unitNodes.get(disp.unitId) : null;
-    if (oldNode) {
+    if (oldNode?.container.visible) {
       ctx.fxBridge.spawnEffect('blink_out', oldNode.baseX, oldNode.baseY - 12, {
         paletteKey: choreo.casterPalette ?? 'gap_violet',
         light: 1.5,
@@ -253,7 +269,7 @@ async function animateSpellTravelAndImpact(
     let prevY = casterY;
     for (const uid of ev.affectedUnitIds) {
       const hopNode = ctx.unitNodes.get(uid);
-      if (!hopNode) continue;
+      if (!hopNode?.container.visible) continue;
       ctx.spawnProjectile(prevX, prevY, hopNode.baseX, hopNode.baseY - 14, travelCol);
       const hopAngle = Math.atan2(hopNode.baseY - 14 - prevY, hopNode.baseX - prevX);
       ctx.fxBridge.spawnEffect('chain_lightning', (prevX + hopNode.baseX) / 2, (prevY + hopNode.baseY - 14) / 2, {
@@ -287,7 +303,7 @@ async function animateSpellTravelAndImpact(
     // 焦热地狱 / 末日审判：多点天降火流星轰炸！
     const points =
       ev.affectedUnitIds.length > 0
-        ? ev.affectedUnitIds.filter((uid) => uid !== ev.bounceTargetId).slice(0, 6).map((uid) => {
+        ? ev.affectedUnitIds.filter((uid) => uid !== ev.bounceTargetId && ctx.unitNodes.get(uid)?.container.visible).slice(0, 6).map((uid) => {
             const n = ctx.unitNodes.get(uid);
             return n ? { x: n.baseX, y: n.baseY - 10 } : { x: targetPx.x, y: targetPx.y - 10 };
           })
@@ -312,7 +328,7 @@ async function animateSpellTravelAndImpact(
     const drainSources = ev.affectedUnitIds.slice(0, 6);
     for (const uid of drainSources) {
       const srcNode = ctx.unitNodes.get(uid);
-      if (srcNode && uid !== ev.casterId) {
+      if (srcNode?.container.visible && uid !== ev.casterId) {
         ctx.spawnProjectile(srcNode.baseX, srcNode.baseY - 12, casterX, casterY, travelCol);
       }
     }
@@ -339,7 +355,7 @@ async function animateSpellTravelAndImpact(
     });
   }
   const bounce = ev.bounceTargetId && ctx.unitNodes.get(ev.bounceTargetId);
-  if (bounce) {
+  if (bounce && bounce.container.visible) {
     ctx.spawnProjectile(targetPx.x, targetPx.y - 10, bounce.baseX, bounce.baseY - 12, travelCol);
     await sleep(80);
     ctx.fxBridge.spawnEffect(choreo.impactFx, bounce.baseX, bounce.baseY - 12, { paletteKey: choreo.impactPalette });
@@ -363,7 +379,7 @@ async function animateSpellTravelAndImpact(
     const perTargetCap = travel === 'meteor_rain' ? 4 : 8;
     for (const uid of ev.affectedUnitIds.slice(0, perTargetCap)) {
       const n = ctx.unitNodes.get(uid);
-      if (!n) continue;
+      if (!n?.container.visible) continue;
       ctx.fxBridge.spawnEffect(choreo.perTargetFx, n.baseX, n.baseY - 12, {
         paletteKey: choreo.perTargetPalette ?? choreo.impactPalette,
         light: 1.35,

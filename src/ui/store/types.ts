@@ -11,7 +11,7 @@ import type {
   SpellDef,
 } from '@core/types';
 
-export type SecondaryDrawerType = 'none' | 'spells' | 'potions' | 'logs' | 'settings';
+export type SecondaryDrawerType = 'none' | 'spells' | 'potions' | 'logs' | 'settings' | 'online';
 
 export type TacticalCursorKind =
   | 'default'

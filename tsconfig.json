@@ -23,6 +23,7 @@
       "@data/*": ["src/data/*"],
       "@ai/*": ["src/ai/*"],
       "@audio/*": ["src/audio/*"],
+      "@net/*": ["src/net/*"],
       "@renderer/*": ["src/renderer/*"],
       "@ui/*": ["src/ui/*"]
     }

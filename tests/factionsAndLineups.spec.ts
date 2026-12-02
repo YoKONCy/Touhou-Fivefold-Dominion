@@ -1290,7 +1290,9 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(computeUnitStats(imp, stealthState, TOUHOU_CATALOG).grazeChance).toBeCloseTo(0.48, 3);
     expect(buildUnitStatusBadges(imp, stealthState).some((b) => b.id === 'status_stealth_deepened')).toBe(true);
     const deepPrev = previewAttack(stealthState, archer.id, imp.id, TOUHOU_CATALOG);
-    expect(deepPrev.notes.some((n) => n.includes('影遁深潜(-30%)'))).toBe(true);
+    expect(deepPrev.valid).toBe(false);
+    const deepDamage = calculateDamageRange(stealthState, archer, imp, archer.pos, true, 1, 1, TOUHOU_CATALOG);
+    expect(deepDamage.notes).toContain('影遁深潜(-30%)');
 
     // 敌军拉近到距离 6 格（<=6）：退回基础潜行（基础 16% + 潜行 16% = 32% 擦弹，远程减伤 -15%）
     archer.pos = offsetToAxial(10, 10);
@@ -1299,8 +1301,10 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(computeUnitStats(imp, stealthState, TOUHOU_CATALOG).grazeChance).toBeCloseTo(0.32, 3);
     expect(buildUnitStatusBadges(imp, stealthState).some((b) => b.id === 'status_stealth_deepened')).toBe(false);
     const nearPrev = previewAttack(stealthState, archer.id, imp.id, TOUHOU_CATALOG);
-    expect(nearPrev.notes.some((n) => n.includes('影遁减伤(-15%)'))).toBe(true);
-    expect(deepPrev.expectedMaxDamage).toBeLessThan(nearPrev.expectedMaxDamage);
+    expect(nearPrev.valid).toBe(false);
+    const nearDamage = calculateDamageRange(stealthState, archer, imp, archer.pos, true, 1, 1, TOUHOU_CATALOG);
+    expect(nearDamage.notes).toContain('影遁减伤(-15%)');
+    expect(deepDamage.maxDamage).toBeLessThan(nearDamage.maxDamage);
 
     // 5. 禁忌之书「魔眼石化」按数量×12 生命阈值、35% 概率与英雄魔抗折算伤害精准校验
     expect(STONE_GAZE_TRIGGER_CHANCE).toBeCloseTo(0.35, 4);

@@ -9,7 +9,7 @@ import {
   checkSpellLineOfSight,
   findCorpseTargetAtHex,
   findStackableSummonUnit,
-  findUnitAtHex,
+  findVisibleUnitAtHex,
   getMeleeReachAgainst,
   getEffectiveSpellManaCost,
   getEffectiveSpellRange,
@@ -137,7 +137,7 @@ export function computeHoverSpellContext(params: {
   if (peace) {
     return {
       spell, caster: act, manaCost, effRange, targetHex: hex,
-      distance: minHexSetDistance(casterHexes, [hex]), targetUnit: findUnitAtHex(st, hex, false),
+      distance: minHexSetDistance(casterHexes, [hex]), targetUnit: findVisibleUnitAtHex(st, hex, false),
       canCast: false, shortLabel: `${peace.label} · 无法施法`, reason: peace.reason, trajectory: null,
     };
   }
@@ -156,7 +156,7 @@ export function computeHoverSpellContext(params: {
 
   if (spell.targetType === 'hex_aoe') {
     const distance = minHexSetDistance(casterHexes, [hex]);
-    const targetUnit = findUnitAtHex(st, hex, false);
+    const targetUnit = findVisibleUnitAtHex(st, hex, false);
     const traj = buildSpellTrajectoryPreview(st, act, spell, hex, null, effRange);
     const outOfRange = effRange > 0 && distance > effRange;
     const losBlocked = !spell.ignoreLos && !checkSpellLineOfSight(st, act, [hex]).canCast;
@@ -344,7 +344,7 @@ export function computeHoverSpellContext(params: {
 
   if (spell.targetType === 'unit_to_hex') {
     if (!pendingSpellFirstUnitId) {
-      const t = findUnitAtHex(st, hex, false);
+      const t = findVisibleUnitAtHex(st, hex, false);
       const distance = t ? getUnitMinDistance(act, t) : minHexSetDistance(casterHexes, [hex]);
       if (!t || t.side !== act.side) {
         return {
@@ -423,7 +423,7 @@ export function computeHoverSpellContext(params: {
   }
 
   if (spell.targetType === 'ally_to_ally') {
-    const t = findUnitAtHex(st, hex, false);
+    const t = findVisibleUnitAtHex(st, hex, false);
     const distance = t ? getUnitMinDistance(act, t) : minHexSetDistance(casterHexes, [hex]);
     if (t && t.side === act.side && blocksLinkedBuff(spell.specialEffect, t, !pendingSpellFirstUnitId)) {
       return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit: t,
@@ -519,7 +519,7 @@ export function computeHoverSpellContext(params: {
   }
 
   // 常规单体法术（enemy_unit / ally_unit / any_unit）
-  const targetUnit = findUnitAtHex(st, hex, false);
+  const targetUnit = findVisibleUnitAtHex(st, hex, false);
   if (!targetUnit) {
     return {
       spell,
@@ -702,7 +702,7 @@ export function computeTacticalCursor(params: {
       : { kind: 'blocked', angleDeg: 0, label: hoverSpellContext.shortLabel };
   }
 
-  const hoveredUnit = findUnitAtHex(st, hex, false);
+  const hoveredUnit = findVisibleUnitAtHex(st, hex, false);
   if (hoveredUnit && act && isHumanTurn) {
     if (hoveredUnit.side === act.side) {
       return { kind: 'inspect', angleDeg: 0, label: '查看友军' };

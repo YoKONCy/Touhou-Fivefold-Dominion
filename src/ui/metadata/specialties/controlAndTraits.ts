@@ -3,6 +3,7 @@
  */
 
 import type { BattleUnit } from '@core/types';
+import { STEALTH_DETECTION_RANGE } from '@core/spells/stealth';
 import { BOULDER_THROW_TITLE } from '@core/spells/titles';
 import { POISON_ATTACK_DAMAGE_PER_UNIT } from '@core/combat/damage';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
@@ -863,6 +864,7 @@ export function appendCreatureTypeAndCasterBadges(unit: BattleUnit, ab: UnitAbil
         lines: [
           '常驻 +16% 擦弹率，且遭受远程弹幕射击时伤害额外 -15%。',
           '周围 6 格内没有存活敌军时进入深潜状态，擦弹率提升至 +32% 且远程减伤提升至 -30%。',
+          ...(ab.shadowAmbush ? [`敌军可在 ${STEALTH_DETECTION_RANGE} 格内发现使魔。从隐蔽处发起攻击，可潜行接敌，现身一击获得禁手。下次常规行动起可再次潜伏。哨兵雷达能反隐。`] : []),
         ],
       },
     });

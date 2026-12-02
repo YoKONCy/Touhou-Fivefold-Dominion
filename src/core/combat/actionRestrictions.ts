@@ -1,4 +1,5 @@
 import { computeUnitStats } from '../modifiers';
+import { unitVisibleTo } from '../spells/stealth';
 import type { BattleState, BattleUnit } from '../types';
 import type { CombatContentCatalog } from './types';
 
@@ -25,6 +26,7 @@ export function getAttackStatusRestriction(
 ): ActionRestriction | null {
   const peace = getPeaceRestriction(attacker);
   if (peace) return peace;
+  if (!unitVisibleTo(state, defender, attacker.side)) return { label: '目标不可见', reason: '无法指定潜行中的敌军。' };
   if (defender.statusEffects?.sanctuary) {
     return { label: '目标受净域保护', reason: '目标隐于「常世净域」，不可被攻击。' };
   }

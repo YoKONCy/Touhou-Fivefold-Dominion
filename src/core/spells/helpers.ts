@@ -4,6 +4,7 @@ import { isAnchored, isNatureSpirit } from './forestSpirits';
  */
 
 import { canReceiveEncore } from './sanctuary';
+import { unitVisibleTo } from './stealth';
 import { DIVINE_REINFORCEMENTS_BY_TIER, DIVINE_REINFORCEMENT_HP_PERCENT } from './lifeRecovery';
 import { clearPoison, getActivePoison } from './poison';
 import type { Alignment } from '../alignment';
@@ -271,6 +272,7 @@ export function validateCorpseSpellTarget(
   }
 
   const eff = spell.specialEffect ?? 'standard';
+  if (!unitVisibleTo(state, target, caster.side)) return { ok: false, reason: '无法指定潜行中的敌军', shortLabel: '目标不可见' };
   if (eff === 'raise_steeds' && caster.statusEffects.buffSeal) {
     return { ok: false, reason: BUFF_SEAL_REASON, shortLabel: '破万法' };
   }
@@ -592,8 +594,14 @@ export function validateSpellUnitTarget(
   if ((!allowDead && target.status !== 'alive') || (allowDead && target.status === 'knocked_out')) {
     return { ok: false, reason: '请选择有效目标单位', shortLabel: '无效目标' };
   }
+  if (!damageBearingSkill && !unitVisibleTo(state, target, caster.side)) {
+    return { ok: false, reason: '无法指定潜行中的敌军', shortLabel: '目标不可见' };
+  }
   if (spell.targetType === 'ally_unit' && target.side !== caster.side) {
     return { ok: false, reason: '该术式仅可作用于友军', shortLabel: '仅限友军' };
+  }
+  if (eff === 'shadow_veil' && target.footprint === '2x2') {
+    return { ok: false, reason: '影遁潜行无法遮蔽 2×2 单位', shortLabel: '体型过大' };
   }
   if (spell.targetType === 'ally_unit' && blocksUnitBuff(eff === 'puppet_recycle' ? caster : target, spell)) {
     return { ok: false, reason: BUFF_SEAL_REASON, shortLabel: '破万法' };
@@ -799,6 +807,7 @@ export function cleansePositiveEffects(target: BattleUnit, state?: BattleState):
   delete target.statusEffects.puppetSwapGuard;
   delete target.statusEffects.grazeEmber;
   delete target.statusEffects.manaOverload;
+  delete target.statusEffects.shadowVeilRounds;
   delete target.statusEffects.farewell;
   delete target.statusEffects.yesterdayAnchor;
   const stolen: StatModifier[] = [];

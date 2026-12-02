@@ -107,8 +107,8 @@ export interface UnitVisualNode {
   animTime: number;
   animFps: number;
   animLoop: boolean;
-  /** 地面行进时由实际步程指定姿态。 */
-  travelFrame?: number;
+  /** 与步程或投技节奏同步时，由演出指定姿态帧。 */
+  poseFrame?: number;
   isFloating: boolean;
   isHero: boolean;
   /** 当前节点是否为幻象分身（驱动柔焦虚化、半透明脉冲与残影相位漂移） */

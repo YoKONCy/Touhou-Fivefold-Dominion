@@ -30,11 +30,13 @@ import type {
 import {
   buildTileMap,
   findUnitAtHex,
+  findVisibleUnitAtHex,
   getOccupiedHexKeys,
   getUnitOccupiedHexes,
   isEngagedInMelee,
 } from './spatial';
 import type { CombatContentCatalog } from './types';
+import { unitVisibleTo } from '../spells/stealth';
 
 /** 筛出既在迎炮面、又有合法弹道的落点。 */
 export function legalCannonAimHexes(state: BattleState, cannon: BattleUnit, enemy: BattleUnit | undefined, catalog: CombatContentCatalog) {
@@ -170,7 +172,7 @@ export function diagnoseTrajectoryBlockers(
       continue;
     }
 
-    const standing = findUnitAtHex(state, bHex, false);
+    const standing = findVisibleUnitAtHex(state, bHex, false, actorSide);
     if (standing && !excludeUnitIds.has(standing.id)) {
       const isAlly = standing.side === actorSide;
       if (!blockingHex && los.status === 'blocked') blockingHex = bHex;
@@ -382,7 +384,7 @@ export function checkRangedCapability(
     if (!engagedName) {
       for (const other of Object.values(state.units)) {
         if (other.status !== 'alive' || other.side === attacker.side) continue;
-        if (minHexSetDistance(atkHexes, getUnitOccupiedHexes(other)) <= 1) {
+        if (minHexSetDistance(atkHexes, getUnitOccupiedHexes(other)) <= 1 && unitVisibleTo(state, other, attacker.side)) {
           engagedName = other.name;
           break;
         }
@@ -521,7 +523,7 @@ export function checkAreaRangedCapability(
     let engagedName: string | undefined;
     for (const other of Object.values(state.units)) {
       if (other.status !== 'alive' || other.side === attacker.side) continue;
-      if (minHexSetDistance(atkHexes, getUnitOccupiedHexes(other)) <= 1) {
+      if (minHexSetDistance(atkHexes, getUnitOccupiedHexes(other)) <= 1 && unitVisibleTo(state, other, attacker.side)) {
         engagedName = other.name;
         break;
       }
@@ -599,7 +601,7 @@ export function buildAreaRangedTrajectoryPreview(
   targetHex: HexCoord,
   rangedCheck: ReturnType<typeof checkAreaRangedCapability>,
 ): ProjectileTrajectoryPreview {
-  const standing = findUnitAtHex(state, targetHex, false);
+  const standing = findVisibleUnitAtHex(state, targetHex, false, attacker.side);
   const excludeIds = new Set<string>([attacker.id]);
   if (standing) excludeIds.add(standing.id);
 

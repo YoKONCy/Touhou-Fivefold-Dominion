@@ -12,6 +12,7 @@ import {
 } from '@data/battlePresets';
 import { useBattleStore } from '@ui/battleStore';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
+import OnlineLobbyPanel from '@ui/components/OnlineLobbyPanel.vue';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
 import RichSemanticText from '@ui/components/RichSemanticText.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
@@ -56,6 +57,7 @@ const drawerMeta = computed(() => {
   if (store.activeDrawer === 'potions') return { stamp: '薬', title: '腰带秘药匣' };
   if (store.activeDrawer === 'logs') return { stamp: '録', title: '暗夜战录卷' };
   if (store.activeDrawer === 'settings') return { stamp: '規', title: '战局规仪置' };
+  if (store.activeDrawer === 'online') return { stamp: '聯', title: '联机对弈间' };
   return { stamp: '', title: '' };
 });
 
@@ -183,6 +185,9 @@ const canShowDrawer = computed(() => {
           </ul>
         </div>
 
+        <!-- 页面 D：联机对弈间 -->
+        <OnlineLobbyPanel v-else-if="store.activeDrawer === 'online'" />
+
         <!-- 页面 C：战局规仪置 -->
         <div v-else-if="store.activeDrawer === 'settings'" class="space-y-3.5">
           <div>
@@ -240,20 +245,27 @@ const canShowDrawer = computed(() => {
 
           <div>
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">对阵方式</div>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-3 gap-1.5">
               <button
-                class="lacquer-plaque-btn font-display py-2 text-[11px]"
+                class="lacquer-plaque-btn font-display py-2 text-[10.5px]"
                 :class="store.mode === 'vs_ai' ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
                 @click="store.restartBattle('vs_ai')"
               >
                 人机对弈
               </button>
               <button
-                class="lacquer-plaque-btn font-display py-2 text-[11px]"
+                class="lacquer-plaque-btn font-display py-2 text-[10.5px]"
                 :class="store.mode === 'hotseat' ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
                 @click="store.restartBattle('hotseat')"
               >
                 双人热座
+              </button>
+              <button
+                class="lacquer-plaque-btn font-display py-2 text-[10.5px]"
+                :class="store.mode === 'online' ? 'lacquer-plaque-btn-active text-[#9ef5d4]' : 'text-[#a89a86]'"
+                @click="store.toggleDrawer('online')"
+              >
+                联机对战
               </button>
             </div>
           </div>

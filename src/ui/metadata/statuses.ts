@@ -13,6 +13,7 @@ import { isUnitOnHighlandPlatform } from '@core/h4SpellExecutor';
 import { getPoisonTickDamage } from '@core/combat/damage';
 import { getMountCapacity, getMountHp, MOUNTED_SPEED_BONUS } from '@core/combat/shields';
 import { getFieldAuraModifiers, getUnitEffectiveMagicResistance, isStealthDeepened, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
+import { STEALTH_DETECTION_RANGE } from '@core/spells/stealth';
 import type { BattleState, BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { classifySpellPolarity, SPELL_POLARITY_META } from '@ui/semanticFormat';
@@ -176,6 +177,10 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     const { charges, rounds } = se.manaOverload;
     pushStatus('st_overload', 'fireShield', '过载', '炉符「魔力过载」', `余 ${rounds} 轮 · ${charges} 次`,
       ['主动伤害法术额外消耗 3 灵力，威力提高 40%。'], true, 'chaos_mana_overload', `${charges}`);
+  }
+  if (se.shadowVeilRounds) {
+    pushStatus('shadowVeilRounds', 'stealth', '影遁', '影符「影遁潜行」', se.shadowVeilRounds + ' 轮',
+      [`敌军可在 ${STEALTH_DETECTION_RANGE} 格内发现目标。破隐攻击带禁手。哨兵雷达能反隐。`], true, 'chaos_shadow_veil');
   }
   if (se.grazeEmber) {
     const { rounds, power, lastRound } = se.grazeEmber;

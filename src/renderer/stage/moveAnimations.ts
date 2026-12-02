@@ -12,7 +12,7 @@ import { VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from '
 import { applyNodeAnimFrame, setNodeAnim } from './unitNodeRenderer';
 
 function showTravelFrame(node: UnitVisualNode, phase: number): void {
-  node.travelFrame = Math.floor(phase) % 4;
+  node.poseFrame = Math.floor(phase) % 4;
   applyNodeAnimFrame(node);
 }
 
@@ -272,6 +272,14 @@ export async function animateUnitMove(
   const node = ctx.unitNodes.get(unitId);
   const state = ctx.getCurrentState();
   if (!node || !state || path.length <= 1) return;
+  if (!node.container.visible) {
+    const end = getFootprintCenterPixel(path[path.length - 1], node.footprint, state.tiles);
+    node.baseX = end.x;
+    node.baseY = end.y + 4;
+    node.container.position.set(node.baseX, node.baseY);
+    if (leaveHex) path.slice(0, -1).forEach(leaveHex);
+    return;
+  }
   const teleportStyle = creatureTeleportStyles.get(node.blueprintId);
   if (teleportStyle && forcedMovement === 'push') {
     return animateForcedSlide(ctx, unitId, path[path.length - 1]);

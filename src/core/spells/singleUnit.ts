@@ -135,6 +135,9 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     ctx.reviveMap[unit.id] = recovery;
     ctx.noteText = `回复 ${recovery.healedHp} 生命`;
     state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，回收${tUnit.name} ×${puppetCount}，恢复 ${recovery.healedHp} 点生命，补回 ${recovery.revivedCount} 名大师。`);
+  } else if (eff === 'shadow_veil') {
+    tUnit.statusEffects.shadowVeilRounds = spell.buffDuration!;
+    touchStatusFlag(tUnit, 'shadowVeilRounds');
   } else if (eff === 'mana_overload') {
     tUnit.statusEffects.manaOverload = { rounds: spell.buffDuration!, charges: 2 };
     touchStatusFlag(tUnit, 'manaOverload');

@@ -16,6 +16,7 @@ export default defineConfig(({ command, isPreview }) => ({
       '@data': fileURLToPath(new URL('./src/data', import.meta.url)),
       '@ai': fileURLToPath(new URL('./src/ai', import.meta.url)),
       '@audio': fileURLToPath(new URL('./src/audio', import.meta.url)),
+      '@net': fileURLToPath(new URL('./src/net', import.meta.url)),
       '@renderer': fileURLToPath(new URL('./src/renderer', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
     },

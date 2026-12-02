@@ -216,19 +216,21 @@ export function resolveOniThrow(state: BattleState, carrier: BattleUnit, to: Hex
   if (to && (!target || target.status !== 'alive' || !getThrowLandings(state, carrier, target).some(h => hexEquals(h, to)))) return false;
   delete state.pendingOniThrow;
   if (!to) return true;
-  moveThroughEmbers(state, target, [target.pos, to], catalog, events, { forced: true });
+  const originHex = { ...target.pos };
+  const consequences: CombatEvent[] = [];
+  moveThroughEmbers(state, target, [originHex, to], catalog, consequences, { forced: true, spellMovement: true });
   const landing = target.pos;
   const damage = getOniThrowDamage(pending.damage);
   const damageMap: Record<string, { damage: number; kills: number; grazed: boolean }> = {};
   for (const victim of Object.values(state.units)) {
     if (victim.id === carrier.id || victim.status !== 'alive' || victim.statusEffects.sanctuary ||
         minHexSetDistance([landing], getFootprintHexes(victim.pos, victim.footprint)) > 1) continue;
-    const hit = dealDamageToUnit(state, victim, damage, catalog, events, true, 'physical', carrier);
+    const hit = dealDamageToUnit(state, victim, damage, catalog, consequences, true, 'physical', carrier);
     if (victim.side !== carrier.side) handlePostKillRewards(state, carrier, victim, hit.kills);
     damageMap[victim.id] = { ...hit, grazed: false };
   }
-  events.push({ type: 'SPELL_CAST', casterId: carrier.id, spellId: 'oni_throw', spellName: ONI_THROW_TITLE, targetHex: landing,
-    vfxKey: 'star_burst', affectedUnitIds: Object.keys(damageMap), damageMap });
+  events.push({ type: 'SPELL_CAST', casterId: carrier.id, spellId: 'oni_throw', spellName: ONI_THROW_TITLE, originHex, targetHex: landing,
+    displacedUnits: [{ unitId: target.id, to: landing }], vfxKey: 'oni_throw', affectedUnitIds: Object.keys(damageMap), damageMap }, ...consequences);
   state.actionLog.push(`${carrier.name}发动${ONI_THROW_TITLE}，投出${target.name}，落点周围受到 ${damage} 点冲击伤害。`);
   return true;
 }

@@ -22,6 +22,9 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     casterFx: 'spirit_flame', casterPalette: 'hell_inferno', impactFx: 'star_danmaku_spiral',
     impactPalette: 'hell_inferno', sound: 'spell_buff', shake: 2.8,
   },
+  chaos_shadow_veil: {
+    travel: 'none', impactFx: 'blink_in', impactPalette: 'dusk_eclipse', sound: 'spell_buff', shake: 0, light: 0.6,
+  },
   chaos_mana_overload: {
     casterFx: 'spell_charge', impactFx: 'spark_arc', impactPalette: 'marisa_starlight', sound: 'spell_buff', shake: 2, light: 1.5,
   },

@@ -10,7 +10,8 @@ import { getMountHp, MOUNTED_SPEED_BONUS } from './combat/shields';
 import { isEngagedInMelee } from './combat/footprints';
 import { getEquippedSets, resolveHeroEquipment } from './equipment';
 import { isImmuneToMorale, isUndeadUnit } from './creatureTypes';
-import { getFootprintHexes, minHexSetDistance } from './hex';
+import { isStealthDeepened } from './spells/stealth';
+export { isStealthDeepened, STEALTH_DEEP_SAFE_RANGE } from './spells/stealth';
 import {
   ALL_PRIMARY_SKILL_IDS,
   ALL_SECONDARY_SKILL_IDS,
@@ -102,9 +103,6 @@ export function resolveActiveArtifactSets(
   return getEquippedSets(resolveHeroEquipment(equippedIds, artifacts).equipped, sets);
 }
 
-/** 影遁潜行深潜安全距离：周围 6 格内无存活敌军时效果翻倍 */
-export const STEALTH_DEEP_SAFE_RANGE = 6;
-
 /** 替身雏偶优先承伤，承伤者自身的减免和护盾随后生效。 */
 export function getDamageRecipient(state: BattleState, target: BattleUnit): BattleUnit {
   const martyr = state.units[target.statusEffects.martyrProtectedByUnitId ?? ''];
@@ -121,20 +119,6 @@ export function getDamageAfterGuards(unit: BattleUnit, damage: number, source: B
   const swap = unit.statusEffects.puppetSwapGuard ? 1 - PUPPET_SWAP_REDUCTION_PERCENT / 100 : 1;
   const ward = unit.abilities.summonWard && source && resolveUnitSummonKind(source) ? 1 - SUMMON_WARD_REDUCTION_PERCENT / 100 : 1;
   return swap === 1 && ward === 1 ? damage : Math.max(1, Math.round(damage * swap * ward));
-}
-
-/** 判断具备「影遁潜行」的单位周围 6 格内是否没有任何存活敌军（满足时潜行额外获得一倍效果） */
-export function isStealthDeepened(unit: BattleUnit, state: BattleState): boolean {
-  if (!hasActiveStealth(state, unit) || unit.status !== 'alive') return false;
-  const myHexes = getFootprintHexes(unit.pos, unit.footprint);
-  for (const other of Object.values(state.units)) {
-    if (other.status !== 'alive' || other.side === unit.side) continue;
-    const otherHexes = getFootprintHexes(other.pos, other.footprint);
-    if (minHexSetDistance(myHexes, otherHexes) <= STEALTH_DEEP_SAFE_RANGE) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /** 计算某阶梯等级在给定阈值数组下达成的段数（例如 [2, 4, 5] 下 Lv.4 返回 2） */

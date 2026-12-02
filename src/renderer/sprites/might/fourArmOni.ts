@@ -100,19 +100,22 @@ export const fourArmOni: SpriteRigSpec = {
   hdDraw(p, pose) {
     const reach = pose.armAction;
     const grappling = pose.state === 'attack';
-    const crouch = grappling ? [3, 1, -1, 0][pose.frame] : 0;
-    const x = 30 + Math.round(pose.leanX * 0.65);
+    const crouch = grappling ? [4, 5, -2, 4][pose.frame] : 0;
+    const x = grappling ? [28, 32, 27, 34][pose.frame] : 30 + Math.round(pose.leanX * 0.65);
     const y = Math.max(-1, Math.round(pose.breathY - pose.stepLift * 0.5)) + crouch;
     const stride = Math.round(pose.stride * 3);
     const hipX = x - 2, waistY = 44 + y;
 
-    const rearFist: Point = [x - 20 + Math.round(reach * 3), 22 + y + crouch];
+    const rearFist: Point = grappling
+      ? [x + [-18, -6, -12, 2][pose.frame], y + [33, 40, 13, 38][pose.frame]]
+      : [x - 20 + Math.round(reach * 3), 22 + y];
     const highFist: Point = grappling
-      ? [x + [10, 23, 14, 18][pose.frame], y + [16, 25, 15, 18][pose.frame]]
+      ? [x + [11, 23, 9, 21][pose.frame], y + [23, 31, 8, 39][pose.frame]]
       : [x + 19 - Math.round(reach * 3), 18 + y - Math.round(reach * 3)];
-    drawArm(p, [x - 7, 30 + y], [x - 19, 32 + y], rearFist, false);
+    const bracedHigh = grappling && pose.frame === 2;
+    drawArm(p, [x - 7, 30 + y], [x - 19, (bracedHigh ? 22 : 32) + y], rearFist, false);
     p.stamp(rearFist[0] - 3, rearFist[1] - 5, fist, farSkin);
-    drawArm(p, [x + 7, 29 + y], [x + 19, 28 + y], highFist, false);
+    drawArm(p, [x + 7, 29 + y], [x + 19, (bracedHigh ? 18 : 28) + y], highFist, false);
     p.stamp(highFist[0] - 2, highFist[1] - 5, fist, farSkin);
 
     drawLeg(p, [hipX - 3, waistY + 2], [hipX - 10 - stride, 54 + y],
@@ -154,14 +157,16 @@ export const fourArmOni: SpriteRigSpec = {
 
     drawHead(p, x + 2, 21 + y, pose);
 
-    const lowFist: Point = [x - 12 + Math.round(reach * 4), 43 + y - Math.round(reach * 5)];
-    // 两条近臂先探低擒拿，再把抓到的目标提向肩头。
+    const lowFist: Point = grappling
+      ? [x + [-12, 7, -5, 11][pose.frame], y + [44, 46, 17, 46][pose.frame]]
+      : [x - 12 + Math.round(reach * 4), 43 + y - Math.round(reach * 5)];
+    // 近臂兜住目标，后臂托举；砸地帧四腕同时压向前下方。
     const openHand: Point = grappling
-      ? [Math.min(56, x + [11, 24, 17, 18][pose.frame]), y + [43, 40, 20, 37][pose.frame]]
+      ? [Math.min(56, x + [15, 25, 16, 23][pose.frame]), y + [40, 43, 13, 48][pose.frame]]
       : [x + 19 + Math.round(reach * 6), 40 + y - Math.round(reach * 8)];
-    drawArm(p, [x - 9, 34 + y], [x - 20, 42 + y], lowFist, true);
+    drawArm(p, [x - 9, 34 + y], [x - (grappling ? 13 : 20), y + (bracedHigh ? 25 : 42)], lowFist, true);
     p.stamp(lowFist[0] - 2, lowFist[1] - 4, fist, nearSkin);
-    drawArm(p, [x + 8, 34 + y], [x + 13 + Math.round(reach * 5), 42 + y - Math.round(reach * 6)], openHand, true);
+    drawArm(p, [x + 8, 34 + y], [x + 13 + Math.round(reach * 5), y + (bracedHigh ? 23 : 42 - Math.round(reach * 6))], openHand, true);
     p.stamp(openHand[0] - 2, openHand[1] - 6, claw, nearSkin);
 
     // 单肩的朱漆甲与偏斜的胸线呼应，另一肩露出筋肉。

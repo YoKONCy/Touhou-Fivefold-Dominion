@@ -11,7 +11,8 @@ import type { ArcaneHex } from './spells/arcaneHex';
 /** 阵营归属（支持双人与未来多人热座/联机） */
 export type SideId = 'left' | 'right';
 
-export type ControllerType = 'human' | 'ai';
+/** 控制端类型：本地玩家 / AI 演算 / 远端联机对手 */
+export type ControllerType = 'human' | 'ai' | 'remote';
 
 /** 7 种资源定义（为 Phase 2 大地图与城镇预留完整契约） */
 export type ResourceType =
@@ -159,6 +160,7 @@ export interface UnitAbilities {
   undead?: boolean;               // 不死 / 亡灵（原版生物类型：免疫士气、心智与活体治疗，给非死亡友军 -2 士气，吃圣言/招魂复生）
   elemental?: boolean;            // 元素 / 纯灵（原版生物类型：免疫毒/瘟疫/吸血/死亡之手与活体治疗，保留士气感召）
   stealth?: boolean;              // 影遁潜行（常驻 +16% 擦弹与远程减伤 15%；周围 6 格内无敌军时效果翻倍）
+  shadowAmbush?: boolean;         // 夜影使魔在观察范围外隐形，主动破隐时获得禁手
   spellcaster?: boolean;          // 施法兵种（可在战斗中打开魔导折本施放专属术式）
   resurrection?: boolean;         // 战场复活（可施放苏生神术令友军阵亡兵力重返战阵）
   berserkDuel?: boolean;          // 死斗狂暴（近战交手或受近战攻击后锁定首个对手至死或隐身，期间自动追砍且受宿敌外伤害 -10%）
@@ -198,6 +200,8 @@ export interface UnitStatusEffects {
   arcaneHex?: ArcaneHex;
   bellBond?: { partnerId: string; rounds: number; healing: number; lastRound: number };
   manaOverload?: { rounds: number; charges: number };
+  shadowVeilRounds?: number;
+  shadowAmbushRevealed?: boolean; // 破隐后至下次常规行动前可被观察
   buffSeal?: { rounds: number; sinceCommand: number };
   grazeEmber?: { rounds: number; casterId: string; power: number; lastRound?: number };
   farewell?: { rounds: number; count: number; attackStats?: Pick<ComputedUnitStats, 'attack' | 'minDamage' | 'maxDamage'> };
@@ -541,6 +545,7 @@ export type SpellSpecialEffect =
   | 'cat_reflexes'
   | 'hell_windmill'
   | 'mana_overload'
+  | 'shadow_veil'
   | 'graze_ember'
   | 'soul_slash'
   | 'red_star_ram'
@@ -1022,6 +1027,7 @@ export interface StrikeReport {
 
 /** 引擎执行后吐出的结构化演出事件流 */
 export type CombatEvent =
+  | { type: 'UNIT_REVEALED'; unitId: string; pos: HexCoord }
   | { type: 'EMP_REVEALED'; hex: HexCoord }
   | { type: 'ROUND_STARTED'; round: number }
   | {
@@ -1112,6 +1118,7 @@ export type CombatEvent =
   | { type: 'POTION_USED'; unitId: string; potionName: string; summary: string; color: string }
   | { type: 'UNIT_WAITING'; unitId: string }
   | { type: 'UNIT_DEFENDING'; unitId: string }
+  | { type: 'UNIT_DISMOUNTED'; unitId: string }
   | { type: 'UNIT_KNOCKED_OUT'; unitId: string }
   | { type: 'UNIT_DIED'; unitId: string }
   | { type: 'UNIT_REBORN'; unitId: string; rebornCount: number }

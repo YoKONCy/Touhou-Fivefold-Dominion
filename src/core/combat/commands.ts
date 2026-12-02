@@ -12,6 +12,7 @@ import {
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
 import { hasActiveStealth, usesCloseMissile } from '../spells/orderTech';
+import { isConcealed, revealOnAttack } from '../spells/stealth';
 import { cannonBlastScale, cannonMagicBonus, OMAMORI_INTERCEPT_RADIUS, sanctuaryActionBlocked } from '../spells/sanctuary';
 import { BOULDER_THROW_TITLE } from '../spells/titles';
 import { executeH4CastSpell } from '../h4SpellExecutor';
@@ -137,7 +138,7 @@ export function dispatchCombatCommand(
     }
     state.hasCombatStarted = true;
     state.actionLog.push(
-      unit.abilities.teleport || unit.abilities.globalTeleport
+      isConcealed(state, unit) ? '暗影中传来轻微的动静。' : unit.abilities.teleport || unit.abilities.globalTeleport
         ? `✦ ${unit.name} 瞬移至 (${unit.pos.q}, ${unit.pos.r})。`
         : `${unit.name} 移动至 (${unit.pos.q}, ${unit.pos.r})。`,
     );
@@ -224,7 +225,7 @@ function executeAreaRangedCommand(
   events: CombatEvent[],
   targetUnitId?: string,
 ): CommandResult {
-  const areaPreview = previewAreaRangedAttack(state, unit.id, targetHex, catalog, targetUnitId);
+  const areaPreview = previewAreaRangedAttack(state, unit.id, targetHex, catalog, targetUnitId, true);
   if (!areaPreview.valid) {
     return { ok: false, error: areaPreview.reason ?? '无法向目标格投掷巨岩', events: [] };
   }
@@ -232,6 +233,7 @@ function executeAreaRangedCommand(
   if (unit.statusEffects?.sanctuary) {
     unit.statusEffects.sanctuary = false;
   }
+  revealOnAttack(unit, isConcealed(state, unit), events);
   unit.facing = targetHex.q >= unit.pos.q ? 'right' : 'left';
   if (!unit.abilities.unlimitedShots) {
     unit.ammo = Math.max(0, unit.ammo - 1);
@@ -318,6 +320,7 @@ export function performAttackResolution(
   events: CombatEvent[],
 ): void {
   const originPos: HexCoord = { ...unit.pos };
+  const ambush = isConcealed(state, unit);
   const didMove = Boolean(preview.moveTo && preview.movePath && preview.movePath.length > 1);
   const chargeSteps = !preview.isRanged && didMove && preview.movePath ? preview.movePath.length - 1 : 0;
   if (preview.moveTo && preview.movePath && preview.movePath.length > 1) {
@@ -328,6 +331,7 @@ export function performAttackResolution(
     unit.statusEffects.sanctuary = false;
   }
 
+  revealOnAttack(unit, ambush, events);
   unit.facing = target.pos.q >= unit.pos.q ? 'right' : 'left';
   target.facing = unit.pos.q >= target.pos.q ? 'right' : 'left';
 
@@ -741,6 +745,7 @@ export function performAttackResolution(
     if (unit.status !== 'alive') break;
     if (!attackerStrike || guard.status !== 'alive' || guard.lastInterceptRound === state.round || sanctuaryActionBlocked(guard) || getPeaceRestriction(guard)) continue;
     guard.lastInterceptRound = state.round;
+    revealOnAttack(guard, isConcealed(state, guard), events);
     const slash = rollStrikeDamage(state, guard, unit, false, true, 1, 'clear', 1, catalog, 0, 0.6);
     slash.kills = applyPhysicalStrike(state, guard, unit, slash, catalog, events);
     handlePostKillRewards(state, guard, unit, slash.kills);

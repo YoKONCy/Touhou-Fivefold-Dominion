@@ -86,7 +86,14 @@ const heroUsedPotionThisRound = computed(() => {
 const statusWord = computed(() => {
   if (store.battleState.phase === 'finished') return '战局终结';
   if (!store.activeUnit) return '';
-  if (!store.isHumanTurn) return '敌阵演算';
+  if (store.mode === 'online') {
+    if (store.onlineView.transportState === 'reconnecting') return '正在重连';
+    if (store.onlineView.transportState !== 'connected') return '网络断开';
+    if (store.isOnlinePendingAck) return '指令同步';
+    if (!store.isHumanTurn) return '对手思考';
+  } else if (!store.isHumanTurn) {
+    return '敌阵演算';
+  }
   if (store.activePeaceRestriction) return '镇魂中';
   if (store.declaringSpellCard) return '符卡瞄准';
   if (store.areaRangedAimMode) return store.activeUnit?.abilities.cannonMinRange ? '破魔炮击' : '投岩瞄空';
@@ -163,7 +170,7 @@ const displayUnitRelation = computed(() => {
       cls: 'border-[#e6be6a]/65 bg-[#382914] text-[#ffe9a6]',
     };
   }
-  const activeSide = store.activeUnit?.side ?? 'left';
+  const activeSide = store.mode === 'online' && store.onlineLocalSide ? store.onlineLocalSide : (store.activeUnit?.side ?? 'left');
   if (u.side === activeSide) {
     return {
       label: `${prefix} · 我方友军`,
@@ -362,7 +369,30 @@ function inspectDisplayUnit(e: MouseEvent): void {
         </div>
 
         <div class="flex shrink-0 items-center gap-1">
-          <span v-if="!isCompactLandscape" class="font-display text-[9px] text-[#8f7f6b]">
+          <button
+            type="button"
+            class="font-display relative flex h-6 shrink-0 items-center gap-1 border px-1.5 text-[9px] transition"
+            :class="
+              store.activeDrawer === 'online' || store.mode === 'online'
+                ? 'border-[#54d4a8]/75 bg-[#102d24] text-[#9ef5d4]'
+                : 'border-[#99763a]/55 bg-[#120d14] text-[#cbb898] hover:border-[#f5df9e] hover:text-[#f5df9e]'
+            "
+            title="打开联机对弈间（创建或加入好友房间）"
+            @click="store.toggleDrawer('online')"
+          >
+            <span
+              class="h-1.5 w-1.5 rounded-full"
+              :class="
+                store.onlineView.transportState === 'connected'
+                  ? 'bg-[#54e8a8]'
+                  : store.onlineView.transportState === 'reconnecting' || store.onlineView.transportState === 'connecting'
+                    ? 'bg-[#f5c452]'
+                    : 'bg-[#7d6f5d]'
+              "
+            />
+            <span>{{ store.mode === 'online' ? '联机' : isCompactLandscape ? '联' : '联机' }}</span>
+          </button>
+          <span v-if="!isCompactLandscape && store.mode !== 'online'" class="font-display text-[9px] text-[#8f7f6b]">
             {{ store.mode === 'vs_ai' ? '人机' : '热座' }}
           </span>
           <button
@@ -645,18 +675,21 @@ function inspectDisplayUnit(e: MouseEvent): void {
           <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">规仪</span>
         </button>
 
-        <!-- 重开战局 -->
+        <!-- 重开战局（联机态改为快捷打开联机面板） -->
         <button
           class="lacquer-plaque-btn group flex h-7.5 items-center justify-center gap-1.5 px-2"
-          title="重开本场战局"
-          @click="store.restartBattle()"
+          :class="{ 'lacquer-plaque-btn-active': store.mode === 'online' && store.activeDrawer === 'online' }"
+          :title="store.mode === 'online' ? '打开联机对弈间（重同步 / 再来一局 / 离房）' : '重开本场战局'"
+          @click="store.mode === 'online' ? store.toggleDrawer('online') : store.restartBattle()"
         >
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
             <rect x="3" y="2" width="2" height="12" fill="#cfa75b" />
             <rect x="5" y="3" width="8" height="5" fill="#b92c3b" />
             <rect x="7" y="4" width="5" height="3" fill="#e86472" />
           </svg>
-          <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">重战</span>
+          <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">
+            {{ store.mode === 'online' ? '联机' : '重战' }}
+          </span>
         </button>
       </div>
 

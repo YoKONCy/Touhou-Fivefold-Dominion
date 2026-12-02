@@ -1,4 +1,5 @@
 import { isAnchored, windStrikeExposed } from '../spells/forestSpirits';
+import { isConcealed, unitVisibleTo } from '../spells/stealth';
 /**
  * 攻击预估器（悬停敌方单位时实时计算精确伤害、弹道阻挡诊断与反击风险）
  */
@@ -46,7 +47,7 @@ import {
   checkRangedCapability,
   evaluateRangedRetaliation,
 } from './terrainAndTrajectory';
-import { crossesKnownMine, hasPhysicalShot, usesCloseMissile } from '../spells/orderTech';
+import { crossesKnownMine, hasPhysicalShot, inRadarCoverage, usesCloseMissile } from '../spells/orderTech';
 
 import { projectedBoundaryMark } from '../spells/ferryBoundary';
 import type { CombatContentCatalog } from './types';
@@ -54,9 +55,10 @@ import type { CombatContentCatalog } from './types';
 /** 飞石轰击（areaRanged）完全范围溅射半径：落点中心 + 周围 2 环（共 19 格） */
 export const AREA_RANGED_RADIUS = 2;
 
-function isReplySuppressed(attacker: BattleUnit, defender: BattleUnit, ranged: boolean, state: BattleState): boolean {
+function isReplySuppressed(attacker: BattleUnit, defender: BattleUnit, ranged: boolean, state: BattleState, ambush: boolean): boolean {
   if (!ranged && defender.abilities.exorcismBonusMagic) return true;
   if (!ranged && defender.abilities.counterSuppression) return false;
+  if (ambush) return true;
   if (!ranged && attacker.abilities.windStrikeNoRetal && windStrikeExposed(state, defender)) return true;
   return Boolean(attacker.abilities.noRetaliation || (ranged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id));
 }
@@ -104,6 +106,7 @@ export function previewAttack(
   if (restriction) {
     return { ...invalid(restriction.reason), blockedLabel: restriction.label };
   }
+  let ambush = isConcealed(state, attacker);
 
   const rangedCheck = checkRangedCapability(state, attacker, defender, catalog);
   const useRanged = !forceMelee && !preferredMoveTo && (attacker.abilities.cannonMinRange
@@ -158,7 +161,7 @@ export function previewAttack(
       const defStatsHyp = computeUnitStats(defender, state, catalog);
       const atkStatsHyp = computeUnitStats(attacker, state, catalog);
       const hypWillRet =
-        !isReplySuppressed(attacker, defender, hypotheticalRanged, state) &&
+        !isReplySuppressed(attacker, defender, hypotheticalRanged, state, ambush) &&
         canUnitRetaliateThisRound(defender, hypotheticalRanged) &&
         (!hypotheticalRanged || Boolean(defender.abilities.ranged && !isRangedSealed(defender) && defHasAmmoHyp));
       const hypRet = hypWillRet
@@ -198,6 +201,8 @@ export function previewAttack(
   }
 
   if (movePath) {
+    const observedPath = attacker.abilities.teleport || attacker.abilities.globalTeleport ? [finalAtkPos] : movePath;
+    if (ambush && observedPath.some(pos => inRadarCoverage(state, attacker, pos))) ambush = false;
     const mark = projectedBoundaryMark(state, attacker, movePath);
     if (mark) attacker = { ...attacker, statusEffects: { ...attacker.statusEffects, boundaryMark: mark } };
   }
@@ -238,7 +243,7 @@ export function previewAttack(
   let retaliationTarget: BattleUnit = attacker;
   let retaliationInterceptedBy: BattleUnit | null = null;
   let retRange = { minDamage: 0, maxDamage: 0, highGroundBonus: false, notes: [] as string[] };
-  const suppressReply = isReplySuppressed(attacker, defender, useRanged, state);
+  const suppressReply = isReplySuppressed(attacker, defender, useRanged, state, ambush);
   if (!suppressReply && !fearSuppressRetaliation && defenderRetaliationReady && !(useRanged && attacker.abilities.areaRanged)) {
     if (!useRanged) {
       if (!isLongWeaponPoke) {
@@ -373,6 +378,7 @@ export function previewAttack(
   }
   if (defender.abilities.block) notes.push('敌方格挡(35%)');
   if (attacker.abilities.noRetaliation) notes.push(!useRanged && defender.abilities.counterSuppression ? '反禁手（可近战反击）' : '不受反击');
+  if (ambush) notes.push(!useRanged && defender.abilities.counterSuppression ? '破隐禁手被反禁手抵消' : '破隐禁手');
   if (attacker.abilities.negateFirstStrike && defRawFS) notes.push('破先攻生效');
   if (defender.abilities.negateFirstStrike && atkRawFS) notes.push(useRanged ? '远程先攻被破除' : '先攻被破除');
   if (exchangeMode === 'simultaneous') notes.push('同时反击');
@@ -421,6 +427,7 @@ export function previewAreaRangedAttack(
   targetHex: HexCoord,
   catalog: CombatContentCatalog,
   targetUnitId?: string,
+  includeConcealedHits = false,
 ): AreaRangedPreview {
   const affectedHexes = getHexRange(targetHex, AREA_RANGED_RADIUS).filter((h) => Boolean(state.tiles[hexKey(h)]));
   const invalid = (reason: string, trajectory?: AreaRangedPreview['trajectory']): AreaRangedPreview => ({
@@ -465,6 +472,7 @@ export function previewAreaRangedAttack(
   const hitUnits: BattleUnit[] = [];
   for (const candidate of Object.values(state.units)) {
     if (candidate.status !== 'alive') continue;
+    if (!includeConcealedHits && !unitVisibleTo(state, candidate, attacker.side)) continue;
     if (candidate.statusEffects?.sanctuary) continue;
     const occ = getUnitOccupiedHexes(candidate);
     if (occ.some((h) => affectedKeySet.has(hexKey(h)))) {

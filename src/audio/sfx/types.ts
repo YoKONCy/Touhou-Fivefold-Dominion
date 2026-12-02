@@ -32,6 +32,7 @@ export type CombatSoundId =
   // 三、HoMM4 物理交锋、五类远程弹道、同时反击与擦弹（14）
   | 'attack_melee_slash'
   | 'attack_melee_heavy'
+  | 'oni_throw_lift' | 'oni_throw_swing' | 'oni_throw_impact'
   | 'attack_ranged_shot'
   | 'shot_arrow'
   | 'shot_light_orb'

@@ -16,6 +16,7 @@ import { performAttackResolution } from './commands';
 import { applyPhysicalStrike } from './strikeEffects';
 import { moveThroughEmbers } from './creatureTactics';
 import { hasActiveStealth } from '../spells/orderTech';
+import { isConcealed, revealOnAttack, unitVisibleTo } from '../spells/stealth';
 
 import { applyGaleBleedDamage, dealDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
@@ -117,6 +118,7 @@ export function advanceTurn(
         return;
       }
       delete se.puppetSwapGuard;
+      delete se.shadowAmbushRevealed;
       const startsWithStarfall = Boolean(nextUnit.pendingStarfall);
       if (startsWithStarfall) {
         state.activeUnitId = nextId;
@@ -129,9 +131,10 @@ export function advanceTurn(
       if ((se.berserkRounds ?? 0) > 0) {
         se.berserkRounds = Math.max(0, (se.berserkRounds ?? 1) - 1);
         const nearest = Object.values(state.units)
-          .filter((u) => u.status === 'alive' && u.id !== nextUnit.id && !u.statusEffects?.sanctuary)
+          .filter((u) => u.status === 'alive' && u.id !== nextUnit.id && !u.statusEffects?.sanctuary && unitVisibleTo(state, u, nextUnit.side))
           .sort((a, b) => getUnitMinDistance(nextUnit, a) - getUnitMinDistance(nextUnit, b))[0];
         if (nearest) {
+          revealOnAttack(nextUnit, isConcealed(state, nextUnit), events);
           const strike = rollStrikeDamage(state, nextUnit, nearest, false, false, 1, 'clear', 1, catalog);
           if (!strike.blocked) {
             strike.kills = applyPhysicalStrike(state, nextUnit, nearest, strike, catalog, events);
@@ -307,6 +310,7 @@ export function advanceTurn(
       if (statusEffects.bellBond && --statusEffects.bellBond.rounds <= 0) delete statusEffects.bellBond;
       if (statusEffects.manaOverload && --statusEffects.manaOverload.rounds <= 0) delete statusEffects.manaOverload;
       if (statusEffects.grazeEmber && --statusEffects.grazeEmber.rounds <= 0) delete statusEffects.grazeEmber;
+      if (statusEffects.shadowVeilRounds && --statusEffects.shadowVeilRounds <= 0) delete statusEffects.shadowVeilRounds;
       if (statusEffects.farewell && --statusEffects.farewell.rounds <= 0) delete statusEffects.farewell;
     }
 

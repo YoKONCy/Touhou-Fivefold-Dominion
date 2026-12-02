@@ -496,7 +496,7 @@ export async function animateCombatExchange(
     if (strike.secondaryHits && strike.secondaryHits.length > 0) {
       for (const sub of strike.secondaryHits) {
         const subNode = ctx.unitNodes.get(sub.targetId);
-        if (!subNode) continue;
+        if (!subNode?.container.visible) continue;
         if (sub.blocked) {
           const subShieldFlip =
             fromNode.baseX !== subNode.baseX
@@ -861,7 +861,7 @@ export async function animateAreaRangedAttack(
   } else {
     for (const h of ev.hits) {
       const victimNode = ctx.unitNodes.get(h.targetId);
-      if (!victimNode) continue;
+      if (!victimNode?.container.visible) continue;
       if (h.strike.blocked) {
         ctx.spawnFloatingText(victimNode.baseX, victimNode.baseY - 30, '格挡!', '#ffe680');
         continue;

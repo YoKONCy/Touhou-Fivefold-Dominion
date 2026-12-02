@@ -259,6 +259,11 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     targetType: 'hex_aoe', range: 0, ignoreLos: true, aoeRadius: 2, specialEffect: 'hell_windmill', vfxKey: 'star_burst',
     summary: CHAOS_SPELL_COPY.chaos_hell_windmill.summary, description: CHAOS_SPELL_COPY.chaos_hell_windmill.effect,
   },
+  chaos_shadow_veil: {
+    id: 'chaos_shadow_veil', name: '影遁潜行', spellCardPrefix: '影符', alignment: 'chaos', level: 3, manaCost: 5,
+    targetType: 'ally_unit', range: 17, fixedRange: true, buffDuration: 5, specialEffect: 'shadow_veil', vfxKey: 'star_burst',
+    summary: CHAOS_SPELL_COPY.chaos_shadow_veil.summary, description: CHAOS_SPELL_COPY.chaos_shadow_veil.effect,
+  },
   chaos_mana_overload: {
     id: 'chaos_mana_overload', name: '魔力过载', spellCardPrefix: '炉符', alignment: 'chaos', level: 3, manaCost: 5,
     targetType: 'ally_unit', range: 16, ignoreLos: true, buffDuration: 3, specialEffect: 'mana_overload', vfxKey: 'star_burst',

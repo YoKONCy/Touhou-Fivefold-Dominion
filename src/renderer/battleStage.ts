@@ -11,7 +11,7 @@
 
 import * as PIXI from 'pixi.js';
 import { soundEngine } from '@audio/index';
-import { findUnitAtHex } from '@core/combatEngine';
+import { findVisibleUnitAtHex } from '@core/combatEngine';
 import { formatBattleSpellTitle } from '@core/spells/titles';
 import { hexKey, hexToPixel, pixelToHex, type HexCoord, type HexTile } from '@core/hex';
 import type { BattleState, BattleUnit, CombatEvent } from '@core/types';
@@ -33,6 +33,7 @@ import { animateAreaRangedAttack, animateCombatExchange } from './stage/combatAn
 import { sleep } from './stage/geometry';
 import { animateForcedSlide, animateUnitMove } from './stage/moveAnimations';
 import { ChainHookShot } from './stage/chainHookShot';
+import { animateKnightMount } from './stage/knightMount';
 import { EmberTrailLayer } from './stage/emberTrail';
 import { drawOrderTechField } from './stage/orderTechField';
 import { FerryBoundaryLayer } from './stage/ferryBoundary';
@@ -418,7 +419,7 @@ export class BattleStage {
 
     if (this.currentHints?.quicksandPath) return groundValid ? groundHex : null;
     if (state) {
-      const groundUnit = groundValid ? findUnitAtHex(state, groundHex, includeKnockedOut) : null;
+      const groundUnit = groundValid ? findVisibleUnitAtHex(state, groundHex, includeKnockedOut) : null;
       const activeUnit = state.activeUnitId ? state.units[state.activeUnitId] : null;
       const activeSide = activeUnit && activeUnit.status === 'alive' ? activeUnit.side : null;
 
@@ -820,10 +821,30 @@ export class BattleStage {
   /** 顺序消费引擎产出的演出事件流，同步播放打击感动画、pixelfx 双缓冲辉光与立体声空间音效！ */
   public async playEvents(events: CombatEvent[], finalState: BattleState): Promise<void> {
     const animCtx = this.getAnimationContext();
+    const state = this.currentState;
+    const dismounted = new Set<string>();
+    const showDismounts = async () => {
+      await Promise.all(Array.from(dismounted, id => {
+        const node = this.unitNodes.get(id);
+        if (state && node && finalState.units[id]?.status === 'alive') return animateKnightMount(animCtx, state, node);
+      }));
+      dismounted.clear();
+    };
 
     let round = this.currentState?.round ?? finalState.round;
     for (const [index, ev] of events.entries()) {
-      if (this.destroyed) return;
+      if (this.destroyed || this.currentState !== state) return;
+      if (ev.type === 'UNIT_DISMOUNTED') {
+        // 伤害结算先记录马血耗尽，再发出交锋或法术事件；等这一击演完才落马。
+        dismounted.add(ev.unitId);
+        continue;
+      }
+      if (dismounted.size && (ev.type === 'TURN_STARTED' || ev.type === 'ROUND_STARTED' || ev.type === 'BATTLE_ENDED')) {
+        await showDismounts();
+        if (this.destroyed || this.currentState !== state) return;
+      }
+      if ('unitId' in ev && ev.type !== 'UNIT_REVEALED' && ev.type !== 'UNIT_MOVED' &&
+          this.unitNodes.get(ev.unitId)?.container.visible === false) continue;
 
       if (ev.type === 'ROUND_STARTED') {
         round = ev.round;
@@ -831,6 +852,15 @@ export class BattleStage {
         this.ferryBoundary.expire(round);
         if (ev.round > 1) {
           soundEngine.play('ui_round_bell');
+        }
+      } else if (ev.type === 'UNIT_REVEALED' && state) {
+        const unit = state.units[ev.unitId];
+        const node = this.unitNodes.get(ev.unitId);
+        if (node && unit) {
+          animCtx.syncUnitNode(node, { ...unit, pos: ev.pos, statusEffects: {
+            ...unit.statusEffects, shadowVeilRounds: undefined, shadowAmbushRevealed: true,
+          } }, state);
+          this.fxBridge.spawnEffect('blink_in', node.baseX, node.baseY - 8, { paletteKey: 'dusk_eclipse', maxDuration: 0.36 });
         }
       } else if (ev.type === 'STATUS_DOT_TICK') {
         const node = this.unitNodes.get(ev.unitId);
@@ -1058,7 +1088,8 @@ export class BattleStage {
       }
     }
 
-    if (!this.destroyed) this.syncState(finalState);
+    if (dismounted.size && !this.destroyed && this.currentState === state) await showDismounts();
+    if (!this.destroyed && this.currentState === state) this.syncState(finalState);
   }
 
   /** 按攻击者远程弹道原型解析对应的物理建模发射音效 ID */

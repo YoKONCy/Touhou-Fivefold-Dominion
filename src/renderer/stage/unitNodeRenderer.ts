@@ -4,7 +4,9 @@
 
 import * as PIXI from 'pixi.js';
 import { getUnitShield } from '@core/combat/shields';
-import { computeUnitStats, isStealthDeepened } from '@core/modifiers';
+import { computeUnitStats } from '@core/modifiers';
+import { isConcealed, unitVisibleTo } from '@core/spells/stealth';
+import { battlefieldViewer } from '@core/spells/orderTech';
 import { resolveUnitSummonKind, type BattleState, type BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import {
@@ -177,7 +179,7 @@ export function setNodeAnim(
 ): void {
   node.animState = state;
   node.animTime = 0;
-  node.travelFrame = undefined;
+  node.poseFrame = undefined;
   node.animLoop = loop;
   node.animFps = fps ?? (state === 'move' ? 11 : state === 'attack' ? 10 : state === 'hit' ? 9 : 6.5);
   applyNodeAnimFrame(node, 0);
@@ -189,7 +191,7 @@ export function applyNodeAnimFrame(node: UnitVisualNode, frameIdx?: number): voi
   const frames = baked.animations[node.facing][node.animState];
   if (!frames || frames.length === 0) return;
   const rawIdx = Math.floor(node.animTime * node.animFps);
-  const desired = frameIdx ?? node.travelFrame ?? (node.animLoop ? rawIdx % frames.length : rawIdx);
+  const desired = frameIdx ?? node.poseFrame ?? (node.animLoop ? rawIdx % frames.length : rawIdx);
   const idx = Math.max(0, Math.min(frames.length - 1, desired));
   const f = frames[idx];
   if (node.bodySprite.texture !== f.body) node.bodySprite.texture = f.body;
@@ -244,7 +246,7 @@ export function updateUnitVisualNode(
   node.flashSprite.anchor.set(baked.anchorX, baked.anchorY);
   node.flashSprite.scale.set(visualSpriteScale);
 
-  if (unit.status === 'dead') {
+  if (unit.status === 'dead' || !unitVisibleTo(state, unit, battlefieldViewer(state))) {
     node.container.visible = false;
     node.badgeContainer.visible = false;
     if (node.lightSprite) node.lightSprite.visible = false;
@@ -268,8 +270,8 @@ export function updateUnitVisualNode(
   const summonKind = resolveUnitSummonKind(unit);
   const isIllusion = summonKind === 'illusion';
   node.isIllusion = isIllusion;
-  // 夜影使魔深潜时淡化模型各层，脚底标记和血条保持清晰。
-  node.modelLayer.alpha = unit.defId === 'forest_shadow_imp' && isStealthDeepened(unit, state) ? 0.5 : 1;
+  // 友方可见潜行轮廓，敌方在显形前看不到棋子、光源和状态条。
+  node.modelLayer.alpha = isConcealed(state, unit) ? 0.5 : 1;
 
   // 英雄倒地低对比压暗处理；幻象分身启用柔焦虚化滤镜 + 半透明冰青闪烁 + 后置漂移残影 + 淡化脚影！
   if (unit.status === 'knocked_out') {

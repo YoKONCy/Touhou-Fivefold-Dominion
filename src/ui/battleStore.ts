@@ -9,7 +9,8 @@
  */
 
 import { legalCannonAimHexes } from '@core/combat/terrainAndTrajectory';
-import { hasPhysicalShot } from '@core/spells/orderTech';
+import { battlefieldViewer, hasPhysicalShot } from '@core/spells/orderTech';
+import { unitVisibleTo } from '@core/spells/stealth';
 import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
 import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { defineStore } from 'pinia';
@@ -28,7 +29,7 @@ import {
   checkRangedCapability,
   dispatchCombatCommand,
   findCorpseTargetAtHex,
-  findUnitAtHex,
+  findVisibleUnitAtHex,
   getEffectiveSpellManaCost,
   getEffectiveSpellRange,
   getTerrainTacticalInfo,
@@ -61,12 +62,24 @@ import type {
   SpellDef,
 } from '@core/types';
 import {
+  createOnlineMatchBattle,
   createReimuVsMarisaBattle,
   TOUHOU_CATALOG,
   type BattleLineups,
   type LineupVariant,
   type PlayableFactionId,
 } from '@data/battlePresets';
+import {
+  computeBattleStateHash,
+  OnlineSessionClient,
+  OrderedCommandBuffer,
+  replayOnlineHistory,
+  type BalancePreset,
+  type OnlineMatchConfig,
+  type OnlineSessionView,
+  type RealtimeTransport,
+  type SequencedCommand,
+} from '@net/index';
 import type { BattleStage, GridVisibilityMode, StageOverlayHints } from '@renderer/battleStage';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 import { buildBattleOverlayHints } from './store/overlayHints';
@@ -98,9 +111,9 @@ export type {
 };
 
 export const useBattleStore = defineStore('battle', () => {
-  const mode = ref<'vs_ai' | 'hotseat'>('vs_ai');
+  const mode = ref<'vs_ai' | 'hotseat' | 'online'>('vs_ai');
   const aiDifficulty = ref<AiDifficulty>('master');
-  const balancePreset = ref<'classic_h4' | 'equilibris_tuned'>('equilibris_tuned');
+  const balancePreset = ref<BalancePreset>('equilibris_tuned');
   const lineupVariants = ref<BattleLineups>({ left: 'A', right: 'A' });
   const leftFaction = ref<PlayableFactionId>('death');
   const rightFaction = ref<PlayableFactionId>('life');
@@ -111,9 +124,24 @@ export const useBattleStore = defineStore('battle', () => {
     bgmState.value = snapshot;
   });
 
+  /** 联机会话客户端与有序指令队列 */
+  let onlineClient = new OnlineSessionClient();
+  const onlineView = ref<OnlineSessionView>(onlineClient.getView());
+  const onlineAppliedSeq = ref(0);
+  const onlineCommandBuffer = new OrderedCommandBuffer();
+  let isDrainingOnlineQueue = false;
+
+  const onlineLocalSide = computed<SideId | null>(() =>
+    mode.value === 'online' ? onlineView.value.localSide : null,
+  );
+  const isOnlinePendingAck = computed(() =>
+    mode.value === 'online' && Boolean(onlineView.value.pendingReqId),
+  );
+
   function createConfiguredBattle(seed?: number) {
     return createReimuVsMarisaBattle({
       mode: mode.value,
+      localSide: onlineLocalSide.value ?? 'left',
       balancePreset: balancePreset.value,
       lineupVariant: lineupVariants.value,
       leftFaction: leftFaction.value,
@@ -187,16 +215,27 @@ export const useBattleStore = defineStore('battle', () => {
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let bannerTimer: ReturnType<typeof setTimeout> | null = null;
 
+  function visibleUnit(id: string | null): BattleUnit | null {
+    const state = battleState.value;
+    const unit = id && state.units[id];
+    return unit && unitVisibleTo(state, unit, battlefieldViewer(state)) ? unit : null;
+  }
+
   const activeUnit = computed<BattleUnit | null>(() => {
     void stateVersion.value;
     const id = battleState.value.activeUnitId;
-    return id ? battleState.value.units[id] ?? null : null;
+    return visibleUnit(id);
   });
 
   const isHumanTurn = computed(() => {
     void stateVersion.value;
     const u = activeUnit.value;
     if (!u || battleState.value.phase !== 'active') return false;
+    if (mode.value === 'online') {
+      if (onlineView.value.transportState !== 'connected') return false;
+      if (onlineView.value.pendingReqId) return false;
+      if (onlineView.value.room?.status !== 'playing') return false;
+    }
     return battleState.value.controllers[u.side] === 'human';
   });
 
@@ -266,7 +305,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (!st.tiles[hexKey(hex)]) return false;
     if (getUnitOccupiedHexes(act).some((h) => hexEquals(h, hex))) return false;
 
-    const standing = findUnitAtHex(st, hex, false);
+    const standing = findVisibleUnitAtHex(st, hex, false);
     if (act.abilities.cannonMinRange) return legalCannonAimHexes(st, act, standing ?? undefined, TOUHOU_CATALOG).length > 0;
     if (standing) {
       if (standing.side === act.side || getAttackStatusRestriction(st, act, standing, TOUHOU_CATALOG)) return false;
@@ -280,7 +319,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (reachableKeys.has(hexKey(hex))) return false;
     const blastKeys = new Set(getHexRange(hex, AREA_RANGED_RADIUS).map(hexKey));
     for (const candidate of Object.values(st.units)) {
-      if (candidate.status !== 'alive' || candidate.side === act.side) continue;
+      if (candidate.status !== 'alive' || candidate.side === act.side || !unitVisibleTo(st, candidate, act.side)) continue;
       if (candidate.statusEffects?.sanctuary) continue;
       if (getUnitOccupiedHexes(candidate).some((h) => blastKeys.has(hexKey(h)))) {
         return true;
@@ -313,7 +352,7 @@ export const useBattleStore = defineStore('battle', () => {
         selectedSpellId.value || declaringSpellCard.value) return false;
     const selected = cannonTargetId.value ? st.units[cannonTargetId.value] : undefined;
     if (legalCannonAimHexes(st, act, selected, TOUHOU_CATALOG).some(h => hexEquals(h, hex))) return false;
-    return legalCannonAimHexes(st, act, findUnitAtHex(st, hex, false) ?? undefined, TOUHOU_CATALOG).length > 0;
+    return legalCannonAimHexes(st, act, findVisibleUnitAtHex(st, hex, false) ?? undefined, TOUHOU_CATALOG).length > 0;
   });
 
   const hoverAreaRangedPreview = computed<AreaRangedPreview | null>(() => {
@@ -358,7 +397,7 @@ export const useBattleStore = defineStore('battle', () => {
   const inspectedUnit = computed<BattleUnit | null>(() => {
     void stateVersion.value;
     const id = inspectedUnitId.value ?? battleState.value.activeUnitId;
-    return id ? battleState.value.units[id] ?? null : null;
+    return visibleUnit(id);
   });
 
   const inspectedStats = computed(() => {
@@ -428,6 +467,7 @@ export const useBattleStore = defineStore('battle', () => {
   /** 当前是否处于战斗场景外（战前整备或战后），允许自由切换进阶职业与调整 36 技能树 */
   const canModifyHeroBuild = computed(() => {
     void stateVersion.value;
+    if (mode.value === 'online') return false;
     return isPreBattlePrep.value || canModifyHeroClassOrBuild(battleState.value);
   });
 
@@ -451,7 +491,7 @@ export const useBattleStore = defineStore('battle', () => {
     const push = (id: string | null, isCurrent: boolean, isWaiting: boolean) => {
       if (!id || seen.has(id)) return;
       const u = st.units[id];
-      if (!u || u.status !== 'alive') return;
+      if (!u || u.status !== 'alive' || !unitVisibleTo(st, u, battlefieldViewer(st))) return;
       seen.add(id);
       result.push({ unit: u, isCurrent, isWaiting });
     };
@@ -486,7 +526,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (!hex) return null;
 
     const st = battleState.value;
-    const targetUnit = findUnitAtHex(st, hex, false);
+    const targetUnit = findVisibleUnitAtHex(st, hex, false);
     if (!targetUnit) return null;
 
     let attacker: BattleUnit | null = null;
@@ -559,7 +599,7 @@ export const useBattleStore = defineStore('battle', () => {
     void stateVersion.value;
     const hex = hoveredHex.value;
     if (!hex || detailModal.value) return null;
-    return findUnitAtHex(battleState.value, hex, true);
+    return findVisibleUnitAtHex(battleState.value, hex, true);
   });
 
   /** 当前鼠标悬停的六边形地格及其战术情报 */
@@ -863,7 +903,7 @@ export const useBattleStore = defineStore('battle', () => {
     }
 
     // 4. 友军 / 倒地单位 / 敌回合检视态
-    const unitAtHex = findUnitAtHex(st, previewHex, true);
+    const unitAtHex = findVisibleUnitAtHex(st, previewHex, true);
     if (unitAtHex) {
       const isSelf = unitAtHex.id === act?.id;
       return {
@@ -1038,6 +1078,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function openUnitDetail(unitId: string, clientPos: { x: number; y: number }): void {
+    if (!visibleUnit(unitId)) return;
     touchPreviewHex.value = null;
     manualApproachHex.value = null;
     detailModal.value = { unitId, x: clientPos.x, y: clientPos.y, page: 'overview' };
@@ -1128,6 +1169,11 @@ export const useBattleStore = defineStore('battle', () => {
 
   /** 战斗中一键退回「战前整备」并完整保留当前双英雄的技能配点与职业选择，方便立即切职调点再开战！ */
   function returnToPreBattlePrep(keepHeroId?: string): void {
+    if (mode.value === 'online') {
+      soundEngine.play('ui_blocked');
+      showToast('联机对局进行中不可退回战前整备');
+      return;
+    }
     const oldState = battleState.value;
     const savedBuilds = new Map<
       string,
@@ -1308,21 +1354,26 @@ export const useBattleStore = defineStore('battle', () => {
   function canAiActNow(): boolean {
     const st = battleState.value;
     if (st.phase !== 'active' || isAnimating.value || isPreBattlePrep.value) return false;
-    const act = activeUnit.value;
+    const act = st.activeUnitId ? st.units[st.activeUnitId] : undefined;
     if (!act || act.status !== 'alive') return false;
     return st.controllers[act.side] === 'ai';
   }
 
-  async function executeCommand(cmd: CombatCommand, fromAiLoop = false): Promise<void> {
-    if (isAnimating.value) return;
+  async function applyCommandLocally(
+    cmd: CombatCommand,
+    fromExternalLoop = false,
+  ): Promise<{ ok: boolean; state: BattleState }> {
+    if (isAnimating.value) return { ok: false, state: battleState.value };
 
     const cmdEpoch = aiLoopEpoch;
     const nextState = structuredClone(battleState.value);
     const res = dispatchCombatCommand(nextState, cmd, TOUHOU_CATALOG);
     if (!res.ok) {
-      soundEngine.play('ui_blocked');
-      showToast(res.error ?? '操作无效');
-      return;
+      if (!fromExternalLoop) {
+        soundEngine.play('ui_blocked');
+        showToast(res.error ?? '操作无效');
+      }
+      return { ok: false, state: battleState.value };
     }
 
     clearTargeting();
@@ -1332,7 +1383,9 @@ export const useBattleStore = defineStore('battle', () => {
     if (cmd.type !== 'USE_POTION') {
       forceMeleeMode.value = false;
     }
-    closeDrawer();
+    if (activeDrawer.value !== 'online') {
+      closeDrawer();
+    }
     isAnimating.value = true;
     refreshStageOverlay();
 
@@ -1355,10 +1408,289 @@ export const useBattleStore = defineStore('battle', () => {
       }
     }
 
-    // 仅由玩家指令或外部入口触发 AI 循环；AI 循环内部直接继续 while 推进，绝不递归并发重入！
-    if (!fromAiLoop && cmdEpoch === aiLoopEpoch) {
+    // 仅由单机玩家指令触发 AI 循环；联机模式与 AI 循环内部均不触发递归重入！
+    if (!fromExternalLoop && mode.value !== 'online' && cmdEpoch === aiLoopEpoch) {
       void driveAiLoop();
     }
+    return { ok: true, state: nextState };
+  }
+
+  async function executeCommand(cmd: CombatCommand, fromAiLoop = false): Promise<void> {
+    if (isAnimating.value) return;
+
+    // 联机模式下，本地操作先进行本地确定性预校验，通过后发送服务端定序，待广播回传统一执行
+    if (mode.value === 'online' && !fromAiLoop) {
+      if (onlineView.value.transportState !== 'connected') {
+        soundEngine.play('ui_blocked');
+        showToast('网络尚未连通，暂无法提交操作');
+        return;
+      }
+      if (onlineView.value.pendingReqId) {
+        return;
+      }
+      const actor = battleState.value.units[cmd.unitId];
+      if (!actor || battleState.value.controllers[actor.side] !== 'human') {
+        soundEngine.play('ui_blocked');
+        showToast('当前尚未轮到我方阵营行动');
+        return;
+      }
+      const probe = dispatchCombatCommand(structuredClone(battleState.value), cmd, TOUHOU_CATALOG);
+      if (!probe.ok) {
+        soundEngine.play('ui_blocked');
+        showToast(probe.error ?? '操作无效');
+        return;
+      }
+      clearTargeting();
+      const expectedSeq = onlineCommandBuffer.getAppliedSeq() + 1;
+      onlineClient.submitCommand(expectedSeq, cmd);
+      return;
+    }
+
+    await applyCommandLocally(cmd, fromAiLoop);
+  }
+
+  /** 顺序消费服务端广播的定序战斗指令，并在每步落地后上报状态指纹校验 */
+  async function drainOnlineQueue(): Promise<void> {
+    if (isDrainingOnlineQueue || mode.value !== 'online') return;
+    isDrainingOnlineQueue = true;
+    try {
+      while (mode.value === 'online' && !isAnimating.value) {
+        const next = onlineCommandBuffer.shiftNext();
+        if (!next) {
+          if (onlineCommandBuffer.hasGap()) {
+            onlineClient.requestResync();
+          }
+          break;
+        }
+        const unit = battleState.value.units[next.command.unitId];
+        if (!unit || unit.side !== next.side) {
+          showToast(`第 #${next.seq} 步联机指令阵营异常，正在请求重同步…`);
+          onlineClient.requestResync();
+          break;
+        }
+        const epochBefore = aiLoopEpoch;
+        const result = await applyCommandLocally(next.command, true);
+        if (epochBefore !== aiLoopEpoch || mode.value !== 'online') {
+          break;
+        }
+        if (!result.ok) {
+          showToast(`第 #${next.seq} 步联机指令执行失败，正在请求重同步…`);
+          onlineClient.requestResync();
+          break;
+        }
+        onlineCommandBuffer.markApplied(next.seq);
+        onlineAppliedSeq.value = next.seq;
+        onlineClient.setLastAppliedSeq(next.seq);
+        onlineClient.reportStateHash(next.seq, computeBattleStateHash(result.state));
+      }
+    } finally {
+      isDrainingOnlineQueue = false;
+    }
+  }
+
+  /** 根据服务端锁定的权威配置正式开启一局联机对战 */
+  function startOnlineMatch(config: OnlineMatchConfig, localSide: SideId): void {
+    stopAiLoop();
+    onlineCommandBuffer.reset(0);
+    onlineAppliedSeq.value = 0;
+    onlineClient.setLastAppliedSeq(0);
+
+    mode.value = 'online';
+    balancePreset.value = config.balancePreset;
+    leftFaction.value = config.left.faction;
+    rightFaction.value = config.right.faction;
+    lineupVariants.value = { left: config.left.lineup, right: config.right.lineup };
+
+    const fresh = createOnlineMatchBattle(config, localSide);
+    battleState.value = fresh.state;
+    stateVersion.value += 1;
+    inspectedUnitId.value = fresh.state.activeUnitId;
+    isAnimating.value = false;
+    isPreBattlePrep.value = false;
+    forceMeleeMode.value = false;
+    closeUnitDetail();
+    closeDrawer();
+    clearTargeting();
+    stageRef?.syncState(fresh.state);
+    refreshStageOverlay();
+    soundEngine.play('ui_round_bell');
+    showToast(`联机对局开始！你执掌【${localSide === 'left' ? '阵营A' : '阵营B'}】`);
+    onlineClient.reportStateHash(0, computeBattleStateHash(fresh.state));
+  }
+
+  /** 收到服务端重连/重同步历史快照后，本地数毫秒快进重演恢复战局 */
+  function applyOnlineSyncSnapshot(
+    config: OnlineMatchConfig,
+    localSide: SideId,
+    history: SequencedCommand[],
+  ): void {
+    stopAiLoop();
+    const replay = replayOnlineHistory(config, localSide, history);
+    onlineCommandBuffer.reset(replay.appliedSeq);
+    onlineAppliedSeq.value = replay.appliedSeq;
+    onlineClient.setLastAppliedSeq(replay.appliedSeq);
+
+    mode.value = 'online';
+    balancePreset.value = config.balancePreset;
+    leftFaction.value = config.left.faction;
+    rightFaction.value = config.right.faction;
+    lineupVariants.value = { left: config.left.lineup, right: config.right.lineup };
+
+    battleState.value = replay.state;
+    stateVersion.value += 1;
+    inspectedUnitId.value = replay.state.activeUnitId;
+    isAnimating.value = false;
+    isPreBattlePrep.value = false;
+    forceMeleeMode.value = false;
+    closeUnitDetail();
+    clearTargeting();
+    if (activeDrawer.value === 'online' && replay.state.phase === 'active') {
+      closeDrawer();
+    }
+    stageRef?.syncState(replay.state);
+    refreshStageOverlay();
+    onlineClient.reportStateHash(replay.appliedSeq, replay.stateHash);
+
+    if (replay.ok) {
+      showToast(`联机战局已同步（第 ${replay.state.round} 巡 · 已重演 ${replay.appliedSeq} 步）`);
+      void drainOnlineQueue();
+    } else {
+      showToast(replay.error ?? '联机战局重演异常');
+    }
+  }
+
+  function bindOnlineClientCallbacks(): void {
+    onlineClient.setCallbacks({
+      onViewChanged: (view) => {
+        onlineView.value = view;
+      },
+      onMatchStarted: (config, localSide) => {
+        startOnlineMatch(config, localSide);
+      },
+      onCommandBroadcast: (entry) => {
+        if (mode.value !== 'online') return;
+        const status = onlineCommandBuffer.push(entry);
+        if (status === 'queued') {
+          void drainOnlineQueue();
+        }
+      },
+      onSyncSnapshot: (config, localSide, history) => {
+        applyOnlineSyncSnapshot(config, localSide, history);
+      },
+      onDesyncDetected: (report) => {
+        soundEngine.play('ui_blocked');
+        showToast(`警告：第 #${report.seq} 步检测到双端状态不一致，建议立即重同步！`);
+      },
+      onRematchRequested: (bySide) => {
+        const isMe = bySide === onlineView.value.localSide;
+        showToast(isMe ? '已向对手发送再来一局邀请…' : '对手邀请再来一局，点击「再来一局」即可立刻开战！');
+      },
+      onServerError: (_code, message) => {
+        soundEngine.play('ui_blocked');
+        showToast(`联机提示：${message}`);
+      },
+    });
+  }
+  bindOnlineClientCallbacks();
+
+  /** 联机面板操作方法集 */
+  function setOnlineServerUrl(url: string): void {
+    onlineClient.setServerUrl(url);
+  }
+
+  function setOnlineNickname(name: string): void {
+    onlineClient.setNickname(name);
+  }
+
+  async function createOnlineRoom(params?: {
+    serverUrl?: string;
+    nickname?: string;
+    faction?: PlayableFactionId;
+    lineup?: LineupVariant;
+    balancePreset?: BalancePreset;
+  }): Promise<void> {
+    soundEngine.play('ui_click');
+    await onlineClient.createRoom({
+      serverUrl: params?.serverUrl,
+      nickname: params?.nickname,
+      faction: params?.faction ?? leftFaction.value,
+      lineup: params?.lineup ?? lineupVariants.value.left,
+      balancePreset: params?.balancePreset ?? balancePreset.value,
+    });
+  }
+
+  async function joinOnlineRoom(params: {
+    serverUrl?: string;
+    roomCode: string;
+    nickname?: string;
+    faction?: PlayableFactionId;
+    lineup?: LineupVariant;
+  }): Promise<void> {
+    soundEngine.play('ui_click');
+    await onlineClient.joinRoom({
+      serverUrl: params.serverUrl,
+      roomCode: params.roomCode,
+      nickname: params.nickname,
+      faction: params.faction ?? rightFaction.value,
+      lineup: params.lineup ?? lineupVariants.value.right,
+    });
+  }
+
+  async function reconnectOnlineRoom(): Promise<void> {
+    soundEngine.play('ui_click');
+    await onlineClient.reconnect();
+  }
+
+  function updateOnlineRoomSetup(patch: {
+    faction?: PlayableFactionId;
+    lineup?: LineupVariant;
+    balancePreset?: BalancePreset;
+  }): void {
+    soundEngine.play('ui_click');
+    onlineClient.updateSetup(patch);
+  }
+
+  function setOnlineReady(ready: boolean): void {
+    soundEngine.play('ui_click');
+    onlineClient.setReady(ready);
+  }
+
+  function requestOnlineResync(): void {
+    soundEngine.play('ui_click');
+    onlineClient.requestResync();
+    showToast('已向服务端请求完整战局同步…');
+  }
+
+  function requestOnlineRematch(): void {
+    soundEngine.play('ui_click');
+    onlineClient.requestRematch();
+  }
+
+  function leaveOnlineRoom(returnToLocal = true): void {
+    const wasOnline = mode.value === 'online';
+    onlineClient.leaveRoom();
+    onlineCommandBuffer.reset(0);
+    onlineAppliedSeq.value = 0;
+    if (returnToLocal && wasOnline) {
+      restartBattle('vs_ai');
+    } else {
+      showToast('已离开联机房间');
+    }
+  }
+
+  /** 供自动化测试或本地双端回环注入自定义传输工厂 */
+  function replaceOnlineClientForTest(transportFactory: () => RealtimeTransport): void {
+    onlineClient.leaveRoom();
+    onlineClient = new OnlineSessionClient({
+      transportFactory,
+      enablePersistence: false,
+      heartbeatIntervalMs: 0,
+      maxAutoReconnectAttempts: 0,
+    });
+    onlineView.value = onlineClient.getView();
+    onlineCommandBuffer.reset(0);
+    onlineAppliedSeq.value = 0;
+    bindOnlineClientCallbacks();
   }
 
   async function driveAiLoop(): Promise<void> {
@@ -1370,7 +1702,7 @@ export const useBattleStore = defineStore('battle', () => {
 
     try {
       while (myEpoch === aiLoopEpoch && canAiActNow()) {
-        const expectedUnitId = activeUnit.value?.id ?? null;
+        const expectedUnitId = battleState.value.activeUnitId;
         await new Promise<void>((resolve) => {
           aiDelayResolve = resolve;
           aiDelayTimer = setTimeout(() => {
@@ -1381,7 +1713,7 @@ export const useBattleStore = defineStore('battle', () => {
         });
         // 延迟唤醒后必须再次严格核验代际、控制权与当前行动单位，绝不越权操控玩家单位！
         if (myEpoch !== aiLoopEpoch || !canAiActNow()) break;
-        if (activeUnit.value?.id !== expectedUnitId) continue;
+        if (battleState.value.activeUnitId !== expectedUnitId) continue;
         const cmd = chooseTacticalAiCommand(battleState.value, TOUHOU_CATALOG, {
           difficulty: aiDifficulty.value,
         });
@@ -1413,7 +1745,7 @@ export const useBattleStore = defineStore('battle', () => {
       // 鼠标移入新的可达或可攻击六边形时，轻敲一声极柔和的漆木子微响（带 55ms 冷却）
       if (hex && isHumanTurn.value && !isAnimating.value && !detailModal.value) {
         const k = hexKey(hex);
-        const hUnit = findUnitAtHex(battleState.value, hex, false);
+        const hUnit = findVisibleUnitAtHex(battleState.value, hex, false);
         const isActionable =
           activeReachableHexKeys.value.has(k) ||
           Boolean(hUnit && activeAttackableUnitIds.value.has(hUnit.id));
@@ -1426,7 +1758,7 @@ export const useBattleStore = defineStore('battle', () => {
     pointerPos.value = clientPos;
 
     // 仅在真正悬停敌方且需近战方位选位时同步 virtualPos，减少无关响应链抖动
-    const hoveringEnemy = Boolean(hex && findUnitAtHex(battleState.value, hex, false));
+    const hoveringEnemy = Boolean(hex && findVisibleUnitAtHex(battleState.value, hex, false));
     if (hoveringEnemy || hexChanged) {
       hoverVirtualPos.value = virtualPos;
     }
@@ -1442,7 +1774,7 @@ export const useBattleStore = defineStore('battle', () => {
       clearTargeting();
       return;
     }
-    const target = findUnitAtHex(battleState.value, hex, true);
+    const target = findVisibleUnitAtHex(battleState.value, hex, true);
     if (target) {
       openUnitDetail(target.id, clientPos);
     } else {
@@ -1528,7 +1860,7 @@ export const useBattleStore = defineStore('battle', () => {
     hoveredHex.value = hex;
     pointerPos.value = clientPos;
     hoverVirtualPos.value = virtualPos;
-    const u = findUnitAtHex(battleState.value, hex, true);
+    const u = findVisibleUnitAtHex(battleState.value, hex, true);
     if (u && (!isHumanTurn.value || u.side === activeUnit.value?.side)) {
       inspectedUnitId.value = u.id;
     }
@@ -1604,8 +1936,8 @@ export const useBattleStore = defineStore('battle', () => {
       if (hexEquals(prevHex, hex)) {
         isSameTarget = true;
       } else {
-        const prevUnit = findUnitAtHex(st, prevHex, true);
-        const curUnit = findUnitAtHex(st, hex, true);
+        const prevUnit = findVisibleUnitAtHex(st, prevHex, true);
+        const curUnit = findVisibleUnitAtHex(st, hex, true);
         if (prevUnit && curUnit && prevUnit.id === curUnit.id) {
           isSameTarget = true;
         }
@@ -1633,7 +1965,7 @@ export const useBattleStore = defineStore('battle', () => {
     pointerPos.value = clientPos;
     hoverVirtualPos.value = virtualPos;
 
-    const tappedUnit = findUnitAtHex(st, hex, true);
+    const tappedUnit = findVisibleUnitAtHex(st, hex, true);
     if (tappedUnit && (!isHumanTurn.value || tappedUnit.side === act?.side)) {
       inspectedUnitId.value = tappedUnit.id;
     }
@@ -1685,8 +2017,8 @@ export const useBattleStore = defineStore('battle', () => {
     const st = battleState.value;
     const act = activeUnit.value;
 
-    const clickedAliveUnit = findUnitAtHex(st, hex, false);
-    const clickedAnyUnit = clickedAliveUnit ?? findUnitAtHex(st, hex, true);
+    const clickedAliveUnit = findVisibleUnitAtHex(st, hex, false);
+    const clickedAnyUnit = clickedAliveUnit ?? findVisibleUnitAtHex(st, hex, true);
 
     if (!act || !isHumanTurn.value) {
       if (clickedAnyUnit) inspectedUnitId.value = clickedAnyUnit.id;
@@ -2055,6 +2387,17 @@ export const useBattleStore = defineStore('battle', () => {
     newLeftFaction?: PlayableFactionId,
     newRightFaction?: PlayableFactionId,
   ): void {
+    // 联机对局中点击“重战”若未显式切换回本地模式，则转入联机面板处理（禁止单方静默脱节重开）
+    if (mode.value === 'online' && !newMode) {
+      toggleDrawer('online');
+      showToast('联机对局中请在联机面板发起重同步、重赛或离开房间');
+      return;
+    }
+    if (mode.value === 'online' && newMode) {
+      onlineClient.leaveRoom();
+      onlineCommandBuffer.reset(0);
+      onlineAppliedSeq.value = 0;
+    }
     soundEngine.play('ui_round_bell');
     if (newMode) mode.value = newMode;
     if (newBalance) balancePreset.value = newBalance;
@@ -2202,5 +2545,20 @@ export const useBattleStore = defineStore('battle', () => {
     switchRightFaction,
     setAiDifficulty,
     showSpellCardBanner,
+    onlineView,
+    onlineAppliedSeq,
+    onlineLocalSide,
+    isOnlinePendingAck,
+    setOnlineServerUrl,
+    setOnlineNickname,
+    createOnlineRoom,
+    joinOnlineRoom,
+    reconnectOnlineRoom,
+    updateOnlineRoomSetup,
+    setOnlineReady,
+    requestOnlineResync,
+    requestOnlineRematch,
+    leaveOnlineRoom,
+    replaceOnlineClientForTest,
   };
 });

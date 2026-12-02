@@ -19,6 +19,47 @@ import type { CombatSoundId, SoundRecipe } from './types';
 /** 移动与战斗物理交锋音效表 */
 export const COMBAT_SFX_CATALOG: Record<CombatSoundId, SoundRecipe> = {
   ...TELEPORT_SFX,
+  oni_throw_lift: {
+    bus: 'sfx', cooldownMs: 100, defaultGain: 0.68, reverbSend: 0.08,
+    render: (env, p) => {
+      const out = createVoiceInput(env, { gain: p.gain, pan: p.pan, reverbSend: 0.08 });
+      // 双足错开压地，随后是一声短促的绷紧摩擦。
+      schedulePunchKick(env.ctx, out, p.now, { startHz: 135, endHz: 62, duration: 0.09, peak: 0.48 });
+      scheduleBufferHit(env.ctx, out, env.bank.woodTap, p.now, {
+        delay: 0.055, playbackRate: 0.68, filterFreq: 850, duration: 0.09, peak: 0.37,
+      });
+      scheduleNoiseBurst(env, out, p.now, { delay: 0.07, color: 'brown', filterType: 'bandpass',
+        freqStart: 290, freqEnd: 1080, q: 1.2, duration: 0.19, attack: 0.055, peak: 0.34 });
+    },
+  },
+  oni_throw_swing: {
+    bus: 'sfx', cooldownMs: 90, defaultGain: 0.82, reverbSend: 0.1,
+    render: (env, p) => {
+      const out = createVoiceInput(env, { gain: p.gain, pan: p.pan, reverbSend: 0.1 });
+      scheduleWhoosh(env, out, p.now, { color: 'brown', freqStart: 220, freqPeak: 1360, freqEnd: 200,
+        peakTimeRatio: 0.63, duration: 0.21, airMix: 0.22, peak: 0.85 });
+      scheduleWhoosh(env, out, p.now, { delay: 0.055, color: 'pink', freqStart: 820, freqPeak: 3100,
+        freqEnd: 580, duration: 0.13, peakTimeRatio: 0.6, airMix: 0.25, peak: 0.34 });
+    },
+  },
+  oni_throw_impact: {
+    bus: 'sfx', cooldownMs: 110, defaultGain: 0.94, reverbSend: 0.17,
+    render: (env, p) => {
+      const out = createVoiceInput(env, { gain: p.gain, pan: p.pan, reverbSend: 0.17, hallSend: 0.1 });
+      // 碎裂的硬边与下坠的鼓腹同拍，碎石在低频尾声后才落地。
+      scheduleBufferHit(env.ctx, out, env.bank.shatterDebris, p.now, {
+        playbackRate: 1.3, filterFreq: 3400, duration: 0.057, peak: 0.64,
+      });
+      schedulePunchKick(env.ctx, out, p.now, { startHz: 173, endHz: 44, duration: 0.21, peak: 0.88 });
+      scheduleTaikoDrum(env, out, p.now, { delay: 0.014, size: 'odaiko', pitchScale: 0.78, peak: 0.84 });
+      for (const [i, delay] of [0.12, 0.21, 0.31].entries()) {
+        scheduleBufferHit(env.ctx, out, env.bank.shatterDebris, p.now, {
+          delay, playbackRate: 0.67 + i * 0.23, filterFreq: 2000 + i * 400, duration: 0.1,
+          pan: i % 2 === 0 ? -0.22 : 0.22, peak: 0.38 - i * 0.1, decayTail: true,
+        });
+      }
+    },
+  },
   // ==================== 二、行军踏地与高速掠空 ====================
 
   move_step_light: {

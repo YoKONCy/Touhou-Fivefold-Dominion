@@ -49,8 +49,10 @@ describe('死亡城镇彼岸行军', () => {
     const mountedSpeed = speed();
     expect(movementBudget()).toBe(mountedSpeed);
     knight.statusEffects.tempShieldHp = 7;
-    const hit = (n: number) => applyDamageToUnit(state,knight,n,catalog,[]);
+    const events: CombatEvent[] = [];
+    const hit = (n: number) => applyDamageToUnit(state,knight,n,catalog,events);
     hit(knight.mountHp! - 1);
+    expect(events.some(e => e.type === 'UNIT_DISMOUNTED')).toBe(false);
     expect(knight).toMatchObject({mountHp:1,currentHp:hp,statusEffects:{tempShieldHp:7}});
     expect(speed()).toBe(mountedSpeed);
     const range = (steps: number) => calculateDamageRange(state,knight,victim,knight.pos,false,1,1,catalog,steps).maxDamage;
@@ -61,6 +63,8 @@ describe('死亡城镇彼岸行军', () => {
     expect(speed()).toBe(mountedSpeed - 3);
     expect(movementBudget()).toBe(mountedSpeed - 3);
     expect(range(4)).toBe(range(0));
+    hit(1);
+    expect(events.filter(e => e.type === 'UNIT_DISMOUNTED')).toEqual([{type:'UNIT_DISMOUNTED',unitId:knight.id}]);
   });
 
   it('召马以占地边缘量两格，拒绝骑乘或超距，成功只耗实际马血且消耗十二灵力', () => {
@@ -76,6 +80,9 @@ describe('死亡城镇彼岸行军', () => {
     const available=getAvailableCorpseHp(state,victim,catalog);
     const result=cast();
     expect(result.ok,result.error).toBe(true);
+    expect(result.events.find(e => e.type === 'SPELL_CAST')).toMatchObject({
+      spellId:'raise_steeds',targetHex:victim.pos,affectedUnitIds:[knight.id],
+    });
     expect(knight.mana).toBe(4);
     expect(getMountHp(knight)).toBe(knight.count * 60);
     expect(getAvailableCorpseHp(state,victim,catalog)).toBe(available-knight.mountHp!);
@@ -92,6 +99,11 @@ describe('死亡城镇彼岸行军', () => {
     expect(getMountHp(knight)).toBe(1);
     expect(computeUnitStats(knight, state, catalog).speed).toBe(footSpeed + 3);
     expect(getAvailableCorpseHp(state,victim,catalog)).toBe(0);
+    const events: CombatEvent[] = [];
+    const hp = knight.currentHp;
+    applyDamageToUnit(state,knight,1,catalog,events);
+    expect(knight.currentHp).toBe(hp);
+    expect(events.filter(e => e.type === 'UNIT_DISMOUNTED')).toEqual([{type:'UNIT_DISMOUNTED',unitId:knight.id}]);
   });
 
   it('反禁手可反击近战禁手，已耗尽反击次数时仍无法反击', () => {

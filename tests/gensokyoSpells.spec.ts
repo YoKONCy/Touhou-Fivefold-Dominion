@@ -349,6 +349,45 @@ describe('封魔斩魂与赤星叩关', () => {
   });
 });
 
+describe('魔理沙的星陨终末决策', () => {
+  it.each([
+    [0, 1, false], [0, 2, true], [1, 2, false], [1, 3, true],
+    [3, 5, false], [3, 6, true],
+  ] as const)('己方另有 %i 队，敌方 %i 队时，AI 考虑施放为 %s', (allyCount, enemyCount, allowed) => {
+    const map = buildShrineNightBattleMap();
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles,
+      leftSlots: [
+        { kind: 'hero', defId: 'hero_marisa', col: 4, row: 8 },
+        { kind: 'creature', defId: 'crimson_star_dragon', count: 10, col: 5, row: 12 },
+        ...Array.from({ length: allyCount }, (_, i) => ({
+          kind: 'creature' as const, defId: 'kedama', count: 1, col: 6, row: 5 + i,
+        })),
+      ],
+      rightSlots: Array.from({ length: 6 }, (_, i) => ({
+        kind: 'creature', defId: 'ofuda_archer', count: 30, col: 18, row: 5 + i,
+      })),
+      controllers: { left: 'human', right: 'human' }, seed: 814,
+    }, catalog);
+    const units = Object.values(state.units);
+    const marisa = units.find(u => u.defId === 'hero_marisa')!;
+    for (const enemy of units.filter(u => u.side !== marisa.side).slice(enemyCount)) {
+      enemy.status = 'dead';
+      enemy.count = 0;
+      enemy.currentHp = 0;
+    }
+    const spellId = 'chaos_armageddon';
+    marisa.knownSpellIds = [spellId];
+    const intel = buildBattlefieldIntel(state, marisa, catalog, AI_DIFFICULTY_PROFILES.master);
+    const action = evaluateBestSpellAction(state, marisa, intel, catalog);
+    if (allowed) expect(action?.command).toMatchObject({ type: 'CAST_SPELL', spellId });
+    else expect(action).toBeNull();
+    if (allyCount === 0 && enemyCount === 1) {
+      expect(castSpellAsUnit(state, marisa, { spellId }).ok).toBe(true);
+    }
+  });
+});
+
 describe('灭世天罚与吸收护盾', () => {
   const spell = catalog.spells.chaos_starfall;
 

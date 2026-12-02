@@ -3,6 +3,7 @@
  */
 
 import type { SpellCopyEntry } from './types';
+import { STEALTH_DETECTION_RANGE } from '@core/spells/stealth';
 
 export const CHAOS_SPELL_COPY: Record<string, SpellCopyEntry> = {
   chaos_red_star_ram: {
@@ -128,6 +129,10 @@ export const CHAOS_SPELL_COPY: Record<string, SpellCopyEntry> = {
   chaos_hell_windmill: {
     summary: '以所选地格为轴，同时转动内外两圈的部队。',
     effect: '全图任选轴心和转向。周围两圈内的单格敌我单位各沿本圈移动到下一处可落脚的地格，无视魔免，越过沿途地形障碍。轴心、大型单位和圣域单位留在原位。移出棋盘或被固定单位堵住时停在原格。',
+  },
+  chaos_shadow_veil: {
+    summary: '让友军隐去身形，伺机伏击。',
+    effect: `令一队非 2×2 友军潜行，最多 5 轮。敌军可在 ${STEALTH_DETECTION_RANGE} 格内发现目标。从隐蔽处发起攻击时，现身一击获得禁手。哨兵雷达能反隐。`,
   },
   chaos_mana_overload: {
     summary: '让友方施法者以更多灵力换取爆发。',

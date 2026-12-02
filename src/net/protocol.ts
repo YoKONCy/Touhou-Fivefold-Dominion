@@ -1,0 +1,225 @@
+/**
+ * 客户端联机协议定义（WebSocket JSON 协议 v1）
+ *
+ * 设计原则：
+ * - 字段统一使用小驼峰 JSON，消息类型使用 snake_case，便于 Go 服务端 1:1 结构化映射。
+ * - 所有对局操作均通过确定性 CombatCommand + 递增序号 seq 同步，避免两端战斗公式重复实现。
+ * - 断线重连只需拉取开局配置 matchConfig 与历史指令数组 history，客户端可在数毫秒内确定性重演恢复。
+ */
+
+import type {
+  CombatCommand,
+  PrimarySkillId,
+  SecondarySkillId,
+  SideId,
+  SkillRank,
+} from '@core/types';
+import type { LineupVariant, PlayableFactionId } from '@data/battlePresets';
+
+/** 当前联机协议版本号（客户端与 Go 服务端握手校验用） */
+export const ONLINE_PROTOCOL_VERSION = 1;
+
+/** 对局平衡规则集类型 */
+export type BalancePreset = 'classic_h4' | 'equilibris_tuned';
+
+/** 战前可选英雄自定义配点快照（预留给房间整备扩展） */
+export interface HeroBuildSnapshot {
+  skills: Partial<Record<PrimarySkillId, SkillRank>>;
+  subSkills: Partial<Record<SecondarySkillId, SkillRank>>;
+  selectedAdvancedClassId?: string | null;
+}
+
+/** 房间内单侧玩家席位信息 */
+export interface OnlinePlayerSlot {
+  side: SideId;
+  playerId: string;
+  nickname: string;
+  faction: PlayableFactionId;
+  lineup: LineupVariant;
+  ready: boolean;
+  connected: boolean;
+  heroBuild?: HeroBuildSnapshot;
+}
+
+/** 双方就绪后由服务端锁定的权威开局配置 */
+export interface OnlineMatchConfig {
+  roomCode: string;
+  matchId: string;
+  seed: number;
+  balancePreset: BalancePreset;
+  left: {
+    faction: PlayableFactionId;
+    lineup: LineupVariant;
+    heroBuild?: HeroBuildSnapshot;
+  };
+  right: {
+    faction: PlayableFactionId;
+    lineup: LineupVariant;
+    heroBuild?: HeroBuildSnapshot;
+  };
+}
+
+/** 房间整体状态快照 */
+export interface OnlineRoomSnapshot {
+  roomCode: string;
+  status: 'lobby' | 'playing' | 'finished';
+  balancePreset: BalancePreset;
+  hostPlayerId: string;
+  slots: Record<SideId, OnlinePlayerSlot | null>;
+  matchConfig?: OnlineMatchConfig;
+  lastSeq: number;
+}
+
+/** 经服务端定序并广播的单条确定性战斗指令 */
+export interface SequencedCommand {
+  seq: number;
+  side: SideId;
+  command: CombatCommand;
+}
+
+/** 检测到双端状态指纹不一致时的诊断信息 */
+export interface DesyncReport {
+  seq: number;
+  localHash: string;
+  peerHash: string;
+}
+
+/** 客户端发往服务端的消息联合类型 */
+export type ClientMessage =
+  | {
+      type: 'create_room';
+      protocolVersion: number;
+      nickname: string;
+      faction: PlayableFactionId;
+      lineup: LineupVariant;
+      balancePreset: BalancePreset;
+    }
+  | {
+      type: 'join_room';
+      protocolVersion: number;
+      roomCode: string;
+      nickname: string;
+      faction: PlayableFactionId;
+      lineup: LineupVariant;
+    }
+  | {
+      type: 'reconnect_room';
+      protocolVersion: number;
+      roomCode: string;
+      playerId: string;
+      resumeToken: string;
+      lastAppliedSeq: number;
+    }
+  | {
+      type: 'leave_room';
+    }
+  | {
+      type: 'update_setup';
+      faction?: PlayableFactionId;
+      lineup?: LineupVariant;
+      balancePreset?: BalancePreset;
+      heroBuild?: HeroBuildSnapshot;
+    }
+  | {
+      type: 'set_ready';
+      ready: boolean;
+    }
+  | {
+      type: 'submit_command';
+      clientReqId: string;
+      expectedSeq: number;
+      command: CombatCommand;
+    }
+  | {
+      type: 'sync_hash';
+      seq: number;
+      stateHash: string;
+    }
+  | {
+      type: 'request_sync';
+    }
+  | {
+      type: 'request_rematch';
+    }
+  | {
+      type: 'ping';
+      ts: number;
+    };
+
+/** 服务端下发至客户端的消息联合类型 */
+export type ServerMessage =
+  | {
+      type: 'room_joined';
+      playerId: string;
+      side: SideId;
+      resumeToken: string;
+      room: OnlineRoomSnapshot;
+    }
+  | {
+      type: 'room_updated';
+      room: OnlineRoomSnapshot;
+    }
+  | {
+      type: 'match_started';
+      room: OnlineRoomSnapshot;
+      matchConfig: OnlineMatchConfig;
+    }
+  | {
+      type: 'command_broadcast';
+      entry: SequencedCommand;
+      clientReqId?: string;
+    }
+  | {
+      type: 'sync_snapshot';
+      room: OnlineRoomSnapshot;
+      matchConfig: OnlineMatchConfig;
+      history: SequencedCommand[];
+    }
+  | {
+      type: 'desync_detected';
+      seq: number;
+      localHash: string;
+      peerHash: string;
+    }
+  | {
+      type: 'rematch_requested';
+      bySide: SideId;
+    }
+  | {
+      type: 'error';
+      code: string;
+      message: string;
+      clientReqId?: string;
+    }
+  | {
+      type: 'pong';
+      ts: number;
+      serverTs: number;
+    };
+
+/** 本地保存的会话恢复凭据（供刷新页面或断线自动续连使用） */
+export interface StoredResumeCredentials {
+  serverUrl: string;
+  roomCode: string;
+  playerId: string;
+  side: SideId;
+  resumeToken: string;
+  nickname: string;
+}
+
+/** 粗略校验服务端发来的 JSON 是否满足协议消息基本形态 */
+export function isServerMessage(raw: unknown): raw is ServerMessage {
+  if (!raw || typeof raw !== 'object') return false;
+  const t = (raw as { type?: unknown }).type;
+  return (
+    t === 'room_joined' ||
+    t === 'room_updated' ||
+    t === 'match_started' ||
+    t === 'command_broadcast' ||
+    t === 'sync_snapshot' ||
+    t === 'desync_detected' ||
+    t === 'rematch_requested' ||
+    t === 'error' ||
+    t === 'pong'
+  );
+}

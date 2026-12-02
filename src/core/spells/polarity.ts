@@ -65,6 +65,7 @@ const EFFECT_POLARITY = {
   magic_mirror: 'buff',
   cat_reflexes: 'buff',
   mana_overload: 'buff',
+  shadow_veil: 'buff',
   graze_ember: 'buff',
   soul_slash: 'buff',
   war_blood_sacrifice: 'buff',

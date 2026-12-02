@@ -60,6 +60,7 @@ import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, ge
 import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
 import { hexLine } from '@core/hex';
 import { inBeaconRange, minePlacementError, distanceToUnit, fieldRepairBudget, moduleShieldCapacity } from '@core/spells/orderTech';
+import { isConcealed, isWithinStealthDetection } from '@core/spells/stealth';
 import { getStarfallDamageFactor } from '@core/spells/starfall';
 import { getPuppetRecycleHp, getPuppetRepairHp } from '@core/spells/puppets';
 import { recallLanding } from '@core/combat/displacement';
@@ -932,6 +933,11 @@ function evaluateSelfOrMassSpell(
   }
 
   if (eff === 'armageddon') {
+    if (unit.defId === 'hero_marisa') {
+      // 按存活队伍计数：敌方至少两倍且多出两队，才值得考虑全场轰击。
+      const alliedStacks = intel.allies.filter(ally => ally.id !== unit.id && ally.defId !== 'crimson_star_dragon').length;
+      if (enemies.length < Math.max(alliedStacks * 2, alliedStacks + 2)) return 0;
+    }
     let enemyVal = 0;
     let allyPenalty = 0;
     const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 52, 0.6, sp, catalog);
@@ -1353,7 +1359,8 @@ function evaluateNecromancySpell(
     } else if (eff === 'corpse_lantern') {
       const plan = previewCorpseLantern(state, unit, cand, catalog);
       for (const enemy of plan.targets) {
-        const profile = intel.getProfile(enemy.id)!;
+        const profile = intel.getProfile(enemy.id);
+        if (!profile) continue;
         score += scoreDamageOnEnemy(state, profile, estimateNetSpellDamage(unit, enemy, profile, spell, plan.damage), intel);
       }
     } else if (isAllyRevive) {
@@ -1823,6 +1830,10 @@ function evaluateSingleUnitSpell(
   if (eff === 'dispel') {
     const net = tp.negativeDebuffScore - tp.positiveBuffScore * 0.95;
     return net >= 48 ? net * 1.2 * personality.healCleanseBias : 0;
+  }
+  if (eff === 'shadow_veil') {
+    if (target.statusEffects.shadowVeilRounds || isConcealed(state, target) || isWithinStealthDetection(state, target)) return 0;
+    return Math.min(130, tp.expectedDps * 0.35 + intel.getFootprintDanger(target.pos, target.footprint) * 0.4) * personality.buffBias;
   }
   if (eff === 'graze_ember') {
     if (target.statusEffects.grazeEmber) return 0;

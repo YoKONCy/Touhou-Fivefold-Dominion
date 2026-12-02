@@ -1,5 +1,6 @@
 import { getFootprintHexes } from '../hex';
 import { distanceToUnit } from '../spells/orderTech';
+import { isConcealed, revealOnAttack } from '../spells/stealth';
 import type { BattleState, BattleUnit, CombatEvent, StrikeReport } from '../types';
 import { getAttackStatusRestriction, isRangedSealed } from './actionRestrictions';
 import { dealDamageToUnit, grantGrazeReward, handlePostKillRewards } from './damage';
@@ -27,6 +28,7 @@ export function fireLinkedDrones(state: BattleState, ally: BattleUnit, target: B
     const used = drone.droneLinkShots?.round === state.round ? drone.droneLinkShots.used : 0;
     if (used >= 2) continue;
     drone.droneLinkShots = { round: state.round, used: used + 1 };
+    revealOnAttack(drone, isConcealed(state, drone), events);
     const hit = rollStrikeDamage(state, drone, target, true, false, 1, 'clear', 1, catalog, 0, 0.2);
     if (!hit.blocked) {
       hit.kills = applyPhysicalStrike(state, drone, target, hit, catalog, events);

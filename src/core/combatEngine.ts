@@ -64,6 +64,7 @@ export {
   findBestMeleeApproachHex,
   findCorpseTargetAtHex,
   findUnitAtHex,
+  findVisibleUnitAtHex,
   getMeleeCleaveTargets,
   getMeleeReachAgainst,
   getUnitMinDistance,

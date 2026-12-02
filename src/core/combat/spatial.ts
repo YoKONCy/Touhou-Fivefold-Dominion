@@ -1,4 +1,6 @@
 import { isAnchored } from '../spells/forestSpirits';
+import { battlefieldViewer } from '../spells/orderTech';
+import { unitVisibleTo } from '../spells/stealth';
 /**
  * 战场六边形空间查询、多格占位、贴身交战判定与移动/近战贴脸寻位子模块
  */
@@ -151,6 +153,12 @@ export function findUnitAtHex(
   return knockedOutFallback;
 }
 
+/** 交互使用观察方所见的单位，实际伤害、占地和碰撞仍使用完整战场。 */
+export function findVisibleUnitAtHex(state: BattleState, hex: HexCoord, includeKnockedOut = false, viewer = battlefieldViewer(state)) {
+  const unit = findUnitAtHex(state, hex, includeKnockedOut);
+  return unit && unitVisibleTo(state, unit, viewer) ? unit : null;
+}
+
 /** 反查站在目标六边形上可用于招魂/操纵死尸的兵种单位（优先返回对当前法术合法的残骸，可选回退无效残骸供 UI 精准提示原因） */
 export function findCorpseTargetAtHex(
   state: BattleState,
@@ -168,6 +176,7 @@ export function findCorpseTargetAtHex(
 
   for (const unit of Object.values(state.units)) {
     if (unit.kind !== 'creature') continue;
+    if (opts?.caster && !unitVisibleTo(state, unit, opts.caster.side)) continue;
     const occupied = getUnitOccupiedHexes(unit);
     if (!occupied.some((h) => hexEquals(h, hex))) continue;
 

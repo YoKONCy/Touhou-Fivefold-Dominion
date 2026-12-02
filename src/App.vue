@@ -141,8 +141,8 @@ onBeforeUnmount(() => {
           <h1 class="font-display mt-1 text-2xl font-black text-[#f5edd8]">
             {{
               store.battleState.winner === 'left'
-                ? `${PLAYABLE_FACTION_META[store.leftFaction].name} 获胜`
-                : `${PLAYABLE_FACTION_META[store.rightFaction].name} 获胜`
+                ? `阵营A · ${PLAYABLE_FACTION_META[store.leftFaction].name} 获胜`
+                : `阵营B · ${PLAYABLE_FACTION_META[store.rightFaction].name} 获胜`
             }}
           </h1>
 
@@ -165,7 +165,27 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="mt-5 flex justify-center gap-3">
+          <div v-if="store.mode === 'online'" class="mt-5 flex justify-center gap-3">
+            <button
+              class="jade-seal-btn font-display px-5 py-2 text-sm font-bold text-[#eafff4]"
+              @click="store.requestOnlineRematch()"
+            >
+              {{
+                store.onlineView.rematchRequestedBySide && store.onlineView.rematchRequestedBySide !== store.onlineLocalSide
+                  ? '应战再来一局'
+                  : store.onlineView.rematchRequestedBySide === store.onlineLocalSide
+                    ? '等待对手应战…'
+                    : '申请再来一局'
+              }}
+            </button>
+            <button
+              class="brass-action-btn font-display px-4 py-2 text-sm text-[#e0d2ba]"
+              @click="store.leaveOnlineRoom(true)"
+            >
+              离开房间
+            </button>
+          </div>
+          <div v-else class="mt-5 flex justify-center gap-3">
             <button
               class="jade-seal-btn font-display px-6 py-2 text-sm font-bold text-[#eafff4]"
               @click="store.restartBattle()"

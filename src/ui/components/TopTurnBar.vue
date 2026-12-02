@@ -138,6 +138,66 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
       </svg>
     </div>
 
+    <!-- 联机房间实时状态条（点击可一键展开联机对弈间） -->
+    <button
+      v-if="store.onlineView.room"
+      type="button"
+      class="urushi-slip pointer-events-auto flex max-w-full items-center gap-2 whitespace-nowrap px-3 py-0.5 text-[10.5px] transition hover:border-[#f5df9e]"
+      :class="
+        store.onlineView.desync || store.onlineView.transportState !== 'connected'
+          ? 'border-[#e04b5a]'
+          : store.isHumanTurn
+            ? 'border-[#54d4a8]'
+            : 'border-[#99763a]/70'
+      "
+      @click="store.toggleDrawer('online')"
+    >
+      <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[8.5px]">
+        {{ store.onlineView.localSide === 'right' ? '阵营B' : '阵营A' }}
+      </span>
+      <span class="font-num font-bold text-[#f5df9e]">
+        房 {{ store.onlineView.room.roomCode }}
+      </span>
+      <span
+        class="font-display font-semibold"
+        :class="
+          store.onlineView.desync
+            ? 'text-[#ff8a9c]'
+            : store.onlineView.transportState !== 'connected'
+              ? 'text-[#ffe19c]'
+              : store.onlineView.room.status === 'lobby'
+                ? 'text-[#a6d4ff]'
+                : store.isOnlinePendingAck
+                  ? 'text-[#ffe19c]'
+                  : store.isHumanTurn
+                    ? 'text-[#9ef5d4]'
+                    : 'text-[#cabba2]'
+        "
+      >
+        {{
+          store.onlineView.desync
+            ? '状态偏差 · 点此重同步'
+            : store.onlineView.transportState === 'reconnecting'
+              ? '正在自动重连…'
+              : store.onlineView.transportState !== 'connected'
+                ? '网络中断 · 点此重连'
+                : store.onlineView.room.status === 'lobby'
+                  ? '房间整备中'
+                  : store.isOnlinePendingAck
+                    ? '指令同步中…'
+                    : store.isHumanTurn
+                      ? '轮到我方行动'
+                      : '对手思考中…'
+        }}
+      </span>
+      <span
+        v-if="store.onlineView.latencyMs !== null && store.onlineView.transportState === 'connected'"
+        class="font-num border-l border-[#cfa75b]/30 pl-1.5 text-[9.5px] text-[#9eb8a8]"
+      >
+        {{ store.onlineView.latencyMs }}ms
+      </span>
+    </button>
+
     <!-- 激活中的符卡结界符札横幅 -->
     <div
       v-if="store.battleState.activeFieldAura"

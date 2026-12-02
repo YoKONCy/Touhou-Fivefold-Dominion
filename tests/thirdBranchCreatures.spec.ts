@@ -734,11 +734,27 @@ describe('混沌与力量第三兵种线', () => {
     expect(result.ok).toBe(true);
     expect(target.pos).toEqual(at(5, 10));
     const hit = result.events.find(e => e.type === 'SPELL_CAST');
+    expect(hit).toMatchObject({ spellId: 'oni_throw', casterId: oni.id, originHex: at(8, 10),
+      targetHex: target.pos, displacedUnits: [{ unitId: target.id, to: target.pos }] });
     expect(hit?.type === 'SPELL_CAST' && hit.damageMap).toEqual({
       [target.id]: { damage: Math.round(pending.damage * 0.45), kills: expect.any(Number), grazed: false },
       [ally.id]: { damage: Math.round(pending.damage * 0.45), kills: expect.any(Number), grazed: false },
     });
     expect(state.pendingOniThrow).toBeUndefined();
+  });
+
+  it('鬼王原地掼下也结算一次，起点与落点相同', () => {
+    const { state, get, turn, run } = battle([['four_arm_oni', 6, 10, 1]], [['kedama', 8, 10, 100]]);
+    const oni = get('four_arm_oni'), target = get('kedama');
+    turn(oni);
+    state.turnQueue = [target.id];
+    expect(run({ type: 'ATTACK', unitId: oni.id, targetId: target.id }).ok).toBe(true);
+    const result = run({ type: 'THROW', unitId: oni.id, to: target.pos });
+    expect(result.ok).toBe(true);
+    const impacts = result.events.filter(event => event.type === 'SPELL_CAST' && event.spellId === 'oni_throw');
+    expect(impacts).toHaveLength(1);
+    expect(impacts[0]).toMatchObject({ originHex: target.pos, targetHex: target.pos, affectedUnitIds: [target.id],
+      displacedUnits: [{ unitId: target.id, to: target.pos }] });
   });
 
   it('鬼王无法抓取 2×2 目标，也可以主动放弃投掷小目标', () => {
@@ -752,7 +768,9 @@ describe('混沌与力量第三兵种线', () => {
       expect(run({ type: 'ATTACK', unitId: oni.id, targetId: target.id }).ok).toBe(true);
       if (target.footprint !== '2x2') {
         expect(state.pendingOniThrow?.targetId).toBe(target.id);
-        expect(run({ type: 'THROW', unitId: oni.id }).ok).toBe(true);
+        const cancel = run({ type: 'THROW', unitId: oni.id });
+        expect(cancel.ok).toBe(true);
+        expect(cancel.events.some(e => e.type === 'SPELL_CAST' && e.spellId === 'oni_throw')).toBe(false);
       }
       expect(state.pendingOniThrow).toBeUndefined();
       expect(state.activeUnitId).toBe(target.id);

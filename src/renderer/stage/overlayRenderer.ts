@@ -21,6 +21,8 @@ import {
 import type { BattleState, ProjectileTrajectoryPreview } from '@core/types';
 import { getFootprintCenterPixel, hexPolyFlatFromCoord } from './geometry';
 import { drawDeflectorWall } from './orderTechField';
+import { battlefieldViewer } from '@core/spells/orderTech';
+import { unitVisibleTo } from '@core/spells/stealth';
 import { drawFerryLine, projectBoundary } from './ferryBoundary';
 import { STAGE_PROJECTION, type StageOverlayHints } from './types';
 
@@ -348,7 +350,8 @@ export function renderStaticOverlay(
 ): void {
   const activeUnit = hints.activeUnitId ? state.units[hints.activeUnitId] : null;
   sg.clear();
-  const alive = Object.values(state.units).filter(u => u.status === 'alive');
+  const viewer = battlefieldViewer(state);
+  const alive = Object.values(state.units).filter(u => u.status === 'alive' && unitVisibleTo(state, u, viewer));
   for (const master of alive.filter(u => u.abilities.puppeteer)) {
     const from = getFootprintCenterPixel(master.pos, master.footprint, state.tiles);
     for (const doll of alive.filter(u => u.side === master.side && u.abilities.puppet)) {
@@ -380,8 +383,8 @@ export function renderStaticOverlay(
   }
 
   // 绘制所有多格大体型单位的淡雅地面占位轮廓
-  for (const u of Object.values(state.units)) {
-    if (u.status !== 'alive' || u.footprint === '1x1') continue;
+  for (const u of alive) {
+    if (u.footprint === '1x1') continue;
     const col = u.side === 'left' ? 0xe64c65 : 0x5ea2ff;
     for (const h of getUnitOccupiedHexes(u)) {
       drawHexOn(sg, state, h, col, 0.08, col, 0.34, 1);

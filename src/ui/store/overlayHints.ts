@@ -71,7 +71,7 @@ export function buildBattleOverlayHints(params: {
 
   const emptySet = new Set<string>();
   const baseEmpty: StageOverlayHints = {
-    activeUnitId: st.activeUnitId,
+    activeUnitId: act?.id ?? null,
     selectedUnitId: inspectedUnitId,
     hoveredHex,
     hoveredUnitId,

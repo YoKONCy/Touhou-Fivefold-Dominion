@@ -15,10 +15,13 @@
 
 import {
   createBattleState,
+  syncHeroDerivedState,
   type ArmyPlacementSlot,
   type CombatContentCatalog,
 } from '@core/combatEngine';
+import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, CombatEvent, ControllerType, SideId } from '@core/types';
+import type { HeroBuildSnapshot, OnlineMatchConfig } from '@net/protocol';
 import {
   buildShrineNightBattleMap,
   CREATURE_DEFINITIONS,
@@ -162,12 +165,16 @@ export const LINEUP_VARIANT_META: Record<
 };
 
 export interface PresetBattleOptions {
-  mode: 'vs_ai' | 'hotseat';
+  mode: 'vs_ai' | 'hotseat' | 'online';
   balancePreset?: 'classic_h4' | 'equilibris_tuned';
   /** 传入单个路线时，双方沿用同一编排。 */
   lineupVariant?: LineupVariant | BattleLineups;
   leftFaction?: PlayableFactionId;
   rightFaction?: PlayableFactionId;
+  /** 联机模式下本机玩家所属阵营（left=阵营A / right=阵营B） */
+  localSide?: SideId;
+  /** 可选：战前锁定的双侧英雄自定义技能与职业配置 */
+  heroBuilds?: Partial<Record<SideId, HeroBuildSnapshot>>;
   seed?: number;
 }
 
@@ -476,9 +483,13 @@ export function createReimuVsMarisaBattle(
   const controllers: Record<SideId, ControllerType> =
     options.mode === 'hotseat'
       ? { left: 'human', right: 'human' }
-      : { left: 'human', right: 'ai' };
+      : options.mode === 'online'
+        ? options.localSide === 'right'
+          ? { left: 'remote', right: 'human' }
+          : { left: 'human', right: 'remote' }
+        : { left: 'human', right: 'ai' };
 
-  return createBattleState(
+  const created = createBattleState(
     {
       battleId: `shrine_night_${leftFaction}_vs_${rightFaction}_${lineupId}`,
       seed: options.seed ?? 20261125,
@@ -492,4 +503,48 @@ export function createReimuVsMarisaBattle(
     },
     TOUHOU_CATALOG,
   );
+
+  // 若携带联机/预设的战前英雄自定义配点，则在首回合开打前确定性同步技能与满血满蓝
+  if (options.heroBuilds) {
+    let applied = false;
+    for (const u of Object.values(created.state.units)) {
+      if (u.kind !== 'hero') continue;
+      const build = options.heroBuilds[u.side];
+      if (!build) continue;
+      u.skills = { ...build.skills };
+      u.subSkills = { ...build.subSkills };
+      u.selectedAdvancedClassId = build.selectedAdvancedClassId ?? null;
+      syncHeroDerivedState(created.state, u, TOUHOU_CATALOG, true);
+      applied = true;
+    }
+    if (applied) {
+      for (const u of Object.values(created.state.units)) {
+        const s = computeUnitStats(u, created.state, TOUHOU_CATALOG);
+        u.currentHp = s.maxHp;
+        if (s.maxMana > 0) u.mana = s.maxMana;
+      }
+    }
+  }
+
+  return created;
+}
+
+/** 依据服务端锁定的权威联机配置构建确定性初始战局 */
+export function createOnlineMatchBattle(
+  config: OnlineMatchConfig,
+  localSide: SideId,
+): { state: BattleState; events: CombatEvent[] } {
+  const heroBuilds: Partial<Record<SideId, HeroBuildSnapshot>> = {};
+  if (config.left.heroBuild) heroBuilds.left = config.left.heroBuild;
+  if (config.right.heroBuild) heroBuilds.right = config.right.heroBuild;
+  return createReimuVsMarisaBattle({
+    mode: 'online',
+    localSide,
+    balancePreset: config.balancePreset,
+    leftFaction: config.left.faction,
+    rightFaction: config.right.faction,
+    lineupVariant: { left: config.left.lineup, right: config.right.lineup },
+    heroBuilds: Object.keys(heroBuilds).length > 0 ? heroBuilds : undefined,
+    seed: config.seed,
+  });
 }

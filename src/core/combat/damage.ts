@@ -734,7 +734,10 @@ function applyResolvedDamage(
     const absorbed = Math.min(mountHp, effectiveDamage);
     target.mountHp = mountHp - absorbed;
     effectiveDamage -= absorbed;
-    if (target.mountHp === 0) state.actionLog.push(target.name + '的冥驹耗尽，全队落马。');
+    if (target.mountHp === 0) {
+      events.push({ type: 'UNIT_DISMOUNTED', unitId: target.id });
+      state.actionLog.push(target.name + '的冥驹耗尽，全队落马。');
+    }
     if (effectiveDamage <= 0) return 0;
   }
   if (target.statusEffects.shieldCapacity === undefined && (target.statusEffects.bloodSacrificeShieldHp || target.statusEffects.tempShieldHp)) {

@@ -198,6 +198,23 @@ export const CHAOS_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
       '.FOOooF..........',
     ]);
   },
+  // 兜帽下的一线冷光逐渐没入暗影。
+  chaos_shadow_veil: (p) => {
+    p.glow(12, 12, 8, '#705396', 0.45);
+    p.stamp(4, 5, [
+      '........uUu.....',
+      '......uUUVVu....',
+      '.....uUVVvvVu...',
+      '....uUVvvvvvVu..',
+      '...uUVvvkkkvVU..',
+      '..uUVkkIIkkkvU..',
+      '...UVkkkkkkuU...',
+      '....uUVvvVUu....',
+      '..uUUVVVUUu.....',
+      '.uu...uUu..uu...',
+      '.....uu.........',
+    ]);
+  },
   // 铜箍魔炉被过量的紫白炉火从开裂处照亮。
   chaos_mana_overload: (p) => {
     p.glow(12, 12, 10, '#cd69bf', 0.63);

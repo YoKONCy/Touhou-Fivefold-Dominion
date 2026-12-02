@@ -25,8 +25,8 @@ export function distanceToUnit(unit: BattleUnit, cells: HexCoord[]) {
   return minHexSetDistance(getFootprintHexes(unit.pos, unit.footprint), cells);
 }
 
-export function inRadarCoverage(state: BattleState, target: BattleUnit) {
-  const cells = getFootprintHexes(target.pos, target.footprint);
+export function inRadarCoverage(state: BattleState, target: BattleUnit, pos = target.pos) {
+  const cells = getFootprintHexes(pos, target.footprint);
   return Object.values(state.units).some(u => u.status === 'alive' && u.side !== target.side && u.abilities.radarReveal && distanceToUnit(u, cells) <= 12);
 }
 

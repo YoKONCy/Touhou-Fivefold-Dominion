@@ -3,6 +3,7 @@
  */
 
 import { hasPhysicalShot } from '@core/spells/orderTech';
+import { unitVisibleTo } from '@core/spells/stealth';
 import { getActivePoison } from '@core/spells/poison';
 import type { Alignment } from '@core/alignment';
 import { isRangedSealed } from '@core/combat/actionRestrictions';
@@ -281,7 +282,7 @@ export function buildBattlefieldIntel(
   catalog: CombatContentCatalog,
   profile: AiDifficultyProfile,
 ): BattlefieldIntel {
-  const allAlive = Object.values(state.units).filter((u) => u.status === 'alive');
+  const allAlive = Object.values(state.units).filter((u) => u.status === 'alive' && unitVisibleTo(state, u, activeUnit.side));
   const allies = allAlive.filter((u) => u.side === activeUnit.side);
   const enemies = allAlive.filter((u) => u.side !== activeUnit.side);
   const personality = resolveSidePersonality(

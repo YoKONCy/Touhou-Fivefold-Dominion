@@ -12,7 +12,8 @@
 import { isEngagedInMelee, type CombatContentCatalog } from '@core/combatEngine';
 import type { BattleState, CombatCommand } from '@core/types';
 import { getOniThrowDamage, getThrowLandings } from '@core/combat/displacement';
-import { getFootprintHexes, minHexSetDistance } from '@core/hex';
+import { getFootprintHexes, hexDistance, minHexSetDistance, offsetToAxial } from '@core/hex';
+import { unitVisibleTo } from '@core/spells/stealth';
 import { evaluateBestAttackAction } from './combatEvaluator';
 import { evaluateBestMoveOrDefend, evaluateTacticalWait, planOmamoriGuard } from './planning';
 import {
@@ -59,7 +60,7 @@ export function chooseTacticalAiCommand(
     for (const pos of getThrowLandings(state, unit, target)) {
       let score = 0;
       for (const other of Object.values(state.units)) {
-        if (other.id === unit.id || other.status !== 'alive' || other.statusEffects.sanctuary) continue;
+        if (other.id === unit.id || other.status !== 'alive' || other.statusEffects.sanctuary || !unitVisibleTo(state, other, unit.side)) continue;
         if (other !== target && minHexSetDistance([pos], getFootprintHexes(other.pos, other.footprint)) > 1) continue;
         score += (other.side === unit.side ? -1 : 1) * Math.min(impactDamage,
           (other.count - 1) * other.baseStats.maxHp + other.currentHp);
@@ -70,7 +71,18 @@ export function chooseTacticalAiCommand(
   }
   const profile = AI_DIFFICULTY_PROFILES[options?.difficulty ?? 'master'];
   const intel = buildBattlefieldIntel(state, unit, catalog, profile);
-  if (intel.enemies.length === 0) return null;
+  if (!intel.enemies.length) {
+    if (!Object.values(state.units).some(enemy => enemy.side !== unit.side && enemy.status === 'alive')) return null;
+    // 整个敌阵隐蔽时朝战场中部巡查，搜索方向只取决于轮次与己方阵营。
+    const lane = [0.5, 0.25, 0.75][Math.floor((state.round - 1) / 3) % 3];
+    const goal = offsetToAxial(Math.floor(state.mapWidth * (unit.side === 'left' ? 0.65 : 0.35)), Math.floor(state.mapHeight * lane));
+    let best = unit.pos;
+    for (const key of intel.getActiveReachable().costs.keys()) {
+      const tile = state.tiles[key];
+      if (tile && hexDistance(tile, goal) < hexDistance(best, goal)) best = tile;
+    }
+    return best === unit.pos ? { type: 'DEFEND', unitId: unit.id } : { type: 'MOVE', unitId: unit.id, to: { q: best.q, r: best.r } };
+  }
 
   // 1. 英雄腰带秘药免费动作（不消耗本回合行动权，每名英雄每回合限用 1 次）
   const potionCmd = evaluateHeroPotionCommand(state, unit, intel, catalog);
