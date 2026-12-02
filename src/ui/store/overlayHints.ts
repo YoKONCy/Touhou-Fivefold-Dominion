@@ -20,7 +20,7 @@ import { getStackableSummonUnits } from '@core/spells/helpers';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
 import { getPeaceRestriction } from '@core/combat/actionRestrictions';
 import { getStarfallOuterRadius } from '@core/spells/starfall';
-import { hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
+import { getHexRange, hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
 import type { AreaRangedPreview, BattleState, BattleUnit, ProjectileTrajectoryPreview } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import type { StageOverlayHints } from '@renderer/battleStage';
@@ -265,11 +265,14 @@ export function buildBattleOverlayHints(params: {
           validIds.add(u.id);
         }
       }
+      const blastTarget = spell.specialEffect === 'spirit_detonation' && hoveredUnitId && validIds.has(hoveredUnitId)
+        ? st.units[hoveredUnitId] : undefined;
       const mirror = getRiftMirrorOrigin(st, act, spell);
       return {
         ...baseEmpty,
         targetingMode: 'spell_unit',
         spellRange: effRange,
+        directionalCells: blastTarget ? getHexRange(blastTarget.pos, spell.aoeRadius ?? 2).filter(h => st.tiles[hexKey(h)]) : undefined,
         mirrorRange: mirror && { origin: mirror, range: getEffectiveSpellRange(st, mirror, spell) },
         spellIgnoreLos: Boolean(spell.ignoreLos || spell.targetType === 'unit_to_hex' || spell.targetType === 'ally_to_ally'),
         validSpellUnitIds: validIds,

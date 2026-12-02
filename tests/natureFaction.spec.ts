@@ -34,7 +34,7 @@ const townSummons = [
   ['nature_phoenix', 'summon_phoenix'],
 ] as const;
 
-describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召唤生物）', () => {
+describe('翠岚灵境 · 自然派系（11 城镇兵种 + 茨木华扇 + 16 召唤生物）', () => {
   it.each(townSummons)('%s 的旧编队与召请应使用同一兵种，再次召请应补充召唤队', (townId, oldId) => {
     const { creatures, spells } = TOUHOU_CATALOG;
     const spell = spells[`nature_${oldId}`];
@@ -442,17 +442,8 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     }
   });
 
-  it('翠岚灵境 C 阵应完整上阵茨木华扇与全部八大式神召唤物（左右两翼均零重叠合法落地且 AI 收敛）', () => {
-    const expectedSummonIds = [
-      'summon_leprechaun',
-      'summon_satyr',
-      'summon_air_elemental',
-      'summon_fire_elemental',
-      'summon_earth_elemental',
-      'summon_water_elemental',
-      'summon_waspwort',
-      'summon_mantis',
-    ];
+  it('万灵森阵在左右两翼均合法落地，双方 AI 可完成对局', () => {
+    const expectedTownIds = ['kamaitachi', 'nature_white_wolf', 'kudzu_treant', 'nature_wind_ranger', 'nature_bai_ze', 'spirit_caller'];
 
     for (const [leftFaction, rightFaction] of [
       ['nature', 'might'],
@@ -468,12 +459,11 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
 
       const occ = new Set<string>();
       const units = Object.values(state.units);
-      // 自然方为「茨木华扇 + 8 大召唤物」共 9 支单位，非自然方沿用 B 阵 7 支单位，合计 16 支
-      expect(units).toHaveLength(16);
+      expect(units).toHaveLength(14);
 
       const natureSide = leftFaction === 'nature' ? 'left' : 'right';
       const natureCreatures = units.filter((u) => u.side === natureSide && u.kind === 'creature');
-      expect(natureCreatures.map((u) => u.defId).sort()).toEqual([...expectedSummonIds].sort());
+      expect(natureCreatures.map((u) => u.defId).sort()).toEqual([...expectedTownIds].sort());
 
       for (const u of units) {
         for (const h of getUnitOccupiedHexes(u)) {
@@ -492,7 +482,7 @@ describe('翠岚灵境 · 自然派系（8 城镇兵种 + 茨木华扇 + 16 召�
     const { state: aiBattle } = createReimuVsMarisaBattle({
       mode: 'vs_ai',
       leftFaction: 'nature',
-      rightFaction: 'death',
+      rightFaction: 'nature',
       lineupVariant: 'C',
       seed: 20261239,
     });

@@ -47,6 +47,7 @@ import {
   grantGrazeReward,
   handlePostKillRewards,
   hasDoubleStrikeForMode,
+  hasUnlimitedRetaliationForMode,
   previewAreaRangedAttack,
   previewAttack,
   resolveAreaMeleeEffects,
@@ -202,6 +203,7 @@ export function dispatchCombatCommand(
   if (command.type === 'DEFEND') {
     state.hasCombatStarted = true;
     unit.isDefending = true;
+    if (unit.abilities.deepRootGuard) unit.statusEffects.rootedGuard = true;
     state.actionLog.push(`${unit.name} 进入防御姿态（护甲 +35%）。`);
     events.push({ type: 'UNIT_DEFENDING', unitId: unit.id });
     consumeActiveUnitTurn(state, unit, events, catalog, command.type);
@@ -567,7 +569,7 @@ export function performAttackResolution(
   if (defRangedCheck?.canRetaliate && defenderStrike && !target.abilities.unlimitedShots) {
     target.ammo = Math.max(0, target.ammo - 1);
   }
-  if (defenderStrike && !target.abilities.unlimitedRetaliation) {
+  if (defenderStrike && !hasUnlimitedRetaliationForMode(target, defenderStrike.isRanged)) {
     target.hasRetaliatedThisRound = true;
   }
 

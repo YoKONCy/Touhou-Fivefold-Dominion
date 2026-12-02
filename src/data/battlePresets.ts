@@ -132,10 +132,10 @@ export const PLAYABLE_FACTION_META: Record<
     themeColor: '#48c78e',
     variantAName: '仙山苍岚',
     variantBName: '灵仙风律',
-    variantCName: '万象式神',
+    variantCName: '万灵森阵',
     variantASummary: '茨木华扇率炽焰不死鸟三格火息浴火重生 / 苍岚天鹰无限反击 / 虎灵兽先攻突阵',
     variantBSummary: '茨木华扇率道法灵仙天生魔镜五系施法 / 圣林白泽致盲抗魔 / 风神游侠穿障连射',
-    variantCSummary: '茨木华扇率座敷童子 / 溪谷河童 / 四大元素灵 / 荆棘妖花 / 大天狗（八大专属召唤测试满编）',
+    variantCSummary: '茨木华扇率镰鼬、白狼哨、葛藤树精、风神游侠、圣林白泽与唤灵者',
   },
 };
 
@@ -156,7 +156,7 @@ export const LINEUP_VARIANT_META: Record<
   C: {
     short: '阵C',
     title: 'C 阵 · 阵营特色编队',
-    summary: '秩序天工机阵、混沌丝偶工坊、力量鬼王鼓阵、死亡彼岸行军、自然万象式神，其余阵营使用 B 阵。',
+    summary: '生命破魔神阵、秩序天工机阵、混沌丝偶工坊、力量鬼王鼓阵、死亡彼岸行军、自然万灵森阵。',
   },
 };
 
@@ -192,7 +192,7 @@ export function buildFactionArmySlots(
       const defId = replacements[slot.defId] ?? slot.defId;
       // 左阵无人机停在匠师侧翼，相隔两格，开局即可提供点防御。
       const row = side === 'left' && defId === 'autonomous_drone' ? 10 : slot.row;
-      return { ...slot, defId, row };
+      return { ...slot, defId, row, ...(defId === 'four_arm_oni' && { count: 2 }) };
     });
   }
   if (faction === 'life') {
@@ -336,7 +336,7 @@ export function buildFactionArmySlots(
             { kind: 'creature', defId: 'might_oni_vanguard', count: 8, col: 2, row: 2 },
             { kind: 'creature', defId: 'might_roaming_hound', count: 8, col: -2, row: 11 },
             { kind: 'creature', defId: 'might_mountain_thrower', count: 4, col: 2, row: 6 },
-            { kind: 'creature', defId: 'might_crimson_thunderbird', count: 2, col: 0, row: 10 },
+            { kind: 'creature', defId: 'might_crimson_thunderbird', count: 3, col: 0, row: 10 },
           ]
         : [
             { kind: 'hero', defId: 'hero_yuugi', col: -2, row: 7 },
@@ -356,7 +356,7 @@ export function buildFactionArmySlots(
           { kind: 'creature', defId: 'might_oni_vanguard', count: 8, col: 19, row: 5 },
           { kind: 'creature', defId: 'might_roaming_hound', count: 8, col: 21, row: 16 },
           { kind: 'creature', defId: 'might_mountain_thrower', count: 4, col: 18, row: 13 },
-          { kind: 'creature', defId: 'might_crimson_thunderbird', count: 2, col: 17, row: 10 },
+          { kind: 'creature', defId: 'might_crimson_thunderbird', count: 3, col: 17, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_yuugi', col: 22, row: 13 },
@@ -369,22 +369,9 @@ export function buildFactionArmySlots(
         ];
   }
 
-  // 翠岚灵境 · 自然系（茨木华扇率 A/B 双主战路线 + C 阵八大召唤测试满编）
+  // 翠岚灵境 · 自然系（茨木华扇率 A/B 双主战路线 + C 阵万灵森阵）
   if (faction === 'nature') {
     if (side === 'left') {
-      if (variant === 'C') {
-        return [
-          { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
-          { kind: 'creature', defId: 'summon_leprechaun', count: 22, col: -1, row: 3 },
-          { kind: 'creature', defId: 'summon_satyr', count: 10, col: 1, row: 14 },
-          { kind: 'creature', defId: 'summon_air_elemental', count: 6, col: 0, row: 4 },
-          { kind: 'creature', defId: 'summon_fire_elemental', count: 5, col: 2, row: 2 },
-          { kind: 'creature', defId: 'summon_earth_elemental', count: 4, col: 2, row: 6 },
-          { kind: 'creature', defId: 'summon_water_elemental', count: 5, col: -2, row: 10 },
-          { kind: 'creature', defId: 'summon_waspwort', count: 5, col: 2, row: 12 },
-          { kind: 'creature', defId: 'summon_mantis', count: 2, col: 0, row: 9 },
-        ];
-      }
       return variant === 'A'
         ? [
             { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
@@ -397,26 +384,13 @@ export function buildFactionArmySlots(
           ]
         : [
             { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
-            { kind: 'creature', defId: 'nature_sprite', count: 26, col: 1, row: 14 },
+            { kind: 'creature', defId: variant === 'C' ? 'kamaitachi' : 'nature_sprite', count: 26, col: 1, row: 14 },
             { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: -1, row: 3 },
             { kind: 'creature', defId: 'nature_wind_ranger', count: 12, col: -2, row: 11 },
-            { kind: 'creature', defId: 'nature_tiger_spirit', count: 7, col: 2, row: 2 },
+            { kind: 'creature', defId: variant === 'C' ? 'kudzu_treant' : 'nature_tiger_spirit', count: 7, col: 2, row: 2 },
             { kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 2, row: 6 },
-            { kind: 'creature', defId: 'nature_faerie_spirit', count: 2, col: 0, row: 10 },
+            { kind: 'creature', defId: variant === 'C' ? 'spirit_caller' : 'nature_faerie_spirit', count: 2, col: 0, row: 10 },
           ];
-    }
-    if (variant === 'C') {
-      return [
-        { kind: 'hero', defId: 'hero_kasen', col: 22, row: 13 },
-        { kind: 'creature', defId: 'summon_leprechaun', count: 22, col: 18, row: 19 },
-        { kind: 'creature', defId: 'summon_satyr', count: 10, col: 21, row: 8 },
-        { kind: 'creature', defId: 'summon_air_elemental', count: 6, col: 20, row: 11 },
-        { kind: 'creature', defId: 'summon_fire_elemental', count: 5, col: 19, row: 4 },
-        { kind: 'creature', defId: 'summon_earth_elemental', count: 4, col: 18, row: 13 },
-        { kind: 'creature', defId: 'summon_water_elemental', count: 5, col: 21, row: 16 },
-        { kind: 'creature', defId: 'summon_waspwort', count: 5, col: 17, row: 6 },
-        { kind: 'creature', defId: 'summon_mantis', count: 2, col: 17, row: 10 },
-      ];
     }
     return variant === 'A'
       ? [
@@ -430,12 +404,12 @@ export function buildFactionArmySlots(
         ]
       : [
           { kind: 'hero', defId: 'hero_kasen', col: 22, row: 13 },
-          { kind: 'creature', defId: 'nature_sprite', count: 26, col: 18, row: 19 },
+          { kind: 'creature', defId: variant === 'C' ? 'kamaitachi' : 'nature_sprite', count: 26, col: 18, row: 19 },
           { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: 21, row: 8 },
           { kind: 'creature', defId: 'nature_wind_ranger', count: 12, col: 21, row: 16 },
-          { kind: 'creature', defId: 'nature_tiger_spirit', count: 7, col: 18, row: 5 },
+          { kind: 'creature', defId: variant === 'C' ? 'kudzu_treant' : 'nature_tiger_spirit', count: 7, col: 18, row: 5 },
           { kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 18, row: 13 },
-          { kind: 'creature', defId: 'nature_faerie_spirit', count: 2, col: 19, row: 10 },
+          { kind: 'creature', defId: variant === 'C' ? 'spirit_caller' : 'nature_faerie_spirit', count: 2, col: 19, row: 10 },
         ];
   }
 

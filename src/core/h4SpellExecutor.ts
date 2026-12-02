@@ -9,6 +9,7 @@
  * - `singleUnit.ts`：单体单位术式（特殊效果 + 标准结算）
  */
 
+import { executeSpiritDetonation } from './spells/spiritDetonation';
 import { getPeaceRestriction } from './combat/actionRestrictions';
 import { checkVictory } from './combat/turnQueue';
 import { getDirectSpellOrigin } from './combat/terrainAndTrajectory';
@@ -201,6 +202,8 @@ export function executeH4CastSpell(
   let abortResult: SpellBranchOutcome = null;
   if (eff === 'shide_ward' || eff === 'hundred_rend_slash' || eff === 'kagura_wind_dance' || eff === 'kagura_encore_dance') {
     abortResult = executeSanctuarySpell(ctx);
+  } else if (eff === 'spirit_detonation') {
+    abortResult = executeSpiritDetonation(ctx);
   } else if (eff === 'raise_steeds') {
     abortResult = executeRaiseSteeds(ctx);
   } else if (eff === 'corpse_lantern') {

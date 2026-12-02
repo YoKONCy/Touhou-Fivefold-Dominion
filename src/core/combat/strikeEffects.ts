@@ -3,7 +3,8 @@
  */
 
 import { clearPoison } from '../spells/poison';
-import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale, isUndeadUnit } from '../creatureTypes';
+import { hasResonance } from '../spells/forestSpirits';
+import { isLivingUnit, isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale, isUndeadUnit } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
 import type { ShotRay } from '../spells/orderTech';
 import { computeUnitStats, getDamageRecipient, getUnitEffectiveMagicResistance } from '../modifiers';
@@ -539,14 +540,37 @@ export function applyPhysicalStrike(
   if (strike.blocked) return 0;
   const victim = getDamageRecipient(state, target);
   const soulSlash = !strike.isRanged && attacker.statusEffects.soulSlashRounds;
-  const maxHp = soulSlash ? computeUnitStats(victim, state, catalog).maxHp : 0;
+  const fire = hasResonance(state, attacker, 'fire');
+  const maxHp = soulSlash || fire ? computeUnitStats(victim, state, catalog).maxHp : 0;
   const previousCount = victim.count;
   const previousHp = victim.currentHp;
   const { damage, kills } = dealDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker, attackerCount, true);
   strike.damage = damage;
-  if (!soulSlash) return kills;
+  if (!strike.isRanged && damage > 0 && victim.status === 'alive' && victim.side !== attacker.side) {
+    if (attacker.abilities.kudzuBind) {
+      victim.statusEffects.boundRounds = 1;
+      victim.statusEffects.boundByUnitId = attacker.id;
+      markStatusEffectOrder(victim, state, 'boundRounds');
+    }
+    if (attacker.abilities.galeLaceration && !strike.isRetaliation && isLivingUnit(victim) && nextRandom(state.rng) < 0.45) {
+      const old = victim.statusEffects.galeBleed;
+      const power = Math.ceil(attackerCount * 2.5);
+      victim.statusEffects.galeBleed = { rounds: 3, power: Math.max(old?.power ?? 0, power),
+        sourceId: old && old.power > power ? old.sourceId : attacker.id };
+      markStatusEffectOrder(victim, state, 'galeBleed');
+    }
+    if (attacker.abilities.kudzuBind || attacker.abilities.galeLaceration) enforceUnitStatusSlotCap(victim, undefined, state);
+  }
+  if (!soulSlash && !fire) return kills;
   const lostHp = Math.min(strike.damage, (previousCount - victim.count) * maxHp + previousHp - victim.currentHp);
-  if (victim.status === 'alive' && lostHp > 0) {
+  if (fire && victim.status === 'alive' && lostHp > 0) {
+    const hit = computeAndApplySpellDamage(state, attacker, victim, catalog.spells.chaos_fire_bolt, lostHp * 0.15,
+      catalog, events, { applyDamageToUnit: applyMagicDamageToUnit, grantGrazeReward, handlePostKillRewards }, 0);
+    if (hit.damage > 0) (secondaryHits ?? (strike.secondaryHits ??= [])).push({
+      targetId: victim.id, damage: hit.damage, kills: hit.kills, kind: 'resonance_fire',
+    });
+  }
+  if (soulSlash && victim.status === 'alive' && lostHp > 0) {
     const ratio = isUndeadUnit(victim) || victim.abilities.darkNature ? 0.30 : 0.15;
     const hit = computeAndApplySpellDamage(state, attacker, victim, catalog.spells.life_soul_slash, lostHp * ratio,
       catalog, events, { applyDamageToUnit: applyMagicDamageToUnit, grantGrazeReward, handlePostKillRewards }, 0);

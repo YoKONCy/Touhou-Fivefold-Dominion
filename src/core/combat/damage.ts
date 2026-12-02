@@ -3,7 +3,9 @@
  * 攻击预览已拆分至 attackPreview.ts，随机打击掷骰与命中特技已拆分至 strikeEffects.ts，并在此统一重导出。
  */
 
+import { recordSpiritLoss } from '../spells/forestSpirits';
 import { clearPoison } from '../spells/poison';
+import { GUARDIAN_ANGEL_PERCENT } from '../spells/lifeRecovery';
 import { creatureSpellTitle } from '../spells/titles';
 import {
   DARK_VS_LIVING_DAMAGE_MULT,
@@ -18,10 +20,10 @@ import {
   resolveActiveHeroClass,
 } from '../h4Skills';
 import { getFootprintHexes, hexKey, type HexCoord } from '../hex';
-import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT, SUMMON_WARD_REDUCTION_PERCENT, getDamageAfterGuards, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
+import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT, SUMMON_WARD_REDUCTION_PERCENT, getDamageAfterGuards, getSpiritDamageShare, previewGuardedDamage, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
 import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
-import { getUnitOccupiedHexes } from './spatial';
+import { getUnitMinDistance, getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
 import { hasActiveStealth, inRadarCoverage, physicalShotProtection, type ShotRay } from '../spells/orderTech';
 import { applyPhysicalStrike, rollStrikeDamage, grantGrazeReward } from './strikeEffects';
@@ -36,6 +38,10 @@ export function onUnitDefeated(
   state: BattleState, target: BattleUnit, source: BattleUnit | undefined, catalog: CombatContentCatalog,
   events: CombatEvent[], lostHp: number, sourceCount = source?.count ?? 0,
 ): void {
+  recordSpiritLoss(state, target);
+  delete target.statusEffects.rootedGuard;
+  delete target.statusEffects.galeBleed;
+  delete target.statusEffects.rockBind;
   untieBells(target, state);
   delete target.pendingStarfall;
   delete target.statusEffects.puppetSwapGuard;
@@ -136,9 +142,13 @@ export function computeLightningStrikeDamage(
   return Math.max(1, Math.round(dmg));
 }
 
-/** 判定单位在本回合是否仍保有反击次数 */
-export function canUnitRetaliateThisRound(unit: BattleUnit): boolean {
-  return !unit.statusEffects.empDisabled && (Boolean(unit.abilities.unlimitedRetaliation) || !unit.hasRetaliatedThisRound);
+export function hasUnlimitedRetaliationForMode(unit: BattleUnit, isRanged: boolean): boolean {
+  return Boolean(unit.abilities.unlimitedRetaliation || (isRanged && unit.abilities.unlimitedRangedRetaliation));
+}
+
+/** 远程与近战共用常规反击次数，各自的无限反击特技按交锋方式生效。 */
+export function canUnitRetaliateThisRound(unit: BattleUnit, isRanged = false): boolean {
+  return !unit.statusEffects.empDisabled && (!unit.hasRetaliatedThisRound || hasUnlimitedRetaliationForMode(unit, isRanged));
 }
 
 /** 顺劈副目标伤害倍率：周身全扫为 85%，三翼裂袭为全额。 */
@@ -236,7 +246,7 @@ export function canStrikeDefeatUnit(state: BattleState, target: BattleUnit, dama
       (recipient.statusEffects.guardianAngelLives ?? 0) > 0 || canRebirth(recipient)) return false;
   const maxHp = computeUnitStats(recipient, state, catalog).maxHp;
   const totalHp = (recipient.count - 1) * maxHp + recipient.currentHp;
-  return getDamageAfterGuards(recipient, damage, attacker) >= totalHp + getUnitShield(recipient).hp;
+  return previewGuardedDamage(state, recipient, damage, attacker, catalog) >= totalHp + getUnitShield(recipient).hp;
 }
 
 /** 计算一次打击的期望伤害区间（纯函数，用于攻击预测与正式结算） */
@@ -592,8 +602,8 @@ export function calculateDamageRange(
       maxDamage = Math.round(maxDamage * 0.8);
       hookCtx.notes.push('纸垂御符（首击减伤 20%）');
     }
-    minDamage = getDamageAfterGuards(recipient, minDamage, attacker);
-    maxDamage = getDamageAfterGuards(recipient, maxDamage, attacker);
+    minDamage = previewGuardedDamage(state, recipient, minDamage, attacker, catalog);
+    maxDamage = previewGuardedDamage(state, recipient, maxDamage, attacker, catalog);
   }
   return { minDamage, maxDamage, highGroundBonus, notes: hookCtx.notes };
 }
@@ -637,7 +647,7 @@ export function applyDamageToUnit(
 export function dealDamageToUnit(
   state: BattleState, target: BattleUnit, incoming: number, catalog: CombatContentCatalog, events: CombatEvent[],
   allowMartyrRedirect = true, damageCategory: 'physical' | 'magic' | 'other' = 'other', source?: BattleUnit,
-  sourceCount = source?.count ?? 0, isAttack = false,
+  sourceCount = source?.count ?? 0, isAttack = false, periodic = false,
 ): { damage: number; kills: number } {
   if (target.status !== 'alive' || target.statusEffects.sanctuary || incoming <= 0) return { damage: 0, kills: 0 };
   const recipient = allowMartyrRedirect ? getDamageRecipient(state, target) : target;
@@ -652,9 +662,40 @@ export function dealDamageToUnit(
     delete recipient.statusEffects.shideWardRounds;
     state.actionLog.push(recipient.name + '的纸垂御符抵消了两成攻击伤害。');
   }
-  const damage = getDamageAfterGuards(recipient, incoming, source);
+  let damage = getDamageAfterGuards(recipient, incoming, source);
+  const share = !periodic && damageCategory !== 'other' && getSpiritDamageShare(state, recipient, damage, catalog);
+  if (share && share.amount > 0) {
+    damage -= share.amount;
+    applyResolvedDamage(state, share.guard, share.amount, catalog, events, damageCategory, source, sourceCount);
+    state.actionLog.push(share.guard.name + '以灵脉护主分担 ' + share.amount + ' 点伤害。');
+  }
   const kills = applyResolvedDamage(state, recipient, damage, catalog, events, damageCategory, source, sourceCount);
   return { damage, kills };
+}
+
+export function applyGaleBleedDamage(state: BattleState, target: BattleUnit, power: number, catalog: CombatContentCatalog, events: CombatEvent[]) {
+  const bleed = target.statusEffects.galeBleed;
+  if (!bleed) return;
+  const source = state.units[bleed.sourceId];
+  const hit = dealDamageToUnit(state, target, power, catalog, events, false, 'physical', source, source?.count, false, true);
+  if (hit.damage > 0) {
+    events.push({ type: 'STATUS_DOT_TICK', unitId: target.id, kind: 'bleeding', ...hit });
+    state.actionLog.push(target.name + '因裂风流血损失 ' + hit.damage + ' 点生命。');
+  }
+}
+
+/** 消耗整队兵力，不留下可供复活或招魂的残骸。 */
+export function consumeBattleStack(state: BattleState, target: BattleUnit, catalog: CombatContentCatalog, events: CombatEvent[]) {
+  target.count = 0;
+  target.currentHp = 0;
+  target.status = 'dead';
+  target.statusEffects.disintegrated = true;
+  state.turnQueue = state.turnQueue.filter(id => id !== target.id);
+  state.waitQueue = state.waitQueue.filter(id => id !== target.id);
+  onUnitDefeated(state, target, undefined, catalog, events, 0);
+  clearDuelLocksOnTarget(state, target.id, 'target_defeated', events);
+  clearBindingsFromSource(state, target.id);
+  events.push({ type: 'UNIT_DIED', unitId: target.id });
 }
 
 function applyResolvedDamage(
@@ -742,8 +783,7 @@ function applyResolvedDamage(
           ? `剩余护命 ${target.statusEffects.guardianAngelLives} 次`
           : '护命神力耗尽';
       if (target.kind === 'hero' || oldCount <= 1) {
-        // 英雄或残兵仅余 1 名时仅以 35% 最大生命保底存活，绝不回满也不得按 maxCount 倒涨
-        const rescuedHp = Math.max(1, Math.round(maxHp * 0.35));
+        const rescuedHp = Math.max(1, Math.round(maxHp * GUARDIAN_ANGEL_PERCENT[target.kind] / 100));
         target.count = 1;
         target.currentHp = rescuedHp;
         state.actionLog.push(
@@ -751,8 +791,7 @@ function applyResolvedDamage(
         );
         return 0;
       }
-      // 多人兵团：严格以受击前存活数量 oldCount 的 35% 重聚，严禁超出 oldCount
-      const savedCount = Math.max(1, Math.min(oldCount, Math.round(oldCount * 0.35)));
+      const savedCount = Math.max(1, Math.round(oldCount * GUARDIAN_ANGEL_PERCENT.creature / 100));
       sealCasualties(oldCount - savedCount);
       target.count = savedCount;
       target.currentHp = maxHp;
@@ -847,11 +886,13 @@ function applyResolvedDamage(
 export function clearBindingsFromSource(state: BattleState, binderId: string): void {
   for (const unit of Object.values(state.units)) {
     if (unit.statusEffects?.boundByUnitId !== binderId) continue;
+    const binder = state.units[binderId];
+    if (binder?.abilities.kudzuBind && binder.status === 'alive' && getUnitMinDistance(binder, unit) <= 1) continue;
     unit.statusEffects.boundRounds = 0;
     unit.statusEffects.boundByUnitId = undefined;
     unit.modifiers = unit.modifiers.filter((m) => m.spellId !== 'ability:binding');
     if (unit.status === 'alive') {
-      state.actionLog.push(`🌪 施缚者离场，${unit.name} 挣脱了「天狗风缚」！`);
+      state.actionLog.push(`🌪 ${unit.name} 挣脱了缠绕！`);
     }
   }
 }

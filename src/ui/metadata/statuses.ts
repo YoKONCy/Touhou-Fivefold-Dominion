@@ -2,7 +2,9 @@
  * 单位实时 Buff / Debuff、地形加成与结界光环状态徽章构造器
  */
 
+import { hasResonance } from '@core/spells/forestSpirits';
 import { getActivePoison } from '@core/spells/poison';
+import { GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
 import { ARCANE_HEXES } from '@core/spells/arcaneHex';
 import { creatureSpellTitle, formatBattleSpellTitle, formatSpellCardTitle } from '@core/spells/titles';
 import { ALIGNMENT_META } from '@core/alignment';
@@ -12,7 +14,7 @@ import { getMountCapacity, getMountHp, MOUNTED_SPEED_BONUS } from '@core/combat/
 import { getFieldAuraModifiers, getUnitEffectiveMagicResistance, isStealthDeepened, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { BattleState, BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
-import { SPELL_POLARITY_META } from '@ui/semanticFormat';
+import { classifySpellPolarity, SPELL_POLARITY_META } from '@ui/semanticFormat';
 import { SPEC_BADGE_CONTROL, SPEC_BADGE_DEFENSE, SPEC_BADGE_LIMIT } from './specialties';
 import { statKeyLabel } from './spellsAndStats';
 import type { HudIconBadge, HudTooltipMiniBadge } from './types';
@@ -42,7 +44,7 @@ function createStatusPusher(list: HudIconBadge[]) {
       });
     }
     const polMeta = positive
-      ? sp && (sp.healBase || sp.reviveBase || sp.specialEffect === 'regeneration' || sp.specialEffect === 'guardian_angel')
+      ? sp && classifySpellPolarity(sp) === 'heal'
         ? SPELL_POLARITY_META.heal
         : SPELL_POLARITY_META.buff
       : SPELL_POLARITY_META.debuff;
@@ -128,12 +130,27 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
   if (se.boundaryMark) pushStatus('boundaryMark', 'spell_debuff', '越界', creatureSpellTitle('ferry_boundary'), '至下次行动结束', ['防御与魔抗减半。敌方摆渡人对本队获得长手，布界者对本队额外造成 50% 伤害。'], false, 'ferry_boundary');
   if (unit.abilities.mountHpPerRider) {
     const hp = getMountHp(unit);
-    pushStatus('steeds', 'charge', hp > 0 ? '骑乘' : '落马', '冥驹', hp > 0 ? '骑乘中' : '徒步',
+    pushStatus('steeds', 'mountHpPerRider', hp > 0 ? '骑乘' : '落马', '冥驹', hp > 0 ? '骑乘中' : '徒步',
       [`整队马血 ${hp} / ${getMountCapacity(unit)}`, hp > 0 ? `移动力 +${MOUNTED_SPEED_BONUS}，可发动冲锋。` : '可在两格内唤回冥驹。'], hp > 0, 'raise_steeds');
+  }
+  if (se.galeBleed) pushStatus('st_gale_bleed', 'galeLaceration', '流血', '裂风流血', se.galeBleed.rounds > 0 ? '剩余 ' + se.galeBleed.rounds + ' 次流血' : '本次行动结束时消退',
+    ['行动开始损失 ' + se.galeBleed.power + ' 点生命。主动移动会进一步撕裂伤口。'], false);
+  if (se.rootedGuard) pushStatus('st_rooted_guard', 'deepRootGuard', '扎根', '扎根固土', '至下次常规行动开始',
+    ['免疫强制位移，友军可透过树冠射击或施法。下次森息再生翻倍。'], true);
+  if (se.rockBind) pushStatus('st_rock_bind', 'resonance_earth', '岩缚', '岩灵定身', '至下次行动结束', ['无法移动，仍可攻击与施法。'], false);
+  for (const [element, label, effect] of [
+    ['air', '风', '移动力 +2，擦弹率 +10%。'], ['fire', '火', '攻击和反击附带 15% 火焰伤害。'],
+    ['water', '水', '常规行动开始回复 15% 单兵生命，并随机净化一项减益。'], ['earth', '岩', '防御 +15%，魔抗 +15%。'],
+  ] as const) {
+    const resonanceIcon = 'resonance_' + element;
+    if (hasResonance(state, unit, element)) pushStatus(resonanceIcon, resonanceIcon, label + '脉', label + '之灵脉', '四象共鸣', [effect], true);
+    const until = state.battleSpellFlags.resonanceLockoutUntilRound?.[unit.side]?.[element];
+    if (unit.abilities.elementalResonance && until !== undefined && until >= state.round) pushStatus(
+      'dormant_' + element, resonanceIcon, label + '寂', label + '脉寂灭', '第 ' + (until + 1) + ' 轮恢复', ['本系共鸣暂时中断。'], false);
   }
   if (se.spiderWeb) pushStatus('st_spider_web', 'bindOnHit', '缚足', creatureSpellTitle('spider_web'), '至下次行动结束',
     ['无法移动，远程射击伤害降低 35%。'], false, 'spider_web');
-  if (se.hookSlow) pushStatus('st_chain_slow', 'bindOnHit', '减速', '赤链钩索', '至下次行动结束', ['移动力降低 50%。'], false);
+  if (se.hookSlow) pushStatus('st_chain_slow', 'chainHook', '减速', '赤链钩索', '至下次行动结束', ['移动力降低 50%。'], false);
   if (se.arcaneHex) {
     const { name, spellId, description } = ARCANE_HEXES[se.arcaneHex];
     const rounds = Math.max(1, (se.arcaneHexExpiresRound ?? state.round + 1) - state.round);
@@ -204,7 +221,9 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     pushStatus('st_aged', 'agingOnHit', '衰老', '衰老触碰', `剩余 ${se.agedRounds} 回合`, ['攻击 -25%、防御 -20%、移速与先手减半。'], false, undefined, `${se.agedRounds}`);
   }
   if (se?.boundRounds && se.boundRounds > 0) {
-    pushStatus('st_bound', 'stunOnHit', '风缚', '天狗风缚', `剩余 ${se.boundRounds} 回合`, ['被疾风死锁原地无法移动，攻击与防御各降低 20%，施缚者离开或阵亡时自动解缚。'], false, undefined, `${se.boundRounds}`);
+    if (se.boundByUnitId && state.units[se.boundByUnitId]?.abilities.kudzuBind) {
+      pushStatus('st_kudzu', 'kudzuBind', '藤缚', '葛藤缠绕', '剩余一轮', ['无法移动。远离树精或树精阵亡时解缚。'], false);
+    } else pushStatus('st_bound', 'stunOnHit', '风缚', '天狗风缚', `剩余 ${se.boundRounds} 回合`, ['被疾风死锁原地无法移动，攻击与防御各降低 20%，施缚者离开或阵亡时自动解缚。'], false, undefined, `${se.boundRounds}`);
   }
   if (unit.abilities.rebirth && se?.rebirthUsed) {
     pushStatus('st_reborn', 'fireResistant', '已涅槃', '浴火重生已触发', '本战已消耗', ['本场战斗的浴火重生机会已使用，再次全灭将不再复活。'], true, undefined, '尽');
@@ -252,7 +271,9 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
       '护命',
       '神使「御神护命」',
       `余 ${se.guardianAngelLives} 次`,
-      ['濒临全灭瞬间神使降临，抵消毁灭并按受击前约 35% 兵力救赎，仅剩单兵或英雄时保留 35% 最大生命。'],
+      [unit.kind === 'hero'
+        ? `受到致命打击时，以 ${GUARDIAN_ANGEL_PERCENT.hero}% 最大生命存活。`
+        : `全灭时按受击前人数的 ${GUARDIAN_ANGEL_PERCENT.creature}% 重聚。若只剩一名士兵，以 ${GUARDIAN_ANGEL_PERCENT.creature}% 最大生命存活。`],
       true,
       'life_guardian_angel',
       `×${se.guardianAngelLives}`,
@@ -433,11 +454,13 @@ function appendBattlefieldAndAuraStatuses(unit: BattleUnit, state: BattleState, 
       border: '#c74c5e',
       tooltip: {
         title: '本回合已反击',
-        tag: '本巡无反击',
+        tag: unit.abilities.unlimitedRangedRetaliation ? '近战反击已用' : '本巡无反击',
         tagTone: 'danger',
         accent: '#eb6e80',
         badges: [SPEC_BADGE_LIMIT],
-        lines: ['本回合近战与远程反击次数已耗尽，待下回合开始重新恢复；拥有无限反击特技的单位不受此限。'],
+        lines: [unit.abilities.unlimitedRangedRetaliation
+          ? '本轮已近战反击，仍可远程反击。'
+          : '本轮反击次数已用尽，下轮恢复。'],
       },
     });
   }

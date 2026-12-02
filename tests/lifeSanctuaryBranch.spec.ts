@@ -243,7 +243,7 @@ describe('生命破魔神阵', () => {
   it('双方 AI 可以按合法指令打完生命 C 阵对局', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', leftFaction: 'life', rightFaction: 'life', lineupVariant: 'C', seed: 212 });
     state.controllers.left = state.controllers.right = 'ai';
-    // 此种子的双方灵梦会在残局反复控场，需约 2700 条指令才分出胜负。
+    // 双方灵梦可能在残局反复护命和控场，留足长对局的推演步数。
     runAiBattleToFinish(state, 3000);
     expect(state.phase, state.actionLog.slice(-5).join('\n')).toBe('finished');
   },120000);

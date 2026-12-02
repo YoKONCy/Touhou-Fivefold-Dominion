@@ -4,6 +4,7 @@
  */
 
 import type { SpellDef } from '@core/types';
+import { LIFE_SPELL_COPY } from '../spellCopy/life';
 
 export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   life_bind_wound: {
@@ -192,13 +193,13 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'life_divine_intervention', name: '八百万神降', spellCardPrefix: '神迹', enName: 'Divine Intervention',
     alignment: 'life', level: 5, manaCost: 12, targetType: 'self', range: 0, ignoreLos: true,
     vfxKey: 'holy_heal', specialEffect: 'divine_intervention',
-    description: '生命 5 级终极神迹。净化存活友军中的活体单位。英雄回复自身最大生命值的 70%。一至四阶兵队每次最多补回 10、4、2、1 名阵亡士兵，人数至多恢复到上一轮开始时的兵力。实际补员后首兵为最大生命值的 60%，仅治疗时首兵回满。红莲魔龙与全灭兵队无法补员。',
+    description: LIFE_SPELL_COPY.life_divine_intervention.effect,
   },
   life_guardian_angel: {
     id: 'life_guardian_angel', name: '御神护命', spellCardPrefix: '神使', enName: 'Guardian Angel',
     alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
     livingOnly: true, vfxKey: 'holy_ward', specialEffect: 'guardian_angel',
-    description: '生命 5 级神术：为活体友军降下 1 次御神护命，濒临覆灭时触发救赎并保留受击前约 35% 兵力，单兵或英雄以 35% 最大生命保底存活。',
+    description: LIFE_SPELL_COPY.life_guardian_angel.effect,
   },
   life_sanctuary: {
     id: 'life_sanctuary', name: '常世净域', spellCardPrefix: '净域', enName: 'Sanctuary',

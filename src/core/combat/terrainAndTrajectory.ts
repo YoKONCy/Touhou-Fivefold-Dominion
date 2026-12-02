@@ -250,6 +250,10 @@ export function checkSpellLineOfSight(
 
   const tiles = buildTileMap(state);
   const occupied = getOccupiedHexKeys(state, caster.id);
+  for (const ally of Object.values(state.units)) {
+    if (ally.side !== caster.side || !ally.statusEffects.rootedGuard || ally.status !== 'alive') continue;
+    for (const h of getUnitOccupiedHexes(ally)) occupied.delete(hexKey(h));
+  }
   if (targetUnit) {
     for (const h of getUnitOccupiedHexes(targetUnit)) {
       occupied.delete(hexKey(h));
@@ -403,7 +407,7 @@ export function checkRangedCapability(
   for (const ally of Object.values(state.units)) {
     if (ally.status !== 'alive' || ally.side !== attacker.side || ally.id === attacker.id) continue;
     const allyHexes = getUnitOccupiedHexes(ally);
-    if (minHexSetDistance(atkHexes, allyHexes) <= 1) {
+    if (ally.statusEffects.rootedGuard || minHexSetDistance(atkHexes, allyHexes) <= 1) {
       for (const h of allyHexes) occupied.delete(hexKey(h));
     }
   }
@@ -547,7 +551,7 @@ export function checkAreaRangedCapability(
   for (const ally of Object.values(state.units)) {
     if (ally.status !== 'alive' || ally.side !== attacker.side || ally.id === attacker.id) continue;
     const allyHexes = getUnitOccupiedHexes(ally);
-    if (minHexSetDistance(atkHexes, allyHexes) <= 1) {
+    if (ally.statusEffects.rootedGuard || minHexSetDistance(atkHexes, allyHexes) <= 1) {
       for (const h of allyHexes) occupied.delete(hexKey(h));
     }
   }

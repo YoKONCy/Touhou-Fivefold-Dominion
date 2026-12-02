@@ -318,6 +318,26 @@ export const NATURE_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     ]);
   },
 
+  caller_summon_air: p => drawSummonPortrait(p, 'summon_air_elemental', 'grove'),
+  caller_summon_fire: p => drawSummonPortrait(p, 'summon_fire_elemental', 'grove'),
+  caller_summon_water: p => drawSummonPortrait(p, 'summon_water_elemental', 'grove'),
+  caller_summon_earth: p => drawSummonPortrait(p, 'summon_earth_elemental', 'grove'),
+  caller_summon_waspwort: p => drawSummonPortrait(p, 'summon_waspwort', 'grove'),
+  caller_summon_treant: p => {
+    p.glow(12, 13, 9, '#79ad6c', 0.55);
+    p.stamp(3, 2, ['.......aA........', '...aAAanNnaa.....', '..aANNnNNNNAa....',
+      '.aNNananNnNNNAa..', '.annNNNnnNNNnAa..', '...nNnNyynNnn....', '...yy.yYy.yY.....',
+      '....yyyyYYy......', '.....yGyyGy......', '.....yYYyYy......', '....yyYyyyYy.....', '..yyyYyy.yYyyy...']);
+    p.ellipse(12, 19, 8, 2, '#70b898');
+  },
+  spirit_detonation: p => {
+    p.glow(12, 12, 10, '#8df1c4', 0.8);
+    p.ellipse(12, 13, 9, 5, '#609a7d');
+    p.diamond(12, 12, 3, 8, '#67cda6');
+    p.diamond(12, 12, 7, 2, '#c0ffe0');
+    p.diamond(12, 12, 2, 4, '#fff2bd');
+    for (const [x, y, color] of [[5, 7, '#a4d8f4'], [17, 4, '#f59375'], [18, 17, '#98bfff'], [6, 18, '#d3b776']] as const) p.sparkle(x, y, color, 1);
+  },
   nature_summon_air_elemental: (p) => {
     drawSummonPortrait(p, 'summon_air_elemental', 'grove');
   },

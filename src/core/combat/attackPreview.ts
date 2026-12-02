@@ -1,3 +1,4 @@
+import { isAnchored, windStrikeExposed } from '../spells/forestSpirits';
 /**
  * 攻击预估器（悬停敌方单位时实时计算精确伤害、弹道阻挡诊断与反击风险）
  */
@@ -55,6 +56,7 @@ export const AREA_RANGED_RADIUS = 2;
 function isReplySuppressed(attacker: BattleUnit, defender: BattleUnit, ranged: boolean, state: BattleState): boolean {
   if (!ranged && defender.abilities.exorcismBonusMagic) return true;
   if (!ranged && defender.abilities.counterSuppression) return false;
+  if (!ranged && attacker.abilities.windStrikeNoRetal && windStrikeExposed(state, defender)) return true;
   return Boolean(attacker.abilities.noRetaliation || (ranged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id));
 }
 
@@ -156,7 +158,7 @@ export function previewAttack(
       const atkStatsHyp = computeUnitStats(attacker, state, catalog);
       const hypWillRet =
         !isReplySuppressed(attacker, defender, hypotheticalRanged, state) &&
-        canUnitRetaliateThisRound(defender) &&
+        canUnitRetaliateThisRound(defender, hypotheticalRanged) &&
         (!hypotheticalRanged || Boolean(defender.abilities.ranged && !isRangedSealed(defender) && defHasAmmoHyp));
       const hypRet = hypWillRet
         ? calculateDamageRange(state, defender, attacker, defender.pos, hypotheticalRanged, 1, 1, catalog)
@@ -230,7 +232,7 @@ export function previewAttack(
       !defender.abilities.magicImmune,
   );
   const fearKnockback = fearSuppressRetaliation && fear === 'knockback';
-  const defenderRetaliationReady = canUnitRetaliateThisRound(defender);
+  const defenderRetaliationReady = canUnitRetaliateThisRound(defender, useRanged);
   let willRetaliate = false;
   let retaliationTarget: BattleUnit = attacker;
   let retaliationInterceptedBy: BattleUnit | null = null;
@@ -297,7 +299,7 @@ export function previewAttack(
     if (path.length < 2) notes.push('链钩落点受阻');
     else notes.push(toRear ? '赤链命中将拉至身后，移动力减半' : `赤链命中将目标拉近 ${path.length - 1} 格`);
   }
-  if (!useRanged && !attacker.encoreNoCast && attacker.abilities.oniThrow && !defender.abilities.immovable && defender.footprint !== '2x2') {
+  if (!useRanged && !attacker.encoreNoCast && attacker.abilities.oniThrow && !isAnchored(defender) && defender.footprint !== '2x2') {
     notes.push('命中后可投掷存活目标，落点一圈敌我受到 30% 伤害');
   }
   if (!useRanged && attacker.statusEffects.soulSlashRounds && !defender.abilities.magicImmune) {
@@ -305,7 +307,7 @@ export function previewAttack(
   }
   if (fearSuppressRetaliation) {
     notes.push(attacker.abilities.fearAttack ? '死灵恐惧(免反击)' : '幽冥威慑(免反击)');
-    if (fearKnockback && defender.abilities.immovable) notes.push('不动如山免疫击退，禁射仍生效');
+    if (fearKnockback && isAnchored(defender)) notes.push('不动如山免疫击退，禁射仍生效');
     else if (fearKnockback) notes.push('命中后击退最多 2 格，禁射至目标下次行动结束');
   }
   if (!defenderRetaliationReady) notes.push('敌方本巡已反击');

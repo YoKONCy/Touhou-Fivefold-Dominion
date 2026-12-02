@@ -44,7 +44,7 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     id: 'four_arm_oni', name: '四臂鬼王', tier: 4, alignment: 'might', branchTag: 'c', footprint: '2x2',
     description: '主动近战命中后可将存活的非 2×2 目标投到自身周围。落点及周围一格的敌我单位受到本次近战伤害的 30%，鬼王自身免疫。',
     baseStats: {
-      attack: 29, defense: 26, minDamage: 34, maxDamage: 48, maxHp: 258,
+      attack: 29, defense: 26, minDamage: 36, maxDamage: 56, maxHp: 258,
       speed: 8, initiative: 12, range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.15, grazeChance: 0.07,
     },
     abilities: { oniThrow: true },
@@ -307,7 +307,7 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
       defense: 26,
       minDamage: 38,
       maxDamage: 58,
-      maxHp: 260,
+      maxHp: 270,
       speed: 7,
       initiative: 11,
       range: 1,

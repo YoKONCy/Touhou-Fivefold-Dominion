@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { getSpecialtyGlyph } from '@ui/metadata/specialtyGlyphs';
+
 /**
  * 100% 纯代码 16×16 雕刻像素图标库（特技 / 属性 / 法术 / 主技能 / 神器 / 药水统一复用）
  * 严格使用 shape-rendering="crispEdges"，与暗夜和风卷轴 UI 浑然一体。
  */
-defineProps<{
+const props = defineProps<{
   name: string;
   sizeClass?: string;
 }>();
+const specialtyGlyph = computed(() => getSpecialtyGlyph(props.name));
 </script>
 
 <template>
@@ -16,8 +20,11 @@ defineProps<{
     :class="sizeClass ?? 'h-6 w-6'"
   >
     <!-- ===== 一、H4 单位特技图标 ===== -->
+    <g v-if="specialtyGlyph">
+      <rect v-for="(block, index) in specialtyGlyph" :key="index" v-bind="block" />
+    </g>
     <!-- 飞行：振翅青翼 -->
-    <template v-if="name === 'flying' || name === 'spd_fly'">
+    <template v-else-if="name === 'flying' || name === 'spd_fly'">
       <rect x="1" y="3" width="5" height="2" fill="#c2fbff" />
       <rect x="2" y="5" width="5" height="2" fill="#6be2ff" />
       <rect x="3" y="7" width="4" height="2" fill="#32b0eb" />

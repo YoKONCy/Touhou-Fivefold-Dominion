@@ -2,6 +2,9 @@
  * 回合推进与新回合状态结算（控场跳过、狂暴、魔力吸取、持续状态衰减、毒疫与自愈回蓝）子模块
  */
 
+import { hasResonance } from '../spells/forestSpirits';
+import { cleanseOneDebuff } from '../statusCap';
+import { reviveAndHealUnit } from '../spells/helpers';
 import { advanceTimedPoison, getActivePoison } from '../spells/poison';
 import { isImmuneToLivingHeal } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
@@ -13,7 +16,7 @@ import { applyPhysicalStrike } from './strikeEffects';
 import { moveThroughEmbers } from './creatureTactics';
 import { hasActiveStealth } from '../spells/orderTech';
 
-import { dealDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
+import { applyGaleBleedDamage, dealDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
 import { resolveStarfall } from '../spells/starfall';
 import { buildRoundTurnQueue, checkVictory, consumeActiveUnitTurn } from './turnQueue';
@@ -49,6 +52,26 @@ export function advanceTurn(
       nextUnit.isDefending = false;
 
       const se = nextUnit.statusEffects;
+      if (!nextUnit.encoreNoCast && nextUnit.lastForestTurnRound !== state.round) {
+        nextUnit.lastForestTurnRound = state.round;
+        if (se.galeBleed) {
+          const bleed = se.galeBleed;
+          applyGaleBleedDamage(state, nextUnit, bleed.power, catalog, events);
+          bleed.rounds--;
+          if (checkVictory(state, events)) return;
+          if (nextUnit.status !== 'alive') continue;
+        }
+        if (nextUnit.abilities.forestRegen) {
+          const amount = Math.round(computeUnitStats(nextUnit, state, catalog).maxHp * (se.rootedGuard ? 0.7 : 0.35));
+          reviveAndHealUnit(state, nextUnit, amount, catalog);
+          delete se.rootedGuard;
+        }
+        if (hasResonance(state, nextUnit, 'water')) {
+          const maxHp = computeUnitStats(nextUnit, state, catalog).maxHp;
+          nextUnit.currentHp = Math.min(maxHp, nextUnit.currentHp + Math.round(maxHp * 0.15));
+          cleanseOneDebuff(state, nextUnit);
+        }
+      }
       if (se.empDisabled) se.empDisabled.expiresOnTurnEnd = true;
       if (se.boundaryMark) se.boundaryMark.expiresOnTurnEnd = true;
       if (
@@ -337,7 +360,7 @@ export function advanceTurn(
           se.boundByUnitId = undefined;
           unit.modifiers = unit.modifiers.filter((m) => m.spellId !== 'ability:binding');
           if (unit.status === 'alive') {
-            state.actionLog.push(`🌪 ${unit.name} 挣脱了「天狗风缚」，恢复自由移动！`);
+            state.actionLog.push(`🌪 ${unit.name} 挣脱缠绕，恢复自由移动！`);
           }
         }
       }
@@ -384,7 +407,7 @@ export function advanceTurn(
         const incoming = poisonPart + plaguePart;
         if (incoming > 0 && !unit.abilities.magicImmune && !se.sanctuary) {
           const sourceId = poisonPart >= plaguePart ? poison.sourceId : se.plagueSourceId;
-          const { damage: dotDmg, kills: dotKills } = dealDamageToUnit(state, unit, incoming, catalog, events, true, 'magic', sourceId ? state.units[sourceId] : undefined);
+          const { damage: dotDmg, kills: dotKills } = dealDamageToUnit(state, unit, incoming, catalog, events, true, 'magic', sourceId ? state.units[sourceId] : undefined, undefined, false, true);
           events.push({
             type: 'STATUS_DOT_TICK',
             unitId: unit.id,

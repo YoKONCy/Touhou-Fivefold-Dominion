@@ -1,3 +1,4 @@
+import { isAnchored } from '../spells/forestSpirits';
 /**
  * 士气/幸运概率计算、三层士气出手队列排序、胜负判定与回合消耗子模块
  */
@@ -178,7 +179,7 @@ export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, even
   const anchor = unit.statusEffects.yesterdayAnchor;
   if (anchor && (action === 'ATTACK' || action === 'ATTACK_HEX' || action === 'DEFEND')) {
     delete unit.statusEffects.yesterdayAnchor;
-    if (unit.status === 'alive' && !unit.abilities.immovable && !hexEquals(unit.pos, anchor.pos)) {
+    if (unit.status === 'alive' && !isAnchored(unit) && !hexEquals(unit.pos, anchor.pos)) {
       if (canPlaceFootprintAt(state, anchor.pos, unit.footprint, unit.id, unit.abilities.flying)) {
         moveThroughEmbers(state, unit, [unit.pos, anchor.pos], catalog, events, { forced: true, teleport: true });
         state.actionLog.push(`${unit.name}沿「昨日坐标」回到原位。`);
@@ -190,6 +191,10 @@ export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, even
   delete unit.statusEffects.fearShotSeal;
   if (unit.statusEffects.boundaryMark?.expiresOnTurnEnd) delete unit.statusEffects.boundaryMark;
   delete unit.statusEffects.hookSlow;
+  if (!isExtraAction && !unit.encoreNoCast) {
+    if (unit.statusEffects.galeBleed && unit.statusEffects.galeBleed.rounds <= 0) delete unit.statusEffects.galeBleed;
+    delete unit.statusEffects.rockBind;
+  }
   delete unit.statusEffects.spiderWeb;
   if (isExtraAction) {
     delete state.controlledPuppetId;

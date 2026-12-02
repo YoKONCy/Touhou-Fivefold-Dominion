@@ -9,6 +9,16 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   ...Object.fromEntries(DEMON_SUMMON_SPELLS.map((spell) => [
     spell.id, { summary: spell.summary, effect: spell.description },
   ])),
+  caller_summon_air: { summary: '', effect: '唤来青岚风灵，与已有同类召唤物合队。' },
+  caller_summon_earth: { summary: '', effect: '唤来磐岳岩灵，与已有同类召唤物合队。' },
+  caller_summon_water: { summary: '', effect: '唤来沧澜水灵，与已有同类召唤物合队。' },
+  caller_summon_fire: { summary: '', effect: '唤来业火炎灵，与已有同类召唤物合队。' },
+  caller_summon_treant: { summary: '', effect: '唤来葛藤树精，与已有同类召唤物合队。' },
+  caller_summon_waspwort: { summary: '', effect: '唤来荆棘妖花，与已有同类召唤物合队。' },
+  spirit_detonation: {
+    summary: '令万灵归还地脉，在原地迸发。',
+    effect: '消耗一队友军自然召唤物或元素，以其剩余生命震伤两格内的敌人。风灵击退两格，炎灵增伤并留下余烬，水灵缓敌疗友，岩灵使敌人定身。',
+  },
   nature_pathfinding: {
     summary: '令军团畅行险峰山林的行军术。',
     effect: '仅限战略大地图使用，消除军团经过崎岖地形时的移动惩罚。',
@@ -94,7 +104,7 @@ export const NATURE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   nature_summon_fire_elemental: {
     summary: '由地底业焰化成的炽烈灵体。',
-    effect: '在指定空地召请一队业火炎灵元素，具备无限弹药远程烈焰攻击、飞行与炽焰抗性。',
+    effect: '召请一队业火炎灵，拥有飞行、炽焰抗性、无限弹药与无限远程反击。',
   },
   nature_summon_water_elemental: {
     summary: '由深山灵泉凝聚的施法水灵。',

@@ -144,7 +144,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
     id: 'nature_summon_fire_elemental', name: '召请·业火炎灵', spellCardPrefix: '炎符', enName: 'Summon Fire Elemental',
     alignment: 'nature', level: 3, manaCost: 5, targetType: 'hex_empty', range: 12, ignoreLos: true,
     summonTemplateId: 'summon_fire_elemental', vfxKey: 'star_burst', specialEffect: 'summon_creature',
-    description: '自然 3 阶元素召请：在指定空地召请具备无限弹药远程攻击、飞行与炽焰抗性的「业火炎灵」部队！',
+    description: '在指定空地召请业火炎灵，拥有飞行、炽焰抗性、无限弹药与无限远程反击。',
   },
   nature_summon_water_elemental: {
     id: 'nature_summon_water_elemental', name: '召请·沧澜水灵', spellCardPrefix: '水符', enName: 'Summon Water Elemental',

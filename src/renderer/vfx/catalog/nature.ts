@@ -143,6 +143,16 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     weatherFx: 'aurora', weatherPalette: 'celestial_jade',
     sound: 'spell_heal', shake: 3.8, light: 1.55,
   },
+  caller_summon_treant: {
+    casterFx: 'magic_circle_cast', casterPalette: 'earth_amber',
+    impactFx: 'thorns', impactPalette: 'nature_emerald', secondaryFx: 'summon_flora_bloom', secondaryPalette: 'spring_dew',
+    sound: 'spell_buff', shake: 3.5, light: 1.45,
+  },
+  spirit_detonation: {
+    casterFx: 'magic_circle_cast', casterPalette: 'celestial_jade', impactFx: 'plasma_explosion', impactPalette: 'nature_emerald',
+    secondaryFx: 'earth_spike', secondaryPalette: 'shrine_gold', perTargetFx: 'shrine_bell_ripple', perTargetPalette: 'spring_dew',
+    sound: 'spell_aoe', shake: 6.2, hitStop: 0.07, light: 1.7,
+  },
   nature_summon_air_elemental: {
     casterFx: 'tornado', casterPalette: 'frost_cyan',
     impactFx: 'summon_elemental_wind', impactPalette: 'frost_cyan',
@@ -234,3 +244,8 @@ export const NATURE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     sound: 'spell_buff', shake: 2.2, light: 1.38,
   },
 };
+
+for (const key of ['air', 'earth', 'fire', 'water', 'waspwort']) {
+  const source = key === 'waspwort' ? 'nature_summon_waspwort' : 'nature_summon_' + key + '_elemental';
+  NATURE_SPELL_VFX_CATALOG['caller_summon_' + key] = NATURE_SPELL_VFX_CATALOG[source];
+}

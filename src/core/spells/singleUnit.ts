@@ -13,7 +13,7 @@ import { resolveActiveHeroClass } from '../h4Skills';
 import { hexEquals, hexKey, hexLine, hexRay } from '../hex';
 import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '../modifiers';
 import { nextRandom } from '../rng';
-import { clearBindingsFromSource, clearDuelLocksOnTarget, getPoisonTickDamage, onUnitDefeated } from '../combat/damage';
+import { consumeBattleStack, getPoisonTickDamage } from '../combat/damage';
 import { recallLanding } from '../combat/displacement';
 import { moveThroughEmbers } from '../combat/creatureTactics';
 import { fieldRepairBudget, moduleShieldCapacity } from './orderTech';
@@ -126,17 +126,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
   } else if (eff === 'puppet_recycle') {
     const healing = getPuppetRecycleHp(tUnit, tStats.maxHp);
     const puppetCount = tUnit.count;
-    tUnit.count = 0;
-    tUnit.currentHp = 0;
-    tUnit.status = 'dead';
-    tUnit.statusEffects.disintegrated = true;
-    state.turnQueue = state.turnQueue.filter(id => id !== tUnit.id);
-    state.waitQueue = state.waitQueue.filter(id => id !== tUnit.id);
-    // 主动回收消耗整队人形，不产生击杀者或可用残骸。
-    onUnitDefeated(state, tUnit, undefined, catalog, events, 0);
-    clearDuelLocksOnTarget(state, tUnit.id, 'target_defeated', events);
-    clearBindingsFromSource(state, tUnit.id);
-    events.push({ type: 'UNIT_DIED', unitId: tUnit.id });
+    consumeBattleStack(state, tUnit, catalog, events);
     const recovery = reviveAndHealUnit(state, unit, healing, catalog);
     ctx.affectedUnitIds.push(unit.id);
     ctx.reviveMap[unit.id] = recovery;

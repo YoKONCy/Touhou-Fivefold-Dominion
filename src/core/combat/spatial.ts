@@ -1,3 +1,4 @@
+import { isAnchored } from '../spells/forestSpirits';
 /**
  * 战场六边形空间查询、多格占位、贴身交战判定与移动/近战贴脸寻位子模块
  */
@@ -47,7 +48,7 @@ export function traceKnockback(state: BattleState, target: BattleUnit, from: Hex
   let destination = target.pos;
   let collision: 'wall' | 'edge' | 'unit' | undefined;
   let bystander: BattleUnit | undefined;
-  if (target.abilities.immovable) return { path, destination, collision, bystander };
+  if (isAnchored(target)) return { path, destination, collision, bystander };
   for (const step of ray) {
     const next = { q: target.pos.q + step.q - contact.q, r: target.pos.r + step.r - contact.r };
     const currentCells = new Set(getFootprintHexes(destination, target.footprint).map(hexKey));
@@ -246,7 +247,7 @@ export function getUnitReachableMap(
   catalog: CombatContentCatalog,
 ) {
   // 大天狗「天狗风缚」（螳螂定身）：持续期间无法移动（若施缚者已阵亡或不再相邻则即时解缚）
-  if (unit.statusEffects.spiderWeb) {
+  if (unit.statusEffects.spiderWeb || unit.statusEffects.rockBind) {
     return { costs: new Map([[hexKey(unit.pos), 0]]), cameFrom: new Map<string, HexCoord | null>([[hexKey(unit.pos), null]]) };
   }
   if ((unit.statusEffects?.boundRounds ?? 0) > 0) {

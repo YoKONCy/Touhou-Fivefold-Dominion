@@ -2,6 +2,7 @@
  * 统一属性修饰器管线（Modifier Stack）+ 全 36 技能树数值引擎 + 全 48 职业判定与光环引擎 + DLC 组合神器套装引擎
  */
 
+import { hasResonance, nearestSpiritGuard } from './spells/forestSpirits';
 import { hasActiveStealth, inRadarCoverage } from './spells/orderTech';
 import { computeArmyAlignmentMorale } from './alignment';
 import { creatureSpellTitle } from './spells/titles';
@@ -142,6 +143,18 @@ function countThresholds(rank: number, thresholds: readonly number[]): number {
   return c;
 }
 
+export function getSpiritDamageShare(state: BattleState, recipient: BattleUnit, damage: number, registry: GameDataRegistry) {
+  const guard = nearestSpiritGuard(state, recipient);
+  if (!guard) return;
+  const hp = (guard.count - 1) * computeUnitStats(guard, state, registry).maxHp + guard.currentHp;
+  return { guard, amount: Math.min(hp, Math.round(damage * 0.35)) };
+}
+
+export function previewGuardedDamage(state: BattleState, recipient: BattleUnit, damage: number, source: BattleUnit, registry: GameDataRegistry) {
+  const incoming = getDamageAfterGuards(recipient, damage, source);
+  return incoming - (getSpiritDamageShare(state, recipient, incoming, registry)?.amount ?? 0);
+}
+
 /**
  * 聚合单位当前全部生效的 StatModifier
  * 完整覆盖：阵营士气、同队英雄 36 技能全军光环、英雄个人技能树与 48 职业被动、
@@ -160,6 +173,14 @@ export function collectUnitModifiers(
 
   // 1. 阵营五角星混编士气修正（机械与不死完全免疫正负士气）
   const aliveAllies = Object.values(state.units).filter((u) => u.side === unit.side && u.status === 'alive');
+  if (hasResonance(state, unit, 'air', aliveAllies)) {
+    list.push({ id: 'resonance:windMove', sourceName: '风之灵脉', stat: 'speed', mode: 'flat', value: 2, remainingRounds: null },
+      { id: 'resonance:windGraze', sourceName: '风之灵脉', stat: 'grazeChance', mode: 'flat', value: 0.1, remainingRounds: null });
+  }
+  if (hasResonance(state, unit, 'earth', aliveAllies)) {
+    list.push({ id: 'resonance:earthArmor', sourceName: '岩之灵脉', stat: 'defense', mode: 'percent', value: 0.15, remainingRounds: null },
+      { id: 'resonance:earthResist', sourceName: '岩之灵脉', stat: 'magicResistance', mode: 'flat', value: 0.15, remainingRounds: null });
+  }
   if (unit.abilities.puppet && aliveAllies.some(a => a.abilities.puppeteer)) {
     for (const [stat, value] of [['grazeChance', 0.1], ['attack', 2], ['defense', 2], ['speed', 2]] as const) {
       list.push({ id: 'puppet:' + stat, sourceName: '密偶连线', stat, value, mode: 'flat', remainingRounds: null });
@@ -669,7 +690,7 @@ export function collectUnitModifiers(
 }
 
 /**
- * 单独计算实时魔法抗性，供施法判定使用，无需扫描全场单位或计算阵营士气。
+ * 单独计算实时魔法抗性，供施法判定使用。
  */
 export function getUnitEffectiveMagicResistance(
   unit: BattleUnit,
@@ -677,7 +698,8 @@ export function getUnitEffectiveMagicResistance(
   registry: GameDataRegistry,
 ): number {
   if (unit.abilities.magicImmune) return 1;
-  let total = unit.baseStats.magicResistance + (unit.statusEffects.industryLinkRounds ? 0.2 : 0);
+  const rockBonus = hasResonance(state, unit, 'earth') ? 0.15 : 0;
+  let total = rockBonus + unit.baseStats.magicResistance + (unit.statusEffects.industryLinkRounds ? 0.2 : 0);
 
   for (const traitId of unit.innateTraitIds) {
     const trait = HERO_TRAIT_REGISTRY[traitId];

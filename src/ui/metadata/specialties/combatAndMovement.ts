@@ -23,14 +23,14 @@ type UnitAbilities = BattleUnit['abilities'];
 
 /** 构造飞行与空间瞬移类机动特技徽章 */
 export function appendMovementSpecialtyBadges(ab: UnitAbilities, list: HudIconBadge[]): void {
-  for (const [ability, icon, shortLabel, title, detail] of [
-    ['closeDefenseShot', 'ranged', '近防炮', '近防射击', '四格内可穿过单位和地形全威力射击，也可贴身开火、回击射手。每发消耗一枚弹药。'],
-    ['radarReveal', 'longRange', '反隐', '雷达反隐', '十二格内敌军显形，擦弹率降低五个百分点。同侧雷达不叠加。'],
-    ['closeDefenseMissile', 'areaRanged', '制导', '近防导弹', '七格内主动射击造成 120% 伤害，周围一格其他敌军承受一半溅射。远程回击使用动能弹。'],
-    ['fireControlLink', 'ranged', '协射', '火控连携', '友军主动攻击七格内的敌人后，追射仍存活的目标。威力 20%，每轮两次，不耗弹药。'],
-    ['pointDefense', 'block', '点防御', '点防御', '两格内其他友军受到的远程物理伤害降低 15%。多个点防御不叠加。'],
+  for (const [ability, shortLabel, title, detail] of [
+    ['closeDefenseShot', '近防炮', '近防射击', '四格内可穿过单位和地形全威力射击，也可贴身开火、回击射手。每发消耗一枚弹药。'],
+    ['radarReveal', '反隐', '雷达反隐', '十二格内敌军显形，擦弹率降低五个百分点。同侧雷达不叠加。'],
+    ['closeDefenseMissile', '制导', '近防导弹', '七格内主动射击造成 120% 伤害，周围一格其他敌军承受一半溅射。远程回击使用动能弹。'],
+    ['fireControlLink', '协射', '火控连携', '友军主动攻击七格内的敌人后，追射仍存活的目标。威力 20%，每轮两次，不耗弹药。'],
+    ['pointDefense', '点防御', '点防御', '两格内其他友军受到的远程物理伤害降低 15%。多个点防御不叠加。'],
   ] as const) {
-    if (ab[ability]) list.push({ id: ability, icon, polarity: 'positive', shortLabel, accent: '#a2e4ee', bg: '#172d3c', border: '#587e9c',
+    if (ab[ability]) list.push({ id: ability, icon: ability, polarity: 'positive', shortLabel, accent: '#a2e4ee', bg: '#172d3c', border: '#587e9c',
       tooltip: { title, tag: '天工机阵', accent: '#a2e4ee', badges: [SPEC_BADGE_UTILITY], lines: [detail] } });
   }
   if (ab.flying) {
@@ -164,22 +164,24 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
     });
   }
 
-  if (ab.unlimitedRetaliation) {
+  if (ab.unlimitedRetaliation || ab.unlimitedRangedRetaliation) {
+    const rangedOnly = !ab.unlimitedRetaliation;
+    const id = rangedOnly ? 'unlimitedRangedRetaliation' : 'unlimitedRetaliation';
     list.push({
-      id: 'unlimitedRetaliation',
-      icon: 'unlimitedRetaliation',
+      id,
+      icon: id,
       polarity: 'positive',
-      shortLabel: '无限反',
+      shortLabel: rangedOnly ? '远程反' : '无限反',
       accent: '#f5cfa0',
       bg: 'rgba(52, 29, 16, 0.94)',
       border: '#c78748',
       tooltip: {
-        title: '无限反击',
+        title: rangedOnly ? '无限远程反击' : '无限反击',
         tag: '防御特技',
         accent: '#f0be82',
         badges: [SPEC_BADGE_DEFENSE],
-        summary: '迎击一切来犯者的铁壁反手。',
-        lines: ['每回合反击不受次数限制，对任意可反击的进犯目标持续还击。'],
+        summary: rangedOnly ? '每轮远程反击不限次数，另可近战反击一次。' : '迎击一切来犯者的铁壁反手。',
+        lines: rangedOnly ? [] : ['每回合反击不受次数限制，对任意可反击的进犯目标持续还击。'],
       },
     });
   }
@@ -341,28 +343,28 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
 }
 
 const CREATURE_TACTIC_BADGES = [
-  ['boundaryReach', 'longWeapon', '探魂', '隔岸探魂', '对带有「越界」的敌军获得长手，可隔一格近战攻击或反击。'],
-  ['debuffWard', 'undead', '尸身', '不坏尸身', '免疫非伤害型技能的减益。'],
-  ['finalJudgment', 'spell_damage', '裁决', '阎魔裁决', '亲手击杀的兵力无法复活，其残骸仍可招魂。对召唤物、招魂造物与幻象额外造成 150% 伤害。'],
-  ['summonWard', 'art_shield', '冥衣', '幽冥法衣', `来自召唤物、招魂部队和幻象的伤害降低 ${SUMMON_WARD_REDUCTION_PERCENT}%。`],
-  ['counterSuppression', 'firstStrike', '反禁手', '反禁手', '敌方的近战禁手无法阻止骑士正常反击。'],
-  ['mountHpPerRider', 'charge', '冥驹', '死亡骑士', `全队共享冥驹生命，受击优先扣除马血。只要还有马血，全队移动力 +${MOUNTED_SPEED_BONUS}，并可发动冲锋。`],
-  ['emberTrail', 'fireShield', '余烬', '炉灰余烬', '走过的最后五格留火两轮，每只火鼠提供 5 点基础火伤。同一队敌军单次移动只会被同一火鼠队灼伤一次。'],
-  ['puppet', 'mechanical', '人形', '机关人形', '接受友军密偶大师的连线、操纵、召回、换位和修缮。'],
-  ['puppeteer', 'spell_heal', '丝线', '密偶连线', '全场友军人形获得 10 个百分点擦弹率，攻击、防御和移动力各加 2。大师攻击机械增伤 25%。'],
-  ['puppetConversion', 'mechanical', '密偶化', '密偶化', `攻击或反击时，若最高伤害足以全灭目标，则必定打出最高伤害。大师亲自击倒非元素、非幻象单位后，在其倒下处造出武装人形。最后一击实际扣除生命的 ${PUPPET_CONVERSION_PERCENT}% 化为人形生命，上限与${creatureSpellTitle('puppet_summon_armed')}相同。`],
-  ['preventReturnFire', 'ranged', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
-  ['arcaneShot', 'spell_debuff', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
-  ['taiko', 'morale', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],
-  ['chainHook', 'bindOnHit', '链钩', '赤链钩索', `主动射击命中时，${RED_CHAIN_WARRIOR_RANGE} 格内可将目标拉到身后，使其移动力减半至下次行动结束。超出射程则拉近最多 2 格，遇阻停下。`],
-  ['oniThrow', 'cleaveAllAround', '摔投', ONI_THROW_TITLE, '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],
+  ['boundaryReach', '探魂', '隔岸探魂', '对带有「越界」的敌军获得长手，可隔一格近战攻击或反击。'],
+  ['debuffWard', '尸身', '不坏尸身', '免疫非伤害型技能的减益。'],
+  ['finalJudgment', '裁决', '阎魔裁决', '亲手击杀的兵力无法复活，其残骸仍可招魂。对召唤物、招魂造物与幻象额外造成 150% 伤害。'],
+  ['summonWard', '冥衣', '幽冥法衣', `来自召唤物、招魂部队和幻象的伤害降低 ${SUMMON_WARD_REDUCTION_PERCENT}%。`],
+  ['counterSuppression', '反禁手', '反禁手', '敌方的近战禁手无法阻止骑士正常反击。'],
+  ['mountHpPerRider', '冥驹', '死亡骑士', `全队共享冥驹生命，受击优先扣除马血。只要还有马血，全队移动力 +${MOUNTED_SPEED_BONUS}，并可发动冲锋。`],
+  ['emberTrail', '余烬', '炉灰余烬', '走过的最后五格留火两轮，每只火鼠提供 5 点基础火伤。同一队敌军单次移动只会被同一火鼠队灼伤一次。'],
+  ['puppet', '人形', '机关人形', '接受友军密偶大师的连线、操纵、召回、换位和修缮。'],
+  ['puppeteer', '丝线', '密偶连线', '全场友军人形获得 10 个百分点擦弹率，攻击、防御和移动力各加 2。大师攻击机械增伤 25%。'],
+  ['puppetConversion', '密偶化', '密偶化', `攻击或反击时，若最高伤害足以全灭目标，则必定打出最高伤害。大师亲自击倒非元素、非幻象单位后，在其倒下处造出武装人形。最后一击实际扣除生命的 ${PUPPET_CONVERSION_PERCENT}% 化为人形生命，上限与${creatureSpellTitle('puppet_summon_armed')}相同。`],
+  ['preventReturnFire', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
+  ['arcaneShot', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
+  ['taiko', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],
+  ['chainHook', '链钩', '赤链钩索', `主动射击命中时，${RED_CHAIN_WARRIOR_RANGE} 格内可将目标拉到身后，使其移动力减半至下次行动结束。超出射程则拉近最多 2 格，遇阻停下。`],
+  ['oniThrow', '摔投', ONI_THROW_TITLE, '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],
 ] as const;
 
 /** 构造连击、长手、射程修正、冲锋、抗死结界与格挡特技徽章 */
 export function appendTacticalRangedAndStrikeBadges(ab: UnitAbilities, list: HudIconBadge[]): void {
-  for (const [key, icon, shortLabel, title, detail] of CREATURE_TACTIC_BADGES) {
+  for (const [key, shortLabel, title, detail] of CREATURE_TACTIC_BADGES) {
     if (!ab[key]) continue;
-    list.push({ id: key, icon, shortLabel, polarity: 'positive', accent: '#f2cb90', bg: '#352a34', border: '#b4855c',
+    list.push({ id: key, icon: key, shortLabel, polarity: 'positive', accent: '#f2cb90', bg: '#352a34', border: '#b4855c',
       tooltip: { title, tag: '兵种特技', accent: '#f2cb90', badges: [SPEC_BADGE_UTILITY], summary: detail, lines: [] } });
   }
   if (ab.doubleStrike) {

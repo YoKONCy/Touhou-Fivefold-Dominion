@@ -1,8 +1,11 @@
 /**
- * 翠岚灵境 · 自然派系 17 位单位（茨木华扇 + 8 城镇兵种 + 8 召唤生物）64×72 像素绘谱总表
+ * 翠岚灵境 · 自然派系 战场单位64×72 像素绘谱总表
  */
 
 import type { SpriteRigSpec } from '../../voxelSprites';
+import { kamaitachiRig } from './kamaitachi';
+import { kudzuTreantRig } from './kudzuTreant';
+import { spiritCallerRig } from './spiritCaller';
 import { HD_NATURE_BAI_ZE_SPEC } from './baiZe';
 import { HD_NATURE_FAERIE_SPIRIT_SPEC } from './faerieSpirit';
 import { HD_HERO_KASEN_SPEC } from './heroKasen';
@@ -15,6 +18,9 @@ import { HD_NATURE_WHITE_WOLF_SPEC } from './whiteWolf';
 import { HD_NATURE_WIND_RANGER_SPEC } from './windRanger';
 
 export const HD_NATURE_FACTION_RIG_SPECS: Record<string, SpriteRigSpec> = {
+  creature_kamaitachi: kamaitachiRig,
+  creature_kudzu_treant: kudzuTreantRig,
+  creature_spirit_caller: spiritCallerRig,
   hero_kasen: HD_HERO_KASEN_SPEC,
   creature_nature_sprite: HD_NATURE_SPRITE_SPEC,
   creature_nature_white_wolf: HD_NATURE_WHITE_WOLF_SPEC,

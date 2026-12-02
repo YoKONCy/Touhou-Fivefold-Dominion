@@ -3,6 +3,13 @@ import type { SpellDef } from '../types';
 type SpellTitle = Pick<SpellDef, 'name' | 'spellCardPrefix'>;
 
 export const CREATURE_SPELL_NAMES = {
+  caller_summon_air: { spellCardPrefix: '灵符', name: '唤风灵' },
+  caller_summon_fire: { spellCardPrefix: '灵符', name: '唤炎灵' },
+  caller_summon_water: { spellCardPrefix: '灵符', name: '唤水灵' },
+  caller_summon_earth: { spellCardPrefix: '灵符', name: '唤岩灵' },
+  caller_summon_treant: { spellCardPrefix: '灵符', name: '唤古树' },
+  caller_summon_waspwort: { spellCardPrefix: '灵符', name: '唤妖花' },
+  spirit_detonation: { spellCardPrefix: '归符', name: '归灵爆裂' },
   field_repair: { spellCardPrefix: '缮械', name: '战地整备' },
   emp_mine: { spellCardPrefix: '雷符', name: '磁暴绊雷' },
   deflector_wall: { spellCardPrefix: '壁符', name: '偏置力场' },

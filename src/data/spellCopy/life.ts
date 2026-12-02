@@ -3,6 +3,7 @@
  */
 
 import type { SpellCopyEntry } from './types';
+import { DIVINE_REINFORCEMENTS_BY_TIER, DIVINE_REINFORCEMENT_HP_PERCENT, GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
 
 export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   shide_ward: { summary: '以纸垂护身。', effect: '随机驱散友军的一项负面效果。御符持续两轮，可抵消下次攻击伤害的 20%。' },
@@ -140,12 +141,12 @@ export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   life_divine_intervention: {
     summary: '请动八百万神明降世的终极神迹。',
-    effect: '净化存活的活体友军的负面状态与毒疫。英雄回复自身最大生命值的 70%。一至四阶兵队每次分别补回至多 10、4、2、1 名阵亡士兵，人数上限为上一轮开始时的兵力，首轮取入场兵力。补员后首兵为最大生命值的 60%，仅治疗时首兵回满。红莲魔龙与全灭兵队无法补员。',
+    effect: `清除存活友军中活体单位的负面状态与毒疫。英雄回复最大生命值的 70%。一至四阶兵队分别最多补回 ${DIVINE_REINFORCEMENTS_BY_TIER.join('、')} 名，上限为上一轮开始时的兵力（首轮取入场兵力）。补员后首兵有 ${DIVINE_REINFORCEMENT_HP_PERCENT}% 生命，仅治疗时首兵回满。红莲魔龙与全灭兵队无法补员。`,
     flavor: '“赛钱箱里偶尔多出一枚铜板时，神明也会格外慷慨。”',
   },
   life_guardian_angel: {
     summary: '垂落天羽庇护的单次护命神术。',
-    effect: '赋予一名活体友军 1 次御神护命，濒临覆灭时自动触发神使救赎，按受击前约 35% 兵力重聚，仅剩单兵或英雄时以 35% 最大生命保底存活。',
+    effect: `替一名活体友军抵消一次致命打击。兵队按受击前人数的 ${GUARDIAN_ANGEL_PERCENT.creature}% 重聚。若只剩一名士兵，以 ${GUARDIAN_ANGEL_PERCENT.creature}% 最大生命存活。英雄以 ${GUARDIAN_ANGEL_PERCENT.hero}% 最大生命存活。`,
     flavor: '“别急着退场，博丽的神使只替你挡下这一劫。”',
   },
   life_sanctuary: {

@@ -235,6 +235,7 @@ export function createBattleState(
   state.activeUnitId = state.turnQueue[0] ?? null;
 
   if (state.activeUnitId) {
+    state.units[state.activeUnitId].lastForestTurnRound = state.round;
     events.push({ type: 'TURN_STARTED', unitId: state.activeUnitId });
   }
 

@@ -236,7 +236,7 @@ const canShowDrawer = computed(() => {
               "
               @click="store.switchLineupVariant('C')"
             >
-              <span>C 阵 · {{ PLAYABLE_FACTION_META[store.leftFaction].variantCName ?? PLAYABLE_FACTION_META[store.rightFaction].variantCName ?? '万象式神' }}</span>
+              <span>C 阵 · {{ PLAYABLE_FACTION_META[store.leftFaction].variantCName ?? PLAYABLE_FACTION_META[store.rightFaction].variantCName ?? '特色编队' }}</span>
               <span
                 v-if="!PLAYABLE_FACTION_META[store.leftFaction].variantCName && !PLAYABLE_FACTION_META[store.rightFaction].variantCName"
                 class="ml-1 text-[9.5px] text-[#9e8f7b]"

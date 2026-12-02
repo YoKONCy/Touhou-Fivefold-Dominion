@@ -1,3 +1,4 @@
+import { isAnchored } from '../spells/forestSpirits';
 import { canStepOnTile, findClosestHexPair, getFootprintHexes, getHexRange, HEX_DIRECTIONS, hexDistance, hexEquals, hexKey, hexLine, minHexSetDistance, type FootprintSize, type HexCoord } from '../hex';
 import { getUnitMovementDomain, type BattleState, type BattleUnit } from '../types';
 
@@ -31,7 +32,7 @@ export function canPlaceFootprintAt(
 
 /** 大型目标也须整队落在合法地块上，且至少有一个占地格贴着搬运者。 */
 export function getThrowLandings(state: BattleState, carrier: BattleUnit, target: BattleUnit): HexCoord[] {
-  if (target.abilities.immovable) return [];
+  if (isAnchored(target)) return [];
   const body = getFootprintHexes(carrier.pos, carrier.footprint);
   const domain = getUnitMovementDomain(target);
   return getHexRange(carrier.pos, 4).filter(pos => {
@@ -43,7 +44,7 @@ export function getThrowLandings(state: BattleState, carrier: BattleUnit, target
 
 /** 分别校验两个落点的地形、占地以及第三方阻挡。 */
 export function canSwapPuppetPositions(state: BattleState, master: BattleUnit, doll: BattleUnit): boolean {
-  if (master.abilities.immovable || doll.abilities.immovable || master.id === doll.id || doll.side !== master.side || !doll.abilities.puppet || doll.status !== 'alive') return false;
+  if (isAnchored(master) || isAnchored(doll) || master.id === doll.id || doll.side !== master.side || !doll.abilities.puppet || doll.status !== 'alive') return false;
   const fits = (unit: BattleUnit, other: BattleUnit) =>
     canPlaceFootprintAt(state, other.pos, unit.footprint, unit.id, unit.abilities.flying, other.id) &&
     getFootprintHexes(other.pos, unit.footprint).every(h => canStepOnTile(state.tiles[hexKey(h)], getUnitMovementDomain(unit), false));
@@ -52,7 +53,7 @@ export function canSwapPuppetPositions(state: BattleState, master: BattleUnit, d
 }
 
 export function recallLanding(state: BattleState, master: BattleUnit, doll: BattleUnit): HexCoord | undefined {
-  if (doll.abilities.immovable) return;
+  if (isAnchored(doll)) return;
   const rear = master.facing === 'right' ? 3 : 0;
   for (const index of [rear, (rear + 1) % 6, (rear + 5) % 6]) {
     const dir = HEX_DIRECTIONS[index];
@@ -68,7 +69,7 @@ export function traceChainPull(state: BattleState, carrier: BattleUnit, target: 
   const line = hexLine(fromHex, toHex);
   const path = [target.pos];
   const toRear = line.length - 1 <= carrier.baseStats.range;
-  if (target.abilities.immovable) return { path, toRear };
+  if (isAnchored(target)) return { path, toRear };
   if (!toRear) {
     const domain = getUnitMovementDomain(target);
     for (const step of line.slice(1, 3)) {

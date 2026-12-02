@@ -5,6 +5,7 @@
 import { PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_RECYCLE_PERCENT } from '@core/spells/puppets';
 import { FERRY_LINE_LIMIT, FERRY_LINE_MIN } from '@core/spells/ferryBoundary';
+import { NATURE_SPELL_COPY } from '../spellCopy/nature';
 import { CREATURE_SPELL_NAMES } from '@core/spells/titles';
 import type { SpellCardDef, SpellDef } from '@core/types';
 import { CHAOS_SPELL_COPY } from '../spellCopy/chaos';
@@ -15,6 +16,41 @@ import { DISINTEGRATE_POWER, FIRE_BOLT_BASE } from './chaos';
 
 /** 东方专属兵种术式与经典兼容法术 */
 export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
+  caller_summon_air: {
+    id: 'caller_summon_air', ...CREATURE_SPELL_NAMES.caller_summon_air, alignment: 'nature', level: 3, manaCost: 6,
+    range: 10, fixedRange: true, ignoreLos: true, targetType: 'hex_empty', isCreatureOnly: true,
+    specialEffect: 'summon_creature', summonTemplateId: 'summon_air_elemental', vfxKey: 'caller_summon_air', description: NATURE_SPELL_COPY.caller_summon_air.effect,
+  },
+  caller_summon_fire: {
+    id: 'caller_summon_fire', ...CREATURE_SPELL_NAMES.caller_summon_fire, alignment: 'nature', level: 3, manaCost: 6,
+    range: 10, fixedRange: true, ignoreLos: true, targetType: 'hex_empty', isCreatureOnly: true,
+    specialEffect: 'summon_creature', summonTemplateId: 'summon_fire_elemental', vfxKey: 'caller_summon_fire', description: NATURE_SPELL_COPY.caller_summon_fire.effect,
+  },
+  caller_summon_water: {
+    id: 'caller_summon_water', ...CREATURE_SPELL_NAMES.caller_summon_water, alignment: 'nature', level: 3, manaCost: 6,
+    range: 10, fixedRange: true, ignoreLos: true, targetType: 'hex_empty', isCreatureOnly: true,
+    specialEffect: 'summon_creature', summonTemplateId: 'summon_water_elemental', vfxKey: 'caller_summon_water', description: NATURE_SPELL_COPY.caller_summon_water.effect,
+  },
+  caller_summon_earth: {
+    id: 'caller_summon_earth', ...CREATURE_SPELL_NAMES.caller_summon_earth, alignment: 'nature', level: 3, manaCost: 7,
+    range: 10, fixedRange: true, ignoreLos: true, targetType: 'hex_empty', isCreatureOnly: true,
+    specialEffect: 'summon_creature', summonTemplateId: 'summon_earth_elemental', vfxKey: 'caller_summon_earth', description: NATURE_SPELL_COPY.caller_summon_earth.effect,
+  },
+  caller_summon_treant: {
+    id: 'caller_summon_treant', ...CREATURE_SPELL_NAMES.caller_summon_treant, alignment: 'nature', level: 3, manaCost: 6,
+    range: 10, fixedRange: true, ignoreLos: true, targetType: 'hex_empty', isCreatureOnly: true,
+    specialEffect: 'summon_creature', summonTemplateId: 'kudzu_treant', vfxKey: 'caller_summon_treant', description: NATURE_SPELL_COPY.caller_summon_treant.effect,
+  },
+  caller_summon_waspwort: {
+    id: 'caller_summon_waspwort', ...CREATURE_SPELL_NAMES.caller_summon_waspwort, alignment: 'nature', level: 3, manaCost: 6,
+    range: 10, fixedRange: true, ignoreLos: true, targetType: 'hex_empty', isCreatureOnly: true,
+    specialEffect: 'summon_creature', summonTemplateId: 'summon_waspwort', vfxKey: 'caller_summon_waspwort', description: NATURE_SPELL_COPY.caller_summon_waspwort.effect,
+  },
+  spirit_detonation: {
+    id: 'spirit_detonation', ...CREATURE_SPELL_NAMES.spirit_detonation, alignment: 'nature', level: 4, manaCost: 5,
+    range: 12, fixedRange: true, ignoreLos: true, targetType: 'ally_unit', aoeRadius: 2, isCreatureOnly: true,
+    specialEffect: 'spirit_detonation', vfxKey: 'spirit_detonation', description: NATURE_SPELL_COPY.spirit_detonation.effect,
+  },
   shide_ward: {
     id: 'shide_ward', ...CREATURE_SPELL_NAMES.shide_ward, alignment: 'life', level: 1, manaCost: 3,
     range: 5, fixedRange: true, targetType: 'ally_unit', specialEffect: 'shide_ward', isCreatureOnly: true, ignoreLos: true,

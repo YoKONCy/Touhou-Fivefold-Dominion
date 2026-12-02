@@ -5,6 +5,7 @@
  * 全部纳入与普攻可横向比较的统一效用标尺，并严格校验引擎目标合法性、魔抗、暗系易伤与误伤风险。
  */
 
+import { getSpiritElement, spiritBlastPower } from '@core/spells/forestSpirits';
 import { hundredRendHexes } from '@core/spells/sanctuary';
 import { getActivePoison } from '@core/spells/poison';
 import { getRevivalCountLimit } from '@core/combat/stackHealth';
@@ -52,6 +53,7 @@ import {
 import { getPoisonTickDamage } from '@core/combat/damage';
 import { computeUnitStats, getDamageAfterGuards, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
+import { GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
 import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, getStackableSummonUnits, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionHealing, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
 import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
 import { hexLine } from '@core/hex';
@@ -1257,7 +1259,12 @@ function evaluateSummonSpell(
   const stacks = getStackableSummonUnits(state, unit.side, tmpl.id, 'summoned');
   const existingSummon = stacks.find(s => effRange <= 0 || getUnitMinDistance(unit, s) <= effRange);
   const unitMaxHp = existingSummon ? computeUnitStats(existingSummon, state, catalog).maxHp : tmpl.baseStats.maxHp;
-  const { count, hpPool: summonedHp } = computeSummonCreaturePlan(spell, tmpl, calcPower, unit.count, unitMaxHp);
+  const { count, hpPool: summonedHp } = computeSummonCreaturePlan(spell, tmpl, calcPower, unit.count, unitMaxHp, intel.activeProfile.stats.spellPower);
+  const element = unit.abilities.elementalResonance && getSpiritElement({ abilities: tmpl.abilities, defId: tmpl.id });
+  const lockout = element ? state.battleSpellFlags.resonanceLockoutUntilRound?.[unit.side]?.[element] : undefined;
+  const opensResonance = element && (lockout === undefined || state.round > lockout) &&
+    !intel.allies.some(ally => getSpiritElement(ally) === element);
+  const resonanceValue = opensResonance ? intel.activeProfile.expectedDps * 0.6 : 0;
   const summonDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * count;
 
   // 若己方场上已有同种存活召唤单位且在射程内，直接叠加强化该堆叠（无需再找空地）
@@ -1320,7 +1327,7 @@ function evaluateSummonSpell(
   }
 
   if (!bestAnchor) return null;
-  const baseValue = summonedHp * 0.75 + summonDps * 1.15 + Math.max(0, bestPosBonus);
+  const baseValue = resonanceValue + summonedHp * 0.75 + summonDps * 1.15 + Math.max(0, bestPosBonus);
   return { anchor: bestAnchor, score: baseValue * intel.personality.summonBias };
 }
 
@@ -1582,6 +1589,20 @@ function evaluateSingleUnitSpell(
   const sp = intel.activeProfile.stats.spellPower;
   const isEnemy = target.side !== unit.side;
 
+  if (eff === 'spirit_detonation') {
+    const element = getSpiritElement(target);
+    const power = spiritBlastPower(unit, target, tp.stats.maxHp) * (element === 'fire' ? 1.25 : 1);
+    let value = 0;
+    for (const enemy of intel.enemies) {
+      const ep = intel.getProfile(enemy.id);
+      if (!ep || enemy.statusEffects.sanctuary || enemy.abilities.magicImmune || ep.stats.magicResistance >= 1 ||
+          minHexSetDistance([target.pos], getUnitOccupiedHexes(enemy)) > 2) continue;
+      const fireResist = element === 'fire' && enemy.abilities.fireResistant ? 0.5 : element === 'fire' && enemy.abilities.fireResist25 ? 0.75 : 1;
+      value += Math.min(ep.totalHp, power * (1 - ep.stats.magicResistance) * fireResist) * ep.valuePerHp;
+      if (element === 'earth' || element === 'water') value += ep.expectedDps * 0.2;
+    }
+    return Math.max(0, value - tp.totalHp * tp.valuePerHp * 0.65 - (element ? tp.expectedDps * 0.35 : 0));
+  }
   if (eff === 'shide_ward') return (target.statusEffects.shideWardRounds ? 0 : 24 + tp.expectedDps * 0.2) +
     tp.negativeDebuffScore;
   if (eff === 'kagura_encore_dance') return tp.expectedDps * (target.abilities.ranged || intel.enemies.some(e => getUnitMinDistance(target, e) <= tp.stats.speed + 1) ? 1.35 : 0.35);
@@ -1837,8 +1858,8 @@ function evaluateSingleUnitSpell(
     const danger = intel.getFootprintDanger(target.pos, target.footprint);
     const injured = target.count < target.maxCount || target.currentHp < tp.stats.maxHp * 0.72;
     if (!injured && danger < 45 && tp.tierWeight < 3) return 0;
-    // 单次护命按当前剩余战力约 35% 估算救赎收益，防止低血残兵虚高评分
-    const rescueFactor = target.kind === 'creature' && target.count >= 2 ? 0.35 : 0.28;
+    // 只保住部分生命的单体，按较低的战力收益计分。
+    const rescueFactor = GUARDIAN_ANGEL_PERCENT[target.kind] / 100 * (target.count > 1 ? 1 : 0.8);
     const rescueBonus = Math.min(60, tp.threatScore * rescueFactor);
     return (42 + rescueBonus + (danger >= 45 ? 25 : 0)) * personality.healCleanseBias;
   }

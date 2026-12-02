@@ -488,7 +488,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(blade.statusEffects.martyrProtectedByUnitId).toBe(kedama.id);
     blade.statusEffects.martyrProtectedByUnitId = undefined;
 
-    // 4. 御神护命（Guardian Angel）：固定 1 次护命，且单兵残兵保底 35% 生命、绝不按 maxCount 倒涨
+    // 4. 御神护命只抵消一次致命打击，单兵以 65% 最大生命存活。
     const kedamaMaxHp = computeUnitStats(kedama, state, TOUHOU_CATALOG).maxHp;
     expect(castAsReimu({ spellId: 'life_guardian_angel', targetUnitId: kedama.id }).ok).toBe(true);
     expect(kedama.statusEffects.guardianAngelLives).toBe(1);
@@ -505,7 +505,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(divine.ok).toBe(true);
     // 本次施法恰可推进下一轮，英雄的自然回复与神降即时治疗分别结算。
     expect(divine.events.find((e) => e.type === 'SPELL_CAST')?.healMap?.[reimu.id]).toBe(Math.min(reimuMaxHp - 20, Math.round(reimuMaxHp * 0.7)));
-    expect(blade.currentHp).toBe(Math.round(bladeMaxHp * 0.6));
+    expect(blade.currentHp).toBe(Math.round(bladeMaxHp * 0.7));
     expect(blade.count).toBe(9); // 三阶退魔剑士补回两名。
     expect(blade.statusEffects.poisonPower ?? 0).toBe(0);
     expect(blade.statusEffects.curse).toBe(false);
@@ -513,12 +513,12 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     expect(prevLives).toBe(1);
     kedama.count = 1;
     kedama.currentHp = 1;
-    // 用巨额法术直伤秒杀仅剩 1 只的毛玉，验证御神护命仅留存 1 只 35% 生命（绝不倒涨）且次数归 0！
+    // 仅余一只的毛玉受致命伤后保留 65% 最大生命，并消耗护命。
     const nukeRes = castAsReimu({ spellId: 'chaos_armageddon' });
     expect(nukeRes.ok).toBe(true);
     expect(kedama.status).toBe('alive');
     expect(kedama.count).toBe(1);
-    expect(kedama.currentHp).toBe(Math.max(1, Math.round(kedamaMaxHp * 0.35)));
+    expect(kedama.currentHp).toBe(Math.max(1, Math.round(kedamaMaxHp * 0.65)));
     expect(kedama.statusEffects.guardianAngelLives).toBe(0);
 
     // 5. 圣域庇护（Sanctuary）：免疫攻击与法术
@@ -1437,7 +1437,7 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
     expect(castSpellAsUnit(state, reimu, { spellId: 'life_guardian_angel', targetUnitId: blade.id }).ok).toBe(true);
     expect(blade.statusEffects.guardianAngelLives).toBe(1);
 
-    // 2. 多人兵团（maxCount=40，受击前已减员至 10 名）触发救赎时仅重聚 round(10 * 0.35)=4 名
+    // 2. 初始 40 名、受击前剩 10 名，护命重聚 7 名。
     blade.baseStats.maxHp = 20;
     blade.baseStats.magicResistance = 0;
     blade.baseStats.grazeChance = 0;
@@ -1446,11 +1446,11 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
     const bladeMaxHp = computeUnitStats(blade, state, TOUHOU_CATALOG).maxHp;
     expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: blade.id }).ok).toBe(true);
     expect(blade.status).toBe('alive');
-    expect(blade.count).toBe(4);
+    expect(blade.count).toBe(7);
     expect(blade.currentHp).toBe(bladeMaxHp);
     expect(blade.statusEffects.guardianAngelLives).toBe(0);
 
-    // 3. 残兵仅余 1 名（maxCount=20, oldCount=1）绝不按 maxCount 倒涨，仅以 35% 最大生命保底，再次致命即阵亡
+    // 3. 仅余一名的兵队以 65% 最大生命存活，再次受到致命伤时阵亡。
     kedama.baseStats.maxHp = 20;
     kedama.baseStats.magicResistance = 0;
     kedama.baseStats.grazeChance = 0;
@@ -1462,13 +1462,13 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
     expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: kedama.id }).ok).toBe(true);
     expect(kedama.status).toBe('alive');
     expect(kedama.count).toBe(1);
-    expect(kedama.currentHp).toBe(Math.max(1, Math.round(kedamaMaxHp * 0.35)));
+    expect(kedama.currentHp).toBe(Math.max(1, Math.round(kedamaMaxHp * 0.65)));
     expect(kedama.statusEffects.guardianAngelLives).toBe(0);
     // 护命已耗尽，第二次吃致命打击直接阵亡
     expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: kedama.id }).ok).toBe(true);
     expect(kedama.status).toBe('dead');
 
-    // 4. 英雄触发御神护命仅保留 35% 最大生命，绝不 100% 满血复活
+    // 4. 英雄以 45% 最大生命存活。
     reimu.baseStats.maxHp = 200;
     reimu.baseStats.magicResistance = 0;
     reimu.baseStats.grazeChance = 0;
@@ -1478,7 +1478,7 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
     expect(castSpellAsUnit(state, marisa, { spellId: 'chaos_disintegrate', targetUnitId: reimu.id }).ok).toBe(true);
     expect(reimu.status).toBe('alive');
     expect(reimu.count).toBe(1);
-    expect(reimu.currentHp).toBe(Math.max(1, Math.round(reimuMaxHp * 0.35)));
+    expect(reimu.currentHp).toBe(Math.max(1, Math.round(reimuMaxHp * 0.45)));
     expect(reimu.currentHp).toBeLessThan(reimuMaxHp);
     expect(reimu.statusEffects.guardianAngelLives).toBe(0);
 

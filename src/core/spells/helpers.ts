@@ -1,8 +1,10 @@
+import { isAnchored, isNatureSpirit } from './forestSpirits';
 /**
  * 法术通用计算、目标合法性校验、残骸与幻象评估、驱散与召唤生成辅助模块
  */
 
 import { canReceiveEncore } from './sanctuary';
+import { DIVINE_REINFORCEMENTS_BY_TIER, DIVINE_REINFORCEMENT_HP_PERCENT } from './lifeRecovery';
 import { clearPoison, getActivePoison } from './poison';
 import type { Alignment } from '../alignment';
 import { getOccupiedHexKeys } from '../combat/spatial';
@@ -40,7 +42,7 @@ import {
   type FootprintSize,
   type HexCoord,
 } from '../hex';
-import { computeUnitStats, getDamageAfterGuards, getDamageRecipient, getMeleeFearEffect, getMeleeLifeDrainRatio, getUnitEffectiveMagicResistance } from '../modifiers';
+import { computeUnitStats, previewGuardedDamage, getDamageRecipient, getMeleeFearEffect, getMeleeLifeDrainRatio, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
 import { getSpellCastTraitContext } from '../traits';
 import type {
@@ -81,12 +83,12 @@ export function getDivineInterventionHealing(state: BattleState, target: BattleU
   if (target.kind === 'hero') return Math.min(missing, Math.round(maxHp * 0.7));
   const previousCount = target.roundStartCounts?.previous ?? (state.round === 1 ? target.maxCount : target.count);
   const tier = catalog.creatures[target.defId]?.tier;
-  const limit = tier ? [10, 4, 2, 1][tier - 1] : 0;
+  const limit = tier ? DIVINE_REINFORCEMENTS_BY_TIER[tier - 1] : 0;
   const available = Math.floor(getAvailableCorpseHp(state, target, catalog) / maxHp);
   const recoverableCount = Math.min(previousCount, getRevivalCountLimit(target)) - target.count;
   const count = Math.min(limit, recoverableCount, available);
   if (count <= 0) return missing;
-  const frontHp = Math.max(1, Math.round(maxHp * 0.6));
+  const frontHp = Math.max(1, Math.round(maxHp * DIVINE_REINFORCEMENT_HP_PERCENT / 100));
   return count * maxHp + frontHp - target.currentHp;
 }
 
@@ -588,10 +590,13 @@ export function validateSpellUnitTarget(
   if (spell.targetType === 'ally_unit' && target.side !== caster.side) {
     return { ok: false, reason: '该术式仅可作用于友军', shortLabel: '仅限友军' };
   }
+  if (eff === 'spirit_detonation' && (target.id === caster.id || !isNatureSpirit(target))) {
+    return { ok: false, reason: '请选择己方自然召唤物或元素', shortLabel: '无法归灵' };
+  }
   if (eff === 'kagura_encore_dance' && !canReceiveEncore(state, target)) {
     return { ok: false, reason: '请选择本轮已行动、尚未应舞且可行动的活体友军，神乐舞者除外', shortLabel: '无法应舞' };
   }
-  if ((eff === 'teleport' || eff === 'displacement') && target.abilities.immovable) {
+  if ((eff === 'teleport' || eff === 'displacement') && isAnchored(target)) {
     return { ok: false, reason: '不动如山免疫强制位移', shortLabel: '不动如山' };
   }
   if (eff === 'vampiric_touch' && getMeleeLifeDrainRatio(target, catalog) > 0) {
@@ -740,7 +745,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
   if (se.fearShotSeal) { delete se.fearShotSeal; removed++; }
   delete se.arcaneHexExpiresRound;
-  for (const key of ['spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark', 'empDisabled', 'agedRounds', 'frozenRounds'] as const) {
+  for (const key of ['galeBleed', 'rockBind', 'spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark', 'empDisabled', 'agedRounds', 'frozenRounds'] as const) {
     if (se[key]) { delete se[key]; removed++; }
   }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
@@ -1113,7 +1118,7 @@ export function computeAndApplySpellDamage(
   }
   const finalDmg = Math.max(1, Math.round(dmg));
   const recipient = getDamageRecipient(state, target);
-  const damage = recipient.statusEffects.sanctuary ? 0 : getDamageAfterGuards(recipient, finalDmg, caster);
+  const damage = recipient.statusEffects.sanctuary ? 0 : previewGuardedDamage(state, recipient, finalDmg, caster, catalog);
   const kills = deps.applyDamageToUnit(state, target, finalDmg, catalog, events, caster);
   if (grazed) deps.grantGrazeReward(state, target, 3, catalog, caster, events);
   deps.handlePostKillRewards(state, caster, target, kills);

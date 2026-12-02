@@ -34,7 +34,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
 
   const existing = findStackableSummonUnit(state, unit.side, template.id, 'summoned', command.targetHex);
   const unitMaxHp = existing ? Math.max(1, computeUnitStats(existing, state, catalog).maxHp) : template.baseStats.maxHp;
-  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, unit.count, unitMaxHp);
+  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, unit.count, unitMaxHp, ctx.casterStats.spellPower);
 
   if (existing) {
     const reqHex = command.targetHex;
@@ -51,6 +51,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
         return { ok: false, error: '召唤位置超出施法范围', events: [] };
       }
     }
+    if (spell.alignment === 'nature') existing.summonedByNature = true;
     const merged = mergeHpPoolIntoExistingStack(state, existing, hpPool, catalog);
     ctx.targetHex = existing.pos;
     ctx.summonedUnitIds.push(existing.id);
@@ -80,6 +81,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
     isSummoned: true,
     summonKind: 'summoned',
   });
+  spawned.summonedByNature = spell.alignment === 'nature';
   ctx.targetHex = spawnAnchor;
   ctx.summonedUnitIds.push(spawned.id);
   ctx.affectedUnitIds.push(spawned.id);

@@ -76,7 +76,7 @@ describe('冥府勾魂的阵亡兵力与月狂赤瞳的射程', () => {
     expect(archers.count).toBe(limit - 2);
     const divine = cast(eirin, 'life_divine_intervention');
     expect(divine.ok, divine.error).toBe(true);
-    expect(archers).toMatchObject({ count: limit, currentHp: Math.round(hp * 0.6) });
+    expect(archers).toMatchObject({ count: limit, currentHp: Math.round(hp * 0.7) });
     expect(cast(eirin, 'life_resurrection').ok).toBe(true);
     expect(archers).toMatchObject({ count: limit, currentHp: hp });
     expect(cast(eirin, 'life_resurrection').error).toContain('勾魂');
@@ -915,7 +915,7 @@ describe('净域、神降与泥沼的战斗规则', () => {
     expect(archers.statusEffects.songOfPeaceRounds).toBe(0);
   });
 
-  it('神降按阶补回十、四、二、一名且首兵六成血，已消耗的尸骸、全灭兵队和红莲魔龙无法补员', () => {
+  it('神降按阶补回十二、六、二、一名且首兵七成血，已消耗的尸骸、全灭兵队和红莲魔龙无法补员', () => {
     const map = buildShrineNightBattleMap();
     flattenAllMapTiles(map.tiles, 1);
     const ids = ['kedama', 'shrine_komainu', 'prayer_maiden', 'hakurei_seraph'];
@@ -942,10 +942,10 @@ describe('净域、神降与泥沼的战斗规则', () => {
     expect(firstCast.events.find((e) => e.type === 'SPELL_CAST')?.affectedUnitIds).not.toContain(dragon.id);
     expect(dragon).toMatchObject({ count: 1, currentHp: 1 });
     expect(caster.currentHp).toBe(20 + Math.round(maxHp * 0.7));
-    expect(stacks.map((u) => u.count)).toEqual([11, 5, 3, 2]);
+    expect(stacks.map((u) => u.count)).toEqual([13, 7, 3, 2]);
     for (const u of stacks) {
       expect(u.status).toBe('alive');
-      expect(u.currentHp).toBe(Math.round(computeUnitStats(u, state, catalog).maxHp * 0.6));
+      expect(u.currentHp).toBe(Math.round(computeUnitStats(u, state, catalog).maxHp * 0.7));
     }
     first.statusEffects.consumedCorpseHp = 10 * computeUnitStats(first, state, catalog).maxHp;
     stacks[1].count = 24;
@@ -975,7 +975,7 @@ describe('净域、神降与泥沼的战斗规则', () => {
     const cast = () => castSpellAsUnit(state, eirin, { spellId: 'life_divine_intervention' }, { ensureKnown: true });
     const result = cast();
     expect(result.ok, result.error).toBe(true);
-    const frontHp = Math.round(hp * 0.6);
+    const frontHp = Math.round(hp * 0.7);
     expect(result.events.find((e) => e.type === 'SPELL_CAST')?.reviveMap?.[dog.id]).toEqual({
       revivedCount: 3, healedHp: 2 * hp + frontHp,
     });

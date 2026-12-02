@@ -1,3 +1,4 @@
+import { isAnchored } from '../spells/forestSpirits';
 import type { BattleState, BattleUnit, CombatEvent, SpellDef, StrikeReport } from '../types';
 import { getFootprintHexes, hexDistance, hexEquals, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
 import { ARCANE_HEX_DURATION_ROUNDS, ARCANE_POISON_ROUNDS, ARCANE_SHOT_DAMAGE_MULTIPLIER, ARCANE_SHOT_EFFECTS, ARCANE_SHOT_POOL } from '../spells/arcaneHex';
@@ -9,7 +10,7 @@ import { nextRandom } from '../rng';
 import { computeUnitStats } from '../modifiers';
 import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
 import { computeAndApplySpellDamage, validateSpellUnitTarget } from '../spells/helpers';
-import { dealDamageToUnit, applyMagicDamageToUnit, clearBindingsFromSource, grantGrazeReward, handlePostKillRewards } from './damage';
+import { applyGaleBleedDamage, dealDamageToUnit, applyMagicDamageToUnit, clearBindingsFromSource, grantGrazeReward, handlePostKillRewards } from './damage';
 import { canPlaceFootprintAt, getThrowLandings, traceChainPull } from './displacement';
 import { EMBER_LIFETIME_ROUNDS, recordEmber } from './emberTrail';
 import type { CombatContentCatalog } from './types';
@@ -31,7 +32,7 @@ export function moveThroughEmbers(
   state: BattleState, unit: BattleUnit, path: HexCoord[], catalog: CombatContentCatalog, events: CombatEvent[],
   options: { teleport?: boolean; forced?: boolean; spellMovement?: boolean; chainPullSourceId?: string } = {},
 ) {
-  if (options.forced && unit.abilities.immovable) return;
+  if (options.forced && isAnchored(unit)) return;
   if (path.length < 2 || (path.length === 2 && hexEquals(path[0], path[1]))) return;
   if (options.teleport || (!options.forced && (unit.abilities.teleport || unit.abilities.globalTeleport))) path = [path[0], path[path.length - 1]];
   if (options.forced && !options.teleport && state.battleSpellFlags.empMines?.length && path.length === 2 && !unit.abilities.flying) {
@@ -41,6 +42,7 @@ export function moveThroughEmbers(
   let walked = [path[0]];
   let lastFree = path[0];
   let stoppedByMine = false;
+  let voluntarySteps = 0;
   const leavesEmbers = !options.forced && unit.abilities.emberTrail;
   const emitMovement = () => {
     if (!options.spellMovement && walked.length > 1) {
@@ -59,7 +61,11 @@ export function moveThroughEmbers(
     const flying = !options.forced && unit.abilities.flying;
     const crossings = !teleport && (!flying || step === path.length - 1)
       ? markBoundaryCrossing(state, unit, flying ? path[0] : previous, pos) : [];
+    if (!teleport && !options.forced) voluntarySteps += hexDistance(previous, pos);
     unit.pos = { ...pos };
+    if (unit.abilities.kudzuBind) clearBindingsFromSource(state, unit.id);
+    const binder = unit.statusEffects.boundByUnitId;
+    if (binder && state.units[binder]?.abilities.kudzuBind) clearBindingsFromSource(state, binder);
     walked.push(pos);
     if (crossings.length) {
       emitMovement();
@@ -115,7 +121,11 @@ export function moveThroughEmbers(
   }
   emitMovement();
   clearBindingsFromSource(state, unit.id);
-  return stoppedByMine;
+  const bleed = unit.statusEffects.galeBleed;
+  if (bleed && voluntarySteps && unit.status === 'alive') {
+    applyGaleBleedDamage(state, unit, Math.round(bleed.power * voluntarySteps * 0.45), catalog, events);
+  }
+  return stoppedByMine || unit.status !== 'alive';
 }
 
 export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target: BattleUnit, strike: StrikeReport, catalog: CombatContentCatalog, events: CombatEvent[], firingCount = attacker.count) {

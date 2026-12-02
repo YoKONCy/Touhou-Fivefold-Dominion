@@ -838,13 +838,14 @@ export class BattleStage {
           soundEngine.playAtStageX('spell_debuff', node.baseX, VIRTUAL_WIDTH, { volume: 0.65 });
           node.flashTimer = 0.22;
           setNodeAnim(node, 'hit', 8, false);
-          this.fxBridge.spawnEffect('status_poisoned', node.baseX, node.baseY - 12, {
-            paletteKey: ev.kind === 'plague' ? 'yomi_plague' : 'suzuran_venom',
+          this.fxBridge.spawnEffect(ev.kind === 'bleeding' ? 'thorns' : 'status_poisoned', node.baseX, node.baseY - 12, {
+            paletteKey: ev.kind === 'bleeding' ? 'reimu_crimson' : ev.kind === 'plague' ? 'yomi_plague' : 'suzuran_venom',
             light: 1.42,
             speedScale: 1.4,
             maxDuration: 0.95,
           });
-          const dotLabel = ev.kind === 'plague' ? `瘟疫 -${ev.damage} ♥` : `剧毒 -${ev.damage} ♥`;
+          const label = ev.kind === 'bleeding' ? '流血' : ev.kind === 'plague' ? '瘟疫' : '剧毒';
+          const dotLabel = label + ' -' + ev.damage + ' ♥';
           this.spawnFloatingText(
             node.baseX,
             node.baseY - 34 * node.spriteScale,

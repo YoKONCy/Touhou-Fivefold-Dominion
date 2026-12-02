@@ -108,6 +108,7 @@ export interface UnitAbilities {
   boundaryReach?: boolean;        // 隔岸探魂：对带有越界印记的敌军获得长手
   noRetaliation?: boolean;        // 不受反击
   unlimitedRetaliation?: boolean; // 无限反击（护卫型单位每回合不限次数强力反击）
+  unlimitedRangedRetaliation?: boolean; // 远程反击不限次数，近战仍消耗常规反击次数
   ranged?: boolean;               // 远程射击与 H4 远程互射反击
   longRange?: boolean;            // 精准射击（无视远程距离衰减）
   shortRange?: boolean;           // 短程弹幕（超距衰减更严苛）
@@ -162,6 +163,13 @@ export interface UnitAbilities {
   resurrection?: boolean;         // 战场复活（可施放苏生神术令友军阵亡兵力重返战阵）
   berserkDuel?: boolean;          // 死斗狂暴（近战交手或受近战攻击后锁定首个对手至死或隐身，期间自动追砍且受宿敌外伤害 -10%）
   strikeAndReturn?: boolean;      // 巡回突袭（移动后发动近战攻击且存活时，交锋结束自动折返起点格）
+  galeLaceration?: boolean;
+  windStrikeNoRetal?: boolean;
+  kudzuBind?: boolean;
+  forestRegen?: boolean;
+  deepRootGuard?: boolean;
+  elementalResonance?: boolean;
+  spiritLinkGuard?: boolean;
   immovable?: boolean;
   omamoriIntercept?: boolean;
   cannonMinRange?: number;
@@ -180,6 +188,9 @@ export interface UnitAbilities {
 /** 单位受控异常与法术附魔状态（完整覆盖 HoMM4 五系 142 法术全机制！） */
 export interface UnitStatusEffects {
   boundaryMark?: { casterIds: string[]; expiresOnTurnEnd: boolean };
+  galeBleed?: { power: number; rounds: number; sourceId: string };
+  rootedGuard?: boolean;
+  rockBind?: boolean;
   spiderWeb?: boolean;
   hookSlow?: boolean;
   puppetSwapGuard?: boolean;
@@ -541,6 +552,7 @@ export type SpellSpecialEffect =
   | 'giant_strength'
   | 'dragon_strength'
   | 'field_repair' | 'emp_mine' | 'deflector_wall' | 'heavy_industry_link' | 'module_overclock' | 'orbital_laser'
+  | 'spirit_detonation'
   | 'shide_ward' | 'hundred_rend_slash' | 'kagura_wind_dance' | 'kagura_encore_dance'
   | 'ferry_boundary' | 'raise_steeds'
   | 'quicksand'
@@ -731,6 +743,7 @@ export interface CreatureDefinition {
 
 /** 战场运行时单位实体（英雄与兵种统一置于 7 格编队） */
 export interface BattleUnit {
+  lastForestTurnRound?: number;
   lastPuppetControlRound?: number;
   id: string;
   defId: string;
@@ -790,7 +803,7 @@ export interface BattleUnit {
   hasActedThisRound: boolean;
   hasWaitedThisRound: boolean;
   isDefending: boolean;
-  /** 本回合是否已消耗默认 1 次反击配额（近战与远程反击共用，带 unlimitedRetaliation 则不受此限） */
+  /** 本回合是否已消耗常规反击次数。不限次数的反击不会消耗这次机会。 */
   hasRetaliatedThisRound?: boolean;
   /** 本回合是否已饮用腰带秘药（不消耗行动权，但每名英雄每回合限用 1 次，下回合刷新） */
   hasUsedPotionThisRound?: boolean;
@@ -816,6 +829,8 @@ export interface BattleUnit {
   voxelBlueprintId: string;
   themeColor: string;
   accentColor: string;
+  /** 自然法术召来的部队参与灵脉共鸣，包括双修召唤的恶魔。 */
+  summonedByNature?: boolean;
   /** 战场召唤物或幻象标记（受秩序「驱逐 Banish」克制） */
   isSummoned?: boolean;
   isIllusion?: boolean;
@@ -886,6 +901,7 @@ export interface BattleState {
   balancePreset: 'classic_h4' | 'equilibris_tuned';
   /** 战场全局法术状态（魔力涌动 Mana Flare / 亡灵结界 Necromancy Ward / 流沙区 Quicksand） */
   battleSpellFlags: {
+    resonanceLockoutUntilRound?: Partial<Record<SideId, Partial<Record<'air' | 'fire' | 'water' | 'earth', number>>>>;
     manaFlareSides?: Partial<Record<SideId, boolean>>;
     necromancyWardActive: boolean;
     deflectorWalls?: { side: SideId; keys: string[]; expiresRound: number }[];
@@ -940,7 +956,7 @@ export interface SecondaryHitReport {
   targetId: string;
   damage: number;
   kills: number;
-  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash' | 'exorcism' | 'missile' | 'arcane_shot' | 'sparks' | 'poison';
+  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash' | 'resonance_fire' | 'exorcism' | 'missile' | 'arcane_shot' | 'sparks' | 'poison';
   blocked?: boolean;
 }
 
@@ -1008,7 +1024,7 @@ export type CombatEvent =
       unitId: string;
       damage: number;
       kills: number;
-      kind: 'poison' | 'plague';
+      kind: 'poison' | 'plague' | 'bleeding';
     }
   | { type: 'TURN_STARTED'; unitId: string }
   | {

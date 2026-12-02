@@ -45,6 +45,13 @@ function createFlatTiles(width = 14, height = 10): Record<string, HexTile> {
 }
 
 describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => {
+  it('左右两侧开局均为三只赤雷巨鹏，C 阵替换为两名四臂鬼王', () => {
+    for (const side of ['left', 'right'] as const) {
+      expect(buildFactionArmySlots('might', side, 'A')).toContainEqual(expect.objectContaining({ defId: 'might_crimson_thunderbird', count: 3 }));
+      expect(buildFactionArmySlots('might', side, 'C')).toContainEqual(expect.objectContaining({ defId: 'four_arm_oni', count: 2 }));
+    }
+  });
+
   it('应完整注册 12 种力量兵种与星熊勇仪，且左右 A/B 阵预设全部合法无重叠', () => {
     expect(Object.keys(MIGHT_CREATURES)).toHaveLength(12);
     expect(MIGHT_CREATURES.might_berserker.name).toBe('狂战士');

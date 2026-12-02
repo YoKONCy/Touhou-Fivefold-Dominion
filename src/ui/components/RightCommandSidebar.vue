@@ -477,7 +477,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             v-if="store.areaRangedAimMode"
             class="absolute inset-y-1.5 left-0.5 w-[2.5px] bg-[#ff9d2e]"
           />
-          <PixelBadgeIcon name="siegeBreaker" size-class="h-4 w-4 shrink-0" />
+          <PixelBadgeIcon :name="store.activeUnit.abilities.cannonMinRange ? 'exorcismBonusMagic' : 'siegeBreaker'" size-class="h-4 w-4 shrink-0" />
           <span
             class="font-display text-[11px] font-bold"
             :class="store.areaRangedAimMode ? 'text-[#ffe09e]' : 'text-[#f2c48d] group-hover:text-[#ffe09e]'"

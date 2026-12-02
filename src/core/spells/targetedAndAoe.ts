@@ -1,3 +1,5 @@
+import { clearBindingsFromSource } from '../combat/damage';
+import { isAnchored, recordSpiritLoss } from './forestSpirits';
 /**
  * 两步点选术式（隙间瞬移 / 替身雏偶 / 彼岸献祭）与区域范围术式（hex_aoe）执行器
  */
@@ -30,7 +32,7 @@ export function executeTeleportSpell(ctx: SpellCastContext): SpellBranchOutcome 
   if (!tUnit || tUnit.status !== 'alive' || tUnit.side !== unit.side) {
     return { ok: false, error: '请先选择一名己方存活单位作为传送目标', events: [] };
   }
-  if (tUnit.abilities.immovable) return { ok: false, error: '不动如山免疫强制位移', events: [] };
+  if (isAnchored(tUnit)) return { ok: false, error: '不动如山免疫强制位移', events: [] };
   if (tUnit.abilities.magicImmune) {
     return { ok: false, error: '全魔法免疫目标无法被传送术指定', events: [] };
   }
@@ -113,6 +115,8 @@ export function executeAllyToAllySpell(ctx: SpellCastContext): SpellBranchOutcom
   first.count = 0;
   first.currentHp = 0;
   first.status = 'dead';
+  recordSpiritLoss(state, first);
+  clearBindingsFromSource(state, first.id);
   events.push({ type: 'UNIT_DIED', unitId: first.id });
   const res = reviveAndHealUnit(state, second, sacrificedHp * 1.25 * schoolMult, catalog, false);
   ctx.reviveMap[second.id] = res;

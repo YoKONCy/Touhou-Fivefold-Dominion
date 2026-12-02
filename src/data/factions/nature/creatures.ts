@@ -1,10 +1,45 @@
 /**
- * 翠岚灵境 · 自然系完整 8 城镇兵种静态定义（T1 双建 + T2/T3/T4 二选一互斥）
+ * 翠岚灵境 · 自然系城镇兵种静态定义
  */
 
 import type { CreatureDefinition } from '@core/types';
 
 export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
+  kamaitachi: {
+    id: 'kamaitachi', name: '镰鼬', tier: 1, alignment: 'nature', branchTag: 't1_c', footprint: '1x1',
+    description: '疾驰山道的镰爪小兽，擅长撕开伤口，追击步履受阻的敌人。',
+    baseStats: {
+      attack: 11, defense: 9, minDamage: 3, maxDamage: 5, maxHp: 15,
+      speed: 9, initiative: 14, range: 1, ammo: 0, morale: 1,
+      luck: 2, magicResistance: 0.05, grazeChance: 0.15,
+    },
+    abilities: { galeLaceration: true, windStrikeNoRetal: true },
+    voxelBlueprintId: 'creature_kamaitachi', themeColor: '#ffc159', accentColor: '#83ebcc',
+  },
+  kudzu_treant: {
+    id: 'kudzu_treant', name: '葛藤树精', tier: 2, alignment: 'nature', branchTag: 'c', footprint: '2x1',
+    description: '古藤缠住近身敌人。扎根时再生增强，枝叶为友军的射击与法术让路。',
+    baseStats: {
+      attack: 10, defense: 17, minDamage: 3, maxDamage: 5, maxHp: 61,
+      speed: 4, initiative: 7, range: 1, ammo: 0, morale: 1,
+      luck: 0, magicResistance: 0.1, grazeChance: 0,
+    },
+    abilities: { kudzuBind: true, forestRegen: true, deepRootGuard: true },
+    voxelBlueprintId: 'creature_kudzu_treant', themeColor: '#80ce58', accentColor: '#cb8be5',
+  },
+  spirit_caller: {
+    id: 'spirit_caller', name: '唤灵者', tier: 4, alignment: 'nature', branchTag: 'c', footprint: '1x1',
+    description: '以灵弹远攻的山林祭司，能唤来万灵护身，亦能将它们归还灵脉，引发爆裂。',
+    baseStats: {
+      attack: 22, defense: 22, minDamage: 24, maxDamage: 34, maxHp: 185,
+      speed: 6, initiative: 12, range: 11, ammo: 12, morale: 2,
+      luck: 2, magicResistance: 0.25, grazeChance: 0.08, spellPower: 7, maxMana: 28,
+    },
+    abilities: { ranged: true, spellcaster: true, elementalResonance: true, spiritLinkGuard: true },
+    knownSpellIds: ['caller_summon_air', 'caller_summon_fire', 'caller_summon_water', 'caller_summon_earth', 'caller_summon_treant', 'caller_summon_waspwort', 'spirit_detonation'],
+    voxelBlueprintId: 'creature_spirit_caller', themeColor: '#47cc8a', accentColor: '#ffe078',
+  },
+
   /** 自然 T1-A（对标 H4 Sprite）：小妖精 · 飞行 + 不受反击 */
   nature_sprite: {
     id: 'nature_sprite',
@@ -219,10 +254,10 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
       '翠岚灵境 4 阶自然系涅槃神鸟：2×2 极速飞行单位，兼具「炽焰抗性」、「直线三格全额穿透火焰吐息」与每战一次的「浴火重生」绝技。',
     baseStats: {
       attack: 26,
-      defense: 26,
-      minDamage: 34,
-      maxDamage: 48,
-      maxHp: 245,
+      defense: 27,
+      minDamage: 35,
+      maxDamage: 49,
+      maxHp: 265,
       speed: 11,
       initiative: 17,
       range: 1,

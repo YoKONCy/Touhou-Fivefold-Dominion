@@ -21,6 +21,8 @@ import {
 import { previewWindmill } from '@core/spells/windmill';
 import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
 import { findRearSplash, getRemountBudget, previewCorpseLantern } from '@core/spells/battlefieldSpells';
+import { computeUnitStats } from '@core/modifiers';
+import { getSpiritElement, spiritBlastPower } from '@core/spells/forestSpirits';
 import { traceRedStarPush } from '@core/spells/redStarRam';
 import { inBeaconRange, minePlacementError } from '@core/spells/orderTech';
 import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
@@ -559,6 +561,12 @@ export function computeHoverSpellContext(params: {
 
   const canCast = validCheck.ok && !outOfRange && !losBlocked;
   const splash = canCast && findRearSplash(st, origin, spell, targetUnit, TOUHOU_CATALOG);
+  let blastDetail: string | undefined;
+  if (canCast && spell.specialEffect === 'spirit_detonation') {
+    const base = spiritBlastPower(act, targetUnit, computeUnitStats(targetUnit, st, TOUHOU_CATALOG).maxHp);
+    const power = getSpiritElement(targetUnit) === 'fire' ? Math.round(base * 1.25) : base;
+    blastDetail = targetUnit.name + '全队归灵 · 爆裂威力 ' + power;
+  }
   let ramDetail: string | undefined;
   if (canCast && spell.specialEffect === 'red_star_ram') {
     const { destination, collision, bystander } = traceRedStarPush(st, origin, targetUnit);
@@ -589,7 +597,7 @@ export function computeHoverSpellContext(params: {
     canCast,
     reason,
     shortLabel,
-    forecastDetail: ramDetail ?? (splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : forecast?.hoverDetail),
+    forecastDetail: blastDetail ?? ramDetail ?? (splash ? `溅射至${splash.target.name} · ${Math.round(splash.factor * 100)}% 威力` : forecast?.hoverDetail),
     trajectory: traj,
   };
 }

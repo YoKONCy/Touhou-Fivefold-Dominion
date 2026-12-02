@@ -355,6 +355,10 @@ const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
     impactPalette: 'thunder_violet',
     impactLight: 1.62,
   },
+  spirit_caller: {
+    kind: 'magic_wave', primaryColor: 0x79caaa, accentColor: 0xffe2a0, arcHeight: 6, duration: 0.21,
+    impactFx: 'mana_burst', impactPalette: 'celestial_jade', impactLight: 1.45,
+  },
   nature_faerie_spirit: {
     kind: 'magic_wave',
     primaryColor: 0xd978ff,
