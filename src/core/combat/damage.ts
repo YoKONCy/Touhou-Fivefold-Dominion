@@ -26,7 +26,7 @@ import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, ComputedUnitStats, SideId } from '../types';
 import { getUnitMinDistance, getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
-import { hasActiveStealth, inRadarCoverage, physicalShotProtection, type ShotRay } from '../spells/orderTech';
+import { CLOSE_DEFENSE_REDUCTION_PERCENT, hasActiveStealth, inRadarCoverage, physicalShotProtection, type ShotRay } from '../spells/orderTech';
 import { applyPhysicalStrike, rollStrikeDamage, grantGrazeReward } from './strikeEffects';
 import { convertDefeatedUnitToPuppets } from '../spells/puppets';
 import { resolveUnitSummonKind } from '../types';
@@ -242,13 +242,13 @@ export function canRebirth(unit: BattleUnit): boolean {
 }
 
 /** 密偶化比较的是实际承伤者的整队生命与护盾。护命或重生可保住该队。 */
-export function canStrikeDefeatUnit(state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog, attacker: BattleUnit): boolean {
+export function canStrikeDefeatUnit(state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog, attacker: BattleUnit, isRanged = false): boolean {
   const recipient = getDamageRecipient(state, target);
   if (target.status !== 'alive' || target.statusEffects.sanctuary || recipient.statusEffects.sanctuary ||
       (!recipient.statusEffects.buffSeal && (recipient.statusEffects.guardianAngelLives ?? 0) > 0) || canRebirth(recipient)) return false;
   const maxHp = computeUnitStats(recipient, state, catalog).maxHp;
   const totalHp = (recipient.count - 1) * maxHp + recipient.currentHp;
-  return previewGuardedDamage(state, recipient, damage, attacker, catalog) >= totalHp + getUnitShield(recipient).hp;
+  return previewGuardedDamage(state, recipient, damage, attacker, catalog, isRanged) >= totalHp + getUnitShield(recipient).hp;
 }
 
 /** 计算一次打击的期望伤害区间（纯函数，用于攻击预测与正式结算） */
@@ -583,11 +583,14 @@ export function calculateDamageRange(
     hookCtx.notes.push('厄祟(低伤)');
   }
 
-  if (forPreview && attacker.abilities.puppetConversion && canStrikeDefeatUnit(state, defender, maxDamage, catalog, attacker)) {
+  if (forPreview && attacker.abilities.puppetConversion && canStrikeDefeatUnit(state, defender, maxDamage, catalog, attacker, isRanged)) {
     minDamage = maxDamage;
     hookCtx.notes.push('密偶化（本击可灭队，取最高伤害）');
   }
   const recipient = getDamageRecipient(state, defender);
+  if (isRanged && recipient.abilities.closeDefenseShot) {
+    hookCtx.notes.push(`近防炮（远程物理减伤 ${CLOSE_DEFENSE_REDUCTION_PERCENT}%）`);
+  }
   if (recipient.statusEffects.puppetSwapGuard) {
     hookCtx.notes.push(`${creatureSpellTitle('puppet_swap')}（所受伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%）`);
   }
@@ -604,8 +607,8 @@ export function calculateDamageRange(
       maxDamage = Math.round(maxDamage * 0.8);
       hookCtx.notes.push('纸垂御符（首击减伤 20%）');
     }
-    minDamage = previewGuardedDamage(state, recipient, minDamage, attacker, catalog);
-    maxDamage = previewGuardedDamage(state, recipient, maxDamage, attacker, catalog);
+    minDamage = previewGuardedDamage(state, recipient, minDamage, attacker, catalog, isRanged);
+    maxDamage = previewGuardedDamage(state, recipient, maxDamage, attacker, catalog, isRanged);
   }
   return { minDamage, maxDamage, highGroundBonus, notes: hookCtx.notes };
 }
@@ -631,6 +634,8 @@ export function applyMagicDamageToUnit(
   return applyDamageToUnit(state, target, damage, catalog, events, true, 'magic', source);
 }
 
+type DamageCategory = 'physical' | 'rangedPhysical' | 'magic' | 'other';
+
 /** 真正将伤害施加到目标单位（含替身雏偶、致盲/和平破控、战争血祭护盾、二重结界、御神护命、死斗解锁与符卡收取） */
 export function applyDamageToUnit(
   state: BattleState,
@@ -639,7 +644,7 @@ export function applyDamageToUnit(
   catalog: CombatContentCatalog,
   events: CombatEvent[],
   allowMartyrRedirect = true,
-  damageCategory: 'physical' | 'magic' | 'other' = 'other',
+  damageCategory: DamageCategory = 'other',
   source?: BattleUnit,
 ): number {
   return dealDamageToUnit(state, target, damage, catalog, events, allowMartyrRedirect, damageCategory, source).kills;
@@ -648,7 +653,7 @@ export function applyDamageToUnit(
 /** 战报与伤害结算共用实际承伤者的减免结果。 */
 export function dealDamageToUnit(
   state: BattleState, target: BattleUnit, incoming: number, catalog: CombatContentCatalog, events: CombatEvent[],
-  allowMartyrRedirect = true, damageCategory: 'physical' | 'magic' | 'other' = 'other', source?: BattleUnit,
+  allowMartyrRedirect = true, damageCategory: DamageCategory = 'other', source?: BattleUnit,
   sourceCount = source?.count ?? 0, isAttack = false, periodic = false,
 ): { damage: number; kills: number } {
   if (target.status !== 'alive' || target.statusEffects.sanctuary || incoming <= 0) return { damage: 0, kills: 0 };
@@ -664,7 +669,7 @@ export function dealDamageToUnit(
     delete recipient.statusEffects.shideWardRounds;
     state.actionLog.push(recipient.name + '的纸垂御符抵消了两成攻击伤害。');
   }
-  let damage = getDamageAfterGuards(recipient, incoming, source);
+  let damage = getDamageAfterGuards(recipient, incoming, source, damageCategory === 'rangedPhysical');
   const share = !periodic && damageCategory !== 'other' && getSpiritDamageShare(state, recipient, damage, catalog);
   if (share && share.amount > 0) {
     damage -= share.amount;
@@ -702,10 +707,10 @@ export function consumeBattleStack(state: BattleState, target: BattleUnit, catal
 
 function applyResolvedDamage(
   state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog, events: CombatEvent[],
-  damageCategory: 'physical' | 'magic' | 'other', source: BattleUnit | undefined, sourceCount: number,
+  damageCategory: DamageCategory, source: BattleUnit | undefined, sourceCount: number,
 ): number {
   // 统计本回合双方各阵营累计承受的真实物理伤害（供下回合混沌四阶法术「命符·战争血祭」核算）
-  if (damageCategory === 'physical') {
+  if (damageCategory === 'physical' || damageCategory === 'rangedPhysical') {
     if (!state.physicalDamageTakenThisRound) {
       state.physicalDamageTakenThisRound = { left: 0, right: 0 };
     }

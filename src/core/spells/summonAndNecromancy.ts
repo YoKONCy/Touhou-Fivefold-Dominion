@@ -34,7 +34,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
 
   const existing = findStackableSummonUnit(state, unit.side, template.id, 'summoned', command.targetHex);
   const unitMaxHp = getSummonUnitMaxHp(state, unit, spell, template, existing, catalog);
-  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, unit.count, unitMaxHp, ctx.casterStats.spellPower);
+  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, unit, unitMaxHp, ctx.casterStats.spellPower);
 
   if (existing) {
     const reqHex = command.targetHex;

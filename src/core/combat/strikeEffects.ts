@@ -177,7 +177,7 @@ export function rollStrikeDamage(
   let damage = resolveRoll(rolledDamage);
   if (attacker.abilities.puppetConversion) {
     const maximum = resolveRoll(range.maxDamage);
-    if (canStrikeDefeatUnit(state, defender, maximum, catalog, attacker)) {
+    if (canStrikeDefeatUnit(state, defender, maximum, catalog, attacker, isRanged)) {
       damage = maximum;
       range.notes.push('密偶化（本击可灭队，取最高伤害）');
     }
@@ -548,7 +548,7 @@ export function applyPhysicalStrike(
   const maxHp = soulSlash || fire ? computeUnitStats(victim, state, catalog).maxHp : 0;
   const previousCount = victim.count;
   const previousHp = victim.currentHp;
-  const { damage, kills } = dealDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker, attackerCount, true);
+  const { damage, kills } = dealDamageToUnit(state, target, strike.damage, catalog, events, true, strike.isRanged ? 'rangedPhysical' : 'physical', attacker, attackerCount, true);
   strike.damage = damage;
   if (!strike.isRanged && damage > 0 && victim.status === 'alive' && victim.side !== attacker.side) {
     if (attacker.abilities.kudzuBind) {

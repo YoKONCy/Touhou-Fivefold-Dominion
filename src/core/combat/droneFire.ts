@@ -1,5 +1,5 @@
 import { getFootprintHexes } from '../hex';
-import { distanceToUnit } from '../spells/orderTech';
+import { distanceToUnit, FIRE_CONTROL_LINK_PERCENT } from '../spells/orderTech';
 import { isConcealed, revealOnAttack } from '../spells/stealth';
 import type { BattleState, BattleUnit, CombatEvent, StrikeReport } from '../types';
 import { getAttackStatusRestriction, isRangedSealed } from './actionRestrictions';
@@ -11,7 +11,7 @@ export function splashMissile(state: BattleState, attacker: BattleUnit, primary:
   const cells = getFootprintHexes(primary.pos, primary.footprint);
   for (const target of Object.values(state.units)) {
     if (target.status !== 'alive' || target.side === attacker.side || target.id === primary.id || target.statusEffects.sanctuary || distanceToUnit(target, cells) > 1) continue;
-    const hit = dealDamageToUnit(state, target, Math.max(1, Math.round(strike.damage * 0.5)), catalog, events, true, 'physical', attacker, attacker.count, true);
+    const hit = dealDamageToUnit(state, target, Math.max(1, Math.round(strike.damage * 0.5)), catalog, events, true, 'rangedPhysical', attacker, attacker.count, true);
     (strike.secondaryHits ??= []).push({ targetId: target.id, kind: 'missile', ...hit });
     handlePostKillRewards(state, attacker, target, hit.kills);
   }
@@ -29,7 +29,7 @@ export function fireLinkedDrones(state: BattleState, ally: BattleUnit, target: B
     if (used >= 2) continue;
     drone.droneLinkShots = { round: state.round, used: used + 1 };
     revealOnAttack(drone, isConcealed(state, drone), events);
-    const hit = rollStrikeDamage(state, drone, target, true, false, 1, 'clear', 1, catalog, 0, 0.2);
+    const hit = rollStrikeDamage(state, drone, target, true, false, 1, 'clear', 1, catalog, 0, FIRE_CONTROL_LINK_PERCENT / 100);
     if (!hit.blocked) {
       hit.kills = applyPhysicalStrike(state, drone, target, hit, catalog, events);
       if (hit.grazed) grantGrazeReward(state, target, hit.grazeManaGain, catalog, drone, events);

@@ -13,9 +13,11 @@ import { moveThroughEmbers } from '@core/combat/creatureTactics';
 import { getUnitShield } from '@core/combat/shields';
 import { checkRangedCapability, evaluateRangedRetaliation } from '@core/combat/terrainAndTrajectory';
 import { fireLinkedDrones } from '@core/combat/droneFire';
+import { applyPhysicalStrike, rollStrikeDamage } from '@core/combat/strikeEffects';
 import { computeUnitStats, getUnitEffectiveMagicResistance } from '@core/modifiers';
 import { hasActiveStealth, mineVisibleTo } from '@core/spells/orderTech';
 import { cleanseNegativeEffects, cleansePositiveEffects } from '@core/spells/helpers';
+import { createSpellCastPowerContext } from '@core/spells/summonForecast';
 import { hexKey, hexLine } from '@core/hex';
 import type { BattleUnit, CombatEvent } from '@core/types';
 import { castSpellAsUnit, clearMapObstacles, runAiBattleToFinish } from './helpers/testUtils';
@@ -54,16 +56,20 @@ describe('秩序天工机阵', () => {
     }
   });
 
-  it('哨兵穿过高墙射击与回击，超过四格失效，贴身开火直至六发耗尽', () => {
-    const { state, sentry, enemy, at } = battle();
+  it('哨兵能在六格内穿过高墙射击与回击，超过六格失效，贴身开火直至六发耗尽', () => {
+    const { state, sentry, enemy, engineer, master, at } = battle();
+    expect(sentry.baseStats).toMatchObject({ range: 6, minDamage: 4, maxDamage: 7, magicResistance: 0.5 });
+    expect(engineer.mana).toBe(32);
+    expect(master.mana).toBe(40);
     enemy.count = enemy.maxCount = 1000;
+    enemy.pos = at(6);
     state.tiles[hexKey(at(2))].losObstruction = 'full';
     state.tiles[hexKey(at(2))].elevation = 3;
     const shot = () => checkRangedCapability(state, sentry, enemy, catalog);
     const reply = () => evaluateRangedRetaliation(state, sentry, enemy, catalog);
     expect(shot()).toMatchObject({ canRanged: true, rangePenalty: 1 });
     expect(reply().canRetaliate).toBe(true);
-    enemy.pos = at(5);
+    enemy.pos = at(7);
     expect(shot().canRanged).toBe(false);
     expect(reply().canRetaliate).toBe(false);
     enemy.pos = at(1);
@@ -75,6 +81,25 @@ describe('秩序天工机阵', () => {
     }
     expect(sentry.ammo).toBe(0);
     expect(previewAttack(state, sentry.id, enemy.id, catalog)).toMatchObject({ valid: true, isRanged: false });
+  });
+
+  it('哨兵受到的远程物理主攻和回击减半，近战全额结算', () => {
+    const { state, sentry, enemy } = battle();
+    state.units = { [sentry.id]: sentry, [enemy.id]: enemy };
+    sentry.count = sentry.maxCount = 100;
+    for (const [ranged, retaliation] of [[true, false], [true, true], [false, false]]) {
+      const raw = calculateDamageRange(state, enemy, sentry, enemy.pos, ranged, 1, 1, catalog, 0, false);
+      const expected = (damage: number) => ranged ? Math.round(damage / 2) : damage;
+      const forecast = calculateDamageRange(state, enemy, sentry, enemy.pos, ranged, 1, 1, catalog);
+      expect(forecast.minDamage).toBe(expected(raw.minDamage));
+      expect(forecast.maxDamage).toBe(expected(raw.maxDamage));
+      const strike = rollStrikeDamage(state, enemy, sentry, ranged, retaliation, 1, 'clear', 1, catalog);
+      const damage = expected(strike.damage);
+      const totalHp = () => (sentry.count - 1) * sentry.baseStats.maxHp + sentry.currentHp;
+      const before = totalHp();
+      applyPhysicalStrike(state, enemy, sentry, strike, catalog, []);
+      expect(before - totalHp()).toBe(damage);
+    }
   });
 
   it('十二格反隐随覆盖变化，两部雷达只压制一次擦弹', () => {
@@ -97,8 +122,10 @@ describe('秩序天工机阵', () => {
   });
 
   it('无人机主动导弹与动能弹分距，反击只发单体弹，溅射只伤敌军', () => {
-    const { state, drone, master, enemy, second, at } = battle();
-    state.units = { [drone.id]: drone, [enemy.id]: enemy, [second.id]: second, [master.id]: master };
+    const { state, drone, master, enemy, second, sentry, at } = battle();
+    state.units = { [drone.id]: drone, [enemy.id]: enemy, [second.id]: second, [master.id]: master, [sentry.id]: sentry };
+    sentry.side = enemy.side;
+    sentry.pos = at(8, 7);
     enemy.ammo = 0;
     drone.pos = at(0); enemy.pos = at(7); second.pos = at(7,9); master.pos = at(6,9);
     enemy.count = enemy.maxCount = 100;
@@ -109,6 +136,8 @@ describe('秩序天工机阵', () => {
     performAttackResolution(state, drone, enemy, preview(), catalog, events);
     const exchange = events.find(e => e.type === 'COMBAT_EXCHANGE')!;
     expect(exchange.attackerStrike?.secondaryHits).toContainEqual(expect.objectContaining({ targetId: second.id, kind: 'missile', damage: Math.round(exchange.attackerStrike!.damage / 2) }));
+    const splashDamage = Math.round(exchange.attackerStrike!.damage / 2);
+    expect(exchange.attackerStrike?.secondaryHits).toContainEqual(expect.objectContaining({ targetId: sentry.id, kind: 'missile', damage: Math.round(splashDamage / 2) }));
     expect(exchange.attackerStrike?.secondaryHits?.some(h => h.targetId === master.id)).toBe(false);
     enemy.pos = at(8);
     expect(preview().expectedMaxDamage).toBe(normal());
@@ -122,8 +151,13 @@ describe('秩序天工机阵', () => {
     enemy.count = enemy.maxCount = 200;
     const events: CombatEvent[] = [], ammo = drone.ammo;
     const fire = () => fireLinkedDrones(state, sentry, enemy, catalog, events);
+    const initialRng = { ...state.rng };
+    const expected = rollStrikeDamage(state, drone, enemy, true, false, 1, 'clear', 1, catalog, 0, 0.45);
+    state.rng = initialRng;
     fire(); fire(); fire();
-    expect(events.filter(e => e.type === 'SPELL_CAST' && e.spellId === 'fire_control_link')).toHaveLength(2);
+    const assists = events.filter(e => e.type === 'SPELL_CAST').filter(e => e.spellId === 'fire_control_link');
+    expect(assists).toHaveLength(2);
+    expect(assists[0].damageMap?.[enemy.id]?.damage).toBe(expected.damage);
     expect(drone.ammo).toBe(ammo);
     expect(enemy.hasRetaliatedThisRound).toBe(false);
     state.round++;
@@ -178,15 +212,19 @@ describe('秩序天工机阵', () => {
   });
 
   it('轨道炮只接受存活机械两格内的信标，对范围内敌军结算一次', () => {
-    const { sentry, drone, master, enemy, second, at, cast } = battle();
+    const { state, sentry, drone, master, enemy, second, at, cast } = battle();
     sentry.pos = at(0); drone.pos = at(9); enemy.pos = at(11); second.pos = at(11,9);
     const fire = (q: number) => cast(master, { spellId: 'orbital_laser', targetHex: at(q) });
+    enemy.baseStats.grazeChance = 0;
+    const previousPower = createSpellCastPowerContext(state, master, catalog.spells.orbital_laser, catalog).calcPower(60, 1);
+    const expectedDamage = Math.round(previousPower * 1.6 * (1 - computeUnitStats(enemy, state, catalog).magicResistance));
     expect(fire(12).ok).toBe(false);
     const result = fire(11);
     expect(result.ok).toBe(true);
     const ev = result.events.find(e => e.type === 'SPELL_CAST' && e.spellId === 'orbital_laser')!;
     if (ev.type !== 'SPELL_CAST') throw new Error('缺少轨道炮结算事件');
     expect(Object.keys(ev.damageMap!).sort()).toEqual([enemy.id,second.id].sort());
+    expect(ev.damageMap![enemy.id].damage).toBe(expectedDamage);
     drone.status = 'dead'; expect(fire(11).ok).toBe(false);
   });
 
@@ -194,10 +232,13 @@ describe('秩序天工机阵', () => {
     for (const forced of [false, true]) {
       const { state, engineer, enemy, second, at, cast } = battle();
       const center = at(2); engineer.pos = at(0,7); enemy.pos = at(7); second.pos = at(8);
+      const oldPower = engineer.count * 16 + computeUnitStats(engineer, state, catalog).spellPower * 5;
       expect(cast(engineer, { spellId: 'emp_mine', targetHex: center }).ok).toBe(true);
       const mine = state.battleSpellFlags.empMines![0];
+      expect(mine.power).toBe(Math.round(oldPower * 1.6));
       expect(mineVisibleTo(mine, 'right')).toBe(false);
-      const walk = (q: number) => moveThroughEmbers(state, enemy, forced ? [enemy.pos, at(q)] : hexLine(enemy.pos, at(q)), catalog, [], { forced });
+      const events: CombatEvent[] = [];
+      const walk = (q: number) => moveThroughEmbers(state, enemy, forced ? [enemy.pos, at(q)] : hexLine(enemy.pos, at(q)), catalog, events, { forced });
       walk(4); expect(mineVisibleTo(mine, 'right')).toBe(true);
       walk(6); expect(mine.revealedToEnemy).toBe(true);
       second.pos = at(2,10);
@@ -205,6 +246,8 @@ describe('秩序天工机阵', () => {
       walk(1);
       expect(enemy.pos).toEqual(at(3));
       expect(state.battleSpellFlags.empMines).toHaveLength(0);
+      const impact = events.find(e => e.type === 'SPELL_CAST');
+      expect(impact?.damageMap?.[enemy.id]?.damage).toBe(Math.round(mine.power * (1 - computeUnitStats(enemy, state, catalog).magicResistance)));
       expect(canUnitRetaliateThisRound(enemy)).toBe(false);
       expect(second.statusEffects.empDisabled).toBeTruthy();
       expect(engineer.currentHp).toBe(friendlyHp);

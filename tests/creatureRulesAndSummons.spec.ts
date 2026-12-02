@@ -503,18 +503,20 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
 });
 
 describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', () => {
+  const natureHero = { kind: 'hero', alignment: 'nature', count: 1 } as const;
+
   it('自然和双修召唤共用生命系数，血族招魂受法术预算和剩余尸骸双重限制', () => {
     const { spells, creatures } = TOUHOU_CATALOG;
     const calcPower = () => 1000;
     const summon = (id: string) => {
       const spell = spells[id];
-      return computeSummonCreaturePlan(spell, creatures[spell.summonTemplateId!], calcPower);
+      return computeSummonCreaturePlan(spell, creatures[spell.summonTemplateId!], calcPower, natureHero);
     };
-    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(1092.96);
-    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(1092.96);
-    expect(summon('nature_summon_venom_spawn').budgetHp).toBeCloseTo(1275.12);
+    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(929.016);
+    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(929.016);
+    expect(summon('nature_summon_venom_spawn').budgetHp).toBeCloseTo(1083.852);
     for (const id of ['nature_summon_faerie_dragon', 'nature_summon_mantis', 'nature_summon_phoenix', 'nature_summon_devil']) {
-      expect(summon(id).budgetHp, id).toBeCloseTo(1238.688);
+      expect(summon(id).budgetHp, id).toBeCloseTo(1052.8848);
     }
     expect(summon('death_summon_ice_demon').budgetHp).toBeCloseTo(1500);
     const raise = (id: string, corpseHp: number) => {
@@ -530,8 +532,10 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
   it('不死鸟召请的零头保留为队首生命，不足一只也按实际预算入场', () => {
     const spell = TOUHOU_CATALOG.spells.nature_summon_phoenix;
     const phoenix = TOUHOU_CATALOG.creatures[spell.summonTemplateId!];
-    expect(computeSummonCreaturePlan(spell, phoenix, () => 100)).toMatchObject({ hpPool: 123, count: 1, currentHp: 123 });
-    expect(computeSummonCreaturePlan(spell, phoenix, () => 300)).toMatchObject({ hpPool: 371, count: 2, currentHp: 106 });
+    expect(computeSummonCreaturePlan(spell, phoenix, () => 100, natureHero)).toMatchObject({ hpPool: 105, count: 1, currentHp: 105 });
+    expect(computeSummonCreaturePlan(spell, phoenix, () => 300, natureHero)).toMatchObject({ hpPool: 315, count: 2, currentHp: 50 });
+    const orderHero = { ...natureHero, alignment: 'order' } as const;
+    expect(computeSummonCreaturePlan(spell, phoenix, () => 300, orderHero).hpPool).toBe(371);
   });
 
   it('死亡系全部召唤/招魂术式均生成正式死亡阵营兵种并忠实结算残兵与残骸池', () => {

@@ -8,7 +8,7 @@
  */
 
 import { ALIGNMENT_META, type Alignment } from '@core/alignment';
-import { hasPhysicalShot } from '@core/spells/orderTech';
+import { CLOSE_DEFENSE_RANGE, hasPhysicalShot } from '@core/spells/orderTech';
 import { isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   resolveUnitSummonKind,
@@ -21,7 +21,7 @@ export { classifySpellCardPolarity, classifySpellPolarity, type SpellPolarityKin
 
 export function formatUnitRange(unit: BattleUnit, range: number, meleeLabel: string): string {
   if (!hasPhysicalShot(unit) || isRangedSealed(unit)) return meleeLabel;
-  if (unit.abilities.closeDefenseShot) return '4';
+  if (unit.abilities.closeDefenseShot) return String(CLOSE_DEFENSE_RANGE);
   if (unit.abilities.longRange || (unit.statusEffects.precisionRounds ?? 0) > 0) return '无限∞';
   return String(range);
 }

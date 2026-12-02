@@ -3,14 +3,15 @@
  */
 
 import type { CreatureDefinition } from '@core/types';
+import { CLOSE_DEFENSE_RANGE } from '@core/spells/orderTech';
 
 export const ORDER_CREATURES: Record<string, CreatureDefinition> = {
   recon_sentry: {
     id: 'recon_sentry', name: '侦查哨兵', tier: 1, alignment: 'order', branchTag: 't1_c', footprint: '1x1',
     description: '驻守阵前的自律侦测机械，以「近防射击」在近距穿障开火，并开启「雷达反隐」令十二格内潜行敌军无所遁形。',
     flavor: '“别试图蹲在竹林里偷溜，它的探照灯连落叶都要扫一遍。”',
-    baseStats: { attack: 11, defense: 13, minDamage: 3, maxDamage: 5, maxHp: 20, speed: 1, initiative: 13,
-      range: 4, ammo: 6, morale: 0, luck: 0, magicResistance: 0.1, grazeChance: 0.05 },
+    baseStats: { attack: 11, defense: 13, minDamage: 4, maxDamage: 7, maxHp: 20, speed: 1, initiative: 13,
+      range: CLOSE_DEFENSE_RANGE, ammo: 6, morale: 0, luck: 0, magicResistance: 0.5, grazeChance: 0.05 },
     abilities: { mechanical: true, closeDefenseShot: true, radarReveal: true },
     voxelBlueprintId: 'creature_recon_sentry', themeColor: '#b7bfc9', accentColor: '#6b9ade',
   },
@@ -28,7 +29,7 @@ export const ORDER_CREATURES: Record<string, CreatureDefinition> = {
     description: '随军奔走的天工机巧匠人，既能战地抢修友军机械、补满弹仓，也能在要道暗埋「磁暴绊雷」截停来袭敌阵。',
     flavor: '“没有什么机械故障是一扳手敲不好的；如果有，那就埋颗雷。”',
     baseStats: { attack: 17, defense: 17, minDamage: 10, maxDamage: 15, maxHp: 64, speed: 6, initiative: 11,
-      range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.15, grazeChance: 0.05, spellPower: 5, maxMana: 18 },
+      range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.15, grazeChance: 0.05, spellPower: 5, maxMana: 32 },
     abilities: { spellcaster: true },
     knownSpellIds: ['field_repair', 'emp_mine'],
     voxelBlueprintId: 'creature_artificer', themeColor: '#668eb7', accentColor: '#9cebea',
@@ -38,7 +39,7 @@ export const ORDER_CREATURES: Record<string, CreatureDefinition> = {
     description: '统御机械军阵的活体大匠师，可远程射击、架设折弹力场并为全军超频联动，更能借前线机甲为信标呼叫月面轨道打击！',
     flavor: '“只要前线还有一台能亮灯的零件，轨道炮就永远有坐标。”',
     baseStats: { attack: 25, defense: 25, minDamage: 31, maxDamage: 46, maxHp: 195, speed: 6, initiative: 12,
-      range: 11, ammo: 14, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.05, spellPower: 6, maxMana: 26 },
+      range: 11, ammo: 14, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.05, spellPower: 6, maxMana: 40 },
     abilities: { ranged: true, spellcaster: true },
     knownSpellIds: ['deflector_wall', 'heavy_industry_link', 'module_overclock', 'orbital_laser'],
     voxelBlueprintId: 'creature_mecha_artificer_master', themeColor: '#668eb7', accentColor: '#9cebea',

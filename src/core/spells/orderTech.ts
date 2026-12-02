@@ -1,6 +1,10 @@
 import { findClosestHexPair, getFootprintHexes, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
 import type { BattleState, BattleUnit, EmpMineTrap, SideId } from '../types';
 
+export const CLOSE_DEFENSE_RANGE = 6;
+export const CLOSE_DEFENSE_REDUCTION_PERCENT = 50;
+export const FIRE_CONTROL_LINK_PERCENT = 45;
+
 export function hasPhysicalShot(unit: Pick<BattleUnit, 'abilities'>) {
   return Boolean(unit.abilities.ranged || unit.abilities.closeDefenseShot);
 }
@@ -10,7 +14,7 @@ export function fieldRepairBudget(count: number, spellPower: number) {
 }
 
 export function minePower(count: number, spellPower: number) {
-  return Math.round(count * 16 + spellPower * 5);
+  return Math.round((count * 16 + spellPower * 5) * 1.6);
 }
 
 export function moduleShieldCapacity(count: number) {

@@ -16,6 +16,7 @@ import {
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
 import { cannonAimHexes } from '../spells/sanctuary';
+import { CLOSE_DEFENSE_RANGE } from '../spells/orderTech';
 import { getAttackStatusRestriction, getRangedSealLabel, isRangedSealed } from './actionRestrictions';
 import { getEffectiveSpellRange } from '../spells/helpers';
 import type {
@@ -374,7 +375,7 @@ export function checkRangedCapability(
     };
   }
   if (attacker.abilities.closeDefenseShot) {
-    const allowed = distance <= 4;
+    const allowed = distance <= CLOSE_DEFENSE_RANGE;
     return { canRanged: allowed, distance, rangePenalty: allowed ? 1 : 0, penaltyTier: 'full', ...closestPair,
       blockedKind: allowed ? undefined : 'close_range', los: allowed ? { canShoot: true, status: 'clear', losMultiplier: 1,
         intermediateHexes: hexLine(closestPair.fromHex, closestPair.toHex).slice(1, -1), blockingHexes: [] } : emptyLos };
@@ -692,7 +693,7 @@ export function buildRangedTrajectoryPreview(
 ): ProjectileTrajectoryPreview {
   const excludeIds = new Set<string>([attacker.id, defender.id]);
   if (rangedCheck.blockedKind === 'close_range') return { kind: 'ranged', fromHex: rangedCheck.fromHex, toHex: rangedCheck.toHex,
-    blocked: true, reason: '近防射击最远四格', outOfRange: { distance: rangedCheck.distance, maxRange: 4 }, losStatus: 'clear', intermediateHexes: [], partialHexes: [], blockers: [], blockingHex: null };
+    blocked: true, reason: `近防射击最远 ${CLOSE_DEFENSE_RANGE} 格`, outOfRange: { distance: rangedCheck.distance, maxRange: CLOSE_DEFENSE_RANGE }, losStatus: 'clear', intermediateHexes: [], partialHexes: [], blockers: [], blockingHex: null };
 
   if (rangedCheck.blockedKind === 'no_ranged') {
     return {

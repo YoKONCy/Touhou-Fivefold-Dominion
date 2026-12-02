@@ -98,7 +98,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   orbital_laser: {
     id: 'orbital_laser', ...CREATURE_SPELL_NAMES.orbital_laser, alignment: 'order', level: 4, manaCost: 10,
-    range: 0, fixedRange: true, targetType: 'hex_aoe', specialEffect: 'orbital_laser', isCreatureOnly: true, ignoreLos: true, aoeRadius: 1, damageBase: 60, damageSpellPowerFactor: 1,
+    range: 0, fixedRange: true, targetType: 'hex_aoe', specialEffect: 'orbital_laser', isCreatureOnly: true, ignoreLos: true, aoeRadius: 1, damageBase: 96, damageSpellPowerFactor: 1,
     vfxKey: 'orbital_laser', description: ORDER_SPELL_COPY.orbital_laser.effect,
   },
   ferry_boundary: {

@@ -3,7 +3,7 @@
  */
 
 import { hasResonance, nearestSpiritGuard } from './spells/forestSpirits';
-import { hasActiveStealth, inRadarCoverage } from './spells/orderTech';
+import { CLOSE_DEFENSE_REDUCTION_PERCENT, hasActiveStealth, inRadarCoverage } from './spells/orderTech';
 import { computeArmyAlignmentMorale } from './alignment';
 import { creatureSpellTitle } from './spells/titles';
 import { getMountHp, MOUNTED_SPEED_BONUS } from './combat/shields';
@@ -114,11 +114,13 @@ export const PUPPET_SWAP_ARMOR_PIERCE_PERCENT = 50;
 export const SUMMON_WARD_REDUCTION_PERCENT = 40;
 
 /** 承伤者的减免在护盾前生效，预估与实扣使用同一来源并只取整一次。 */
-export function getDamageAfterGuards(unit: BattleUnit, damage: number, source: BattleUnit | undefined): number {
+export function getDamageAfterGuards(unit: BattleUnit, damage: number, source: BattleUnit | undefined, isRangedPhysical = false): number {
   if (damage <= 0) return damage;
   const swap = unit.statusEffects.puppetSwapGuard ? 1 - PUPPET_SWAP_REDUCTION_PERCENT / 100 : 1;
   const ward = unit.abilities.summonWard && source && resolveUnitSummonKind(source) ? 1 - SUMMON_WARD_REDUCTION_PERCENT / 100 : 1;
-  return swap === 1 && ward === 1 ? damage : Math.max(1, Math.round(damage * swap * ward));
+  const closeDefense = isRangedPhysical && unit.abilities.closeDefenseShot ? 1 - CLOSE_DEFENSE_REDUCTION_PERCENT / 100 : 1;
+  const multiplier = swap * ward * closeDefense;
+  return multiplier === 1 ? damage : Math.max(1, Math.round(damage * multiplier));
 }
 
 /** 计算某阶梯等级在给定阈值数组下达成的段数（例如 [2, 4, 5] 下 Lv.4 返回 2） */
@@ -137,8 +139,8 @@ export function getSpiritDamageShare(state: BattleState, recipient: BattleUnit, 
   return { guard, amount: Math.min(hp, Math.round(damage * 0.35)) };
 }
 
-export function previewGuardedDamage(state: BattleState, recipient: BattleUnit, damage: number, source: BattleUnit, registry: GameDataRegistry) {
-  const incoming = getDamageAfterGuards(recipient, damage, source);
+export function previewGuardedDamage(state: BattleState, recipient: BattleUnit, damage: number, source: BattleUnit, registry: GameDataRegistry, isRangedPhysical = false) {
+  const incoming = getDamageAfterGuards(recipient, damage, source, isRangedPhysical);
   return incoming - (getSpiritDamageShare(state, recipient, incoming, registry)?.amount ?? 0);
 }
 

@@ -8,6 +8,7 @@ import { SUMMON_WARD_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_CONVERSION_PERCENT } from '@core/spells/puppets';
 import { creatureSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
+import { CLOSE_DEFENSE_RANGE, CLOSE_DEFENSE_REDUCTION_PERCENT, FIRE_CONTROL_LINK_PERCENT } from '@core/spells/orderTech';
 import { CHAIN_HOOK_PULL_DISTANCE, ONI_THROW_DAMAGE_PERCENT } from '@core/combat/displacement';
 import type { BattleUnit } from '@core/types';
 import { RED_CHAIN_WARRIOR_RANGE } from '@data/factions/might/creatures';
@@ -26,10 +27,10 @@ type UnitAbilities = BattleUnit['abilities'];
 /** 构造飞行与空间瞬移类机动特技徽章 */
 export function appendMovementSpecialtyBadges(ab: UnitAbilities, list: HudIconBadge[]): void {
   for (const [ability, shortLabel, title, badge, summary, detail] of [
-    ['closeDefenseShot', '近防炮', '近防射击', SPEC_BADGE_OFFENSE, '专为近距截击打造的穿障快射火网。', '四格内可穿过单位与地形全威力射击，贴身时亦可直接开火或回击射手，每发消耗一枚弹药。'],
+    ['closeDefenseShot', '近防炮', '近防射击', SPEC_BADGE_OFFENSE, '专为近距截击打造的穿障快射火网。', `${CLOSE_DEFENSE_RANGE} 格内可穿障全威力射击或回击，贴身也可开火，每发消耗一枚弹药。自身受到的远程物理伤害降低 ${CLOSE_DEFENSE_REDUCTION_PERCENT}%。`],
     ['radarReveal', '反隐', '雷达反隐', SPEC_BADGE_UTILITY, '扫描战场的广域反潜行雷达阵列。', '十二格内潜行敌军显形，且敌军擦弹率降低 5 个百分点；同侧雷达不叠加。'],
     ['closeDefenseMissile', '制导', '近防导弹', SPEC_BADGE_OFFENSE, '中近距离自动锁定爆裂的制导火力。', '七格内主动射击造成 120% 伤害，周围一格其他敌军承受一半溅射；远程回击改用动能弹。'],
-    ['fireControlLink', '协射', '火控连携', SPEC_BADGE_OFFENSE, '与友军同步锁敌的协同补射系统。', '友军主动攻击七格内敌军后，自动追射仍存活的目标；威力 20%，每轮至多两次且不耗弹药。'],
+    ['fireControlLink', '协射', '火控连携', SPEC_BADGE_OFFENSE, '与友军同步锁敌的协同补射系统。', `友军主动攻击后，以自身射击伤害的 ${FIRE_CONTROL_LINK_PERCENT}% 追射七格内仍存活的目标。每轮最多两次，不耗弹药。`],
     ['pointDefense', '点防御', '点防御', SPEC_BADGE_DEFENSE, '替邻近友军拦截来袭弹幕的近防屏障。', '两格内其他友军承受的远程物理伤害降低 15%；多个点防御不叠加。'],
   ] as const) {
     if (ab[ability]) list.push({ id: ability, icon: ability, polarity: 'positive', shortLabel, accent: '#a2e4ee', bg: '#172d3c', border: '#587e9c',

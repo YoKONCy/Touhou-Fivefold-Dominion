@@ -1307,7 +1307,7 @@ function evaluateSummonSpell(
   const stacks = getStackableSummonUnits(state, unit.side, tmpl.id, 'summoned');
   const existingSummon = stacks.find(s => effRange <= 0 || getUnitMinDistance(unit, s) <= effRange);
   const unitMaxHp = getSummonUnitMaxHp(state, unit, spell, tmpl, existingSummon, catalog);
-  const { count, hpPool: summonedHp } = computeSummonCreaturePlan(spell, tmpl, calcPower, unit.count, unitMaxHp, intel.activeProfile.stats.spellPower);
+  const { count, hpPool: summonedHp } = computeSummonCreaturePlan(spell, tmpl, calcPower, unit, unitMaxHp, intel.activeProfile.stats.spellPower);
   const element = unit.abilities.elementalResonance && getSpiritElement({ abilities: tmpl.abilities, defId: tmpl.id });
   const lockout = element ? state.battleSpellFlags.resonanceLockoutUntilRound?.[unit.side]?.[element] : undefined;
   const opensResonance = element && (lockout === undefined || state.round > lockout) &&

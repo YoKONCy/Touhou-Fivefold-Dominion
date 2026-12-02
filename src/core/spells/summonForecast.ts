@@ -198,21 +198,22 @@ export function computeSummonCreaturePlan(
   spell: SpellDef,
   template: CreatureDefinition,
   calcPower: (baseValue: number, heroSpWeight: number) => number,
-  casterCount = 1,
+  caster: Pick<BattleUnit, 'kind' | 'alignment' | 'count'>,
   unitMaxHp = template.baseStats.maxHp,
   spellPower = 0,
 ) {
   if (spell.id === 'puppet_summon' || spell.id === 'puppet_summon_armed') {
-    const hpPool = getPuppetSummonHp(casterCount, unitMaxHp);
+    const hpPool = getPuppetSummonHp(caster.count, unitMaxHp);
     return { budgetHp: hpPool, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
   }
   const levelFactor = 0.75 + spell.level * 0.25;
   if (spell.alignment === 'nature') {
     const tierFactor = (template.tier >= 3 ? 0.75 : 1) * (template.tier === 4 ? 0.85 : 1);
     const baseBudget = spell.id.startsWith('caller_summon_')
-      ? casterCount * 65 + spellPower * 9
+      ? caster.count * 65 + spellPower * 9
       : calcPower(45, 3) * levelFactor * 0.8832 * tierFactor;
-    const budgetHp = baseBudget * 1.1;
+    const heroFactor = caster.kind === 'hero' && caster.alignment === 'nature' ? 0.85 : 1;
+    const budgetHp = baseBudget * 1.1 * heroFactor;
     const hpPool = Math.floor(budgetHp);
     return { budgetHp, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
   }
@@ -337,7 +338,7 @@ function forecastSummonCreature(
   const existing = findStackableSummonUnit(state, caster.side, template.id, 'summoned', targetUnit?.pos);
 
   const effUnitMaxHp = getSummonUnitMaxHp(state, caster, spell, template, existing, catalog);
-  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, caster.count, effUnitMaxHp, computeUnitStats(caster, state, catalog).spellPower);
+  const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, caster, effUnitMaxHp, computeUnitStats(caster, state, catalog).spellPower);
   if (existing) {
     const merge = buildMergePreview(state, existing, hpPool, catalog);
     return {
