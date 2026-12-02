@@ -1,18 +1,64 @@
 import { Graphics } from 'pixi.js';
+import type { HexCoord } from '@core/hex';
 import { battlefieldViewer, mineVisibleTo } from '@core/spells/orderTech';
 import type { BattleState } from '@core/types';
 import { projectBoundary } from './ferryBoundary';
 
-export function drawDeflectorWall(g: Graphics, points: { x: number; y: number }[]) {
-  for (const [i, p] of points.entries()) {
-    const prev = points[i - 1];
-    if (prev) {
-      g.poly([prev.x, prev.y, p.x, p.y, p.x, p.y - 18, prev.x, prev.y - 18]).fill({ color: 0x79d9ff, alpha: 0.22 });
-      for (const lift of [2, 9, 18]) g.moveTo(prev.x, prev.y - lift).lineTo(p.x, p.y - lift).stroke({ color: 0xb0f1ff, width: lift === 18 ? 1.8 : 0.7, alpha: 0.8 });
+type Point = { x: number; y: number };
+const WALL_HEIGHT = 36;
+const NODE_DELAY_MS = 75;
+const RISE_MS = 240;
+
+export function drawDeflectorWall(g: Graphics, points: Point[], elapsed = Infinity) {
+  const heights = points.map((_, i) => {
+    const t = Math.min(1, Math.max(0, (elapsed - i * NODE_DELAY_MS) / RISE_MS));
+    return WALL_HEIGHT * t * (2 - t);
+  });
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if (heights[i] === 0) continue;
+    const topA = a.y - heights[i - 1], topB = b.y - heights[i];
+    // 中央保留透光区，折面与双层上缘勾出光幕的厚度。
+    g.poly([a.x, a.y, b.x, b.y, b.x, topB, a.x, topA]).fill({ color: 0x619ee2, alpha: 0.21 });
+    g.poly([a.x, a.y, b.x, b.y - heights[i] * 0.28, b.x, topB]).fill({ color: 0x87e1ff, alpha: 0.13 });
+    g.poly([a.x, topA, b.x, topB, b.x + 2, topB - 2, a.x + 2, topA - 2]).fill({ color: 0xadf4ff, alpha: 0.75 });
+    g.moveTo(a.x, topA + 4).lineTo(b.x, topB + 4).stroke({ color: 0x68ccff, width: 1.3, alpha: 0.85 });
+    g.moveTo(a.x, a.y - 1).lineTo(b.x, b.y - 1).stroke({ color: 0x74ddff, width: 1, alpha: 0.65 });
+  }
+  for (const [i, { x, y }] of points.entries()) {
+    if (elapsed < i * NODE_DELAY_MS) continue;
+    const h = heights[i], top = y - h;
+    g.ellipse(x, y + 1, 5, 2.5).fill(0x343c59).stroke({ color: 0x87bacf, width: 1 });
+    g.moveTo(x, y).lineTo(x, top).stroke({ color: 0x71caff, width: 3, alpha: 0.42 });
+    g.moveTo(x, y).lineTo(x, top).stroke({ color: 0xc7f7ff, width: 1 });
+    g.poly([x - 2.5, top, x, top - 3, x + 2.5, top, x, top + 2]).fill(0xe4ffff);
+    if (h < WALL_HEIGHT) {
+      const rise = h / WALL_HEIGHT;
+      g.ellipse(x, y, 4 + rise * 7, 2 + rise * 3).stroke({ color: 0x93edff, width: 1, alpha: 1 - rise });
     }
-    g.ellipse(p.x, p.y + 1, 4, 2).fill(0x455677).stroke({ color: 0xa4dbed, width: 1 });
-    g.moveTo(p.x, p.y).lineTo(p.x, p.y - 19).stroke({ color: 0x71bbdc, width: 2 });
-    g.circle(p.x, p.y - 19, 1.8).fill(0xe4ffff);
+  }
+}
+
+export async function deployDeflectorWall(field: Graphics, state: BattleState, path: HexCoord[], isCurrent: () => boolean) {
+  const parent = field.parent;
+  if (!parent) return;
+  const points = projectBoundary(state, path);
+  const duration = (points.length - 1) * NODE_DELAY_MS + RISE_MS;
+  const rising = parent.addChildAt(new Graphics(), parent.getChildIndex(field) + 1);
+  rising.eventMode = 'none';
+  const started = performance.now();
+  try {
+    while (!rising.destroyed && !field.destroyed && isCurrent()) {
+      const elapsed = performance.now() - started;
+      if (elapsed >= duration) {
+        drawDeflectorWall(field, points);
+        break;
+      }
+      drawDeflectorWall(rising.clear(), points, elapsed);
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
+  } finally {
+    if (!rising.destroyed) rising.destroy({ context: true });
   }
 }
 

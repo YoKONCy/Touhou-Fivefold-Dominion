@@ -65,7 +65,7 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
       attack: 26, defense: 23, minDamage: 34, maxDamage: 48, maxHp: 205, speed: 4, initiative: 8,
       range: 16, ammo: 10, morale: 0, luck: 0, magicResistance: 0.05, grazeChance: 0,
     },
-    abilities: { mechanical: true, ranged: true, longRange: true, preventReturnFire: true, siegeBreaker: true, areaRanged: true, cannonMinRange: 2, exorcismBonusMagic: true },
+    abilities: { mechanical: true, ranged: true, noMelee: true, longRange: true, preventReturnFire: true, siegeBreaker: true, areaRanged: true, cannonMinRange: 3, exorcismBonusMagic: true },
     voxelBlueprintId: 'creature_exorcism_cannon', themeColor: '#d62646', accentColor: '#ffe278',
   },
   /** 生命 T1-A：博丽毛玉 · 符箓定身 + 无限反击 */

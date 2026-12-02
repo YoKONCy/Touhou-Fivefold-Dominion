@@ -47,6 +47,7 @@ import {
 } from '@core/h4SpellExecutor';
 import {
   getFootprintHexes,
+  HEX_DIRECTIONS,
   getHexNeighbors,
   getHexRange,
   hexDistance,
@@ -1176,16 +1177,20 @@ function evaluateHexAoeSpell(
   }
 
   if (eff === 'deflector_wall') {
-    const existing = new Set(state.battleSpellFlags.deflectorWalls?.filter(w => w.side === unit.side).flatMap(w => w.keys));
+    const { limit, canDraw } = groundStrokeRules(spell, state, unit, catalog);
+    const existing = new Set(state.battleSpellFlags.deflectorWalls?.filter(w => w.side === unit.side && w.expiresRound > state.round).flatMap(w => w.keys));
     for (const ally of intel.allies) {
       for (const enemy of enemies.filter(e => intel.getProfile(e.id)?.isActiveRanged)) {
         const ray = hexLine(ally.pos, enemy.pos);
         if (ray.some(h => existing.has(hexKey(h)))) continue;
         for (const pos of ray.slice(0, -1)) {
-          const adjacent = getHexNeighbors(pos).filter(h => state.tiles[hexKey(h)] && hexDistance(unit.pos, h) <= effRange);
-          if (hexDistance(unit.pos, pos) > effRange || adjacent.length < 2) continue;
-          return { center: pos, path: [adjacent[0], pos, adjacent[Math.floor(adjacent.length / 2)]],
-            score: 30 + (intel.getProfile(enemy.id)?.expectedDps ?? 40) * 0.6 };
+          if (!canDraw(state, unit, pos, effRange)) continue;
+          for (const dir of HEX_DIRECTIONS) {
+            const path = Array.from({ length: limit }, (_, i) => ({ q: pos.q + (i - 1) * dir.q, r: pos.r + (i - 1) * dir.r }));
+            if (path.every(h => canDraw(state, unit, h, effRange))) {
+              return { center: pos, path, score: 30 + (intel.getProfile(enemy.id)?.expectedDps ?? 40) * 0.6 };
+            }
+          }
         }
       }
     }

@@ -5,6 +5,7 @@ import { HEX_DIRECTIONS, getFootprintHexes, hexDistance, hexKey, minHexSetDistan
 import { cannonAimHexes, cannonBlastScale, cannonMagicBonus, hundredRendHexes } from '@core/spells/sanctuary';
 import { dispatchCombatCommand, performAttackResolution } from '@core/combat/commands';
 import { previewAreaRangedAttack, previewAttack } from '@core/combat/attackPreview';
+import { checkAreaRangedCapability, evaluateRangedRetaliation } from '@core/combat/terrainAndTrajectory';
 import { calculateDamageRange, dealDamageToUnit } from '@core/combat/damage';
 import { traceKnockback } from '@core/combat/spatial';
 import { traceChainPull, getThrowLandings } from '@core/combat/displacement';
@@ -33,6 +34,11 @@ describe('生命破魔神阵', () => {
   it('双方编队占地不重叠，神乐舞者以 67 生命和抗死结界入场', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', leftFaction: 'life', rightFaction: 'life', lineupVariant: 'C' });
     const occupied = new Set<string>();
+    for (const side of ['left', 'right']) {
+      const troops = Object.values(state.units).filter(unit => unit.side === side);
+      expect(troops.find(u => u.defId === 'exorcist_blade')?.count).toBe(5);
+      expect(troops.some(u => u.defId === 'shrine_komainu')).toBe(false);
+    }
     for (const unit of Object.values(state.units)) for (const h of getFootprintHexes(unit.pos, unit.footprint)) {
       expect(state.tiles[hexKey(h)]).toBeDefined();
       expect(occupied.has(hexKey(h))).toBe(false);
@@ -207,7 +213,7 @@ describe('生命破魔神阵', () => {
     expect(valid(child)).toBe(false); expect(child.encoreNoCast).toBeFalsy();
   });
 
-  it('巨炮可主动近战和远程回击，挨近战攻击时不反击也不消耗反击机会', () => {
+  it('巨炮无法主动近战或近战反击，被贴身时仍能远程回击盲区外的射手', () => {
     const { state, cannon, dancer, enemy } = battle();
     dancer.side = enemy.side;
     dancer.pos = at(7);
@@ -215,9 +221,9 @@ describe('生命破魔神阵', () => {
     const incoming = previewAttack(state, enemy.id, cannon.id, catalog);
     expect(incoming).toMatchObject({ valid: true, isRanged: false, willRetaliate: false,
       exchangeMode: 'one_way', retaliationMinDamage: 0, retaliationMaxDamage: 0 });
-    expect(previewAttack(state, cannon.id, enemy.id, catalog, undefined, true)).toMatchObject({
-      valid: true, isRanged: false, willRetaliate: true,
-    });
+    state.activeUnitId = cannon.id;
+    expect(previewAttack(state, cannon.id, enemy.id, catalog).valid).toBe(false);
+    expect(dispatchCombatCommand(state, { type: 'ATTACK', unitId: cannon.id, targetId: enemy.id, forceMelee: true }, catalog).ok).toBe(false);
     state.activeUnitId = enemy.id;
     const result = dispatchCombatCommand(state, { type: 'ATTACK', unitId: enemy.id, targetId: cannon.id }, catalog);
     expect(result.ok).toBe(true);
@@ -225,21 +231,29 @@ describe('生命破魔神阵', () => {
       type: 'COMBAT_EXCHANGE', attackerId: enemy.id, defenderId: cannon.id, mode: 'one_way', defenderStrike: null,
     }));
     expect(cannon.hasRetaliatedThisRound).toBe(false);
-    enemy.pos = at(12);
+    enemy.pos = at(-1);
+    dancer.pos = at(4);
+    expect(evaluateRangedRetaliation(state, cannon, dancer, catalog).canRetaliate).toBe(false);
+    dancer.pos = at(7);
     expect(previewAttack(state, dancer.id, cannon.id, catalog)).toMatchObject({
       valid: true, isRanged: true, willRetaliate: true,
     });
   });
 
   it('炮击必须指定敌军迎炮侧相邻三格，盲区、敌后和直接点人不可开火', () => {
-    const { state, cannon, enemy } = battle();
+    const { state, cannon, enemy, child } = battle();
+    child.side = enemy.side;
+    child.pos = at(-1);
     const centers = cannonAimHexes(state, cannon, enemy);
+    expect(cannonAimHexes(state, cannon, child)).toHaveLength(0);
     expect(centers).toHaveLength(3);
     const body = getFootprintHexes(cannon.pos, cannon.footprint);
     for (const center of centers) {
       expect(hexDistance(center, enemy.pos)).toBe(1);
-      expect(minHexSetDistance([center],body)).toBeGreaterThan(2);
+      expect(minHexSetDistance([center],body)).toBeGreaterThan(3);
     }
+    expect(checkAreaRangedCapability(state, cannon, at(4), catalog).canRanged).toBe(false);
+    expect(checkAreaRangedCapability(state, cannon, at(5), catalog).canRanged).toBe(true);
     const aim = at(8);
     expect(centers).toContainEqual(aim);
     state.activeUnitId = cannon.id;

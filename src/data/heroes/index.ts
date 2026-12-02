@@ -353,10 +353,10 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     level: 5,
     baseStats: {
       attack: 20,
-      defense: 18,
+      defense: 21,
       minDamage: 28,
       maxDamage: 38,
-      maxHp: 260,
+      maxHp: 312,
       speed: 7,
       initiative: 12,
       range: 10,

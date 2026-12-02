@@ -243,10 +243,14 @@ export const HERO_TRAIT_REGISTRY: Record<string, HeroTraitDef> = {
     id: 'yuugi_unspilled_sake',
     name: '怪力乱神',
     description:
-      '天生拥有山岳四天王之力，常规攻击无视目标 20% 防御，且每拥有 1.0 点 P 点使自身近战与远程物理伤害额外提升 6%，每次击杀再获 +0.4 P 点豪情。',
+      '普攻无视目标 20% 防御，近战伤害提高 30%。每点 P 使普攻伤害再提高 6%，每次击杀获得 0.4 点 P。',
     onBeforeAttack: (ctx) => {
       ctx.defensePenetration = Math.max(ctx.defensePenetration, 0.2);
       ctx.notes.push('鬼王怪力(无视20%防御)');
+      if (!ctx.isRanged) {
+        ctx.damageMultiplier *= 1.3;
+        ctx.notes.push('怪力乱神（近战伤害 +30%）');
+      }
       const p = ctx.attacker.powerPoints ?? 0;
       if (p > 0) {
         ctx.damageMultiplier *= 1 + p * 0.06;

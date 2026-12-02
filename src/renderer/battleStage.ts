@@ -36,7 +36,7 @@ import { animateForcedSlide, animateUnitMove } from './stage/moveAnimations';
 import { ChainHookShot } from './stage/chainHookShot';
 import { animateKnightMount } from './stage/knightMount';
 import { EmberTrailLayer } from './stage/emberTrail';
-import { drawOrderTechField } from './stage/orderTechField';
+import { deployDeflectorWall, drawOrderTechField } from './stage/orderTechField';
 import { FerryBoundaryLayer } from './stage/ferryBoundary';
 import { RiftMirrorLayer } from './stage/riftMirror';
 import {
@@ -204,6 +204,7 @@ export class BattleStage {
       callbacks: this.callbacks,
       getCurrentState: () => this.currentState,
       inscribeBoundary: (state, path) => this.ferryBoundary.inscribe(state, path),
+      deployDeflectorWall: (state, path) => deployDeflectorWall(this.orderTechField, state, path, () => this.currentState === state && !this.destroyed),
       riftMirrors: this.riftMirrors,
       getUnitRangedShotSound: (node) => this.getUnitRangedShotSound(node),
       spawnUnitRangedShot: (fromNode, toNode, hold, missile) => this.spawnUnitRangedShot(fromNode, toNode, hold, missile),

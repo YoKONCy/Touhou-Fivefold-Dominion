@@ -215,6 +215,7 @@ export interface StageAnimationContext {
   callbacks: BattleStageCallbacks;
   getCurrentState: () => BattleState | null;
   inscribeBoundary: (state: BattleState, path: HexCoord[]) => number;
+  deployDeflectorWall: (state: BattleState, path: HexCoord[]) => Promise<void>;
   riftMirrors: Pick<RiftMirrorLayer, 'place' | 'refract'>;
   getUnitRangedShotSound: (node: UnitVisualNode) => ReturnType<typeof resolveRangedShotSound>;
   spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull?: boolean, closeMissile?: boolean) => number;

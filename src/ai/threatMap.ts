@@ -307,7 +307,7 @@ export function buildBattlefieldIntel(
 
     const isActiveRanged = isUnitActiveRanged(u);
     const engaged = isEngagedInMelee(state, u);
-    const isUnpinnedRanged = isActiveRanged && (!engaged || Boolean(u.abilities.closeDefenseShot));
+    const isUnpinnedRanged = isActiveRanged && (!engaged || Boolean(u.abilities.noMelee || u.abilities.closeDefenseShot));
     const isHardCCed = isUnitHardCCed(u);
     const isWakeOnDamageCC = isUnitWakeOnDamageCC(u);
     const isFrontlineHero = isFrontlineCombatHero(u);

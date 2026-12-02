@@ -292,11 +292,11 @@ export const useBattleStore = defineStore('battle', () => {
   /** 若满足切换前提但当前因禁射/无弹/贴身而无法远程射击，返回具体原因 */
   const rangedBlockedReason = computed<string | null>(() => {
     void stateVersion.value;
-    if (!canToggleAttackMode.value || !activeUnit.value) return null;
     const u = activeUnit.value;
+    if (!u || !hasPhysicalShot(u)) return null;
     if (isRangedSealed(u)) return `「${getRangedSealLabel(u)}」封锁远程射击`;
-    if (!u.abilities.unlimitedShots && u.ammo <= 0) return '弹药已耗尽，仅可近战';
-    if (!u.abilities.closeDefenseShot && isEngagedInMelee(battleState.value, u)) return '敌军贴身接战，仅可近战';
+    if (!u.abilities.unlimitedShots && u.ammo <= 0) return u.abilities.noMelee ? '弹药已耗尽' : '弹药已耗尽，仅可近战';
+    if (!u.abilities.noMelee && !u.abilities.closeDefenseShot && isEngagedInMelee(battleState.value, u)) return '敌军贴身接战，仅可近战';
     return null;
   });
 

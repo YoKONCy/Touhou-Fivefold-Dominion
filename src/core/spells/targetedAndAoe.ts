@@ -17,7 +17,7 @@ import { getQuicksandLimit, validateQuicksandPath } from './quicksand';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import { previewWindmill } from './windmill';
 import { getPlatformLiftTiles, raisePlatform } from './raisePlatform';
-import { inBeaconRange, minePlacementError, minePower, distanceToUnit } from './orderTech';
+import { DEFLECTOR_WALL_LENGTH, inBeaconRange, minePlacementError, minePower, distanceToUnit } from './orderTech';
 import { moveThroughEmbers } from '../combat/creatureTactics';
 import { untieBells } from './bellBond';
 import {
@@ -153,7 +153,7 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   } = ctx;
   if (eff === 'deflector_wall') {
     const path = command.targetPath ?? [];
-    const error = path.length !== 3 ? '力场必须连续绘制三格' : validateBoundary(state, unit, path, effectiveRange);
+    const error = path.length !== DEFLECTOR_WALL_LENGTH ? `力场必须连续绘制 ${DEFLECTOR_WALL_LENGTH} 格` : validateBoundary(state, unit, path, effectiveRange);
     if (error) return { ok: false, error, events: [] };
     (state.battleSpellFlags.deflectorWalls ??= []).push({ side: unit.side, keys: path.map(hexKey), expiresRound: state.round + 4 });
     ctx.targetHex = path[0];

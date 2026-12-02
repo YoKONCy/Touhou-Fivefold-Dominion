@@ -1,4 +1,4 @@
-import { findClosestHexPair, getFootprintHexes, HEX_DIRECTIONS, hexEquals, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
+import { findClosestHexPair, getFootprintHexes, HEX_DIRECTIONS, hexDistance, hexEquals, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
 import { isLivingUnit, isUndeadUnit } from '../creatureTypes';
 import type { BattleState, BattleUnit } from '../types';
 import type { SpellPolarityKind } from './polarity';
@@ -29,6 +29,7 @@ export function cannonAimHexes(state: BattleState, cannon: BattleUnit, enemy?: B
   const body = getFootprintHexes(cannon.pos, cannon.footprint);
   const target = getFootprintHexes(enemy.pos, enemy.footprint);
   const { fromHex, toHex } = findClosestHexPair(target, body);
+  if (inCannonBlindZone(cannon, hexDistance(fromHex, toHex))) return [];
   const toward = hexLine(fromHex, toHex)[1];
   if (!toward) return [];
   const front = HEX_DIRECTIONS.findIndex(dir => hexEquals(step(fromHex, dir), toward));
@@ -37,7 +38,12 @@ export function cannonAimHexes(state: BattleState, cannon: BattleUnit, enemy?: B
     let cell = step(fromHex, dir);
     while (target.some(h => hexEquals(h, cell))) cell = step(cell, dir);
     return cell;
-  }).filter(h => state.tiles[hexKey(h)] && minHexSetDistance(body, [h]) > (cannon.abilities.cannonMinRange ?? 0));
+  }).filter(h => state.tiles[hexKey(h)] && !inCannonBlindZone(cannon, minHexSetDistance(body, [h])));
+}
+
+export function inCannonBlindZone(unit: BattleUnit, distance: number): boolean {
+  const radius = unit.abilities.cannonMinRange;
+  return radius !== undefined && distance <= radius;
 }
 
 export function cannonBlastScale(attacker: BattleUnit, target: BattleUnit, center: HexCoord) {

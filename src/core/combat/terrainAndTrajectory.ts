@@ -15,7 +15,7 @@ import {
   type LineOfSightResult,
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
-import { cannonAimHexes } from '../spells/sanctuary';
+import { cannonAimHexes, inCannonBlindZone } from '../spells/sanctuary';
 import { CLOSE_DEFENSE_RANGE } from '../spells/orderTech';
 import { getAttackStatusRestriction, getRangedSealLabel, isRangedSealed } from './actionRestrictions';
 import { getEffectiveSpellRange } from '../spells/helpers';
@@ -33,6 +33,7 @@ import {
   findUnitAtHex,
   findVisibleUnitAtHex,
   getOccupiedHexKeys,
+  getUnitMinDistance,
   getUnitOccupiedHexes,
   isEngagedInMelee,
 } from './spatial';
@@ -334,7 +335,7 @@ export function checkRangedCapability(
   penaltyTier: RangedPenaltyTier;
   fromHex: HexCoord;
   toHex: HexCoord;
-  blockedKind?: 'no_ranged' | 'no_ammo' | 'melee_engaged' | 'los_blocked' | 'close_range';
+  blockedKind?: 'no_ranged' | 'no_ammo' | 'melee_engaged' | 'los_blocked' | 'close_range' | 'blind_zone';
   engagedByUnitName?: string;
 } {
   const stats = computeUnitStats(attacker, state, catalog);
@@ -373,6 +374,9 @@ export function checkRangedCapability(
       ...closestPair,
       blockedKind: 'no_ammo',
     };
+  }
+  if (inCannonBlindZone(attacker, distance)) {
+    return { canRanged: false, los: emptyLos, distance, rangePenalty: 0, penaltyTier: 'full', ...closestPair, blockedKind: 'blind_zone' };
   }
   if (attacker.abilities.closeDefenseShot) {
     const allowed = distance <= CLOSE_DEFENSE_RANGE;
@@ -508,7 +512,7 @@ export function checkAreaRangedCapability(
       blockedKind: 'no_ammo',
     };
   }
-  if (!state.tiles[hexKey(targetHex)] || distance <= (attacker.abilities.cannonMinRange ?? 0) || atkHexes.some((h) => hexEquals(h, targetHex))) {
+  if (!state.tiles[hexKey(targetHex)] || distance === 0 || inCannonBlindZone(attacker, distance)) {
     return {
       canRanged: false,
       los: emptyLos,
@@ -640,7 +644,7 @@ export function buildAreaRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: attacker.abilities.cannonMinRange ? '落点须在战场内且距炮身至少三格' : '无法向自身脚下或战场外投掷巨岩',
+      reason: attacker.abilities.cannonMinRange ? `落点须在战场内且距炮身至少 ${attacker.abilities.cannonMinRange + 1} 格` : '无法向自身脚下或战场外投掷巨岩',
       losStatus: 'blocked',
       intermediateHexes: [],
       blockingHex: null,
@@ -692,6 +696,8 @@ export function buildRangedTrajectoryPreview(
   rangedCheck: ReturnType<typeof checkRangedCapability>,
 ): ProjectileTrajectoryPreview {
   const excludeIds = new Set<string>([attacker.id, defender.id]);
+  if (rangedCheck.blockedKind === 'blind_zone') return { kind: 'ranged', fromHex: rangedCheck.fromHex, toHex: rangedCheck.toHex,
+    blocked: true, reason: `炮身周围 ${attacker.abilities.cannonMinRange} 格内为盲区`, losStatus: 'blocked', intermediateHexes: [], partialHexes: [], blockers: [], blockingHex: null };
   if (rangedCheck.blockedKind === 'close_range') return { kind: 'ranged', fromHex: rangedCheck.fromHex, toHex: rangedCheck.toHex,
     blocked: true, reason: `近防射击最远 ${CLOSE_DEFENSE_RANGE} 格`, outOfRange: { distance: rangedCheck.distance, maxRange: CLOSE_DEFENSE_RANGE }, losStatus: 'clear', intermediateHexes: [], partialHexes: [], blockers: [], blockingHex: null };
 
@@ -884,7 +890,7 @@ export function evaluateRangedRetaliation(
       penaltyTier: 'full',
     };
   }
-  if (!canShootWhileEngaged && (directDistance <= 1 || isEngagedInMelee(state, defender))) {
+  if (inCannonBlindZone(defender, directDistance) || (!canShootWhileEngaged && (directDistance <= 1 || isEngagedInMelee(state, defender)))) {
     return {
       canRetaliate: false,
       actualTarget: attacker,
@@ -968,7 +974,7 @@ export function evaluateRangedRetaliation(
         }
       }
 
-      if (blocked) continue;
+      if (blocked || (hitAlly && defender.abilities.cannonMinRange && inCannonBlindZone(defender, getUnitMinDistance(defender, hitAlly)))) continue;
 
       const los: LineOfSightResult =
         partialCount > 0

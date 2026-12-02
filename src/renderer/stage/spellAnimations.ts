@@ -128,6 +128,10 @@ export async function animateSpellCast(
       }
       await sleep(48);
     }
+  } else if (ev.spellId === 'deflector_wall' && ev.targetPath?.length) {
+    soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
+    await ctx.deployDeflectorWall(state, ev.targetPath);
+    if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
   } else if (ev.spellId === 'ferry_boundary' && ev.targetPath?.length) {
     if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
     soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);

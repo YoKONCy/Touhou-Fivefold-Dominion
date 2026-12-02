@@ -4,6 +4,7 @@ import type { BattleState, BattleUnit, EmpMineTrap, SideId } from '../types';
 export const CLOSE_DEFENSE_RANGE = 6;
 export const CLOSE_DEFENSE_REDUCTION_PERCENT = 50;
 export const FIRE_CONTROL_LINK_PERCENT = 45;
+export const DEFLECTOR_WALL_LENGTH = 4;
 
 export function hasPhysicalShot(unit: Pick<BattleUnit, 'abilities'>) {
   return Boolean(unit.abilities.ranged || unit.abilities.closeDefenseShot);

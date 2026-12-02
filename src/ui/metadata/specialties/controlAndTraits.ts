@@ -423,7 +423,8 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
     [ab.immovable, 'immovable', '不动', '不动如山', SPEC_BADGE_DEFENSE, '扎稳下盘纹丝不动的磐石剑姿。', ['免疫击退、拉扯、投掷与一切法术造成的强制位移。']],
     [ab.omamoriIntercept, 'omamoriIntercept', '护主斩', '居合护主', SPEC_BADGE_DEFENSE, '时刻护持身周同伴的瞬发拔刀反斩。', ['两格内其他友军遭受主动近战攻击后，自动向来敌反斩造成 60% 近战伤害，每轮至多一次。']],
     [ab.exorcismBonusMagic, 'exorcismBonusMagic', '破魔弹', '破魔炮击', SPEC_BADGE_OFFENSE, '倾泻神域破魔重炮的两圈广域轰击。', [
-      '瞄准敌军迎炮一侧三格（落点距炮身至少三格）；一圈内全伤、二圈六成且敌我不分，巨炮自身无法近战反击。',
+      `敌军贴身时仍可开炮。瞄准敌军迎炮一侧的相邻格，炮身周围 ${ab.cannonMinRange} 格为盲区。巨炮无法近战攻击或近战反击。`,
+      '炮火波及敌我，一圈内全伤，第二圈造成 60% 伤害。',
       '对不死、死亡系或暗系目标额外追加 15% 魔法伤害。',
     ]],
   ] as const) {

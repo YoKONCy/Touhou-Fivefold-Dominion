@@ -13,6 +13,7 @@ import {
 } from '@core/combatEngine';
 import { getFootprintHexes, hexEquals, hexKey, offsetToAxial, type HexTile } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
+import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '@core/traits';
 import {
   buildFactionArmySlots,
   createReimuVsMarisaBattle,
@@ -120,6 +121,7 @@ describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => 
     expect(yuugi.subSkills?.archery).toBe(4);
     expect(yuugi.subSkills?.magic_resistance).toBe(4);
     expect(yuugi.baseStats.maxMana).toBe(0);
+    expect(yuugi.baseStats).toMatchObject({ defense: 21, maxHp: 312, minDamage: 28, maxDamage: 38 });
     expect(yuugi.knownSpellIds).toHaveLength(0);
 
     expect(yuugi.abilities.firstStrike).toBe(true);
@@ -134,6 +136,13 @@ describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => 
 
     // 0 蓝耗物理体术符卡可打伤全魔免红莲魔龙并计入敌方物理伤害
     const dragon = Object.values(state.units).find((u) => u.defId === 'crimson_star_dragon')!;
+    const trait = HERO_TRAIT_REGISTRY.yuugi_unspilled_sake;
+    for (const isRanged of [false, true]) {
+      const hit: AttackHookContext = { state, attacker: yuugi, defender: dragon, isRanged, damageMultiplier: 1, defensePenetration: 0, notes: [] };
+      trait.onBeforeAttack!(hit);
+      expect(hit.damageMultiplier).toBeCloseTo((1 + (yuugi.powerPoints ?? 0) * 0.06) * (isRanged ? 1 : 1.3));
+      expect(hit.defensePenetration).toBe(0.2);
+    }
     expect(dragon.abilities.magicImmune).toBe(true);
     yuugi.pos = offsetToAxial(3, 5);
     dragon.pos = offsetToAxial(6, 5);

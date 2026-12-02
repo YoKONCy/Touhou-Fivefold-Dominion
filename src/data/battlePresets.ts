@@ -196,7 +196,9 @@ export function buildFactionArmySlots(
   if (variant === 'C' && faction === 'life') {
     const newTroops: Record<string, string> = { kedama: 'shide_child', yinyang_turret: 'omamori_samurai',
       prayer_maiden: 'kagura_dancer', hakurei_seraph: 'exorcism_cannon' };
-    return buildFactionArmySlots(faction, side, 'B').map(slot => ({ ...slot, defId: newTroops[slot.defId] ?? slot.defId }));
+    return buildFactionArmySlots(faction, side, 'B').map(slot => slot.defId === 'shrine_komainu'
+      ? { ...slot, defId: 'exorcist_blade', count: 5 }
+      : { ...slot, defId: newTroops[slot.defId] ?? slot.defId });
   }
   if (variant === 'C' && (faction === 'chaos' || faction === 'might' || faction === 'death' || faction === 'order')) {
     const replacements: Record<string, string> = faction === 'chaos'

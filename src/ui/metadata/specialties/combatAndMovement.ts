@@ -214,7 +214,7 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
     });
   }
 
-  if (ab.noMelee) {
+  if (ab.noMelee && !ab.exorcismBonusMagic) {
     list.push({
       id: 'noMelee',
       icon: 'noMelee',

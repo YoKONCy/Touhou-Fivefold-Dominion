@@ -459,7 +459,7 @@ export function previewAreaRangedAttack(
     const enemy = targetUnitId ? state.units[targetUnitId] : undefined;
     if (!enemy || getAttackStatusRestriction(state, attacker, enemy, catalog) ||
         !cannonAimHexes(state, attacker, enemy).some(cell => hexKey(cell) === hexKey(targetHex))) {
-      return invalid('先选敌军，再选其迎炮一侧相邻的前三格。炮口两格内为盲区。');
+      return invalid(`先选敌军，再选其迎炮一侧的相邻格。炮身周围 ${attacker.abilities.cannonMinRange} 格内为盲区。`);
     }
   }
   const areaCheck = checkAreaRangedCapability(state, attacker, targetHex, catalog);

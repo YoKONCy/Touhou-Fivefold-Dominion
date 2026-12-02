@@ -16,7 +16,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
     flavor: '林间响起一声细小的电鸣。',
   },
   deflector_wall: {
-    summary: '沿相邻三格架起力场。',
+    summary: '沿相邻四格架起力场。',
     effect: '力场持续四轮。穿过它的敌方物理射击伤害减半，同方力场不叠加。部队可以自由穿行。',
     flavor: '弹道在光幕上折向夜空。',
   },

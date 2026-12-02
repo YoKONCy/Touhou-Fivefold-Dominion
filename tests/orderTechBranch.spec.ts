@@ -195,16 +195,21 @@ describe('秩序天工机阵', () => {
     expect(stats().attack).toBe(before.attack); expect(getUnitShield(sentry).hp).toBe(0);
   });
 
-  it('力场只接受相邻三格，对敌射击减半并与点防御乘算，重复跨墙只计一次', () => {
+  it('力场只接受连续四格，对敌射击减半并与点防御乘算，重复跨墙只计一次', () => {
     const { state, sentry, drone, master, enemy, cast, at } = battle();
     drone.pos = at(0, 12); enemy.pos = at(6);
     const damage = (target = sentry) => calculateDamageRange(state, enemy, target, enemy.pos, true, 1, 1, catalog).maxDamage;
     const original = damage();
     const wall = (path: ReturnType<typeof at>[]) => cast(master, { spellId: 'deflector_wall', targetPath: path });
-    expect(wall([at(2), at(3)]).ok).toBe(false);
-    expect(wall([at(2), at(3), at(2)]).ok).toBe(false);
-    const path = [at(2,7), at(2), at(2,9)];
+    const path = [at(2,7), at(2), at(2,9), at(3,9)];
+    expect(wall(path.slice(0, 3)).ok).toBe(false);
+    expect(wall([...path, at(4,9)]).ok).toBe(false);
+    expect(wall([at(2), at(3), at(2), at(1)]).ok).toBe(false);
+    expect(wall([at(2), at(3), at(5), at(6)]).ok).toBe(false);
+    expect(master.mana).toBe(200);
+    expect(state.battleSpellFlags.deflectorWalls ?? []).toHaveLength(0);
     expect(wall(path).ok).toBe(true); expect(wall(path).ok).toBe(true);
+    expect(state.battleSpellFlags.deflectorWalls![0].keys).toEqual(path.map(hexKey));
     expect(Math.abs(damage() - original * 0.5)).toBeLessThanOrEqual(1);
     drone.pos = at(0,9);
     expect(Math.abs(damage() - original * 0.425)).toBeLessThanOrEqual(1);
@@ -310,6 +315,7 @@ describe('秩序天工机阵', () => {
     const action = evaluateBestSpellAction(state, caster, intel, catalog)?.command;
     expect(action).toMatchObject({ type: 'CAST_SPELL', spellId });
     if (action?.type !== 'CAST_SPELL') throw new Error('缺少施法指令');
+    if (spellId === 'deflector_wall') expect(action.targetPath).toHaveLength(4);
     const result = cast(caster, action);
     expect(result.ok, result.error).toBe(true);
   });
