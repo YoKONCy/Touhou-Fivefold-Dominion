@@ -23,13 +23,29 @@ import { calculateDamageRange } from '@core/combat/damage';
 import { getThreeWingArcHexes } from '@core/combat/spatial';
 import { hexDistance, hexKey, offsetToAxial, type HexCoord } from '@core/hex';
 import { computeUnitStats, getUnitEffectiveMagicResistance, isStealthDeepened } from '@core/modifiers';
-import { createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
+import { buildFactionArmySlots, createReimuVsMarisaBattle, TOUHOU_CATALOG } from '@data/battlePresets';
 import { buildShrineNightBattleMap } from '@data/definitions';
 import { buildUnitSpecialtyBadges, buildUnitStatusBadges } from '@ui/hudMetadata';
 import { getUnitHeaderCreatureTags } from '@ui/semanticFormat';
 import { clearRowToPlain, flattenAllMapTiles, runAiBattleToFinish } from './helpers/testUtils';
 
 describe('博丽生命(8兵) vs 魔法使混沌(8兵) 7v7 双编队与全套 H4 特技实装', () => {
+  it('双方独立编排的九种组合都按各自路线生成出战兵种与数量', () => {
+    const variants = ['A', 'B', 'C'] as const;
+    for (const left of variants) {
+      for (const right of variants) {
+        const { state } = createReimuVsMarisaBattle({
+          mode: 'hotseat', leftFaction: 'death', rightFaction: 'life', lineupVariant: { left, right },
+        });
+        for (const [side, faction, variant] of [['left', 'death', left], ['right', 'life', right]] as const) {
+          const expected = buildFactionArmySlots(faction, side, variant).map(slot => [slot.defId, slot.count ?? 1]);
+          const army = Object.values(state.units).filter(unit => unit.side === side);
+          expect(army.map(unit => [unit.defId, unit.count])).toEqual(expected);
+        }
+      }
+    }
+  });
+
   it('战术 AI 完整对局推演应确定性收敛并分出胜负', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'vs_ai', seed: 999 });
     state.controllers = { left: 'ai', right: 'ai' };

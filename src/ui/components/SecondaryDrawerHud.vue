@@ -19,6 +19,11 @@ import { useViewportInput } from '@ui/composables/useViewportInput';
 const store = useBattleStore();
 const { isCompactLandscape, isTinyHeight } = useViewportInput();
 
+const lineupRows = computed(() => [
+  { side: 'left', label: '我方', faction: PLAYABLE_FACTION_META[store.leftFaction] },
+  { side: 'right', label: '敌方', faction: PLAYABLE_FACTION_META[store.rightFaction] },
+] as const);
+
 const hero = computed(() => {
   const u = store.activeUnit;
   return u && u.kind === 'hero' ? u : null;
@@ -210,50 +215,28 @@ const canShowDrawer = computed(() => {
             </div>
           </div>
 
-          <div>
-            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">阵营兵营编排路线</div>
-            <div class="grid grid-cols-2 gap-2">
+          <fieldset v-for="row in lineupRows" :key="row.side" class="min-w-0">
+            <legend class="font-display mb-1.5 text-[11px] text-[#cabba2]">
+              {{ row.label }}编排 · {{ row.faction.short }}
+            </legend>
+            <div class="grid grid-cols-3 gap-1.5">
               <button
-                v-for="v in (['A', 'B'] as const)"
-                :key="v"
-                class="lacquer-plaque-btn font-display py-2 text-[11px]"
-                :class="store.lineupVariant === v ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
-                @click="store.switchLineupVariant(v)"
+                v-for="variant in (['A', 'B', 'C'] as const)"
+                :key="variant"
+                type="button"
+                class="lacquer-plaque-btn font-display min-w-0 py-1.5 text-[10.5px]"
+                :class="store.lineupVariants[row.side] === variant ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
+                :aria-pressed="store.lineupVariants[row.side] === variant"
+                :title="row.faction[`variant${variant}Summary`]"
+                @click="store.switchLineupVariant(row.side, variant)"
               >
-                {{
-                  v === 'A'
-                    ? `A 阵 · ${PLAYABLE_FACTION_META[store.leftFaction].variantAName}`
-                    : `B 阵 · ${PLAYABLE_FACTION_META[store.leftFaction].variantBName}`
-                }}
+                {{ variant }} · {{ row.faction[`variant${variant}Name`] }}
               </button>
             </div>
-            <button
-              class="lacquer-plaque-btn font-display mt-2 w-full px-2.5 py-2 text-left text-[11px]"
-              :class="
-                store.lineupVariant === 'C'
-                  ? 'lacquer-plaque-btn-active text-[#8ff5c6]'
-                  : 'text-[#a8c6b8]'
-              "
-              @click="store.switchLineupVariant('C')"
-            >
-              <span>C 阵 · {{ PLAYABLE_FACTION_META[store.leftFaction].variantCName ?? PLAYABLE_FACTION_META[store.rightFaction].variantCName ?? '特色编队' }}</span>
-              <span
-                v-if="!PLAYABLE_FACTION_META[store.leftFaction].variantCName && !PLAYABLE_FACTION_META[store.rightFaction].variantCName"
-                class="ml-1 text-[9.5px] text-[#9e8f7b]"
-              >
-                · 点选自动切至左翼自然阵营
-              </span>
-            </button>
             <p class="mt-1.5 text-[10px] leading-relaxed text-[#9e8f7b]">
-              {{
-                store.lineupVariant === 'A'
-                  ? `${PLAYABLE_FACTION_META[store.leftFaction].variantASummary}；对手：${PLAYABLE_FACTION_META[store.rightFaction].variantASummary}`
-                  : store.lineupVariant === 'C'
-                    ? `${PLAYABLE_FACTION_META[store.leftFaction].variantCSummary ?? PLAYABLE_FACTION_META[store.leftFaction].variantBSummary}；对手：${PLAYABLE_FACTION_META[store.rightFaction].variantCSummary ?? PLAYABLE_FACTION_META[store.rightFaction].variantBSummary}`
-                    : `${PLAYABLE_FACTION_META[store.leftFaction].variantBSummary}；对手：${PLAYABLE_FACTION_META[store.rightFaction].variantBSummary}`
-              }}
+              {{ row.faction[`variant${store.lineupVariants[row.side]}Summary`] }}
             </p>
-          </div>
+          </fieldset>
 
           <div>
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">对阵方式</div>

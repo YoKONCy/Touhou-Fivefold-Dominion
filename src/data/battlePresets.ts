@@ -41,6 +41,7 @@ export const TOUHOU_CATALOG: CombatContentCatalog = {
 };
 
 export type LineupVariant = 'A' | 'B' | 'C';
+export type BattleLineups = Record<SideId, LineupVariant>;
 export type PlayableFactionId = 'life' | 'order' | 'chaos' | 'death' | 'might' | 'nature';
 
 export const PLAYABLE_FACTION_META: Record<
@@ -53,10 +54,10 @@ export const PLAYABLE_FACTION_META: Record<
     themeColor: string;
     variantAName: string;
     variantBName: string;
-    variantCName?: string;
+    variantCName: string;
     variantASummary: string;
     variantBSummary: string;
-    variantCSummary?: string;
+    variantCSummary: string;
   }
 > = {
   life: {
@@ -163,7 +164,8 @@ export const LINEUP_VARIANT_META: Record<
 export interface PresetBattleOptions {
   mode: 'vs_ai' | 'hotseat';
   balancePreset?: 'classic_h4' | 'equilibris_tuned';
-  lineupVariant?: LineupVariant;
+  /** 传入单个路线时，双方沿用同一编排。 */
+  lineupVariant?: LineupVariant | BattleLineups;
   leftFaction?: PlayableFactionId;
   rightFaction?: PlayableFactionId;
   seed?: number;
@@ -460,12 +462,14 @@ export function createReimuVsMarisaBattle(
   options: PresetBattleOptions = { mode: 'vs_ai' },
 ): { state: BattleState; events: CombatEvent[] } {
   const map = buildShrineNightBattleMap();
-  const variant: LineupVariant = options.lineupVariant ?? 'A';
+  const variant = options.lineupVariant ?? 'A';
+  const { left, right } = typeof variant === 'string' ? { left: variant, right: variant } : variant;
   const leftFaction: PlayableFactionId = options.leftFaction ?? 'life';
   const rightFaction: PlayableFactionId = options.rightFaction ?? 'chaos';
 
-  const leftSlots = buildFactionArmySlots(leftFaction, 'left', variant);
-  const rightSlots = buildFactionArmySlots(rightFaction, 'right', variant);
+  const leftSlots = buildFactionArmySlots(leftFaction, 'left', left);
+  const rightSlots = buildFactionArmySlots(rightFaction, 'right', right);
+  const lineupId = (left === right ? left : `${left}_${right}`).toLowerCase();
 
   const controllers: Record<SideId, ControllerType> =
     options.mode === 'hotseat'
@@ -474,7 +478,7 @@ export function createReimuVsMarisaBattle(
 
   return createBattleState(
     {
-      battleId: `shrine_night_${leftFaction}_vs_${rightFaction}_${variant.toLowerCase()}`,
+      battleId: `shrine_night_${leftFaction}_vs_${rightFaction}_${lineupId}`,
       seed: options.seed ?? 20261125,
       mapWidth: map.width,
       mapHeight: map.height,

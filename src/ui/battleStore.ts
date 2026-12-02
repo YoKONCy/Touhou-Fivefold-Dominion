@@ -56,13 +56,14 @@ import type {
   CombatCommand,
   PrimarySkillId,
   SecondarySkillId,
+  SideId,
   SkillRank,
   SpellDef,
 } from '@core/types';
 import {
   createReimuVsMarisaBattle,
-  PLAYABLE_FACTION_META,
   TOUHOU_CATALOG,
+  type BattleLineups,
   type LineupVariant,
   type PlayableFactionId,
 } from '@data/battlePresets';
@@ -100,7 +101,7 @@ export const useBattleStore = defineStore('battle', () => {
   const mode = ref<'vs_ai' | 'hotseat'>('vs_ai');
   const aiDifficulty = ref<AiDifficulty>('master');
   const balancePreset = ref<'classic_h4' | 'equilibris_tuned'>('equilibris_tuned');
-  const lineupVariant = ref<LineupVariant>('A');
+  const lineupVariants = ref<BattleLineups>({ left: 'A', right: 'A' });
   const leftFaction = ref<PlayableFactionId>('death');
   const rightFaction = ref<PlayableFactionId>('life');
   const gridMode = ref<GridVisibilityMode>('hidden');
@@ -110,15 +111,17 @@ export const useBattleStore = defineStore('battle', () => {
     bgmState.value = snapshot;
   });
 
-  const battleState = shallowRef<BattleState>(
-    createReimuVsMarisaBattle({
+  function createConfiguredBattle(seed?: number) {
+    return createReimuVsMarisaBattle({
       mode: mode.value,
       balancePreset: balancePreset.value,
-      lineupVariant: lineupVariant.value,
+      lineupVariant: lineupVariants.value,
       leftFaction: leftFaction.value,
       rightFaction: rightFaction.value,
-    }).state,
-  );
+      seed,
+    });
+  }
+  const battleState = shallowRef<BattleState>(createConfiguredBattle().state);
   const stateVersion = ref(1);
 
   const { isTouchMode } = useViewportInput();
@@ -1147,14 +1150,7 @@ export const useBattleStore = defineStore('battle', () => {
     }
 
     stopAiLoop();
-    const fresh = createReimuVsMarisaBattle({
-      mode: mode.value,
-      balancePreset: balancePreset.value,
-      lineupVariant: lineupVariant.value,
-      leftFaction: leftFaction.value,
-      rightFaction: rightFaction.value,
-      seed: Date.now() & 0xffffff,
-    });
+    const fresh = createConfiguredBattle(Date.now() & 0xffffff);
     for (const u of Object.values(fresh.state.units)) {
       if (u.kind === 'hero') {
         const saved = savedBuilds.get(u.defId);
@@ -2055,26 +2051,21 @@ export const useBattleStore = defineStore('battle', () => {
   function restartBattle(
     newMode?: 'vs_ai' | 'hotseat',
     newBalance?: 'classic_h4' | 'equilibris_tuned',
-    newLineup?: LineupVariant,
+    newLineup?: LineupVariant | BattleLineups,
     newLeftFaction?: PlayableFactionId,
     newRightFaction?: PlayableFactionId,
   ): void {
     soundEngine.play('ui_round_bell');
     if (newMode) mode.value = newMode;
     if (newBalance) balancePreset.value = newBalance;
-    if (newLineup) lineupVariant.value = newLineup;
+    if (newLineup) {
+      lineupVariants.value = typeof newLineup === 'string' ? { left: newLineup, right: newLineup } : newLineup;
+    }
     if (newLeftFaction) leftFaction.value = newLeftFaction;
     if (newRightFaction) rightFaction.value = newRightFaction;
 
     stopAiLoop();
-    const fresh = createReimuVsMarisaBattle({
-      mode: mode.value,
-      balancePreset: balancePreset.value,
-      lineupVariant: lineupVariant.value,
-      leftFaction: leftFaction.value,
-      rightFaction: rightFaction.value,
-      seed: Date.now() & 0xffffff,
-    });
+    const fresh = createConfiguredBattle(Date.now() & 0xffffff);
     battleState.value = fresh.state;
     stateVersion.value += 1;
     inspectedUnitId.value = fresh.state.activeUnitId;
@@ -2082,20 +2073,17 @@ export const useBattleStore = defineStore('battle', () => {
     isPreBattlePrep.value = false;
     forceMeleeMode.value = false;
     closeUnitDetail();
-    closeDrawer();
+    const editingArmies = activeDrawer.value === 'settings' && (newLineup || newLeftFaction || newRightFaction);
+    if (!editingArmies) closeDrawer();
     clearTargeting();
     stageRef?.syncState(fresh.state);
     refreshStageOverlay();
     void driveAiLoop();
   }
 
-  function switchLineupVariant(variant: LineupVariant): void {
-    if (lineupVariant.value === variant) return;
-    if (variant === 'C' && !PLAYABLE_FACTION_META[leftFaction.value].variantCName && !PLAYABLE_FACTION_META[rightFaction.value].variantCName) {
-      restartBattle(undefined, undefined, 'C', 'nature', undefined);
-      return;
-    }
-    restartBattle(undefined, undefined, variant);
+  function switchLineupVariant(side: SideId, variant: LineupVariant): void {
+    if (lineupVariants.value[side] === variant) return;
+    restartBattle(undefined, undefined, { ...lineupVariants.value, [side]: variant });
   }
 
   function switchLeftFaction(faction: PlayableFactionId): void {
@@ -2119,7 +2107,7 @@ export const useBattleStore = defineStore('battle', () => {
     mode,
     aiDifficulty,
     balancePreset,
-    lineupVariant,
+    lineupVariants,
     leftFaction,
     rightFaction,
     gridMode,
