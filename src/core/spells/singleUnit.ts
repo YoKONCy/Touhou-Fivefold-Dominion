@@ -23,6 +23,7 @@ import { clearPoison, getActivePoison } from './poison';
 import { getPuppetRecycleHp, getPuppetRepairHp } from './puppets';
 import { formatSpellCardTitle } from './titles';
 import { applyRedStarRam } from './redStarRam';
+import { clearSanctuary, SANCTUARY_ROUNDS } from './sanctuary';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
@@ -240,12 +241,13 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     state.actionLog.push(`👼 ${unit.name} 为 ${tUnit.name} 降下「御神护命」，赋予 1 次免死救赎护命！`);
   } else if (eff === 'sanctuary') {
     for (const a of Object.values(state.units)) {
-      if (a.side === unit.side) a.statusEffects.sanctuary = false;
+      if (a.side === unit.side && a.statusEffects.sanctuary) clearSanctuary(a);
     }
     tUnit.statusEffects.sanctuary = true;
+    tUnit.statusEffects.sanctuaryRounds = spell.buffDuration ?? SANCTUARY_ROUNDS;
     touchStatusFlag(tUnit, 'sanctuary');
     ctx.noteText = '常世净域!';
-    state.actionLog.push(`✨ ${unit.name} 为 ${tUnit.name} 张开「常世净域」，主动攻击前免受攻击与法术！`);
+    state.actionLog.push(`${unit.name}为${tUnit.name}张开「常世净域」，庇护最多持续 ${tUnit.statusEffects.sanctuaryRounds} 回合。`);
   } else if (eff === 'blur') {
     tUnit.statusEffects.blur = true;
     touchStatusFlag(tUnit, 'blur');

@@ -1,4 +1,4 @@
-import type { SpellDef, SpellSpecialEffect } from '../types';
+import type { SpellCardDef, SpellDef, SpellSpecialEffect } from '../types';
 
 export type SpellPolarityKind = 'damage' | 'heal' | 'buff' | 'debuff' | 'utility';
 
@@ -141,5 +141,13 @@ export function classifySpellPolarity(spell: SpellDef): SpellPolarityKind {
   if (spell.healBase || spell.reviveBase) return 'heal';
   if (spell.debuffModifiers?.length) return 'debuff';
   if (spell.buffModifiers?.length) return 'buff';
+  return 'utility';
+}
+
+/** 专属符卡优先按主攻效果分类，再区分领域强化与压制。 */
+export function classifySpellCardPolarity(card: SpellCardDef): SpellPolarityKind {
+  if (card.damageBase) return 'damage';
+  if (card.fieldAura?.allyModifiers.length) return 'buff';
+  if (card.fieldAura?.enemyModifiers.length) return 'debuff';
   return 'utility';
 }

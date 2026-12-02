@@ -1342,7 +1342,44 @@ describe('英雄伤害法术平衡', () => {
 });
 
 describe('净域、神降与泥沼的战斗规则', () => {
-  it('净域保护移动、施法与符卡宣言，主动攻击时解除并触发昨日坐标', () => {
+  it('常世净域含施放轮最多保护三轮，第四轮开始可再次受到敌方法术', () => {
+    const { state, eirin, archers } = battle();
+    eirin.subSkills.spirituality = 5;
+    archers.pos = getHexNeighbors(eirin.pos)[0];
+    state.turnQueue = [archers.id];
+    const start = state.round;
+    const hit = () => castSpellAsUnit(state, archers, { spellId: 'order_ice_bolt', targetUnitId: eirin.id }, { ensureKnown: true });
+    expect(castSpellAsUnit(state, eirin, { spellId: 'life_sanctuary', targetUnitId: eirin.id }).ok).toBe(true);
+    for (const remaining of [3, 2, 1]) {
+      expect(eirin.statusEffects.sanctuaryRounds).toBe(remaining);
+      expect(hit().error).toContain('常世净域');
+      nextRound(state);
+    }
+    expect(state.round).toBe(start + 3);
+    expect(eirin.statusEffects.sanctuaryRounds).toBeUndefined();
+    expect(hit().ok).toBe(true);
+  });
+
+  it('更换净域目标时新目标获得独立的三轮，驱散一并清除倒计时', () => {
+    const { state, eirin, dog, archers } = battle();
+    dog.pos = getHexNeighbors(eirin.pos)[0];
+    const cast = (spellId: string, targetUnitId: string) => {
+      state.turnQueue = [archers.id];
+      archers.hasActedThisRound = false;
+      return castSpellAsUnit(state, eirin, { spellId, targetUnitId });
+    };
+    expect(cast('life_sanctuary', eirin.id).ok).toBe(true);
+    nextRound(state);
+    expect(cast('life_sanctuary', dog.id).ok).toBe(true);
+    expect(eirin.statusEffects.sanctuary).toBe(false);
+    expect(eirin.statusEffects.sanctuaryRounds).toBeUndefined();
+    expect(dog.statusEffects.sanctuaryRounds).toBe(3);
+    expect(cast('order_dispel', dog.id).ok).toBe(true);
+    expect(dog.statusEffects.sanctuary).toBe(false);
+    expect(dog.statusEffects.sanctuaryRounds).toBeUndefined();
+  });
+
+  it('移动、减益法术与增益符卡保留净域，主动攻击时解除并触发昨日坐标', () => {
     const { state, eirin, archers } = battle();
     const start = { ...eirin.pos };
     const cast = (spellId: string, targetUnitId: string) => castSpellAsUnit(state, eirin, { spellId, targetUnitId }, { ensureKnown: true });
@@ -1352,7 +1389,7 @@ describe('净域、神降与泥沼的战斗规则', () => {
     state.activeUnitId = eirin.id;
     expect(dispatchCombatCommand(state, { type: 'MOVE', unitId: eirin.id, to: dest }, catalog).ok).toBe(true);
     archers.pos = { q: dest.q + 1, r: dest.r };
-    expect(cast('order_ice_bolt', archers.id).ok).toBe(true);
+    expect(cast('order_slow', archers.id).ok).toBe(true);
     eirin.spellCardCharge = 100;
     state.activeUnitId = eirin.id;
     expect(dispatchCombatCommand(state, { type: 'DECLARE_SPELL_CARD', unitId: eirin.id }, catalog).ok).toBe(true);
@@ -1364,6 +1401,58 @@ describe('净域、神降与泥沼的战斗规则', () => {
     expect(eirin.statusEffects.sanctuary).toBe(false);
     expect(eirin.statusEffects.yesterdayAnchor).toBeUndefined();
     expect(eirin.pos).toEqual(start);
+  });
+
+  it.each(['life_heal', 'order_precision'])('受护者施放 %s 后保留净域及剩余轮数', (spellId) => {
+    const { state, eirin, archers } = battle();
+    eirin.currentHp -= 10;
+    Object.assign(eirin.statusEffects, { sanctuary: true, sanctuaryRounds: 2 });
+    state.turnQueue = [archers.id];
+    const result = castSpellAsUnit(state, eirin, { spellId, targetUnitId: eirin.id }, { ensureKnown: true });
+    expect(result.ok, result.error).toBe(true);
+    expect(eirin.statusEffects).toMatchObject({ sanctuary: true, sanctuaryRounds: 2 });
+  });
+
+  it('伤害法术选错目标保留净域，成功时在魔镜反射前解除', () => {
+    const { state, eirin, archers } = battle();
+    Object.assign(eirin.statusEffects, { sanctuary: true, sanctuaryRounds: 2 });
+    archers.pos = getHexNeighbors(eirin.pos)[0];
+    archers.statusEffects.magicMirror = true;
+    const cast = (targetUnitId: string) => castSpellAsUnit(state, eirin, { spellId: 'order_ice_bolt', targetUnitId }, { ensureKnown: true });
+    expect(cast(eirin.id).ok).toBe(false);
+    expect(eirin.statusEffects).toMatchObject({ sanctuary: true, sanctuaryRounds: 2 });
+    const result = cast(archers.id);
+    expect(result.ok, result.error).toBe(true);
+    expect(result.events.find(e => e.type === 'SPELL_CAST')?.damageMap?.[eirin.id]?.damage).toBeGreaterThan(0);
+    expect(eirin.statusEffects.sanctuary).toBe(false);
+    expect(eirin.statusEffects.sanctuaryRounds).toBeUndefined();
+  });
+
+  it('战术法术选格失败保留净域，成功升起高台即解除', () => {
+    const { state, eirin } = battle();
+    Object.assign(eirin.statusEffects, { sanctuary: true, sanctuaryRounds: 1 });
+    const cast = (targetHex: typeof eirin.pos) => castSpellAsUnit(state, eirin, { spellId: 'order_raise_platform', targetHex }, { ensureKnown: true });
+    expect(cast({ q: -999, r: -999 }).ok).toBe(false);
+    expect(eirin.statusEffects).toMatchObject({ sanctuary: true, sanctuaryRounds: 1 });
+    const result = cast(eirin.pos);
+    expect(result.ok, result.error).toBe(true);
+    expect(isUnitOnHighlandPlatform(state, eirin)).toBe(true);
+    expect(eirin.statusEffects.sanctuary).toBe(false);
+    expect(eirin.statusEffects.sanctuaryRounds).toBeUndefined();
+  });
+
+  it('伤害符卡仅在宣言成功时解除净域', () => {
+    const { state, remilia, archers } = battle();
+    Object.assign(remilia.statusEffects, { sanctuary: true, sanctuaryRounds: 2 });
+    state.activeUnitId = remilia.id;
+    remilia.spellCardCharge = 100;
+    const command = { type: 'DECLARE_SPELL_CARD', unitId: remilia.id } as const;
+    expect(dispatchCombatCommand(state, command, catalog).ok).toBe(false);
+    expect(remilia.statusEffects).toMatchObject({ sanctuary: true, sanctuaryRounds: 2 });
+    const result = dispatchCombatCommand(state, { ...command, targetHex: archers.pos }, catalog);
+    expect(result.ok, result.error).toBe(true);
+    expect(remilia.statusEffects.sanctuary).toBe(false);
+    expect(remilia.statusEffects.sanctuaryRounds).toBeUndefined();
   });
 
   it('镇魂神乐即使有心智延时也只持续一轮', () => {

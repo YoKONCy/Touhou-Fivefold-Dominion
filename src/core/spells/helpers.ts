@@ -3,7 +3,7 @@ import { isAnchored, isNatureSpirit } from './forestSpirits';
  * 法术通用计算、目标合法性校验、残骸与幻象评估、驱散与召唤生成辅助模块
  */
 
-import { canReceiveEncore } from './sanctuary';
+import { canReceiveEncore, clearSanctuary } from './sanctuary';
 import { unitVisibleTo } from './stealth';
 import { DIVINE_REINFORCEMENTS_BY_TIER, DIVINE_REINFORCEMENT_HP_PERCENT } from './lifeRecovery';
 import { clearPoison, getActivePoison } from './poison';
@@ -843,7 +843,7 @@ export function cleansePositiveEffects(target: BattleUnit, state?: BattleState):
       se.rabbitFormOriginalBlueprintId = undefined;
     }
   }
-  se.sanctuary = false;
+  clearSanctuary(target);
   se.martyrProtectedByUnitId = undefined;
   se.regenPerRound = 0;
   se.tempShieldHp = 0;

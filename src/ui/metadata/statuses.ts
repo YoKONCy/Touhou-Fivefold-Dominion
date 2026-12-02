@@ -5,6 +5,7 @@
 import { hasResonance } from '@core/spells/forestSpirits';
 import { getActivePoison } from '@core/spells/poison';
 import { getSilenceRounds } from '@core/combat/actionRestrictions';
+import { SANCTUARY_ROUNDS } from '@core/spells/sanctuary';
 import { GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
 import { FAREWELL_DAMAGE_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 import { ARCANE_HEXES } from '@core/spells/arcaneHex';
@@ -292,7 +293,8 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     );
   }
   if (se?.sanctuary) {
-    pushStatus('st_sanctuary', 'spell_ward', '净域', '净域「常世净域」', '绝对无敌', ['隐入常世免疫一切攻击与法术，移动与施法时保留，主动攻击时解除。'], true, 'life_sanctuary', '绝');
+    const rounds = se.sanctuaryRounds ?? SANCTUARY_ROUNDS;
+    pushStatus('st_sanctuary', 'spell_ward', '净域', '净域「常世净域」', `剩余 ${rounds} 回合`, ['免疫攻击与法术。主动攻击、施放伤害或战术类法术时解除。'], true, 'life_sanctuary', String(rounds));
   }
   if (se?.martyrProtectedByUnitId) {
     const protector = state.units[se.martyrProtectedByUnitId];

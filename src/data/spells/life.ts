@@ -4,6 +4,7 @@
  */
 
 import type { SpellDef } from '@core/types';
+import { SANCTUARY_ROUNDS } from '@core/spells/sanctuary';
 import { LIFE_SPELL_COPY } from '../spellCopy/life';
 
 export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
@@ -204,7 +205,7 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   life_sanctuary: {
     id: 'life_sanctuary', name: '常世净域', spellCardPrefix: '净域', enName: 'Sanctuary',
     alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
-    vfxKey: 'holy_ward', specialEffect: 'sanctuary',
-    description: '生命 5 级神术：将一名友军隐入常世净域，移动与施法保留庇护，主动攻击时解除（全队至多 1 人）。',
+    vfxKey: 'holy_ward', specialEffect: 'sanctuary', buffDuration: SANCTUARY_ROUNDS,
+    description: LIFE_SPELL_COPY.life_sanctuary.effect,
   },
 };

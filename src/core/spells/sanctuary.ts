@@ -1,8 +1,19 @@
 import { findClosestHexPair, getFootprintHexes, HEX_DIRECTIONS, hexEquals, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
 import { isLivingUnit, isUndeadUnit } from '../creatureTypes';
 import type { BattleState, BattleUnit } from '../types';
+import type { SpellPolarityKind } from './polarity';
 
 export const OMAMORI_INTERCEPT_RADIUS = 2;
+export const SANCTUARY_ROUNDS = 3;
+
+export function castBreaksSanctuary(polarity: SpellPolarityKind): boolean {
+  return polarity === 'damage' || polarity === 'utility';
+}
+
+export function clearSanctuary(unit: BattleUnit): void {
+  unit.statusEffects.sanctuary = false;
+  delete unit.statusEffects.sanctuaryRounds;
+}
 
 const step = (cell: HexCoord, dir: HexCoord) => ({ q: cell.q + dir.q, r: cell.r + dir.r });
 

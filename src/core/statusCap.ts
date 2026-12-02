@@ -14,6 +14,7 @@ import { clearPoison, getActivePoison } from './spells/poison';
 import { ARCANE_HEXES } from './spells/arcaneHex';
 import { creatureSpellTitle } from './spells/titles';
 import { untieBells } from './spells/bellBond';
+import { clearSanctuary } from './spells/sanctuary';
 import type { BattleState, BattleUnit, StatModifier, UnitStatusEffects } from './types';
 
 export const MAX_UNIT_BUFF_SLOTS = 20;
@@ -196,7 +197,7 @@ const STATUS_FLAG_DETECTORS: Array<{
     key: 'sanctuary',
     label: '常世净域',
     isActive: (se) => Boolean(se.sanctuary),
-    clear: (u) => { u.statusEffects.sanctuary = false; },
+    clear: clearSanctuary,
   },
   {
     key: 'martyrProtectedByUnitId',

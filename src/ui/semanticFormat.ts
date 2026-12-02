@@ -13,12 +13,11 @@ import { isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   resolveUnitSummonKind,
   type BattleUnit,
-  type SpellCardDef,
   type SummonKind,
 } from '@core/types';
 
 import type { SpellPolarityKind } from '@core/spells/polarity';
-export { classifySpellPolarity, type SpellPolarityKind } from '@core/spells/polarity';
+export { classifySpellCardPolarity, classifySpellPolarity, type SpellPolarityKind } from '@core/spells/polarity';
 
 export function formatUnitRange(unit: BattleUnit, range: number, meleeLabel: string): string {
   if (!hasPhysicalShot(unit) || isRangedSealed(unit)) return meleeLabel;
@@ -98,14 +97,6 @@ export const SPELL_POLARITY_META: Record<SpellPolarityKind, SpellPolarityMeta> =
     barColor: '#e6ba5c',
   },
 };
-
-/** 专属符卡优先按主攻效果分类，再区分领域强化与压制。 */
-export function classifySpellCardPolarity(card: SpellCardDef): SpellPolarityKind {
-  if (card.damageBase) return 'damage';
-  if (card.fieldAura?.allyModifiers.length) return 'buff';
-  if (card.fieldAura?.enemyModifiers.length) return 'debuff';
-  return 'utility';
-}
 
 export type SpecialCreatureTagId =
   | 'mechanical'

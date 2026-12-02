@@ -21,6 +21,7 @@ import { isConcealed, revealOnAttack, unitVisibleTo } from '../spells/stealth';
 import { applyGaleBleedDamage, dealDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
 import { resolveStarfall } from '../spells/starfall';
+import { clearSanctuary, SANCTUARY_ROUNDS } from '../spells/sanctuary';
 import { buildRoundTurnQueue, checkVictory, consumeActiveUnitTurn } from './turnQueue';
 import type { CombatContentCatalog } from './types';
 
@@ -304,6 +305,13 @@ export function advanceTurn(
         };
       }
       const { statusEffects } = unit;
+      if (statusEffects.sanctuary) {
+        statusEffects.sanctuaryRounds = (statusEffects.sanctuaryRounds ?? SANCTUARY_ROUNDS) - 1;
+        if (statusEffects.sanctuaryRounds <= 0) {
+          clearSanctuary(unit);
+          state.actionLog.push(`${unit.name}的「常世净域」消散。`);
+        }
+      }
       if (statusEffects.buffSeal && --statusEffects.buffSeal.rounds <= 0) delete statusEffects.buffSeal;
       if (statusEffects.arcaneHex && (statusEffects.arcaneHexExpiresRound ?? state.round) <= state.round) {
         delete statusEffects.arcaneHex;

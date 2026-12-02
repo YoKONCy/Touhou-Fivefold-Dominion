@@ -3,6 +3,7 @@
  */
 
 import type { SpellCopyEntry } from './types';
+import { SANCTUARY_ROUNDS } from '@core/spells/sanctuary';
 import { DIVINE_REINFORCEMENTS_BY_TIER, DIVINE_REINFORCEMENT_HP_PERCENT, GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
 
 export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
@@ -151,7 +152,7 @@ export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   life_sanctuary: {
     summary: '隔绝尘世纷争的常世净域。',
-    effect: '使一名友军免疫攻击与法术，移动与施法保留净域，主动攻击时解除，全队同时至多生效 1 个目标。',
+    effect: `庇护一队友军，最多 ${SANCTUARY_ROUNDS} 回合内免疫攻击与法术。受护者主动攻击、施放伤害或战术类法术时解除庇护。每方同时限一队。`,
     flavor: '“暂且歇口气吧，外面的弹幕可还没停呢。”',
   },
   life_ward: {

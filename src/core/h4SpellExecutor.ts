@@ -35,6 +35,8 @@ import type {
   StatModifier,
 } from './types';
 import { executeSanctuarySpell } from './spells/sanctuaryExecutor';
+import { castBreaksSanctuary, clearSanctuary } from './spells/sanctuary';
+import { classifySpellPolarity } from './spells/polarity';
 import type { SpellBranchOutcome, SpellCastContext, SpellExecutionDeps } from './spells/context';
 import {
   getEffectiveSpellManaCost,
@@ -198,6 +200,11 @@ export function executeH4CastSpell(
     noteText: undefined,
   };
 
+  // 净域须在伤害与反射结算前解除；若子执行器拒绝施法，则恢复原有庇护和剩余轮数。
+  const breaksSanctuary = unit.statusEffects.sanctuary && castBreaksSanctuary(classifySpellPolarity(spell));
+  const priorSanctuaryRounds = unit.statusEffects.sanctuaryRounds;
+  if (breaksSanctuary) clearSanctuary(unit);
+
   // 按目标模型与术式类型分发至对应子执行器
   let abortResult: SpellBranchOutcome = null;
   if (eff === 'shide_ward' || eff === 'hundred_rend_slash' || eff === 'kagura_wind_dance' || eff === 'kagura_encore_dance') {
@@ -228,7 +235,13 @@ export function executeH4CastSpell(
     abortResult = executeSingleUnitSpell(ctx);
   }
 
-  if (abortResult) return abortResult;
+  if (abortResult) {
+    if (!abortResult.ok && breaksSanctuary) {
+      unit.statusEffects.sanctuary = true;
+      if (priorSanctuaryRounds !== undefined) unit.statusEffects.sanctuaryRounds = priorSanctuaryRounds;
+    }
+    return abortResult;
+  }
   const { castOrigin } = ctx;
   if (castOrigin !== unit) state.actionLog.push(`「${spell.name}」经隙间折镜射出。`);
 

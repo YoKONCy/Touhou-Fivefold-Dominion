@@ -256,8 +256,9 @@ export interface UnitStatusEffects {
   duelTargetUnitId?: string;
   /** 神使「御神护命」剩余免死救赎次数（每次施法固定赋予 1 次） */
   guardianAngelLives?: number;
-  /** 圣域庇护（Sanctuary）：免疫一切攻击与法术，行动后解除 */
+  /** 常世净域到期、主动攻击或施放伤害类、战术类法术时解除。 */
   sanctuary?: boolean;
+  sanctuaryRounds?: number;
   /** 殉道者（Martyr）：该单位承受的全部伤害转移给指定友军承担 */
   martyrProtectedByUnitId?: string;
   /** 反伤与镜面结界 */

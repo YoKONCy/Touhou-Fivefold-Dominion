@@ -13,7 +13,8 @@ import {
 import { resolveActiveHeroClass } from '../h4Skills';
 import { hasActiveStealth, usesCloseMissile } from '../spells/orderTech';
 import { isConcealed, revealOnAttack } from '../spells/stealth';
-import { cannonBlastScale, cannonMagicBonus, OMAMORI_INTERCEPT_RADIUS, sanctuaryActionBlocked } from '../spells/sanctuary';
+import { cannonBlastScale, cannonMagicBonus, castBreaksSanctuary, clearSanctuary, OMAMORI_INTERCEPT_RADIUS, sanctuaryActionBlocked } from '../spells/sanctuary';
+import { classifySpellCardPolarity } from '../spells/polarity';
 import { BOULDER_THROW_TITLE } from '../spells/titles';
 import { executeH4CastSpell } from '../h4SpellExecutor';
 import { getReceivedHealing, getRevivalCountLimit, healFrontUnit } from './stackHealth';
@@ -234,9 +235,7 @@ function executeAreaRangedCommand(
     return { ok: false, error: areaPreview.reason ?? '无法向目标格投掷巨岩', events: [] };
   }
 
-  if (unit.statusEffects?.sanctuary) {
-    unit.statusEffects.sanctuary = false;
-  }
+  if (unit.statusEffects.sanctuary) clearSanctuary(unit);
   revealOnAttack(unit, isConcealed(state, unit), events);
   unit.facing = targetHex.q >= unit.pos.q ? 'right' : 'left';
   if (!unit.abilities.unlimitedShots) {
@@ -331,9 +330,7 @@ export function performAttackResolution(
     const stopped = moveThroughEmbers(state, unit, preview.movePath, catalog, events);
     if (stopped || unit.status !== 'alive' || target.status !== 'alive') return;
   }
-  if (unit.statusEffects?.sanctuary) {
-    unit.statusEffects.sanctuary = false;
-  }
+  if (unit.statusEffects.sanctuary) clearSanctuary(unit);
 
   revealOnAttack(unit, ambush, events);
   unit.facing = target.pos.q >= unit.pos.q ? 'right' : 'left';
@@ -871,6 +868,9 @@ function executeSpellCardCommand(
       (c) => Boolean(state.tiles[hexKey(c)]),
       card.lineWidth,
     );
+  }
+  if (unit.statusEffects.sanctuary && castBreaksSanctuary(classifySpellCardPolarity(card))) clearSanctuary(unit);
+  if (lineHexes) {
     const lineKeySet = new Set(lineHexes.map(hexKey));
     for (const candidate of Object.values(state.units)) {
       if (candidate.status !== 'alive' || candidate.side === unit.side || candidate.statusEffects.sanctuary) continue;
