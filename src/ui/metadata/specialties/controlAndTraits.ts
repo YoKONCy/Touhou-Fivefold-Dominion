@@ -411,7 +411,7 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
   for (const [active, id, shortLabel, title, description] of [
     [ab.immovable, 'immovable', '不动', '不动如山', '免疫击退、拉扯、投掷与法术强制位移。'],
     [ab.omamoriIntercept, 'omamoriIntercept', '护主斩', '居合护主', '两格内其他友军遭受主动近战攻击后，向来敌反斩，造成六成近战伤害。每轮一次。'],
-    [ab.exorcismBonusMagic, 'exorcismBonusMagic', '破魔弹', '破魔炮击', '瞄准敌军迎炮一侧三格，落点须距炮身至少三格。一圈内全伤，第二圈六成，波及敌我。对不死、死亡阵营或暗系另加 15% 魔法伤害。'],
+    [ab.exorcismBonusMagic, 'exorcismBonusMagic', '破魔弹', '破魔炮击', '瞄准敌军迎炮一侧三格，落点须距炮身至少三格。一圈内全伤，第二圈六成，波及敌我。对不死、死亡阵营或暗系另加 15% 魔法伤害。巨炮自身无法近战反击。'],
   ] as const) {
     if (active) list.push({ id, icon: id === 'exorcismBonusMagic' ? 'siegeBreaker' : 'defense', polarity: 'positive',
       shortLabel, accent: '#f5cf92', bg: 'rgba(54, 34, 25, 0.94)', border: '#bb9162',

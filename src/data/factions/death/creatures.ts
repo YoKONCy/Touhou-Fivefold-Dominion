@@ -24,7 +24,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
   yama: {
     id: 'yama', name: '阎魔', tier: 3, alignment: 'death', branchTag: 'c', footprint: '1x1',
     description: '可在移动力范围内瞬移。以悔悟棒裁决召唤物，也能抵御它们的攻击。亲手判死的兵力无法复活。',
-    baseStats: { attack: 22, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 88, speed: 8,
+    baseStats: { attack: 22, defense: 20, minDamage: 15, maxDamage: 21, maxHp: 88, speed: 8,
       initiative: 13, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.25, grazeChance: 0.05 },
     abilities: { finalJudgment: true, teleport: true, summonWard: true },
     voxelBlueprintId: 'creature_yama', themeColor: '#df2d48', accentColor: '#ffdb77',

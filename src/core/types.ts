@@ -1029,7 +1029,7 @@ export type CombatEvent =
       kind: 'good' | 'bad';
       morale: number;
     }
-  | { type: 'UNIT_MOVED'; unitId: string; path: HexCoord[]; leavesEmbers?: boolean; chainPullSourceId?: string }
+  | { type: 'UNIT_MOVED'; unitId: string; path: HexCoord[]; leavesEmbers?: boolean; chainPullSourceId?: string; forcedMovement?: 'push' | 'teleport' }
   | { type: 'BOUNDARY_CROSSED'; unitId: string; hex: HexCoord }
   | {
       type: 'COMBAT_EXCHANGE';

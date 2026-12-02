@@ -6,6 +6,7 @@ import * as PIXI from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import type { HexCoord } from '@core/hex';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
+import { creatureTeleportStyles, playCreatureTeleport } from './creatureTeleports';
 import { getFootprintCenterPixel, sleep } from './geometry';
 import { VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
 import { applyNodeAnimFrame, setNodeAnim } from './unitNodeRenderer';
@@ -234,8 +235,8 @@ export async function animateAbyssSpaceTearTeleport(
   }
 }
 
-/** 被链钩拖动时沿受力方向滑到真实落点，经过武者身侧时抬起。 */
-export async function animateChainPull(ctx: StageAnimationContext, unitId: string, destination: HexCoord): Promise<void> {
+/** 钩拉或击退时，单位以受击姿态滑至实际落点。 */
+export async function animateForcedSlide(ctx: StageAnimationContext, unitId: string, destination: HexCoord): Promise<void> {
   const node = ctx.unitNodes.get(unitId);
   const state = ctx.getCurrentState();
   if (!node || !state) return;
@@ -266,10 +267,15 @@ export async function animateUnitMove(
   unitId: string,
   path: HexCoord[],
   leaveHex?: (hex: HexCoord) => void,
+  forcedMovement?: 'push' | 'teleport',
 ): Promise<void> {
   const node = ctx.unitNodes.get(unitId);
   const state = ctx.getCurrentState();
   if (!node || !state || path.length <= 1) return;
+  const teleportStyle = creatureTeleportStyles.get(node.blueprintId);
+  if (teleportStyle && forcedMovement === 'push') {
+    return animateForcedSlide(ctx, unitId, path[path.length - 1]);
+  }
 
   // 切换至迈步奔跑/振翅冲刺动作帧！
   const startCenter = getFootprintCenterPixel(path[0], node.footprint, state.tiles);
@@ -306,6 +312,10 @@ export async function animateUnitMove(
       const isAbyssTp = Boolean(state.units[unitId]?.abilities.globalTeleport);
       if (isAbyssTp) {
         await animateAbyssSpaceTearTeleport(ctx, node, startCenter, endCenter);
+        return;
+      }
+      if (teleportStyle && !forcedMovement) {
+        await playCreatureTeleport(ctx, node, startCenter, endCenter, teleportStyle);
         return;
       }
       soundEngine.playAtStageX('spell_orb', startCenter.x, VIRTUAL_WIDTH, { volume: 0.88 });
@@ -522,6 +532,6 @@ export async function animateUnitMove(
       node.offsetY = 0;
     }
   } finally {
-    setNodeAnim(node, 'idle', 6.5, true);
+    if (!node.container.destroyed) setNodeAnim(node, 'idle', 6.5, true);
   }
 }

@@ -493,10 +493,10 @@ describe('混沌与力量第三兵种线', () => {
     expect(state.winner).toBe(master.side);
   });
 
-  it('秘法师能越过紧邻墙阵瞬移九格，第十格超出移动力', () => {
-    const { state, get, turn, run } = battle([['arcane_hexer', 4, 10, 1]], [['kedama', 18, 10]]);
+  it('秘法师能越过紧邻墙阵瞬移十五格，第十六格超出移动力', () => {
+    const { state, get, turn, run } = battle([['arcane_hexer', 2, 10, 1]], [['kedama', 18, 8]]);
     const mage = get('arcane_hexer');
-    expect(mage.baseStats).toMatchObject({ maxHp: 57, minDamage: 18, maxDamage: 18, speed: 9, magicResistance: 0.65 });
+    expect(mage.baseStats).toMatchObject({ maxHp: 57, minDamage: 19, maxDamage: 19, speed: 15, magicResistance: 0.65 });
     expect(mage.ammo).toBe(8);
     for (const tile of Object.values(state.tiles)) {
       if (tile.q === mage.pos.q + 1) {
@@ -505,9 +505,9 @@ describe('混沌与力量第三兵种线', () => {
       }
     }
     turn(mage);
-    expect(getUnitReachableMap(state, mage, catalog).costs.has(hexKey(at(14, 10)))).toBe(false);
-    expect(run({ type: 'MOVE', unitId: mage.id, to: at(13, 10) }).ok).toBe(true);
-    expect(mage.pos).toEqual(at(13, 10));
+    expect(getUnitReachableMap(state, mage, catalog).costs.has(hexKey(at(18, 10)))).toBe(false);
+    expect(run({ type: 'MOVE', unitId: mage.id, to: at(17, 10) }).ok).toBe(true);
+    expect(mage.pos).toEqual(at(17, 10));
   });
 
   it('太鼓光环不叠加，蛛丝只限制移动和射击伤害', () => {

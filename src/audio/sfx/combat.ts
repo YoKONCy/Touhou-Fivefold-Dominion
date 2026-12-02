@@ -13,10 +13,12 @@ import {
   scheduleWhoosh,
 } from '../synthPrimitives';
 import { f, kotoRate } from './helpers';
+import { TELEPORT_SFX } from './teleports';
 import type { CombatSoundId, SoundRecipe } from './types';
 
 /** 移动与战斗物理交锋音效表 */
 export const COMBAT_SFX_CATALOG: Record<CombatSoundId, SoundRecipe> = {
+  ...TELEPORT_SFX,
   // ==================== 二、行军踏地与高速掠空 ====================
 
   move_step_light: {

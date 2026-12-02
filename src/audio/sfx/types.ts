@@ -22,10 +22,13 @@ export type UiSoundId =
 
 /** 移动脚步、飞行、近战/远程攻击、弹幕发射、受击、擦弹与倒地/阵亡类音效标识 */
 export type CombatSoundId =
-  // 二、行军踏地与高速掠空（3）
+  // 二、行军、掠空与兵种瞬移
   | 'move_step_light'
   | 'move_step_heavy'
   | 'move_fly_whoosh'
+  | 'move_yama_depart' | 'move_yama_arrive'
+  | 'move_hexer_depart' | 'move_hexer_arrive'
+  | 'move_lunar_depart' | 'move_lunar_arrive'
   // 三、HoMM4 物理交锋、五类远程弹道、同时反击与擦弹（14）
   | 'attack_melee_slash'
   | 'attack_melee_heavy'

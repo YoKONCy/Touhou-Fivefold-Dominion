@@ -31,8 +31,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     id: 'arcane_hexer', name: '秘法师', tier: 3, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
     description: `可在移动力范围内瞬移。精准射击。主动射击封锁敌军本次远程回击。${ARCANE_SHOT_DESCRIPTION}`,
     baseStats: {
-      attack: 18, defense: 15, minDamage: 18, maxDamage: 18, maxHp: 57,
-      speed: 9, initiative: 10, range: 12, ammo: 8, morale: 1, luck: 1, magicResistance: 0.65, grazeChance: 0.08,
+      attack: 18, defense: 15, minDamage: 19, maxDamage: 19, maxHp: 57,
+      speed: 15, initiative: 10, range: 12, ammo: 8, morale: 1, luck: 1, magicResistance: 0.65, grazeChance: 0.08,
     },
     abilities: { ranged: true, longRange: true, preventReturnFire: true, arcaneShot: true, teleport: true },
     voxelBlueprintId: 'creature_arcane_hexer', themeColor: '#836aa9', accentColor: '#e6c2ef',

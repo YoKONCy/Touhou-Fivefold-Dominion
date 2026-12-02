@@ -214,10 +214,13 @@ describe('死亡城镇彼岸行军', () => {
     expect(Math.abs(roll(ferryman.id) - roll('未布界的摆渡人') * 1.5)).toBeLessThanOrEqual(2);
   });
 
-  it('十一格内可以连续布界六格，超距、超长、单点和重复落笔均不耗行动', () => {
+  it('十一格内可以连续布界八格，超距、超长、单点和重复落笔均不耗行动', () => {
     const {state, ferryman} = battle();
     const spellId = 'ferry_boundary';
-    const path = [{q:7,r:7}, {q:8,r:7}, {q:8,r:8}, {q:9,r:8}, {q:10,r:8}, {q:11,r:8}];
+    const path = [
+      {q:5,r:7}, {q:6,r:7}, {q:7,r:7}, {q:8,r:7},
+      {q:8,r:8}, {q:9,r:8}, {q:10,r:8}, {q:11,r:8},
+    ];
     const cast = (targetPath?: typeof path) =>
       castSpellAsUnit(state, ferryman, {spellId, targetHex:targetPath?.[0] ?? path[0], targetPath}, {mana:8});
     for (const invalid of [undefined, [], [path[0]], [path[0], path[1], path[0]], [...path, {q:10,r:9}], [{q:12,r:7}, {q:13,r:7}]]) {

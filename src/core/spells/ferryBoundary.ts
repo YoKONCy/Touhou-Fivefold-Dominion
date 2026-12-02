@@ -2,7 +2,7 @@ import { getFootprintHexes, hexDistance, hexKey, hexLine, minHexSetDistance, typ
 import { enforceUnitStatusSlotCap, markStatusEffectOrder } from '../statusCap';
 import type { BattleState, BattleUnit } from '../types';
 
-export const FERRY_LINE_LIMIT = 6;
+export const FERRY_LINE_LIMIT = 8;
 export const FERRY_LINE_MIN = 2;
 export const FERRY_BOUNDARY_ROUNDS = 2;
 

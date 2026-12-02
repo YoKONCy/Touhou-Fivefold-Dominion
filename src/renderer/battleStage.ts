@@ -31,7 +31,7 @@ import {
 } from './rangedProjectileFx';
 import { animateAreaRangedAttack, animateCombatExchange } from './stage/combatAnimations';
 import { sleep } from './stage/geometry';
-import { animateChainPull, animateUnitMove } from './stage/moveAnimations';
+import { animateForcedSlide, animateUnitMove } from './stage/moveAnimations';
 import { ChainHookShot } from './stage/chainHookShot';
 import { EmberTrailLayer } from './stage/emberTrail';
 import { drawOrderTechField } from './stage/orderTechField';
@@ -956,7 +956,7 @@ export class BattleStage {
       } else if (ev.type === 'UNIT_MOVED') {
         if (ev.chainPullSourceId) {
           try {
-            await animateChainPull(animCtx, ev.unitId, ev.path[ev.path.length - 1]);
+            await animateForcedSlide(animCtx, ev.unitId, ev.path[ev.path.length - 1]);
           } finally {
             for (const chain of this.chains) {
               if (chain.wielder.unitId === ev.chainPullSourceId && chain.target.unitId === ev.unitId) chain.release();
@@ -964,7 +964,7 @@ export class BattleStage {
           }
         } else {
           const leave = ev.leavesEmbers ? (hex: HexCoord) => this.emberTrail.leave(finalState, ev.unitId, hex, round) : undefined;
-          await animateUnitMove(animCtx, ev.unitId, ev.path, leave);
+          await animateUnitMove(animCtx, ev.unitId, ev.path, leave, ev.forcedMovement);
         }
       } else if (ev.type === 'EMP_REVEALED') {
         const p = hexToPixel(ev.hex, STAGE_PROJECTION, finalState.tiles[hexKey(ev.hex)]?.elevation ?? 1);

@@ -152,6 +152,30 @@ describe('生命破魔神阵', () => {
     expect(valid(child)).toBe(false); expect(child.encoreNoCast).toBeFalsy();
   });
 
+  it('巨炮可主动近战和远程回击，挨近战攻击时不反击也不消耗反击机会', () => {
+    const { state, cannon, dancer, enemy } = battle();
+    dancer.side = enemy.side;
+    dancer.pos = at(7);
+    enemy.pos = at(2);
+    const incoming = previewAttack(state, enemy.id, cannon.id, catalog);
+    expect(incoming).toMatchObject({ valid: true, isRanged: false, willRetaliate: false,
+      exchangeMode: 'one_way', retaliationMinDamage: 0, retaliationMaxDamage: 0 });
+    expect(previewAttack(state, cannon.id, enemy.id, catalog, undefined, true)).toMatchObject({
+      valid: true, isRanged: false, willRetaliate: true,
+    });
+    state.activeUnitId = enemy.id;
+    const result = dispatchCombatCommand(state, { type: 'ATTACK', unitId: enemy.id, targetId: cannon.id }, catalog);
+    expect(result.ok).toBe(true);
+    expect(result.events).toContainEqual(expect.objectContaining({
+      type: 'COMBAT_EXCHANGE', attackerId: enemy.id, defenderId: cannon.id, mode: 'one_way', defenderStrike: null,
+    }));
+    expect(cannon.hasRetaliatedThisRound).toBe(false);
+    enemy.pos = at(12);
+    expect(previewAttack(state, dancer.id, cannon.id, catalog)).toMatchObject({
+      valid: true, isRanged: true, willRetaliate: true,
+    });
+  });
+
   it('炮击必须指定敌军迎炮侧相邻三格，盲区、敌后和直接点人不可开火', () => {
     const { state, cannon, enemy } = battle();
     const centers = cannonAimHexes(state, cannon, enemy);

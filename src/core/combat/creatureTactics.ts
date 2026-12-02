@@ -46,6 +46,7 @@ export function moveThroughEmbers(
     if (!options.spellMovement && walked.length > 1) {
       events.push({ type: 'UNIT_MOVED', unitId: unit.id, path: walked,
         ...(leavesEmbers && { leavesEmbers: true }),
+        ...(options.forced && { forcedMovement: options.teleport ? 'teleport' as const : 'push' as const }),
         ...(options.chainPullSourceId && { chainPullSourceId: options.chainPullSourceId }),
       });
     }

@@ -53,6 +53,7 @@ import type { CombatContentCatalog } from './types';
 export const AREA_RANGED_RADIUS = 2;
 
 function isReplySuppressed(attacker: BattleUnit, defender: BattleUnit, ranged: boolean, state: BattleState): boolean {
+  if (!ranged && defender.abilities.exorcismBonusMagic) return true;
   if (!ranged && defender.abilities.counterSuppression) return false;
   return Boolean(attacker.abilities.noRetaliation || (ranged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id));
 }
@@ -284,6 +285,7 @@ export function previewAttack(
     ? Boolean(defender.abilities.rangedFirstStrike)
     : Boolean(defender.abilities.firstStrike);
   const notes = [...atkRange.notes];
+  if (!useRanged && defender.abilities.exorcismBonusMagic) notes.push('破魔巨炮无法近战反击');
   if (movePath && crossesKnownMine(state, attacker, movePath)) notes.push('路径经过已显形的绊雷，触雷将中断移动和攻击。');
   if (useRanged && usesCloseMissile(attacker, rangedCheck.distance)) notes.push('近防导弹（主目标120%，一格内其他敌军受到50%溅射）');
   if (suppressReply && (useRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id)) notes.push(useRanged ? '远程禁手（敌方无法回击）' : '操纵近战禁手（敌方无法反击）');
