@@ -4,6 +4,7 @@
  */
 
 import type { SpellDef } from '@core/types';
+import { FATIGUE_ROUNDS } from '@core/spells/deathMagic';
 import { DEATH_SPELL_COPY } from '../spellCopy/death';
 
 export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
@@ -48,13 +49,13 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   death_fatigue: {
     id: 'death_fatigue', name: '冥雾倦怠', spellCardPrefix: '倦符', enName: 'Fatigue',
     alignment: 'death', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
-    livingOnly: true, debuffDuration: 4,
+    livingOnly: true, debuffDuration: FATIGUE_ROUNDS,
     debuffModifiers: [
       { stat: 'speed', mode: 'percent', value: -0.5, sourceName: '倦符·冥雾倦怠', spellPolarity: 'negative' },
       { stat: 'initiative', mode: 'percent', value: -0.35, sourceName: '倦符·冥雾倦怠', spellPolarity: 'negative' },
     ],
     vfxKey: 'death_curse', specialEffect: 'standard',
-    description: '死亡 2 级：寒冥阴雾榨干活体敌军体力，使其战斗移动速度减半（对机械与亡灵无效）。',
+    description: DEATH_SPELL_COPY.death_fatigue.effect,
   },
   death_life_drain: {
     id: 'death_life_drain', name: '冥樱吸魂', spellCardPrefix: '樱符', enName: 'Life Drain',
@@ -78,9 +79,9 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_unholy_song: {
     id: 'death_unholy_song', name: '反魂幽曲', spellCardPrefix: '幽曲', enName: 'Unholy Song',
-    alignment: 'death', level: 2, manaCost: 3, targetType: 'self', range: 0, ignoreLos: true,
+    alignment: 'death', level: 3, manaCost: 5, targetType: 'self', range: 0, ignoreLos: true, debuffDuration: 5,
     vfxKey: 'death_curse', specialEffect: 'unholy_song',
-    description: '死亡 2 级（全敌）：奏响幽冥反魂曲，压制敌方全体生命系单位伤害 -20%、防御 -20%！',
+    description: DEATH_SPELL_COPY.death_unholy_song.effect,
   },
   death_weakness: {
     id: 'death_weakness', name: '幽冥蚀力', spellCardPrefix: '衰符', enName: 'Weakness',
@@ -121,7 +122,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
     id: 'death_plague', name: '黄泉瘴疫', spellCardPrefix: '瘴符', enName: 'Plague',
     alignment: 'death', level: 3, manaCost: 5, targetType: 'self', range: 0, ignoreLos: true,
     damageBase: 14, livingOnly: true, vfxKey: 'death_curse', specialEffect: 'plague',
-    description: '死亡 3 级禁术：自黄泉比良坂散播致命瘴疫，全战场所有活体单位（不分敌我）每回合按当前魔抗结算持续疫伤！',
+    description: DEATH_SPELL_COPY.death_plague.effect,
   },
   death_raise_ghost: {
     id: 'death_raise_ghost', name: '招魂·怨灵', spellCardPrefix: '亡灵', enName: 'Raise Ghost',
@@ -163,7 +164,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   death_hand_of_death: {
     id: 'death_hand_of_death', name: '冥府勾魂', spellCardPrefix: '死符', enName: 'Hand of Death',
     alignment: 'death', level: 5, manaCost: 12, targetType: 'enemy_unit', range: 21,
-    damageBase: 76, vfxKey: 'death_curse', specialEffect: 'hand_of_death',
+    damageBase: 82, vfxKey: 'death_curse', specialEffect: 'hand_of_death',
     description: '直接抹杀多名敌兵。被抹杀的士兵本场无法复活，留下的残骸仍可用于招魂。对英雄造成巨额幽冥伤害。',
   },
   death_raise_vampires: {
@@ -176,6 +177,6 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
     id: 'death_sacrifice', name: '彼岸献祭', spellCardPrefix: '祭符', enName: 'Sacrifice',
     alignment: 'death', level: 5, manaCost: 12, targetType: 'ally_to_ally', range: 0, ignoreLos: true,
     vfxKey: 'soul_rise', specialEffect: 'sacrifice',
-    description: '死亡 5 级禁术。可从全战场选择献祭部队和复生友军，无视地形与单位遮挡，以献祭者全部生机复活后者的阵亡士兵。',
+    description: DEATH_SPELL_COPY.death_sacrifice.effect,
   },
 };

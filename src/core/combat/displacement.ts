@@ -30,6 +30,12 @@ export function canPlaceFootprintAt(
   return true;
 }
 
+export const ONI_THROW_DAMAGE_PERCENT = 45;
+
+export function getOniThrowDamage(meleeDamage: number): number {
+  return Math.max(1, Math.round(meleeDamage * ONI_THROW_DAMAGE_PERCENT / 100));
+}
+
 /** 大型目标也须整队落在合法地块上，且至少有一个占地格贴着搬运者。 */
 export function getThrowLandings(state: BattleState, carrier: BattleUnit, target: BattleUnit): HexCoord[] {
   if (isAnchored(target)) return [];
@@ -63,6 +69,8 @@ export function recallLanding(state: BattleState, master: BattleUnit, doll: Batt
   }
 }
 
+export const CHAIN_HOOK_PULL_DISTANCE = 4;
+
 /** 射程内越过武者落在身后，超射程则沿钩线逐格拖近。 */
 export function traceChainPull(state: BattleState, carrier: BattleUnit, target: BattleUnit) {
   const { fromHex, toHex } = findClosestHexPair(getFootprintHexes(target.pos, target.footprint), getFootprintHexes(carrier.pos, carrier.footprint));
@@ -72,7 +80,7 @@ export function traceChainPull(state: BattleState, carrier: BattleUnit, target: 
   if (isAnchored(target)) return { path, toRear };
   if (!toRear) {
     const domain = getUnitMovementDomain(target);
-    for (const step of line.slice(1, 3)) {
+    for (const step of line.slice(1, 1 + CHAIN_HOOK_PULL_DISTANCE)) {
       const next = { q: target.pos.q + step.q - fromHex.q, r: target.pos.r + step.r - fromHex.r };
       if (!canPlaceFootprintAt(state, next, target.footprint, target.id, target.abilities.flying) ||
           !getFootprintHexes(next, target.footprint).every(h => canStepOnTile(state.tiles[hexKey(h)], domain, false))) break;

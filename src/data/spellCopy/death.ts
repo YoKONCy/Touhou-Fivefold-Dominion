@@ -3,15 +3,20 @@
  */
 
 import type { SpellCopyEntry } from './types';
+import { FAREWELL_DAMAGE_MULTIPLIER, FATIGUE_ROUNDS, SACRIFICE_HEALING_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 
 export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  death_break_enchantment: {
+    summary: '',
+    effect: '对一名敌军造成死亡魔法伤害。本轮及下一轮，目标无法获得新的增益、接受治疗或复活。',
+  },
   death_corpse_lantern: {
     summary: '引燃可招魂的尸骸，放出冥蝶。',
     effect: '耗尽一具尸骸的剩余生命池，对其占地周围 2 格内的每支敌军造成死亡魔法伤害。每消耗 1 点残骸生命提供 1 点基础伤害，满额威力等同于同一施法者的「星穹湮灭」。',
   },
   death_farewell: {
     summary: '为一支友军兵队敲响丧钟。',
-    effect: '持续 5 轮。若被敌军全灭，以施法时 30% 向上取整的兵力向击杀者作一次跨距离物理还击。护命或重生成功时保留谢幕。',
+    effect: `持续 5 轮。若被敌军全灭，以施法时的整队兵力向击杀者还击一次，造成普通攻击 ${FAREWELL_DAMAGE_MULTIPLIER * 100}% 的物理伤害，无视距离。护命或重生成功时保留谢幕。`,
   },
   death_cancellation: {
     summary: '以冥雾侵蚀附魔的消咒术。',
@@ -40,7 +45,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_fatigue: {
     summary: '榨干体力的寒冥倦雾。',
-    effect: '使一名活体敌军移动力降低 50%、主动性降低 35%，持续 4 回合。',
+    effect: `使一名活体敌军移动力降低 50%、主动性降低 35%，持续 ${FATIGUE_ROUNDS} 回合。`,
   },
   death_life_drain: {
     summary: '汲取生机的西行妖冥樱。',
@@ -57,7 +62,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_unholy_song: {
     summary: '克制神圣之力的幽冥反魂曲。',
-    effect: '使敌方全体生命系单位的伤害与防御各降低 20%。',
+    effect: `使敌方全体生命系单位的伤害与防御各降低 20%，受到的治疗降低 ${UNHOLY_SONG_HEALING_REDUCTION * 100}%，持续 5 回合。`,
   },
   death_weakness: {
     summary: '侵蚀筋骨气力的幽冥衰咒。',
@@ -81,7 +86,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_plague: {
     summary: '漫延自黄泉比良坂的致命瘴疫。',
-    effect: '敌我不分，令全战场所有活体单位陷入瘴疫，每回合按各自当前魔抗结算持续疫伤。',
+    effect: '使施法者以外的所有活体敌我单位染疫，立即造成伤害，此后每回合按各自当前魔抗结算疫伤。',
     flavor: '“黄泉的风从不挑拣吹向谁的衣袖。”',
   },
   death_raise_ghost: {
@@ -116,7 +121,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_sacrifice: {
     summary: '以命换命的彼岸献祭禁术。',
-    effect: '先选择一支友军作为祭品，再选择另一名友军，用祭品的全部生命为其治疗并复生。两次选取均可覆盖全图，无视地形与单位遮挡。',
+    effect: `献祭一队友军，将其剩余总生命的 ${SACRIFICE_HEALING_MULTIPLIER * 100}% 用于治疗另一名友军并补回减员。全图施法，无视遮挡。`,
     flavor: '“彼岸的天平一向公平，只是代价总由生者称量。”',
   },
   death_summon_ice_demon: {

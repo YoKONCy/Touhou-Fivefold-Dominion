@@ -6,7 +6,11 @@
  */
 import { resolveUnitSummonKind } from '@core/types';
 import { CREATURE_SPELL_NAMES, formatBattleSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
-import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
+import {
+  getVoxelAvatarDataUrl,
+  hasCustomAvatar,
+  resolveUnitDisplayBlueprintId,
+} from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 import { SUMMON_KIND_HP_THEME } from '@ui/semanticFormat';
@@ -80,11 +84,11 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
             ]"
           >
             <img
-              :src="getVoxelAvatarDataUrl(item.unit.voxelBlueprintId, item.isCurrent ? 40 : 32)"
+              :src="getVoxelAvatarDataUrl(resolveUnitDisplayBlueprintId(item.unit), item.isCurrent ? 40 : 32)"
               :alt="item.unit.name"
               class="h-full w-full object-cover"
               :class="[
-                hasCustomAvatar(item.unit.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art',
+                hasCustomAvatar(resolveUnitDisplayBlueprintId(item.unit)) ? 'hd-avatar-art' : 'pixel-art',
                 item.unit.isIllusion ? 'opacity-72' : '',
               ]"
               :style="item.unit.isIllusion ? { filter: 'blur(0.65px) drop-shadow(0 0 4px rgba(72, 240, 255, 0.75))' } : undefined"

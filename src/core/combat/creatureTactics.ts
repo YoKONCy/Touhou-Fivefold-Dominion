@@ -11,7 +11,7 @@ import { computeUnitStats } from '../modifiers';
 import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
 import { computeAndApplySpellDamage, validateSpellUnitTarget } from '../spells/helpers';
 import { applyGaleBleedDamage, dealDamageToUnit, applyMagicDamageToUnit, clearBindingsFromSource, grantGrazeReward, handlePostKillRewards } from './damage';
-import { canPlaceFootprintAt, getThrowLandings, traceChainPull } from './displacement';
+import { canPlaceFootprintAt, getOniThrowDamage, getThrowLandings, traceChainPull } from './displacement';
 import { EMBER_LIFETIME_ROUNDS, recordEmber } from './emberTrail';
 import type { CombatContentCatalog } from './types';
 
@@ -175,6 +175,7 @@ export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target
     case 'ray':
     case 'fatigue':
     case 'sorrow':
+      if (effect === 'fatigue') duration = spell.debuffDuration!;
       for (const mod of spell.debuffModifiers!) {
         upsertUnitModifier(target, state, { ...mod, id: `spell:${spell.id}:${state.commandSeq}:${mod.stat}`,
           spellId: spell.id, remainingRounds: duration });
@@ -217,7 +218,7 @@ export function resolveOniThrow(state: BattleState, carrier: BattleUnit, to: Hex
   if (!to) return true;
   moveThroughEmbers(state, target, [target.pos, to], catalog, events, { forced: true });
   const landing = target.pos;
-  const damage = Math.max(1, Math.round(pending.damage * 0.3));
+  const damage = getOniThrowDamage(pending.damage);
   const damageMap: Record<string, { damage: number; kills: number; grazed: boolean }> = {};
   for (const victim of Object.values(state.units)) {
     if (victim.id === carrier.id || victim.status !== 'alive' || victim.statusEffects.sanctuary ||

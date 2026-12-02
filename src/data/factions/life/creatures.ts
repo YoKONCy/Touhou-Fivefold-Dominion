@@ -25,7 +25,8 @@ const prayerStats = {
 export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
   shide_child: {
     id: 'shide_child', name: '纸垂童子', alignment: 'life', tier: 1, branchTag: 't1_c', footprint: '1x1',
-    description: '挥动御币，为友军祓除恶咒、贴上护身纸垂。',
+    description: '身法如纸屑般飘忽、天生极高擦弹的神社灵童，轻挥御币即可为友军祓除厄咒，贴附护身纸垂化解来袭打击。',
+    flavor: '“御币一摇烦恼全消——前提是你能先抓到乱跑的他。”',
     baseStats: {
       attack: 8, defense: 10, minDamage: 2, maxDamage: 4, maxHp: 16, speed: 6, initiative: 11,
       range: 1, ammo: 0, morale: 2, luck: 2, magicResistance: 0.1, grazeChance: 0.46, spellPower: 2, maxMana: 9,
@@ -36,9 +37,10 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
   },
   omamori_samurai: {
     id: 'omamori_samurai', name: '御守武士', alignment: 'life', tier: 2, branchTag: 'c', footprint: '1x1',
-    description: '以居合护卫身旁友军，刀势展开时可连斩前方敌阵。',
+    description: '寸步不移的神社护卫剑客，「不动如山」免疫强制位移，常以「居合护主」替身旁友军出刀反斩，刀势全开时更可连斩前方敌阵。',
+    flavor: '“想动我身后的巫女？先问过这柄还没出鞘的刀吧。”',
     baseStats: {
-      attack: 14, defense: 17, minDamage: 8, maxDamage: 10, maxHp: 46, speed: 5, initiative: 10,
+      attack: 14, defense: 17, minDamage: 8, maxDamage: 10, maxHp: 46, speed: 7, initiative: 10,
       range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.05, spellPower: 3, maxMana: 6,
     },
     abilities: { spellcaster: true, immovable: true, omamoriIntercept: true },
@@ -47,7 +49,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
   },
   kagura_dancer: {
     id: 'kagura_dancer', name: '神乐舞者', alignment: 'life', tier: 3, branchTag: 'c', footprint: '1x1',
-    description: '振铃射出灵弹，以神乐鼓舞同伴或邀其再次出阵。',
+    description: '踏步振铃的神道舞姬，自带「抗死结界」并能投射灵弹，既可起舞鼓舞身周同伴，也能邀已动友军再度出阵！',
+    flavor: '“神乐铃再响一遍，刚刚收刀的各位可别急着歇脚哦。”',
     baseStats: { ...prayerStats, attack: prayerStats.attack - 1, minDamage: prayerStats.minDamage - 1,
       maxDamage: prayerStats.maxDamage - 1, range: prayerStats.range - 1, maxHp: 67 },
     abilities: { ranged: true, spellcaster: true, deathWard: true },
@@ -56,7 +59,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
   },
   exorcism_cannon: {
     id: 'exorcism_cannon', name: '破魔巨炮', alignment: 'life', tier: 4, branchTag: 'c', footprint: '2x2',
-    description: '从敌军迎炮一侧选点，炮火波及敌我两圈。破魔弹对亡灵、死亡阵营与暗系追加魔法伤害。',
+    description: '架设于神域阵前的重型破魔灵炮，炮火跨距轰击两圈且敌我不分，令目标无法回击，对不死、死亡系与暗系更追加破魔灵伤！',
+    flavor: '“只要火力够足，退治异变其实也不用非得靠御札。”',
     baseStats: {
       attack: 26, defense: 23, minDamage: 34, maxDamage: 48, maxHp: 205, speed: 4, initiative: 8,
       range: 16, ammo: 10, morale: 0, luck: 0, magicResistance: 0.05, grazeChance: 0,
@@ -72,7 +76,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 't1_a',
     footprint: '1x1',
-    description: '信仰圣域 1 阶生命系近战群兵：成群弹跳突进，具备「无限反击」，撞击时有概率触发「符箓定身」封锁敌军 1 回合。',
+    description: '成群弹跳冲阵的圆滚滚灵球，自带「无限反击」，撞上活体敌军时更有机会触发「符箓定身」令其动弹不得。',
+    flavor: '“毛茸茸的很想摸一把？小心被它撞得原地发愣一回合。”',
     baseStats: {
       attack: 9,
       defense: 11,
@@ -105,7 +110,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 't1_b',
     footprint: '1x1',
-    description: '信仰圣域 1 阶生命系远程主力：投射贯穿灵札，「精准射击」无视一切距离衰减，且具备「远程先攻」在远程互射中抢先压制敌方还击。',
+    description: '拉弓贯注灵札的神社精锐射手，「精准射击」彻底无视距离衰减，兼有「远程先攻」在弹幕对射中抢占先机。',
+    flavor: '“无论站多远，灵札总能像长了眼睛一样贴到脑门上。”',
     baseStats: {
       attack: 11,
       defense: 9,
@@ -139,7 +145,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 'a',
     footprint: '2x2',
-    description: '信仰圣域 2 阶生命系重装护卫：大型 2×2 神社石狮神兽，拥有稀有「长武器」特技可隔格扑击且不受非长手反击，同时自带「破先攻」！',
+    description: '盘踞神社石阶的威严石狮神兽，凭稀有「长武器」隔格扑击免遭短手反击，更以「破先攻」稳稳化解敌军抢攻。',
+    flavor: '“平时晒太阳打盹，真有人闯鸟居时爪子比谁都长。”',
     baseStats: {
       attack: 14,
       defense: 16,
@@ -172,7 +179,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 'b',
     footprint: '1x1',
-    description: '信仰圣域 2 阶生命系精准炮台：悬浮机械造物，「精准射击」且「无视障碍」衰减，免疫士气波动与心智魔法！',
+    description: '凌空悬浮的自律阴阳玉炮台，兼具「精准射击」「穿障」与「近战禁手」，即便被贴身仍可全威力倾泻灵弹。',
+    flavor: '“不用吃贡品、不会掉士气，巫女最省心的看门法宝。”',
     baseStats: {
       attack: 15,
       defense: 12,
@@ -209,7 +217,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 'a',
     footprint: '1x1',
-    description: '信仰圣域 3 阶生命系破邪精英：主动攻伐连续挥出「双重攻击」，自带「抗死结界」克制死亡系、混沌系与暗系敌军！',
+    description: '专司斩妖除魔的圣域剑豪，主动出击无缝挥出「双重攻击」，身披「抗死结界」正面克制亡灵、暗系与混沌来敌！',
+    flavor: '“一剑破邪，两剑收工——顺便省得妖怪半路反悔。”',
     baseStats: {
       attack: 20,
       defense: 20,
@@ -242,7 +251,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 'b',
     footprint: '1x1',
-    description: '信仰圣域 3 阶生命系神术射手：远程净化弹幕与「抗死结界」，且可开启魔导折本施放生命魔法治愈与护身结界！',
+    description: '身怀神术的战阵巫女，既能以「抗死结界」护身投射净化灵弹，也可开启魔导折本施展清泉治愈与护身结界。',
+    flavor: '“祈祷和弹幕并不冲突，至少博丽流一向如此。”',
     baseStats: prayerStats,
     abilities: {
       ranged: true,
@@ -263,12 +273,13 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 'a',
     footprint: '2x1',
-    description: '信仰圣域 4 阶生命系突击神骑：2×1 疾驰御柱天马，「先攻」配合「冲锋增伤」长驱直入一枪破阵！',
+    description: '背负御柱神威疾驰的突击天马，「先攻」配合「冲锋增伤」长驱直入，铁蹄踏过处一枪破开敌军前排！',
+    flavor: '“听说山上的神明喜欢把柱子直接扔下来，天马决定用跑的更体面。”',
     baseStats: {
       attack: 22,
       defense: 22,
-      minDamage: 26,
-      maxDamage: 35,
+      minDamage: 25,
+      maxDamage: 33,
       maxHp: 180,
       speed: 8,
       initiative: 13,
@@ -296,7 +307,8 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 'b',
     footprint: '1x2',
-    description: '信仰圣域 4 阶生命系终极神使：凌空振翅「飞行」，掌握高阶生命魔法「博丽返魂苏生」，可令阵亡活体友军重返战阵！',
+    description: '凌空振翅降临战阵的高阶神使，攻守兼备且掌握「博丽返魂苏生」，一念灵光即可召回阵亡活体同袍重返沙场！',
+    flavor: '“只要香火不断，倒下的同伴总能再听见一声神谕。”',
     baseStats: {
       attack: 27,
       defense: 28,

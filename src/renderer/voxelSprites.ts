@@ -30,3 +30,13 @@ export {
 } from './sprites/voxel/baker';
 
 export { getCustomAvatarUrl, hasCustomAvatar } from './sprites/voxel/customAvatars';
+
+/** 解析单位当前应展示的精灵与头像蓝图 ID（兼容无头骑士落马徒步双形态） */
+export function resolveUnitDisplayBlueprintId(unit: {
+  voxelBlueprintId: string;
+  mountHp?: number;
+}): string {
+  return unit.voxelBlueprintId === 'creature_headless_knight' && !unit.mountHp
+    ? 'creature_headless_knight_dismounted'
+    : unit.voxelBlueprintId;
+}

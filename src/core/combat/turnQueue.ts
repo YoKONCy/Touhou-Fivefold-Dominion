@@ -219,8 +219,8 @@ export function checkVictory(state: BattleState, events: CombatEvent[]): boolean
     events.push({ type: 'BATTLE_ENDED', winner: state.winner });
     state.actionLog.push(
       state.winner === 'left'
-        ? '★ 博丽神社阵营大获全胜！异变退治完成！'
-        : '★ 雾雨魔导阵营大获全胜！火力就是正义！',
+        ? '★ 阵营A大获全胜！'
+        : '★ 阵营B大获全胜！',
     );
     return true;
   }

@@ -32,7 +32,7 @@ import {
   type CombatContentCatalog,
 } from '@core/combatEngine';
 import { isImmuneToLivingEffects, isImmuneToLivingHeal, isUndeadUnit } from '@core/creatureTypes';
-import { getRevivalCountLimit } from '@core/combat/stackHealth';
+import { getReceivedHealing, getRevivalCountLimit } from '@core/combat/stackHealth';
 import { getMeleeLifeDrainRatio } from '@core/modifiers';
 import {
   getFootprintHexes,
@@ -46,6 +46,7 @@ import {
 } from '@core/hex';
 import type { AttackPreview, BattleState, BattleUnit } from '@core/types';
 import type { BattlefieldIntel, UnitThreatProfile } from './threatMap';
+import type { OmamoriGuardPlan } from './planning';
 import { deterministicScoreJitter, type ScoredAiCommand } from './types';
 
 /** 估算某近战落脚点触发周身全扫 / 三翼裂袭 / 贯穿吐息带来的额外副目标战术得分 */
@@ -252,7 +253,7 @@ function scoreAttackPreview(
   ) {
     const missingSelf = Math.max(0, getRevivalCountLimit(unit) * activeProfile.stats.maxHp - activeProfile.totalHp);
     if (missingSelf > 0) {
-      score += Math.min(missingSelf, avgDeal * drainRatio) * activeProfile.valuePerHp * 0.72;
+      score += Math.min(missingSelf, getReceivedHealing(unit, avgDeal * drainRatio)) * activeProfile.valuePerHp * 0.72;
     }
   }
 
@@ -375,11 +376,13 @@ export function evaluateBestAttackAction(
   unit: BattleUnit,
   intel: BattlefieldIntel,
   catalog: CombatContentCatalog,
+  guard?: OmamoriGuardPlan | null,
 ): ScoredAiCommand | null {
   const { profile, enemies } = intel;
-  const safeAttack = (pos: HexCoord) => !intel.starfall || intel.starfall.allows(
-    intel.starfall.attackReturn ?? (unit.abilities.strikeAndReturn ? unit.pos : pos),
-  );
+  const safeAttack = (pos: HexCoord) => {
+    const stop = intel.starfall?.attackReturn ?? (unit.abilities.strikeAndReturn ? unit.pos : pos);
+    return (!intel.starfall || intel.starfall.allows(stop)) && (!guard || guard.canActFrom(stop));
+  };
   const seedSalt = state.round * 733 + state.commandSeq * 53 + unit.pos.q * 19 + unit.pos.r * 11;
 
   let best: ScoredAiCommand | null = null;
@@ -387,6 +390,7 @@ export function evaluateBestAttackAction(
     if (!safeAttack(preview.moveTo ?? unit.pos)) return;
     const moveTag = preview.moveTo ? `${preview.moveTo.q},${preview.moveTo.r}` : 'stay';
     const tag = `atk:${enemyId}:${preview.isRanged ? 'r' : moveTag}`;
+    if (rawScore > 0 && guard?.attackersInReachOfBackline.has(enemyId)) rawScore += 45 + rawScore * 0.35;
     const score = rawScore * deterministicScoreJitter(seedSalt, tag, profile.noiseRatio);
     if (!best || score > best.score) {
       best = {

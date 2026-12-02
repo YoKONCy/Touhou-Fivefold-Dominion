@@ -18,9 +18,10 @@ import {
 import { computeUnitStats, getDamageAfterGuards, getDamageRecipient, getUnitEffectiveMagicResistance, getMeleeFearEffect, getMeleeLifeDrainRatio } from '../modifiers';
 import type { AreaRangedPreview, AttackPreview, BattleState, BattleUnit } from '../types';
 import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel, isRangedSealed } from './actionRestrictions';
-import { traceChainPull } from './displacement';
+import { ONI_THROW_DAMAGE_PERCENT, traceChainPull } from './displacement';
 import {
   calculateDamageRange,
+  canRebirth,
   canUnitRetaliateThisRound,
   computeLightningStrikeDamage,
   computePoisonAttackDamage,
@@ -300,7 +301,7 @@ export function previewAttack(
     else notes.push(toRear ? '赤链命中将拉至身后，移动力减半' : `赤链命中将目标拉近 ${path.length - 1} 格`);
   }
   if (!useRanged && !attacker.encoreNoCast && attacker.abilities.oniThrow && !isAnchored(defender) && defender.footprint !== '2x2') {
-    notes.push('命中后可投掷存活目标，落点一圈敌我受到 30% 伤害');
+    notes.push(`命中后可投掷存活目标，落点一圈敌我受到本次近战伤害的 ${ONI_THROW_DAMAGE_PERCENT}%`);
   }
   if (!useRanged && attacker.statusEffects.soulSlashRounds && !defender.abilities.magicImmune) {
     notes.push(`封魔斩魂（物伤的${isUndeadUnit(defender) || defender.abilities.darkNature ? 30 : 15}%作为魔法附伤）`);
@@ -334,7 +335,7 @@ export function previewAttack(
   else if (!useRanged && attacker.abilities.breathAttack) notes.push('龙息贯穿');
   if (!useRanged && attacker.abilities.bindOnHit && !defender.abilities.debuffWard && !defender.abilities.magicImmune) notes.push('天狗风缚(定身禁足)');
   if (!useRanged && attacker.abilities.blindOnHit && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) notes.push('圣光致盲');
-  if (defender.abilities.rebirth && !defender.statusEffects?.rebirthUsed && !defender.isIllusion) notes.push('敌方浴火重生待命');
+  if (canRebirth(defender)) notes.push('敌方浴火重生待命');
   if (!useRanged && !isImmuneToLivingEffects(defender)) {
     const drainRatio = getMeleeLifeDrainRatio(attacker, catalog);
     if (drainRatio > 0) notes.push(`吸血复苏(${Math.round(drainRatio * 100)}%)`);

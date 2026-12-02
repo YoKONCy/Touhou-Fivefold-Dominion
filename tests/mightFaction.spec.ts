@@ -56,7 +56,7 @@ describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => 
     expect(Object.keys(MIGHT_CREATURES)).toHaveLength(12);
     expect(MIGHT_CREATURES.might_berserker.name).toBe('狂战士');
     expect(MIGHT_CREATURES.might_javelineer.name).toBe('标枪手');
-    expect(MIGHT_CREATURES.might_oni_vanguard.name).toBe('鬼族先锋');
+    expect(MIGHT_CREATURES.might_oni_vanguard).toMatchObject({ name: '鬼族先锋', baseStats: { maxHp: 43 } });
     expect(MIGHT_CREATURES.might_roaming_hound.name).toBe('巡回猎犬');
     expect(MIGHT_CREATURES.might_mountain_thrower.name).toBe('掷山大力鬼');
     expect(MIGHT_CREATURES.might_red_priest.name).toBe('红祭司');
@@ -104,7 +104,7 @@ describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => 
     }
   });
 
-  it('星熊勇仪应为无蓝无战术的 5 级格斗/近战/射手/魔抗大宗师，且 0 耗物理符卡无视魔免', () => {
+  it('星熊勇仪以五级格斗和近战、四级射击和魔抗开战，零耗物理符卡无视魔免', () => {
     const { state } = createReimuVsMarisaBattle({
       mode: 'hotseat',
       leftFaction: 'might',
@@ -117,19 +117,18 @@ describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => 
     expect(yuugi.skills.combat).toBe(5);
     expect(yuugi.skills.tactics ?? 0).toBe(0);
     expect(yuugi.subSkills?.melee).toBe(5);
-    expect(yuugi.subSkills?.archery).toBe(5);
-    expect(yuugi.subSkills?.magic_resistance).toBe(5);
+    expect(yuugi.subSkills?.archery).toBe(4);
+    expect(yuugi.subSkills?.magic_resistance).toBe(4);
     expect(yuugi.baseStats.maxMana).toBe(0);
     expect(yuugi.knownSpellIds).toHaveLength(0);
 
-    // 5 级近战 + 5 级射击自动派生全套格斗特技
     expect(yuugi.abilities.firstStrike).toBe(true);
     expect(yuugi.abilities.meleeDoubleStrike).toBe(true);
     expect(yuugi.abilities.ranged).toBe(true);
     expect(yuugi.abilities.noObstaclePenalty).toBe(true);
     expect(yuugi.abilities.longRange).toBe(true);
     expect(yuugi.abilities.rangedFirstStrike).toBe(true);
-    expect(yuugi.abilities.rangedDoubleStrike).toBe(true);
+    expect(yuugi.abilities.rangedDoubleStrike).toBeFalsy();
     const stats = computeUnitStats(yuugi, state, TOUHOU_CATALOG);
     expect(stats.magicResistance).toBeGreaterThanOrEqual(0.6);
 

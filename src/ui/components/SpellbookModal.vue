@@ -11,11 +11,16 @@ import { soundEngine } from '@audio/index';
 import { formatBattleSpellTitle } from '@core/spells/titles';
 import { ALIGNMENT_META, type Alignment } from '@core/alignment';
 import { getEffectiveSpellManaCost, getEffectiveSpellRange } from '@core/combatEngine';
+import { blocksNewFieldBuff, blocksSelfBuff } from '@core/spells/buffSeal';
 import { computeUnitStats } from '@core/modifiers';
 import type { PrimarySkillId, SkillRank, SpellDef } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getSpellIconDataUrl } from '@renderer/spellIcons';
-import { getVoxelPortraitFrames, hasCustomAvatar } from '@renderer/voxelSprites';
+import {
+  getVoxelPortraitFrames,
+  hasCustomAvatar,
+  resolveUnitDisplayBlueprintId,
+} from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import HudHoverTooltip from '@ui/components/HudHoverTooltip.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
@@ -152,8 +157,9 @@ watch(isOpen, (open) => {
 });
 
 const portraitUrl = computed(() => {
+  void store.stateVersion;
   if (!hero.value) return '';
-  const frames = getVoxelPortraitFrames(hero.value.voxelBlueprintId, 80);
+  const frames = getVoxelPortraitFrames(resolveUnitDisplayBlueprintId(hero.value), 80);
   return frames[animFrameIdx.value % frames.length] ?? frames[0];
 });
 
@@ -289,6 +295,7 @@ function getSpellCost(sp: SpellDef): number {
 
 function canCastSpell(sp: SpellDef): boolean {
   if (!hero.value || store.isAnimating || store.activePeaceRestriction) return false;
+  if (blocksSelfBuff(hero.value, sp)) return false;
   if (sp.isAdventureOnly || sp.targetType === 'adventure') return false;
   return (hero.value.mana ?? 0) >= getSpellCost(sp);
 }
@@ -346,7 +353,8 @@ const touchInspector = computed<{
     kind: 'spell',
     payload: buildSpellTooltip(sp),
     canAct: castable,
-    actionLabel: isAdv ? '大地图专用' : store.activePeaceRestriction?.label ?? (castable ? '施放此术' : '灵力不足'),
+    actionLabel: isAdv ? '大地图专用' : store.activePeaceRestriction?.label ??
+      (hero.value && blocksSelfBuff(hero.value, sp) ? '破万法封印中' : castable ? '施放此术' : '灵力不足'),
     spell: sp,
   };
 });
@@ -497,7 +505,7 @@ function confirmTouchInspector(): void {
                     :src="portraitUrl"
                     :alt="hero.name"
                     class="h-full w-full object-cover"
-                    :class="hasCustomAvatar(hero.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
+                    :class="hasCustomAvatar(resolveUnitDisplayBlueprintId(hero)) ? 'hd-avatar-art' : 'pixel-art'"
                   />
                 </div>
 
@@ -509,7 +517,7 @@ function confirmTouchInspector(): void {
                 </div>
                 <div class="font-num mt-0.5 text-[9.5px] tracking-wider text-[#9ec4ed]">
                   法强 SP {{ heroComputedStats?.spellPower ?? hero.baseStats.spellPower }}
-                  <span v-if="hero && store.battleState.battleSpellFlags?.manaFlareSides?.[hero.side]" class="ml-1 text-[#ffe082]">· 灵脉沸腾-2MP</span>
+                  <span v-if="hero && store.battleState.battleSpellFlags?.manaFlareSides?.[hero.side] && !blocksNewFieldBuff(hero, store.battleState.battleSpellFlags.manaFlareAppliedCommand?.[hero.side])" class="ml-1 text-[#ffe082]">· 灵脉沸腾-2MP</span>
                 </div>
 
                 <!-- 五系魔法造诣条（点按在触控端弹出造诣详情笺） -->

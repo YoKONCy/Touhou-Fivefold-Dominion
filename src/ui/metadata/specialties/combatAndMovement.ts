@@ -8,11 +8,13 @@ import { SUMMON_WARD_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_CONVERSION_PERCENT } from '@core/spells/puppets';
 import { creatureSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
+import { CHAIN_HOOK_PULL_DISTANCE, ONI_THROW_DAMAGE_PERCENT } from '@core/combat/displacement';
 import type { BattleUnit } from '@core/types';
 import { RED_CHAIN_WARRIOR_RANGE } from '@data/factions/might/creatures';
 import { SPECIAL_CREATURE_TAG_META } from '@ui/semanticFormat';
 import type { HudIconBadge } from '../types';
 import {
+  SPEC_BADGE_CONTROL,
   SPEC_BADGE_DEFENSE,
   SPEC_BADGE_LIMIT,
   SPEC_BADGE_OFFENSE,
@@ -23,15 +25,15 @@ type UnitAbilities = BattleUnit['abilities'];
 
 /** 构造飞行与空间瞬移类机动特技徽章 */
 export function appendMovementSpecialtyBadges(ab: UnitAbilities, list: HudIconBadge[]): void {
-  for (const [ability, shortLabel, title, detail] of [
-    ['closeDefenseShot', '近防炮', '近防射击', '四格内可穿过单位和地形全威力射击，也可贴身开火、回击射手。每发消耗一枚弹药。'],
-    ['radarReveal', '反隐', '雷达反隐', '十二格内敌军显形，擦弹率降低五个百分点。同侧雷达不叠加。'],
-    ['closeDefenseMissile', '制导', '近防导弹', '七格内主动射击造成 120% 伤害，周围一格其他敌军承受一半溅射。远程回击使用动能弹。'],
-    ['fireControlLink', '协射', '火控连携', '友军主动攻击七格内的敌人后，追射仍存活的目标。威力 20%，每轮两次，不耗弹药。'],
-    ['pointDefense', '点防御', '点防御', '两格内其他友军受到的远程物理伤害降低 15%。多个点防御不叠加。'],
+  for (const [ability, shortLabel, title, badge, summary, detail] of [
+    ['closeDefenseShot', '近防炮', '近防射击', SPEC_BADGE_OFFENSE, '专为近距截击打造的穿障快射火网。', '四格内可穿过单位与地形全威力射击，贴身时亦可直接开火或回击射手，每发消耗一枚弹药。'],
+    ['radarReveal', '反隐', '雷达反隐', SPEC_BADGE_UTILITY, '扫描战场的广域反潜行雷达阵列。', '十二格内潜行敌军显形，且敌军擦弹率降低 5 个百分点；同侧雷达不叠加。'],
+    ['closeDefenseMissile', '制导', '近防导弹', SPEC_BADGE_OFFENSE, '中近距离自动锁定爆裂的制导火力。', '七格内主动射击造成 120% 伤害，周围一格其他敌军承受一半溅射；远程回击改用动能弹。'],
+    ['fireControlLink', '协射', '火控连携', SPEC_BADGE_OFFENSE, '与友军同步锁敌的协同补射系统。', '友军主动攻击七格内敌军后，自动追射仍存活的目标；威力 20%，每轮至多两次且不耗弹药。'],
+    ['pointDefense', '点防御', '点防御', SPEC_BADGE_DEFENSE, '替邻近友军拦截来袭弹幕的近防屏障。', '两格内其他友军承受的远程物理伤害降低 15%；多个点防御不叠加。'],
   ] as const) {
     if (ab[ability]) list.push({ id: ability, icon: ability, polarity: 'positive', shortLabel, accent: '#a2e4ee', bg: '#172d3c', border: '#587e9c',
-      tooltip: { title, tag: '天工机阵', accent: '#a2e4ee', badges: [SPEC_BADGE_UTILITY], lines: [detail] } });
+      tooltip: { title, tag: '天工机阵', accent: '#a2e4ee', badges: [badge], summary, lines: [detail] } });
   }
   if (ab.flying) {
     list.push({
@@ -180,8 +182,10 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
         tag: '防御特技',
         accent: '#f0be82',
         badges: [SPEC_BADGE_DEFENSE],
-        summary: rangedOnly ? '每轮远程反击不限次数，另可近战反击一次。' : '迎击一切来犯者的铁壁反手。',
-        lines: rangedOnly ? [] : ['每回合反击不受次数限制，对任意可反击的进犯目标持续还击。'],
+        summary: rangedOnly ? '迎击四方冷箭的炽焰回礼。' : '迎击一切来犯者的铁壁反手。',
+        lines: rangedOnly
+          ? ['每回合远程反击不受次数限制，另可发动一次近战反击。']
+          : ['每回合反击不受次数限制，对任意可反击的进犯目标持续还击。'],
       },
     });
   }
@@ -343,29 +347,32 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
 }
 
 const CREATURE_TACTIC_BADGES = [
-  ['boundaryReach', '探魂', '隔岸探魂', '对带有「越界」的敌军获得长手，可隔一格近战攻击或反击。'],
-  ['debuffWard', '尸身', '不坏尸身', '免疫非伤害型技能的减益。'],
-  ['finalJudgment', '裁决', '阎魔裁决', '亲手击杀的兵力无法复活，其残骸仍可招魂。对召唤物、招魂造物与幻象额外造成 150% 伤害。'],
-  ['summonWard', '冥衣', '幽冥法衣', `来自召唤物、招魂部队和幻象的伤害降低 ${SUMMON_WARD_REDUCTION_PERCENT}%。`],
-  ['counterSuppression', '反禁手', '反禁手', '敌方的近战禁手无法阻止骑士正常反击。'],
-  ['mountHpPerRider', '冥驹', '死亡骑士', `全队共享冥驹生命，受击优先扣除马血。只要还有马血，全队移动力 +${MOUNTED_SPEED_BONUS}，并可发动冲锋。`],
-  ['emberTrail', '余烬', '炉灰余烬', '走过的最后五格留火两轮，每只火鼠提供 5 点基础火伤。同一队敌军单次移动只会被同一火鼠队灼伤一次。'],
-  ['puppet', '人形', '机关人形', '接受友军密偶大师的连线、操纵、召回、换位和修缮。'],
-  ['puppeteer', '丝线', '密偶连线', '全场友军人形获得 10 个百分点擦弹率，攻击、防御和移动力各加 2。大师攻击机械增伤 25%。'],
-  ['puppetConversion', '密偶化', '密偶化', `攻击或反击时，若最高伤害足以全灭目标，则必定打出最高伤害。大师亲自击倒非元素、非幻象单位后，在其倒下处造出武装人形。最后一击实际扣除生命的 ${PUPPET_CONVERSION_PERCENT}% 化为人形生命，上限与${creatureSpellTitle('puppet_summon_armed')}相同。`],
-  ['preventReturnFire', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
-  ['arcaneShot', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
-  ['taiko', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],
-  ['chainHook', '链钩', '赤链钩索', `主动射击命中时，${RED_CHAIN_WARRIOR_RANGE} 格内可将目标拉到身后，使其移动力减半至下次行动结束。超出射程则拉近最多 2 格，遇阻停下。`],
-  ['oniThrow', '摔投', ONI_THROW_TITLE, '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],
+  ['boundaryReach', '探魂', '隔岸探魂', SPEC_BADGE_OFFENSE, '借渡篙探越界线的跨格突刺技法。', ['对带有「越界」的敌军获得长手，可隔一格近战攻击或反击。']],
+  ['debuffWard', '尸身', '不坏尸身', SPEC_BADGE_DEFENSE, '镇魂灵符护持下的抗诅咒躯壳。', ['免疫一切非伤害型技能施加的负面减益。']],
+  ['finalJudgment', '裁决', '阎魔裁决', SPEC_BADGE_OFFENSE, '宣判生死与净化虚妄的冥界铁律。', ['亲手击杀的兵力本场无法复活，其残骸仍可招魂。', '对召唤物、招魂造物与幻象额外造成 +150% 伤害。']],
+  ['summonWard', '冥衣', '幽冥法衣', SPEC_BADGE_DEFENSE, '隔绝虚妄造物攻势的冥府法袍。', [`承受来自召唤物、招魂部队与幻象的伤害降低 ${SUMMON_WARD_REDUCTION_PERCENT}%。`]],
+  ['counterSuppression', '反禁手', '反禁手', SPEC_BADGE_DEFENSE, '硬撼无反突袭的重骑反制剑势。', ['敌方的近战禁手无法阻止骑士发动正常近战反击。']],
+  ['mountHpPerRider', '冥驹', '死亡骑士', SPEC_BADGE_DEFENSE, '与幽冥战马并肩冲锋的亡灵骑乘态。', [`全队共享冥驹生命，受击优先扣除马血；马血尚存时移动力 +${MOUNTED_SPEED_BONUS} 并可发动冲锋。`]],
+  ['emberTrail', '余烬', '炉灰余烬', SPEC_BADGE_OFFENSE, '所过之处遍留炭火的焦土足迹。', ['移动或近战突进时每离开一格便留火两轮；敌军单次移动踏过同队火鼠的多格余烬只受一次灼伤，每只火鼠造成 5 点基础火伤。']],
+  ['puppet', '人形', '机关人形', SPEC_BADGE_UTILITY, '响应魔导丝线调度的自律人偶体。', ['可接受友军密偶大师的连线增幅、操纵、召回、换位与修缮。']],
+  ['puppeteer', '丝线', '密偶连线', SPEC_BADGE_UTILITY, '以无形魔丝统御全军人形的提线光环。', ['存活时全场友军人形擦弹率 +10 个百分点，攻击、防御与移动力各 +2；大师攻击机械额外增伤 25%。']],
+  ['puppetConversion', '密偶化', '密偶化', SPEC_BADGE_OFFENSE, '将败敌重塑为丝线傀儡的禁忌绝艺。', [
+    '攻击或反击时，若最高伤害足以全灭目标，则必定打出最高伤害。',
+    `亲自击倒非元素、非幻象单位后在原位造出武装人形，将最后一击实际扣除生命的 ${PUPPET_CONVERSION_PERCENT}% 化为人形生命（上限同${creatureSpellTitle('puppet_summon_armed')}）。`,
+  ]],
+  ['preventReturnFire', '禁回击', '远程禁手', SPEC_BADGE_OFFENSE, '先声夺人压制敌方对射的射击威慑。', ['主动发起远程射击时，目标无法对这次攻击发动远程回击。']],
+  ['arcaneShot', '咒弹', '秘法咒弹', SPEC_BADGE_CONTROL, '附着九重随机禁忌咒厄的魔导射击。', [ARCANE_SHOT_DESCRIPTION]],
+  ['taiko', '战鼓', '太鼓齐鸣', SPEC_BADGE_UTILITY, '鼓声振彻战场的旧都昂扬军乐。', ['存活在场时全军士气 +1，多支太鼓手共享同一份鼓舞。']],
+  ['chainHook', '链钩', '赤链钩索', SPEC_BADGE_CONTROL, '以猩红铁索强行拖曳敌军的锁链技。', [`主动射击命中时，${RED_CHAIN_WARRIOR_RANGE} 格内将目标拽至身后，移动力减半至下次行动结束。超出射程时向武者拉近最多 ${CHAIN_HOOK_PULL_DISTANCE} 格。`]],
+  ['oniThrow', '摔投', ONI_THROW_TITLE, SPEC_BADGE_CONTROL, '以四臂怪力拎起敌军砸入阵中的霸道投技。', [`主动近战命中后可投掷存活的非 2×2 目标；落点及周围一格敌我均承受本次伤害的 ${ONI_THROW_DAMAGE_PERCENT}%，鬼王自身免疫。`]],
 ] as const;
 
 /** 构造连击、长手、射程修正、冲锋、抗死结界与格挡特技徽章 */
 export function appendTacticalRangedAndStrikeBadges(ab: UnitAbilities, list: HudIconBadge[]): void {
-  for (const [key, shortLabel, title, detail] of CREATURE_TACTIC_BADGES) {
+  for (const [key, shortLabel, title, badge, summary, lines] of CREATURE_TACTIC_BADGES) {
     if (!ab[key]) continue;
     list.push({ id: key, icon: key, shortLabel, polarity: 'positive', accent: '#f2cb90', bg: '#352a34', border: '#b4855c',
-      tooltip: { title, tag: '兵种特技', accent: '#f2cb90', badges: [SPEC_BADGE_UTILITY], summary: detail, lines: [] } });
+      tooltip: { title, tag: '兵种特技', accent: '#f2cb90', badges: [badge], summary, lines: [...lines] } });
   }
   if (ab.doubleStrike) {
     list.push({

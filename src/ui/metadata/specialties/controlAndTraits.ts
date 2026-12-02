@@ -408,21 +408,27 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
     });
   }
 
-  for (const [active, id, shortLabel, title, description] of [
-    [ab.galeLaceration, 'galeLaceration', '割伤', '裂风割伤', '主动近战命中活体有 45% 概率造成三轮流血。伤者每次常规行动开始及主动移动后失血，走得越远，伤口越深。'],
-    [ab.windStrikeNoRetal, 'windStrikeNoRetal', '掠影', '乘风掠影', '近战突袭流血、减速或无法移动的敌人时，敌人无法反击。'],
-    [ab.kudzuBind, 'kudzuBind', '藤缚', '葛藤缠绕', '近战命中时以葛藤缚足一轮，反击亦可触发。双方分开或树精阵亡时解缚。'],
-    [ab.forestRegen, 'forestRegen', '森息', '森息再生', '常规行动开始时回复单兵生命上限的 35%，可补回减员。'],
-    [ab.deepRootGuard, 'deepRootGuard', '扎根', '扎根固土', '防御时扎根，免疫强制位移并让友军的射击与施法穿过。下次行动开始时再生翻倍，随后解除扎根。'],
-    [ab.elementalResonance, 'elementalResonance', '四象', '四象灵脉共鸣', '唤灵者、友军元素与自然召唤物共享灵脉。风加移动与擦弹，火使攻击附伤，水在行动时治疗并净化，岩提升防御与魔抗。任一队真实四象元素全灭，该系立即寂灭两轮。'],
-    [ab.spiritLinkGuard, 'spiritLinkGuard', '护主', '灵脉护主', '六格内最近的友军元素或自然召唤物分担 35% 的直接伤害，至其剩余生命耗尽。'],
-    [ab.immovable, 'immovable', '不动', '不动如山', '免疫击退、拉扯、投掷与法术强制位移。'],
-    [ab.omamoriIntercept, 'omamoriIntercept', '护主斩', '居合护主', '两格内其他友军遭受主动近战攻击后，向来敌反斩，造成六成近战伤害。每轮一次。'],
-    [ab.exorcismBonusMagic, 'exorcismBonusMagic', '破魔弹', '破魔炮击', '瞄准敌军迎炮一侧三格，落点须距炮身至少三格。一圈内全伤，第二圈六成，波及敌我。对不死、死亡阵营或暗系另加 15% 魔法伤害。巨炮自身无法近战反击。'],
+  for (const [active, id, shortLabel, title, badge, summary, lines] of [
+    [ab.galeLaceration, 'galeLaceration', '割伤', '裂风割伤', SPEC_BADGE_OFFENSE, '借旋风镰爪撕开难愈伤口的流血袭法。', ['主动近战命中活体有 45% 概率造成三轮流血；伤者每次常规行动开始及主动移动后失血，走得越远伤口越深。']],
+    [ab.windStrikeNoRetal, 'windStrikeNoRetal', '掠影', '乘风掠影', SPEC_BADGE_OFFENSE, '专趁敌军踉跄见血时疾掠免反的猎法。', ['近战突袭处于流血、减速或无法移动状态的敌军时，目标无法发动反击。']],
+    [ab.kudzuBind, 'kudzuBind', '藤缚', '葛藤缠绕', SPEC_BADGE_CONTROL, '伸出古藤死死缠住来犯者双足的束缚技。', ['近战命中时以葛藤缚足一轮，反击亦可触发；双方分开或树精阵亡时自动解缚。']],
+    [ab.forestRegen, 'forestRegen', '森息', '森息再生', SPEC_BADGE_HEAL, '汲取苍翠林气绵绵不绝的自愈生机。', ['每次常规行动开始时回复单兵生命上限的 35%，超出首兵所缺生命时可补回减员。']],
+    [ab.deepRootGuard, 'deepRootGuard', '扎根', '扎根固土', SPEC_BADGE_DEFENSE, '沉根入土化身友军单向掩体的守御姿态。', ['选择防御时扎根，免疫一切强制位移且允许友军射击与施法穿过；下次行动开始时再生翻倍并解除扎根。']],
+    [ab.elementalResonance, 'elementalResonance', '四象', '四象灵脉共鸣', SPEC_BADGE_UTILITY, '唤灵者与友军元素、自然召唤物互通地脉的共振结界。', [
+      '风增移动与擦弹、火使攻击附伤、水在行动时治疗并净化、岩提升防御与魔抗。',
+      '若任一队真实四象元素全灭，该系共鸣立即寂灭两轮。',
+    ]],
+    [ab.spiritLinkGuard, 'spiritLinkGuard', '护主', '灵脉护主', SPEC_BADGE_DEFENSE, '借身周万灵替祭司分担重击的守护契约。', ['六格内最近的友军元素或自然召唤物替唤灵者分担 35% 直接伤害，直至其剩余生命耗尽。']],
+    [ab.immovable, 'immovable', '不动', '不动如山', SPEC_BADGE_DEFENSE, '扎稳下盘纹丝不动的磐石剑姿。', ['免疫击退、拉扯、投掷与一切法术造成的强制位移。']],
+    [ab.omamoriIntercept, 'omamoriIntercept', '护主斩', '居合护主', SPEC_BADGE_DEFENSE, '时刻护持身周同伴的瞬发拔刀反斩。', ['两格内其他友军遭受主动近战攻击后，自动向来敌反斩造成 60% 近战伤害，每轮至多一次。']],
+    [ab.exorcismBonusMagic, 'exorcismBonusMagic', '破魔弹', '破魔炮击', SPEC_BADGE_OFFENSE, '倾泻神域破魔重炮的两圈广域轰击。', [
+      '瞄准敌军迎炮一侧三格（落点距炮身至少三格）；一圈内全伤、二圈六成且敌我不分，巨炮自身无法近战反击。',
+      '对不死、死亡系或暗系目标额外追加 15% 魔法伤害。',
+    ]],
   ] as const) {
     if (active) list.push({ id, icon: id, polarity: 'positive',
       shortLabel, accent: '#f5cf92', bg: 'rgba(54, 34, 25, 0.94)', border: '#bb9162',
-      tooltip: { title, tag: '兵种特技', accent: '#f5cf92', badges: [id === 'exorcismBonusMagic' ? SPEC_BADGE_OFFENSE : SPEC_BADGE_DEFENSE], summary: description, lines: [] } });
+      tooltip: { title, tag: '兵种特技', accent: '#f5cf92', badges: [badge], summary, lines: [...lines] } });
   }
   if (ab.areaRanged && !ab.cannonMinRange) {
     list.push({
@@ -638,7 +644,7 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
       accent: '#9eff8a', bg: 'rgba(20, 48, 22, 0.94)', border: '#5ec952',
       tooltip: {
         title: '毒免', tag: '被动特技', accent: '#9eff8a', badges: [SPEC_BADGE_DEFENSE],
-        summary: '免疫毒法术。', lines: ['「铃兰剧毒」和「黄泉瘴疫」的即时伤害与持续效果均无效。'],
+        summary: '久居铃兰毒雾之中养成的天然抗毒体魄。', lines: ['「铃兰剧毒」和「黄泉瘴疫」的即时伤害与持续效果均无效。'],
       },
     });
   }

@@ -7,7 +7,11 @@ import { getUnitShield } from '@core/combat/shields';
 import { computeUnitStats, isStealthDeepened } from '@core/modifiers';
 import { resolveUnitSummonKind, type BattleState, type BattleUnit } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
-import { getBakedVoxelSpriteSet, type SpriteAnimState } from '../voxelSprites';
+import {
+  getBakedVoxelSpriteSet,
+  resolveUnitDisplayBlueprintId,
+  type SpriteAnimState,
+} from '../voxelSprites';
 import {
   getBadgeFootOffsetY,
   getFootprintCenterPixel,
@@ -21,8 +25,7 @@ import {
 } from './types';
 
 function battleBlueprint(unit: BattleUnit) {
-  return unit.voxelBlueprintId === 'creature_headless_knight' && !unit.mountHp
-    ? 'creature_headless_knight_dismounted' : unit.voxelBlueprintId;
+  return resolveUnitDisplayBlueprintId(unit);
 }
 
 /** 创建单位的体素精灵、脚底光环、一体化兵力血蓝条与氛围点光源节点 */

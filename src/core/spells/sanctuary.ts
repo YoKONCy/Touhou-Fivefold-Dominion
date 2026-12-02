@@ -2,6 +2,8 @@ import { findClosestHexPair, getFootprintHexes, HEX_DIRECTIONS, hexEquals, hexKe
 import { isLivingUnit, isUndeadUnit } from '../creatureTypes';
 import type { BattleState, BattleUnit } from '../types';
 
+export const OMAMORI_INTERCEPT_RADIUS = 2;
+
 const step = (cell: HexCoord, dir: HexCoord) => ({ q: cell.q + dir.q, r: cell.r + dir.r });
 
 export function hundredRendHexes(state: BattleState, origin: HexCoord, aim: HexCoord) {

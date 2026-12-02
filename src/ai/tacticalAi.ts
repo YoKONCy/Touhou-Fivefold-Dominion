@@ -11,10 +11,10 @@
 
 import { isEngagedInMelee, type CombatContentCatalog } from '@core/combatEngine';
 import type { BattleState, CombatCommand } from '@core/types';
-import { getThrowLandings } from '@core/combat/displacement';
+import { getOniThrowDamage, getThrowLandings } from '@core/combat/displacement';
 import { getFootprintHexes, minHexSetDistance } from '@core/hex';
 import { evaluateBestAttackAction } from './combatEvaluator';
-import { evaluateBestMoveOrDefend, evaluateTacticalWait } from './planning';
+import { evaluateBestMoveOrDefend, evaluateTacticalWait, planOmamoriGuard } from './planning';
 import {
   evaluateBestSpellAction,
   evaluateHeroPotionCommand,
@@ -53,6 +53,7 @@ export function chooseTacticalAiCommand(
 
   if (state.pendingOniThrow) {
     const target = state.units[state.pendingOniThrow.targetId];
+    const impactDamage = getOniThrowDamage(state.pendingOniThrow.damage);
     let best: Extract<CombatCommand, { type: 'THROW' }> = { type: 'THROW', unitId: unit.id };
     let highest = 0;
     for (const pos of getThrowLandings(state, unit, target)) {
@@ -60,7 +61,7 @@ export function chooseTacticalAiCommand(
       for (const other of Object.values(state.units)) {
         if (other.id === unit.id || other.status !== 'alive' || other.statusEffects.sanctuary) continue;
         if (other !== target && minHexSetDistance([pos], getFootprintHexes(other.pos, other.footprint)) > 1) continue;
-        score += (other.side === unit.side ? -1 : 1) * Math.min(state.pendingOniThrow.damage * 0.3,
+        score += (other.side === unit.side ? -1 : 1) * Math.min(impactDamage,
           (other.count - 1) * other.baseStats.maxHp + other.currentHp);
       }
       if (score > highest) { highest = score; best = { type: 'THROW', unitId: unit.id, to: pos }; }
@@ -78,18 +79,23 @@ export function chooseTacticalAiCommand(
   }
 
   // 2. 在同一把效用标尺上横评：专属符卡 / 全 150 战斗法术 / 直接攻击 / 战术等待
-  const attackAction = evaluateBestAttackAction(state, unit, intel, catalog);
+  const guard = planOmamoriGuard(state, unit, intel, catalog);
+  const attackAction = evaluateBestAttackAction(state, unit, intel, catalog, guard);
   if (intel.starfall?.mustLeave || state.pendingPostSpellActionUnitId === unit.id) {
     // 需要躲避落星或在施法后继续行动时，优先从可用落点攻击，否则选择走位或结束行动。
     if (attackAction && attackAction.score > 0) return attackAction.command;
     return evaluateBestMoveOrDefend(state, unit, intel, catalog);
   }
   const spellCardAction = evaluateSpellCardAction(state, unit, intel, catalog);
-  const spellAction = evaluateBestSpellAction(state, unit, intel, catalog);
-  // 双方英雄均已孤军且弹药耗尽时，已能接敌就主动决斗，避免反复续盾、解咒。
+  const spellAction = !guard || guard.canActFrom(unit.pos) ? evaluateBestSpellAction(state, unit, intel, catalog) : null;
+  if (guard) {
+    if (spellAction && spellAction.score > Math.max(0, attackAction?.score ?? 0)) return spellAction.command;
+    return attackAction && attackAction.score > 0 ? attackAction.command : guard.command;
+  }
+  // 孤军英雄双方都无法射击时，优先用已有的攻击机会决斗。
   const duelOpponent = intel.enemies.length === 1 ? intel.enemies[0] : undefined;
   if (unit.kind === 'hero' && intel.allies.length === 1 && duelOpponent?.kind === 'hero' &&
-      !intel.activeProfile.isActiveRanged && !intel.getProfile(duelOpponent.id)?.isActiveRanged && attackAction) {
+      !intel.activeProfile.isUnpinnedRanged && !intel.getProfile(duelOpponent.id)?.isUnpinnedRanged && attackAction) {
     const spellCmd = spellAction?.command;
     if (spellAction && spellCmd?.type === 'CAST_SPELL' && catalog.spells[spellCmd.spellId]?.damageBase && spellAction.score > attackAction.score) return spellCmd;
     if (spellCardAction?.command.type === 'DECLARE_SPELL_CARD' && spellCardAction.command.targetHex && spellCardAction.score > attackAction.score) return spellCardAction.command;

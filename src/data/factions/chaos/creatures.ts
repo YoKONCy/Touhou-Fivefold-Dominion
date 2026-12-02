@@ -2,14 +2,13 @@
  * 魔导结社 · 混沌系一至四阶兵种定义。
  */
 
-import { PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { CreatureDefinition } from '@core/types';
-import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
 
 export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
   cinder_mouse: {
     id: 'cinder_mouse', name: '炉灰火鼠', tier: 1, alignment: 'chaos', branchTag: 't1_c', footprint: '1x1',
-    description: '移动和近战突进最后离开的五格留下余烬两轮。敌军每次移动经过同队火鼠的余烬，受到每只火鼠 5 点基础火伤。',
+    description: '自炉膛灰烬窜出的疾行妖鼠，所经之处留下炽热「炉灰余烬」，让紧随追击的敌军步步踩火灼伤。',
+    flavor: '“尾巴尖的火苗千万别熄——那可是它们冬天烤红薯的家当。”',
     baseStats: {
       attack: 11, defense: 9, minDamage: 3, maxDamage: 5, maxHp: 15,
       speed: 9, initiative: 13, range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.05, grazeChance: 0.1,
@@ -19,7 +18,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
   },
   mobile_doll: {
     id: 'mobile_doll', name: '机动人形', tier: 2, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
-    description: '轻装机械人形。近战冲锋每格增伤 5%，最高 45%。擦弹率 15%。',
+    description: '舍弃重甲换取灵巧机动的自律机械人形，借疾驰「冲锋」撕裂侧翼，并与密偶大师的魔丝完美共鸣。',
+    flavor: '“发条拧紧一点，跑起来比魔法使的扫帚还快半步。”',
     baseStats: {
       attack: 16, defense: 14, minDamage: 9, maxDamage: 12, maxHp: 34,
       speed: 9, initiative: 12, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.1, grazeChance: 0.15,
@@ -29,7 +29,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
   },
   arcane_hexer: {
     id: 'arcane_hexer', name: '秘法师', tier: 3, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
-    description: `可在移动力范围内瞬移。精准射击。主动射击封锁敌军本次远程回击。${ARCANE_SHOT_DESCRIPTION}`,
+    description: '身负高额魔抗的禁忌术射手，擅于步距内「瞬间移动」与「精准射击」，开火压制敌方回击，每发「秘法咒弹」更附带额外魔伤与变幻莫测的九重咒厄！',
+    flavor: '“至于下一发会中哪门诅咒，连他自己扣扳机前都在猜。”',
     baseStats: {
       attack: 18, defense: 15, minDamage: 19, maxDamage: 19, maxHp: 57,
       speed: 15, initiative: 10, range: 12, ammo: 13, morale: 1, luck: 1, magicResistance: 0.65, grazeChance: 0.08,
@@ -39,7 +40,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
   },
   puppet_master: {
     id: 'puppet_master', name: '密偶大师', tier: 4, alignment: 'chaos', branchTag: 'c', footprint: '1x1',
-    description: `近战拥有先攻，对机械增伤 25%。存活时与全场友军人形连线，令其擦弹率 +10 个百分点、攻击和防御各 +2、移动力 +2。可操纵、召回人形，隔障修缮全图友军人形，召唤机动或武装人形。可回收整队友军人形为自身回血、补回减员。换位或回收后可立即移动或攻击一次。换位后，大师受到的所有伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%，主动攻击和反击均无视目标 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御，直到自己下次常规行动开始。「密偶化」使大师本人在单次攻击的最高伤害足以消灭整队时必取最高伤害。亲自击杀的非元素、非幻象单位可转为己方武装人形。`,
+    description: '以无形魔丝串联全场友军人形的「先攻」统御者，可随心操纵、换位、修缮乃至回收重塑；亲手斩落的敌军，还将化作新的武装人形听命于丝线之下！',
+    flavor: '“线已经系好了——接下来，请欣赏七色人形的谢幕演出。”',
     baseStats: {
       attack: 28, defense: 24, minDamage: 35, maxDamage: 59, maxHp: 165,
       speed: 7, initiative: 12, range: 1, ammo: 0, morale: 1, luck: 2, magicResistance: 0.2, grazeChance: 0.1,
@@ -57,7 +59,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 't1_a',
     footprint: '1x1',
-    description: '魔导结社 1 阶混沌系暗袭刺客：「影遁潜行」赋予极高擦弹与远程减伤（周围 6 格内无敌军时效果翻倍），具备暗系特质对普通活体额外增伤，专切脆弱后排！',
+    description: '潜伏魔法之森暗影中的暗系刺客，「影遁潜行」赋予极高擦弹与远程减伤，专寻落单脆皮后排一击偷袭！',
+    flavor: '“躲在蘑菇阴影里的时候，连弹幕都会绕着它走。”',
     baseStats: {
       attack: 10,
       defense: 9,
@@ -90,7 +93,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 't1_b',
     footprint: '1x1',
-    description: '魔导结社 1 阶混沌系游击术师，具备「短程弹幕」「近战无衰减」和 5 点灵力。「魔导星矢」对无抗性主目标造成等同于满额远程最高伤害的法伤，并向后方 2×2 格内一支敌军溅射 25% 威力。「擦火还礼」可为自身或友军附上 3 轮火印，每轮首次擦弹时，以施印魔法使的「七曜火矢」100% 威力还击敌人。',
+    description: '骑扫帚游走前线的见习游击术师，兼具「短程弹幕」与「近战无衰减」，擅以「魔导星矢」穿透敌阵，更可用「擦火还礼」让擦弹化作烈焰反击！',
+    flavor: '“射程短了点没关系，实在不行还能拿扫帚杆敲人嘛。”',
     baseStats: {
       attack: 11,
       defense: 12,
@@ -128,7 +132,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 'a',
     footprint: '1x1',
-    description: '魔导结社 2 阶混沌系自律前排：魔导操控的机械武装人形，35% 概率触发「绝对格挡」完全无伤挡下重击！',
+    description: '披挂轻甲执盾列阵的机械武装人偶，凭「绝对格挡」频频无伤架开重击，亦可响应密偶大师的丝线调度。',
+    flavor: '“平时安静地摆在工坊架子上，拿上盾牌就会立刻认真起来。”',
     baseStats: {
       attack: 16,
       defense: 17,
@@ -162,7 +167,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 'b',
     footprint: '2x1',
-    description: '魔导结社 2 阶混沌系暗系魔导炮台：2×1 浮空禁忌魔典，「无限弹药」且命中时 35% 概率按每本 12 点生命阈值触发「魔眼石化」抹杀敌兵（对英雄转为受魔抗减免的石化伤害），兼可施放混沌魔法与死亡魔法。',
+    description: '悬空翻页的暗系禁忌魔典，拥有「无限弹药」与「近战禁手」，攻势携「魔眼石化」抹杀活体敌兵，兼通混沌与死亡双系咒术。',
+    flavor: '“未经许可翻开这页的读者，通常会被留在书架旁当石像。”',
     baseStats: {
       attack: 16,
       defense: 12,
@@ -203,7 +209,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 'a',
     footprint: '2x1',
-    description: '魔导结社 3 阶混沌系梦境奇兽：2×1 暗系星梦喰梦兽，高生命高攻且近战命中概率触发「噩梦震慑」令活体敌军坠入梦魇跳过回合！',
+    description: '游弋星梦夹缝的暗系喰梦奇兽，体魄强悍且攻势凌厉，近战噬敌时有机会触发「噩梦震慑」令活体目标陷入梦魇！',
+    flavor: '“昨晚没睡好？那八成是它刚来窗边吃过宵夜。”',
     baseStats: {
       attack: 23,
       defense: 20,
@@ -236,7 +243,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 'b',
     footprint: '1x2',
-    description: '魔导结社 3 阶混沌系魔界元素：源自魔界法界的永燃炎灵，凌空「飞行」且免疫火焰伤害，缠身「烈焰护盾」反灼一切近战来犯者！',
+    description: '源自魔界法界的永燃炎灵元素，凌空「飞行」且具「炽焰抗性」，周身「烈焰护盾」反灼一切近身来犯者！',
+    flavor: '“别凑太近取暖，魔界的炭火可不认生熟。”',
     baseStats: {
       attack: 23,
       defense: 20,
@@ -271,7 +279,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 'a',
     footprint: '2x2',
-    description: '魔导结社 4 阶混沌系魔晶巨像：由黑曜符文石与高能星辉魔晶构筑的 2×2 机械巨神，具备 35% 魔法抗性，「不受反击」且「周身全扫」横扫四周全部敌军！',
+    description: '由黑曜符文与高能星晶铸就的机械巨神，身负高额魔抗与「攻城破墙」，挥拳「不受反击」且以「周身全扫」震碎四方群敌！',
+    flavor: '“魔导结社耗资最多的项目——以及最常把自家天花板顶穿的那个。”',
     baseStats: {
       attack: 27,
       defense: 26,
@@ -306,7 +315,8 @@ export const CHAOS_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'chaos',
     branchTag: 'b',
     footprint: '2x2',
-    description: '魔导结社 4 阶混沌系终极霸主：2×2 凌空巨龙，「全魔法免疫」绝对无视一切敌我法术与符卡结界，「贯穿吐息」一击焚尽前后两排！',
+    description: '凌空盘踞的终极赤红巨龙，「全魔法免疫」隔绝一切敌我术式与符卡波纹，炽烈「贯穿吐息」一击焚尽前后两排！',
+    flavor: '“在它面前念再华丽的咒语，都只像在替它伴奏。”',
     baseStats: {
       attack: 36,
       defense: 34,

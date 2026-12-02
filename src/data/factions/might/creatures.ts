@@ -3,14 +3,14 @@
  */
 
 import type { CreatureDefinition } from '@core/types';
-import { creatureSpellTitle } from '@core/spells/titles';
 
 export const RED_CHAIN_WARRIOR_RANGE = 8;
 
 export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
   taiko_drummer: {
     id: 'taiko_drummer', name: '太鼓手', tier: 1, alignment: 'might', branchTag: 't1_c', footprint: '1x1',
-    description: '战鼓齐鸣。在场时全军士气 +1，多队太鼓手共享同一份鼓舞。',
+    description: '擂响旧都祭典大鼓的坚韧鼓手，身板结实可靠，只要鼓声回荡战场便能以「太鼓齐鸣」振奋全军士气！',
+    flavor: '“只要鼓点还没断，地底的酒宴和斗殴就都才刚开始！”',
     baseStats: {
       attack: 8, defense: 12, minDamage: 3, maxDamage: 5, maxHp: 24,
       speed: 6, initiative: 9, range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
@@ -20,7 +20,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
   },
   mountain_spider: {
     id: 'mountain_spider', name: '山蜘蛛', tier: 2, alignment: 'might', branchTag: 'c', footprint: '1x1',
-    description: `拥有 6 MP。${creatureSpellTitle('spider_web')}消耗 3 MP，在 5 格内束缚一支敌军，使其无法移动且远程射击伤害降低 35%，持续至目标下次行动结束。`,
+    description: '潜伏旧地狱坑道与山岩的狡黠土蜘蛛，善吐粘韧「蜘蛛缚网」死死锁住五格内敌军步履，并大幅削弱其远程准头。',
+    flavor: '“落进网里别急着挣扎，越动缠得越紧哦。”',
     baseStats: {
       attack: 15, defense: 14, minDamage: 8, maxDamage: 12, maxHp: 42,
       speed: 7, initiative: 10, range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.1, grazeChance: 0.09,
@@ -32,7 +33,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
   },
   red_chain_warrior: {
     id: 'red_chain_warrior', name: '赤链武者', tier: 3, alignment: 'might', branchTag: 'c', footprint: '1x1',
-    description: `无限弹药，近战无衰减。主动射击无法被远程回击。${RED_CHAIN_WARRIOR_RANGE} 格内命中可将目标拉到身后，使移动力减半至其下次行动结束。超出射程时沿钩线拉近最多 2 格。`,
+    description: '甩动猩红锁链的悍勇武者，兼具「无限弹药」「近战无衰减」与「远程禁手」；射程内以「赤链钩索」一把将敌军拽至身后断其退路！',
+    flavor: '“跑那么远干嘛？过来喝一杯——顺便吃我一记铁链。”',
     baseStats: {
       attack: 21, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 83,
       speed: 7, initiative: 11, range: RED_CHAIN_WARRIOR_RANGE, ammo: 0, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.06,
@@ -42,7 +44,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
   },
   four_arm_oni: {
     id: 'four_arm_oni', name: '四臂鬼王', tier: 4, alignment: 'might', branchTag: 'c', footprint: '2x2',
-    description: '主动近战命中后可将存活的非 2×2 目标投到自身周围。落点及周围一格的敌我单位受到本次近战伤害的 30%，鬼王自身免疫。',
+    description: '生有四臂的旧都霸王级大鬼，主动近战命中后可施展「四臂摔投」将敌军凌空掷出，落地瞬间震伤周围一圈敌我部队！',
+    flavor: '“两只手端酒盏，两只手拎人扔——鬼王的日常安排得明明白白。”',
     baseStats: {
       attack: 29, defense: 26, minDamage: 36, maxDamage: 56, maxHp: 258,
       speed: 8, initiative: 12, range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.15, grazeChance: 0.07,
@@ -59,10 +62,11 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 't1_a',
     footprint: '1x1',
     description:
-      '武艺旧都 1 阶力量系死斗斗士：攻势极为狂烈且自带双重攻击；初始由玩家掌控，一旦与敌军近战交手或遭受近战攻击即进入死斗狂暴，锁定首个对手不死不休并自动追砍，死斗期间承受宿敌以外单位的伤害降低 10%。',
+      '旧都热血沸腾的死斗斗士，天生「双重攻击」攻势狂烈；一旦近身接战便陷入「死斗狂暴」锁定首个对手追砍至死！',
+    flavor: '“讲道理？等我先把对面那个顺眼的砍倒再聊！”',
     baseStats: {
       attack: 12,
-      defense: 11,
+      defense: 12,
       minDamage: 4,
       maxDamage: 6,
       maxHp: 21,
@@ -93,7 +97,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 't1_b',
     footprint: '1x1',
     description:
-      '武艺旧都 1 阶力量系重装投矛手：挥掷沉重鬼铁标枪压制中近距离目标，虽受短程限制而超距衰减较快，但即便被敌军贴脸近身也能凭近战无衰减全力突刺。',
+      '臂力惊人的重装投矛猛士，挥掷沉重鬼铁标枪压制中近战线；即便被贴身围堵，亦能凭「近战无衰减」挺矛全力突刺。',
+    flavor: '“标枪不够长？没关系，冲上去捅也一样顺手。”',
     baseStats: {
       attack: 13,
       defense: 13,
@@ -128,21 +133,22 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'a',
     footprint: '1x1',
     description:
-      '武艺旧都 2 阶力量系锐锋鬼兵：步履迅猛、刀锋先至，天生具备先攻压制，专破不受反击类轻骑与游击袭扰单位。',
+      '步履迅猛的旧都锐锋鬼兵，刀势凛冽且天生「先攻」，专克仗着不受反击四处袭扰的轻骑与游击精锐。',
+    flavor: '“鬼族的规矩很简单：谁的刀先到，谁就占理。”',
     baseStats: {
       attack: 16,
       defense: 16,
       minDamage: 9,
       maxDamage: 12,
-      maxHp: 38,
+      maxHp: 43,
       speed: 9,
       initiative: 13,
       range: 1,
       ammo: 0,
       morale: 2,
       luck: 1,
-      magicResistance: 0.05,
-      grazeChance: 0.05,
+      magicResistance: 0.15,
+      grazeChance: 0.23,
     },
     abilities: {
       firstStrike: true,
@@ -161,12 +167,13 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'b',
     footprint: '1x1',
     description:
-      '武艺旧都 2 阶力量系旧都奔袭妖犬：拥有极长陆地奔行距离，突进扑咬敌军时不受常规反击，若存活则于交锋结束后瞬间折返至起跳原位。',
+      '纵横旧都街巷的疾行妖犬，步距极长且「不受反击」，以「巡回突袭」扑咬得手后瞬间折返起点，令重甲前排望尘莫及！',
+    flavor: '“咬完一口就溜回去摇尾巴，简直气得对面直跳脚。”',
     baseStats: {
       attack: 16,
       defense: 11,
-      minDamage: 7,
-      maxDamage: 10,
+      minDamage: 8,
+      maxDamage: 11,
       maxHp: 32,
       speed: 10,
       initiative: 14,
@@ -195,7 +202,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'a',
     footprint: '2x2',
     description:
-      '武艺旧都 3 阶力量系巨岩投掷巨鬼：2×2 魁梧身躯可扛起整块山岩轰向任意单位或敌人附近空地，超射程按常规距离衰减仍可投掷，对落点与周围 2 环全部敌我单位均造成 100% 物理远程伤害，且近战无衰减并具备攻城破障。',
+      '力能扛鼎的搬山巨鬼，抬手即可投掷整块山岩展开两环敌我不分轰击，兼具「近战无衰减」与「攻城破墙」之威！',
+    flavor: '“瞄准？山头这么大一块砸过去，总能盖住几个吧。”',
     baseStats: {
       attack: 19,
       defense: 19,
@@ -231,7 +239,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'b',
     footprint: '1x2',
     description:
-      '武艺旧都 3 阶力量系赤鬼战巫：1×2 高大结实且具备 30% 魔法抗性的近战辅助施法者，精通鬼神狂战、瞬闪先手与混沌四阶命符「战争血祭」。血祭将上一回合敌我双方所受物理伤害总和的 35% 转化为自身护盾，每名存活红祭司最多提供 60 点护盾，持续 3 回合。自身另获 5 点移动力和 5 点士气，持续 2 回合。',
+      '身负高额魔抗的赤鬼战巫，精通鬼神狂战与瞬闪先手，更能施展「战争血祭」将上轮全场血战化作厚重护盾与疾驰战意！',
+    flavor: '“打得越凶，护盾越厚——旧都祭司管这叫以战养战。”',
     baseStats: {
       attack: 21,
       defense: 21,
@@ -267,7 +276,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'a',
     footprint: '2x2',
     description:
-      '武艺旧都 4 阶力量系赤雷神禽：2×2 翼展凌空疾掠，每次近战攻击命中必稳定触发赤雷天罚，按每只固定 28 点追加无视物理防御的雷电魔法伤害。',
+      '翼展遮空的极速赤雷神禽，俯冲扑击必引落「赤雷天罚」，每次近战命中都伴随无视物防的炽烈落雷追击！',
+    flavor: '“晴空万里突然打雷时，多半是它又在山谷里抢食了。”',
     baseStats: {
       attack: 23,
       defense: 23,
@@ -301,7 +311,8 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'b',
     footprint: '2x2',
     description:
-      '武艺旧都 4 阶力量系灼热地底巨兽：2×2 熔岩玄甲猛兽，近战扑击触发碎甲重击无视目标 50% 防御力，且天生具备 25% 火焰法术与烈焰反伤抗性。',
+      '蛰伏地底灼热熔炉的玄甲巨兽，利爪携「碎甲重击」强行撕裂半数护甲，滚烫岩壳更自带「熔岩抗火」无惧烈焰灼烧！',
+    flavor: '“别试图用火球招待它，它平时就在旧地狱岩浆里泡澡。”',
     baseStats: {
       attack: 29,
       defense: 26,

@@ -575,15 +575,21 @@ export function buildStatRows(
           [],
           [`上限 ${(unit.maxPowerPoints ?? 4).toFixed(1)} P · 每 1.0P 提供 +5% 全伤害`],
         )
-      : mk(
-          'tier',
-          'tier',
-          '兵种等阶',
-          creatureTierRoman,
-          '#f5dc82',
-          [],
-          [creatureDef?.description ?? '幻想乡量产兵种'],
-        ),
+      : (() => {
+          const item = mk(
+            'tier',
+            'tier',
+            '兵种等阶',
+            creatureTierRoman,
+            '#f5dc82',
+            [],
+            [creatureDef?.description ?? '幻想乡量产兵种'],
+          );
+          if (creatureDef?.flavor) {
+            item.tooltip.flavor = creatureDef.flavor;
+          }
+          return item;
+        })(),
   ];
 
   return { top, bottom };
@@ -625,6 +631,7 @@ export function buildPortraitTooltip(
         })),
       ],
       lines: [creatureDef.description],
+      flavor: creatureDef.flavor,
     };
   }
 

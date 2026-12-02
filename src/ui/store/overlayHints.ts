@@ -3,6 +3,7 @@
  */
 
 import { hundredRendHexes } from '@core/spells/sanctuary';
+import { blocksLinkedBuff } from '@core/spells/buffSeal';
 import {
   AREA_RANGED_RADIUS,
   canPlaceFootprintAt,
@@ -247,6 +248,7 @@ export function buildBattleOverlayHints(params: {
           continue;
         }
         if (spell.targetType === 'ally_to_ally') {
+          if (blocksLinkedBuff(spell.specialEffect, u, !pendingSpellFirstUnitId)) continue;
           if (u.side !== act.side || u.abilities.magicImmune || u.statusEffects?.sanctuary) continue;
           if (effRange > 0 && getUnitMinDistance(act, u) > effRange) continue;
           if (!pendingSpellFirstUnitId && spell.specialEffect === 'sacrifice' && u.kind === 'hero') continue;

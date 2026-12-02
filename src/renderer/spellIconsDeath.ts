@@ -4,6 +4,17 @@ import type { SpellIconDrawFn } from './spellIconCore';
 import { drawSummonPortrait } from './spellSummonPortraits';
 
 export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  // 断开的法环被一束苍白魂光斜贯。
+  death_break_enchantment: (p) => {
+    p.glow(12, 12, 8, '#85548e', 0.5);
+    p.stamp(3, 3, [
+      '.......uuUUu......', '.....uUPPppPu...gG', '....uUPu...uP..gG.',
+      '...uPU........gG..', '..uPU.......gGY...', '..uP.......gGY....',
+      '.uPU......gGY...u.', '.uP......gGY...UPu', '........gGY....uPu',
+      '......gGY.......Pu', '....gGG........uPu', '...gGg........UPu.',
+      '..gG...u.....UPu..', '.gG....uPUuuUPu...', '........uUPPPu....',
+    ]);
+  },
   ferry_boundary: (p) => {
     p.glow(12, 14, 9, '#619b9d', 0.65);
     p.line(3, 17, 19, 9, '#4e797e', 3);

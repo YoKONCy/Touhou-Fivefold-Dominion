@@ -3,6 +3,7 @@
  */
 
 import { hasResonance } from '../spells/forestSpirits';
+import { healFrontUnit } from './stackHealth';
 import { cleanseOneDebuff } from '../statusCap';
 import { reviveAndHealUnit } from '../spells/helpers';
 import { advanceTimedPoison, getActivePoison } from '../spells/poison';
@@ -68,7 +69,7 @@ export function advanceTurn(
         }
         if (hasResonance(state, nextUnit, 'water')) {
           const maxHp = computeUnitStats(nextUnit, state, catalog).maxHp;
-          nextUnit.currentHp = Math.min(maxHp, nextUnit.currentHp + Math.round(maxHp * 0.15));
+          healFrontUnit(nextUnit, maxHp, maxHp * 0.15);
           cleanseOneDebuff(state, nextUnit);
         }
       }
@@ -296,6 +297,7 @@ export function advanceTurn(
         };
       }
       const { statusEffects } = unit;
+      if (statusEffects.buffSeal && --statusEffects.buffSeal.rounds <= 0) delete statusEffects.buffSeal;
       if (statusEffects.arcaneHex && (statusEffects.arcaneHexExpiresRound ?? state.round) <= state.round) {
         delete statusEffects.arcaneHex;
         delete statusEffects.arcaneHexExpiresRound;
@@ -394,9 +396,7 @@ export function advanceTurn(
       if (unit.status === 'alive') {
         const stats = computeUnitStats(unit, state, catalog);
         if (se.regenPerRound && se.regenPerRound > 0 && !isImmuneToLivingHeal(unit)) {
-          const beforeHp = unit.currentHp;
-          unit.currentHp = Math.min(stats.maxHp, unit.currentHp + se.regenPerRound);
-          const gained = unit.currentHp - beforeHp;
+          const gained = healFrontUnit(unit, stats.maxHp, se.regenPerRound);
           if (gained > 0) {
             state.actionLog.push(`💚 ${unit.name} 的「生生不息」回复了 ${gained} 点生命。`);
           }
@@ -424,7 +424,7 @@ export function advanceTurn(
           const sub = unit.subSkills ?? {};
           const passiveHeal = (sub.healing ?? 0) * 3 + (sub.herbalism ?? 0) * 3;
           if (passiveHeal > 0 && unit.currentHp < stats.maxHp) {
-            unit.currentHp = Math.min(stats.maxHp, unit.currentHp + passiveHeal);
+            healFrontUnit(unit, stats.maxHp, passiveHeal);
           }
           const heroCls = resolveActiveHeroClass(
             unit.skills,

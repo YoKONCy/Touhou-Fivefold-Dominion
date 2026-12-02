@@ -81,7 +81,7 @@ export const PLAYABLE_FACTION_META: Record<
     themeColor: '#6699ff',
     variantAName: '净秽法阵',
     variantCName: '天工机阵',
-    variantCSummary: '八意永琳以哨兵反隐、无人机前出定位，奇械师与机神匠师架设阵地。',
+    variantCSummary: '哨兵反隐、无人机定位，奇械师与机神匠师支援战斗 II 型推进。',
     variantBName: '河童机神',
     variantASummary: '八意永琳率净秽者 / 幻月妖 / 幻法狸妖与重装月兔近卫控场轰杀',
     variantBSummary: '八意永琳率 2×2 巨神非想天则 / 1×2 六臂战斗 II 型铁壁先攻推进',
@@ -187,11 +187,13 @@ export function buildFactionArmySlots(
   if (variant === 'C' && (faction === 'chaos' || faction === 'might' || faction === 'death' || faction === 'order')) {
     const replacements: Record<string, string> = faction === 'chaos'
       ? { forest_shadow_imp: 'cinder_mouse', grimoire_familiar: 'mobile_doll', miasma_nightmare: 'arcane_hexer', arcane_colossus: 'puppet_master' }
-      : faction === 'order' ? { youkai_rabbit: 'recon_sentry', tanuki_illusionist: 'autonomous_drone', lunar_genie: 'artificer', purity_titan: 'mecha_artificer_master' }
+      : faction === 'order' ? { youkai_rabbit: 'recon_sentry', tanuki_illusionist: 'autonomous_drone', armored_lunar_guard: 'combat_mk2',
+        lunar_genie: 'artificer', purity_titan: 'mecha_artificer_master' }
       : faction === 'death' ? { corpse_husk: 'zombie', wraith_spirit: 'ferryman', crimson_vampire: 'yama', bone_dragon: 'headless_knight' }
       : { might_berserker: 'taiko_drummer', might_roaming_hound: 'mountain_spider', might_mountain_thrower: 'red_chain_warrior', might_crimson_thunderbird: 'four_arm_oni' };
     return buildFactionArmySlots(faction, side, 'A').map(slot => {
       const defId = replacements[slot.defId] ?? slot.defId;
+      if (defId === 'combat_mk2') return { ...slot, defId, count: 4 };
       // 左阵无人机停在匠师侧翼，相隔两格，开局即可提供点防御。
       const row = side === 'left' && defId === 'autonomous_drone' ? 10 : slot.row;
       return { ...slot, defId, row, ...(defId === 'four_arm_oni' && { count: 2 }) };
@@ -207,7 +209,7 @@ export function buildFactionArmySlots(
             { kind: 'creature', defId: 'shrine_komainu', count: 8, col: 2, row: 6 },
             { kind: 'creature', defId: 'exorcist_blade', count: 5, col: 2, row: 2 },
             { kind: 'creature', defId: 'prayer_maiden', count: 5, col: -2, row: 11 },
-            { kind: 'creature', defId: 'onbashira_steed', count: 3, col: 0, row: 11 },
+            { kind: 'creature', defId: 'onbashira_steed', count: 4, col: 0, row: 11 },
           ]
         : [
             { kind: 'hero', defId: 'hero_reimu', col: -2, row: 7 },
@@ -227,7 +229,7 @@ export function buildFactionArmySlots(
           { kind: 'creature', defId: 'shrine_komainu', count: 8, col: 18, row: 13 },
           { kind: 'creature', defId: 'exorcist_blade', count: 5, col: 19, row: 5 },
           { kind: 'creature', defId: 'prayer_maiden', count: 5, col: 21, row: 16 },
-          { kind: 'creature', defId: 'onbashira_steed', count: 3, col: 18, row: 10 },
+          { kind: 'creature', defId: 'onbashira_steed', count: 4, col: 18, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_reimu', col: 22, row: 13 },

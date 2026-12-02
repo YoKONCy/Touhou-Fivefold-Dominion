@@ -12,10 +12,11 @@ import {
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
 import { hasActiveStealth, usesCloseMissile } from '../spells/orderTech';
-import { cannonBlastScale, cannonMagicBonus, sanctuaryActionBlocked } from '../spells/sanctuary';
+import { cannonBlastScale, cannonMagicBonus, OMAMORI_INTERCEPT_RADIUS, sanctuaryActionBlocked } from '../spells/sanctuary';
 import { BOULDER_THROW_TITLE } from '../spells/titles';
 import { executeH4CastSpell } from '../h4SpellExecutor';
-import { getRevivalCountLimit } from './stackHealth';
+import { getReceivedHealing, getRevivalCountLimit, healFrontUnit } from './stackHealth';
+import { BUFF_SEAL_REASON } from '../spells/buffSeal';
 import { hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
 import { computeUnitStats, getMeleeLifeDrainRatio, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
@@ -203,7 +204,7 @@ export function dispatchCombatCommand(
   if (command.type === 'DEFEND') {
     state.hasCombatStarted = true;
     unit.isDefending = true;
-    if (unit.abilities.deepRootGuard) unit.statusEffects.rootedGuard = true;
+    if (unit.abilities.deepRootGuard && !unit.statusEffects.buffSeal) unit.statusEffects.rootedGuard = true;
     state.actionLog.push(`${unit.name} 进入防御姿态（护甲 +35%）。`);
     events.push({ type: 'UNIT_DEFENDING', unitId: unit.id });
     consumeActiveUnitTurn(state, unit, events, catalog, command.type);
@@ -332,7 +333,7 @@ export function performAttackResolution(
 
   const useRanged = preview.isRanged;
   const guards = useRanged ? [] : Object.values(state.units).filter(guard => guard.abilities.omamoriIntercept &&
-    guard.side === target.side && guard.id !== target.id && guard.side !== unit.side && getUnitMinDistance(guard, target) <= 2);
+    guard.side === target.side && guard.id !== target.id && guard.side !== unit.side && getUnitMinDistance(guard, target) <= OMAMORI_INTERCEPT_RADIUS);
   const rangedCheck = useRanged ? checkRangedCapability(state, unit, target, catalog) : null;
   const missile = Boolean(rangedCheck && usesCloseMissile(unit, rangedCheck.distance));
   const shotMultiplier = (rangedCheck?.rangePenalty ?? 1) * (missile ? 1.2 : 1);
@@ -482,7 +483,7 @@ export function performAttackResolution(
       (!isImmuneToLivingHeal(striker) || isUndeadUnit(striker)) &&
       !isImmuneToLivingEffects(victim)
     ) {
-      const drain = Math.max(1, Math.round(strike.damage * drainRatio));
+      const drain = getReceivedHealing(striker, Math.max(1, strike.damage * drainRatio));
       const sStats = computeUnitStats(striker, state, catalog);
       const maxHp = Math.max(1, sStats.maxHp);
       const curTotal = (striker.count - 1) * maxHp + striker.currentHp;
@@ -924,9 +925,8 @@ function executeSpellCardCommand(
     }
     if (card.id === 'remilia_gungnir' && unit.status === 'alive') {
       const totalLineDmg = Object.values(damageMap).reduce((sum, entry) => sum + entry.damage, 0);
-      const vampHeal = Math.min(75, Math.round(totalLineDmg * 0.3));
+      const vampHeal = healFrontUnit(unit, casterStats.maxHp, Math.min(75, Math.round(totalLineDmg * 0.3)));
       if (vampHeal > 0) {
-        unit.currentHp = Math.min(casterStats.maxHp, unit.currentHp + vampHeal);
         state.actionLog.push(`🩸 蕾米莉亚以神枪汲取绯红生机，回复 ${vampHeal} 点生命！`);
       }
     }
@@ -936,7 +936,7 @@ function executeSpellCardCommand(
       if (ally.abilities.magicImmune) continue;
       const aStats = computeUnitStats(ally, state, catalog);
       if (!isImmuneToLivingHeal(ally)) {
-        ally.currentHp = Math.min(aStats.maxHp, ally.currentHp + 35);
+        healFrontUnit(ally, aStats.maxHp, 35);
       }
       if (card.id === 'eirin_astronomical_entombing' && aStats.maxMana > 0) {
         ally.mana = Math.min(aStats.maxMana, (ally.mana ?? 0) + 4);
@@ -946,6 +946,7 @@ function executeSpellCardCommand(
 
   if (card.fieldAura) {
     state.activeFieldAura = {
+      appliedCommand: state.commandSeq,
       id: card.fieldAura.id,
       spellCardId: card.id,
       damageBearing: Boolean(card.damageBase),
@@ -1005,6 +1006,9 @@ function executePotionCommand(
   if (!slot || !def) {
     return { ok: false, error: '药水已耗尽', events: [] };
   }
+  if (unit.statusEffects.buffSeal && def.effectType !== 'mana_charge') {
+    return { ok: false, error: BUFF_SEAL_REASON, events: [] };
+  }
 
   slot.charges -= 1;
   unit.hasUsedPotionThisRound = true;
@@ -1015,9 +1019,7 @@ function executePotionCommand(
   let summary = '';
 
   if (def.effectType === 'heal') {
-    const before = unit.currentHp;
-    unit.currentHp = Math.min(stats.maxHp, unit.currentHp + scaledPower);
-    summary = `回复 ${unit.currentHp - before} 生命`;
+    summary = `回复 ${healFrontUnit(unit, stats.maxHp, scaledPower)} 生命`;
   } else if (def.effectType === 'mana_charge') {
     unit.mana = Math.min(stats.maxMana, (unit.mana ?? 0) + scaledPower);
     unit.spellCardCharge = Math.min(100, (unit.spellCardCharge ?? 0) + 15);

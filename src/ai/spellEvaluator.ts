@@ -8,7 +8,9 @@
 import { getSpiritElement, spiritBlastPower } from '@core/spells/forestSpirits';
 import { hundredRendHexes } from '@core/spells/sanctuary';
 import { getActivePoison } from '@core/spells/poison';
-import { getRevivalCountLimit } from '@core/combat/stackHealth';
+import { getReceivedHealing, getRevivalCountLimit } from '@core/combat/stackHealth';
+import { blocksSelfBuff, blocksUnitBuff } from '@core/spells/buffSeal';
+import { FAREWELL_DAMAGE_MULTIPLIER, SACRIFICE_HEALING_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 import {
   canPlaceFootprintAt,
   checkSpellLineOfSight,
@@ -212,7 +214,7 @@ export function evaluateHeroPotionCommand(
 
   // 1a. 残血或身处危险区低血量时立刻喝治愈药
   const healThreshold = inDanger ? 0.74 : 0.56;
-  if (unit.currentHp <= stats.maxHp * healThreshold) {
+  if (!unit.statusEffects.buffSeal && unit.currentHp <= stats.maxHp * healThreshold) {
     const healPot = unit.potions.find(
       (p) => p.charges > 0 && catalog.potions[p.potionId]?.effectType === 'heal',
     );
@@ -245,7 +247,7 @@ export function evaluateHeroPotionCommand(
     (dangerHere > 75 && minEnemyDist <= 5) ||
     unit.currentHp < stats.maxHp * 0.72;
   if (
-    intel.profile.enableThreatMap &&
+    !unit.statusEffects.buffSeal && intel.profile.enableThreatMap &&
     (urgentDefense || (intel.activeProfile.isFrontlineHero && minEnemyDist <= 7)) &&
     !unit.modifiers.some((m) => m.id.startsWith('potion:def:'))
   ) {
@@ -407,7 +409,7 @@ export function evaluateBestSpellAction(
 
   for (const spellId of unit.knownSpellIds) {
     const spell = catalog.spells[spellId];
-    if (!spell || spell.isAdventureOnly || spell.targetType === 'adventure') continue;
+    if (!spell || spell.isAdventureOnly || spell.targetType === 'adventure' || spell.specialEffect === 'starfall') continue;
     const engineerSkill = spell.isCreatureOnly && (unit.defId === 'artificer' || unit.defId === 'mecha_artificer_master');
     if (spell.level > profile.maxSpellLevel && !unit.abilities.puppeteer && !engineerSkill) continue;
 
@@ -620,7 +622,9 @@ function evaluateSelfOrMassSpell(
   intel: BattlefieldIntel,
   catalog: CombatContentCatalog,
 ): number {
-  const { allies, enemies, personality } = intel;
+  if (blocksSelfBuff(unit, spell)) return 0;
+  const { enemies, personality } = intel;
+  const allies = intel.allies.filter(ally => !blocksUnitBuff(ally, spell));
   const sp = intel.activeProfile.stats.spellPower;
 
   if (eff === 'kagura_wind_dance') return allies.filter(a => getUnitMinDistance(unit, a) <= 2 && !a.modifiers.some(m => m.spellId === spell.id))
@@ -853,7 +857,7 @@ function evaluateSelfOrMassSpell(
       if (e.abilities.magicImmune || e.alignment !== 'life') continue;
       if (e.modifiers.some((m) => m.id.startsWith('spell:unholy:'))) continue;
       const ep = intel.getProfile(e.id);
-      if (ep) val += ep.expectedDps * 0.35 + ep.totalHp * 0.08;
+      if (ep) val += ep.expectedDps * 0.35 + ep.totalHp * 0.08 + Math.max(0, ep.stats.maxHp - e.currentHp) * UNHOLY_SONG_HEALING_REDUCTION;
     }
     return val * personality.debuffNecroBias;
   }
@@ -887,7 +891,7 @@ function evaluateSelfOrMassSpell(
       val += scoreDamageOnEnemy(state, ep, net, intel);
     }
     const selfMissing = Math.max(0, getRevivalCountLimit(unit) * intel.activeProfile.stats.maxHp - intel.activeProfile.totalHp);
-    const selfHeal = Math.min(selfMissing, Math.round(totalDmg * 0.5));
+    const selfHeal = Math.min(selfMissing, getReceivedHealing(unit, totalDmg * 0.5));
     return (val + selfHeal * 1.15) * personality.debuffNecroBias;
   }
 
@@ -904,7 +908,7 @@ function evaluateSelfOrMassSpell(
       enemyVal += scoreDamageOnEnemy(state, ep, net + Math.round(1.4 * extraTick), intel);
     }
     for (const a of allies) {
-      if (a.abilities.magicImmune || isImmuneToLivingEffects(a) || isImmuneToPoisonSpell(a, spell) || a.statusEffects?.sanctuary) continue;
+      if (a.id === unit.id || a.abilities.magicImmune || isImmuneToLivingEffects(a) || isImmuneToPoisonSpell(a, spell) || a.statusEffects?.sanctuary) continue;
       const ap = intel.getProfile(a.id);
       if (!ap) continue;
       const net = estimateNetSpellDamage(unit, a, ap, spell, raw);
@@ -969,7 +973,7 @@ function evaluateSelfOrMassSpell(
           const healAmt = calcEstimatedPower(unit, spell, spell.healBase, 0.5, sp, catalog);
           const missing = Math.max(0, ap.stats.maxHp - a.currentHp);
           const poisonBonus = getActivePoison(a.statusEffects).power > 0 || (a.statusEffects?.plaguePower ?? 0) > 0 ? 40 : 0;
-          val += Math.min(missing, healAmt) * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 0.9) + poisonBonus;
+          val += Math.min(missing, getReceivedHealing(a, healAmt)) * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 0.9) + poisonBonus;
         }
         if (spell.buffModifiers?.length && !hasSpellModifier(a, spell.id)) {
           val += scoreModifierListOnAlly(spell.buffModifiers, ap, state);
@@ -1186,19 +1190,17 @@ function evaluateHexAoeSpell(
     if (!spell.ignoreLos && !checkSpellLineOfSight(state, unit, [center]).canCast) continue;
 
     if (eff === 'orbital_laser' && !inBeaconRange(state, unit.side, center)) continue;
-    const factorAt = (target: BattleUnit) => {
+    const isInArea = (target: BattleUnit) => {
       const cells = getUnitOccupiedHexes(target);
-      if (eff === 'fire_ring') return Number(cells.some(h => hexDistance(center, h) === 1));
-      const distance = minHexSetDistance(cells, [center]);
-      return eff === 'starfall' ? getStarfallDamageFactor(distance, radius) : Number(distance <= radius);
+      if (eff === 'fire_ring') return cells.some(h => hexDistance(center, h) === 1);
+      return minHexSetDistance(cells, [center]) <= radius;
     };
 
     let totalScore = 0;
     let affectedCount = 0;
     for (const e of enemies) {
       if (e.abilities.magicImmune || e.statusEffects?.sanctuary) continue;
-      const factor = factorAt(e);
-      if (!factor) continue;
+      if (!isInArea(e)) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
 
@@ -1207,22 +1209,13 @@ function evaluateHexAoeSpell(
         affectedCount += 1;
         totalScore += ep.threatScore * 0.82;
       } else {
-        const netDmg = estimateNetSpellDamage(unit, e, ep, spell, rawPower * factor);
+        const netDmg = estimateNetSpellDamage(unit, e, ep, spell, rawPower);
         if (netDmg <= 0) continue;
-        affectedCount += factor;
+        affectedCount += 1;
         totalScore += scoreDamageOnEnemy(state, ep, netDmg, intel);
       }
     }
 
-    if (eff === 'starfall') {
-      for (const ally of intel.allies) {
-        const factor = factorAt(ally);
-        if (!factor) continue;
-        const ap = intel.getProfile(ally.id);
-        if (ap) totalScore -= scoreDamageOnEnemy(state, ap, estimateNetSpellDamage(unit, ally, ap, spell, rawPower * factor), intel);
-      }
-      totalScore *= 0.7;
-    }
     const splash = affectedCount > 0 && findRearSplash(state, unit, spell, center, catalog);
     const splashProfile = splash && intel.getProfile(splash.target.id);
     if (splash && splashProfile) {
@@ -1500,7 +1493,7 @@ function evaluateAllyToAllySpell(
   );
   if (validAllies.length < 2) return null;
   if (eff === 'bell_bond') {
-    const candidates = validAllies.filter((ally) => !ally.statusEffects.bellBond && !isImmuneToLivingHeal(ally))
+    const candidates = validAllies.filter((ally) => !ally.statusEffects.buffSeal && !ally.statusEffects.bellBond && !isImmuneToLivingHeal(ally))
       .map((ally) => {
         const stats = intel.getProfile(ally.id)!.stats;
         const danger = intel.getFootprintDanger(ally.pos, ally.footprint);
@@ -1514,7 +1507,7 @@ function evaluateAllyToAllySpell(
   if (eff === 'martyr') {
     const fragileCore = validAllies
       .filter((a) => {
-        if (a.statusEffects?.martyrProtectedByUnitId) return false;
+        if (a.statusEffects?.martyrProtectedByUnitId || a.statusEffects.buffSeal) return false;
         const ap = intel.getProfile(a.id)!;
         const danger = intel.getFootprintDanger(a.pos, a.footprint);
         return (a.kind === 'hero' || ap.priorityMultiplier >= 1.35) && (danger > 40 || a.currentHp < ap.stats.maxHp * 0.65);
@@ -1538,7 +1531,7 @@ function evaluateAllyToAllySpell(
     // 仅当高阶核心主力折损惨重，且有极廉价炮灰兵种可献祭换大回血时触发
     const depletedCore = validAllies
       .filter((a) => {
-        if (a.kind !== 'creature' || a.count >= getRevivalCountLimit(a)) return false;
+        if (a.statusEffects.buffSeal || a.kind !== 'creature' || a.count >= getRevivalCountLimit(a)) return false;
         if (isImmuneToLivingHeal(a) && !isUndeadUnit(a)) return false;
         const tier = catalog.creatures[a.defId]?.tier ?? 1;
         return tier >= 3;
@@ -1560,7 +1553,7 @@ function evaluateAllyToAllySpell(
     if (!fodder) return null;
 
     const fp = intel.getProfile(fodder.id)!;
-    const restored = Math.min(missingHp, fp.totalHp * 1.25);
+    const restored = Math.min(missingHp, getReceivedHealing(depletedCore, fp.totalHp * SACRIFICE_HEALING_MULTIPLIER));
     const netGain = restored * dp.valuePerHp - fp.totalHp * fp.valuePerHp;
     if (netGain < 90) return null;
     return {
@@ -1740,7 +1733,7 @@ function evaluateSingleUnitSpell(
     }
     if (eff === 'hand_of_death') {
       if (isImmuneToLivingEffects(target)) return 0;
-      const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 76, 1.0, sp, catalog);
+      const raw = calcEstimatedPower(unit, spell, spell.damageBase!, 1.0, sp, catalog);
       let net = 0;
       if (target.kind === 'creature') {
         let effPow = raw;
@@ -1802,10 +1795,13 @@ function evaluateSingleUnitSpell(
     // 标准敌方单体伤害 / 减益
     let score = 0;
     if (spell.damageBase) {
-      const spW = spell.level >= 4 ? 0.8 : spell.level === 3 ? 0.6 : 0.5;
+      const spW = spell.damageSpellPowerFactor ?? (spell.level >= 4 ? 0.8 : spell.level === 3 ? 0.6 : 0.5);
       const raw = calcEstimatedPower(unit, spell, spell.damageBase, spW, sp, catalog);
       const net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       let damageScore = scoreDamageOnEnemy(state, tp, net, intel);
+      if (eff === 'buff_seal' && !target.statusEffects.buffSeal && net < tp.totalHp) {
+        score += (tp.expectedDps * 0.2 + Math.min(net, tp.stats.maxHp - target.currentHp)) * personality.debuffNecroBias;
+      }
       const splash = findRearSplash(state, origin, spell, target, catalog);
       const splashProfile = splash && intel.getProfile(splash.target.id);
       if (splash && splashProfile) {
@@ -1842,7 +1838,7 @@ function evaluateSingleUnitSpell(
   if (eff === 'farewell') {
     if (target.kind !== 'creature' || target.statusEffects.farewell) return 0;
     const danger = intel.getFootprintDanger(target.pos, target.footprint);
-    return Math.min(1, danger / Math.max(1, tp.totalHp)) * tp.expectedDps * 0.8 * personality.buffBias;
+    return Math.min(1, danger / Math.max(1, tp.totalHp)) * tp.expectedDps * FAREWELL_DAMAGE_MULTIPLIER * personality.buffBias;
   }
   if (eff === 'yesterday_anchor') {
     if (target.statusEffects.yesterdayAnchor || tp.isHardCCed || tp.isActiveRanged || target.id === unit.id) return 0;
@@ -1875,7 +1871,7 @@ function evaluateSingleUnitSpell(
     if ((target.statusEffects?.regenPerRound ?? 0) > 0) return 0;
     if (tp.totalHp < 110) return 0;
     const reg = calcEstimatedPower(unit, spell, spell.healBase ?? 20, 0.5, sp, catalog);
-    return (reg * 2.1 + (target.kind === 'hero' ? 30 : 0)) * personality.healCleanseBias;
+    return (getReceivedHealing(target, reg) * 2.1 + (target.kind === 'hero' ? 30 : 0)) * personality.healCleanseBias;
   }
   if (eff === 'cat_reflexes') {
     if (target.abilities.doubleStrike || tp.isHardCCed) return 0;
@@ -1967,7 +1963,7 @@ function evaluateSingleUnitSpell(
   if (spell.reviveBase && !isImmuneToLivingHeal(target) && target.count < getRevivalCountLimit(target)) {
     const revPow = calcEstimatedPower(unit, spell, spell.reviveBase, 1.2, sp, catalog);
     const missing = Math.max(0, getRevivalCountLimit(target) * tp.stats.maxHp - tp.totalHp);
-    const restored = Math.min(missing, revPow);
+    const restored = Math.min(missing, getReceivedHealing(target, revPow));
     score += (restored * tp.valuePerHp * 1.15 + 35) * personality.healCleanseBias;
   } else if (spell.healBase && !isImmuneToLivingHeal(target)) {
     const healPow = calcEstimatedPower(unit, spell, spell.healBase, 0.6, sp, catalog);
@@ -1978,7 +1974,7 @@ function evaluateSingleUnitSpell(
         : 0;
     if (missing >= tp.stats.maxHp * 0.28 || poisonCleanse > 0) {
       const urgency = target.kind === 'hero' && target.currentHp < tp.stats.maxHp * 0.55 ? 1.55 : 1.05;
-      score += (Math.min(missing, healPow) * tp.valuePerHp * urgency + poisonCleanse) * personality.healCleanseBias;
+      score += (Math.min(missing, getReceivedHealing(target, healPow)) * tp.valuePerHp * urgency + poisonCleanse) * personality.healCleanseBias;
     }
   }
   if (spell.buffModifiers?.length && !hasSpellModifier(target, spell.id) && !tp.isHardCCed) {

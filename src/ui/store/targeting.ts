@@ -2,6 +2,7 @@
  * 战场悬停选位、施法瞄准诊断与 6 态战术指针纯函数计算子系统
  */
 
+import { blocksLinkedBuff, BUFF_SEAL_REASON } from '@core/spells/buffSeal';
 import {
   buildSpellTrajectoryPreview,
   canPlaceFootprintAt,
@@ -424,6 +425,10 @@ export function computeHoverSpellContext(params: {
   if (spell.targetType === 'ally_to_ally') {
     const t = findUnitAtHex(st, hex, false);
     const distance = t ? getUnitMinDistance(act, t) : minHexSetDistance(casterHexes, [hex]);
+    if (t && t.side === act.side && blocksLinkedBuff(spell.specialEffect, t, !pendingSpellFirstUnitId)) {
+      return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit: t,
+        canCast: false, reason: BUFF_SEAL_REASON, shortLabel: '破万法', trajectory: null };
+    }
     if (!pendingSpellFirstUnitId) {
       const validFirst = Boolean(
         t &&

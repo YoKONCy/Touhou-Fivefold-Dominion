@@ -215,6 +215,7 @@ export function evaluateNegativeDebuffScore(unit: BattleUnit): number {
     }
   }
   if (se.blindRounds && se.blindRounds > 0) score += 88;
+  if (se.buffSeal) score += 30 * se.buffSeal.rounds;
   if (se.songOfPeaceRounds && se.songOfPeaceRounds > 0) score += 82;
   if (se.berserkRounds && se.berserkRounds > 0) score += 95;
   if (se.hypnotizedRounds && se.hypnotizedRounds > 0) score += 110;

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { chooseTacticalAiCommand } from '@ai/tacticalAi';
+import { evaluateBestSpellAction } from '@ai/spellEvaluator';
+import { buildBattlefieldIntel } from '@ai/threatMap';
+import { AI_DIFFICULTY_PROFILES } from '@ai/types';
 import { createBattleState, dispatchCombatCommand, getAvailableCorpseHp, getUnitOccupiedHexes } from '@core/combatEngine';
-import { applyDamageToUnit } from '@core/combat/damage';
+import { applyDamageToUnit, rollStrikeDamage } from '@core/combat/damage';
+import { cleanseNegativeEffects, reviveAndHealUnit } from '@core/spells/helpers';
 import { getUnitShield } from '@core/combat/shields';
 import { getQuicksandLimit } from '@core/spells/quicksand';
 import { createSpellCastPowerContext } from '@core/spells/summonForecast';
@@ -43,6 +47,104 @@ function nextRound(state: BattleState) {
   advanceTurn(state, catalog, events);
   return events;
 }
+
+describe('断符「破万法」', () => {
+  function setup() {
+    const { state, remilia, eirin, archers, fur, maiden } = battle();
+    remilia.pos = offsetToAxial(3, 12);
+    archers.pos = offsetToAxial(11, 12);
+    eirin.side = archers.side;
+    eirin.pos = offsetToAxial(11, 10);
+    const cast = (caster: typeof remilia, spellId: string, target?: typeof archers) => {
+      state.turnQueue = [maiden.id];
+      maiden.hasActedThisRound = false;
+      return castSpellAsUnit(state, caster, { spellId, targetUnitId: target?.id }, { ensureKnown: caster !== remilia });
+    };
+    return { state, remilia, eirin, archers, fur, cast };
+  }
+
+  it('蕾米莉亚可在八格内命中敌军，伤害使用三阶落雷的基伤和法强系数', () => {
+    const { remilia, archers, eirin, cast } = setup();
+    const spell = catalog.spells.death_break_enchantment;
+    expect(remilia.knownSpellIds).toContain(spell.id);
+    expect(spell).toMatchObject({ level: 4, manaCost: 8, range: 8, fixedRange: true,
+      damageBase: catalog.spells.chaos_lightning.damageBase, damageSpellPowerFactor: 0.6 });
+    expect(cast(remilia, spell.id, remilia).ok).toBe(false);
+    archers.pos = offsetToAxial(12, 12);
+    expect(cast(remilia, spell.id, archers).error).toContain('距离');
+    archers.pos = offsetToAxial(11, 12);
+    archers.abilities.magicImmune = true;
+    expect(cast(remilia, spell.id, archers).ok).toBe(false);
+    delete archers.abilities.magicImmune;
+    const result = cast(remilia, spell.id, archers);
+    expect(result.ok, result.error).toBe(true);
+    const hit = result.events.find(e => e.type === 'SPELL_CAST')!;
+    expect(hit.affectedUnitIds).toEqual([archers.id]);
+    expect(hit.damageMap?.[archers.id].damage).toBeGreaterThan(0);
+    expect(eirin.statusEffects.buffSeal).toBeUndefined();
+  });
+
+  it('保留旧增益，两轮间拦截新附魔、直接治疗、群体治疗与补员，群法仍影响其他友军', () => {
+    const { state, remilia, archers, eirin, fur, cast } = setup();
+    archers.statusEffects.bless = true;
+    expect(cast(remilia, 'death_break_enchantment', archers).ok).toBe(true);
+    expect(archers.statusEffects.bless).toBe(true);
+    expect(cast(eirin, 'chaos_haste', archers).error).toContain('破万法');
+    expect(cast(eirin, 'life_heal', archers).error).toContain('破万法');
+    expect(cast(eirin, 'life_resurrection', archers).error).toContain('破万法');
+    const before = [archers.count, archers.currentHp];
+    fur.currentHp = 1;
+    expect(cast(eirin, 'life_divine_intervention').ok).toBe(true);
+    expect([archers.count, archers.currentHp]).toEqual(before);
+    expect(fur.currentHp).toBeGreaterThan(1);
+    expect(cast(eirin, 'chaos_bloodfrenzy').ok).toBe(true);
+    expect(archers.statusEffects.bloodlustRounds).toBeFalsy();
+    expect(fur.statusEffects.bloodlustRounds).toBeGreaterThan(0);
+    nextRound(state);
+    expect(archers.statusEffects.buffSeal?.rounds).toBe(1);
+    expect(reviveAndHealUnit(state, archers, 100, catalog).healedHp).toBe(0);
+    nextRound(state);
+    expect(archers.statusEffects.buffSeal).toBeUndefined();
+    expect(cast(eirin, 'chaos_haste', archers).ok).toBe(true);
+    expect(reviveAndHealUnit(state, archers, 100, catalog).healedHp).toBeGreaterThan(0);
+  });
+
+  it('致命一击同时封住护命、重生及后续尸体复活，下一轮过后可再次复活', () => {
+    const { state, remilia, archers, eirin, cast } = setup();
+    archers.maxCount = archers.count = archers.currentHp = 1;
+    archers.statusEffects.guardianAngelLives = 1;
+    archers.abilities.rebirth = true;
+    expect(cast(remilia, 'death_break_enchantment', archers).ok).toBe(true);
+    expect(archers.status).toBe('dead');
+    expect(cast(eirin, 'death_animate_dead', archers).error).toContain('破万法');
+    nextRound(state);
+    expect(cast(eirin, 'death_death_call', archers).error).toContain('破万法');
+    nextRound(state);
+    expect(cast(eirin, 'death_animate_dead', archers).ok).toBe(true);
+    expect(archers.status).toBe('alive');
+  });
+
+  it('刷新封印后，双铃和献祭无法绕过禁益，驱散封印后可恢复施法', () => {
+    const { state, remilia, eirin, archers, fur, cast } = setup();
+    expect(cast(remilia, 'death_break_enchantment', archers).ok).toBe(true);
+    const since = archers.statusEffects.buffSeal!.sinceCommand;
+    nextRound(state);
+    expect(cast(remilia, 'death_break_enchantment', archers).ok).toBe(true);
+    expect(archers.statusEffects.buffSeal).toEqual({ rounds: 2, sinceCommand: since });
+    for (const spellId of ['life_bell_bond', 'death_sacrifice']) {
+      const result = castSpellAsUnit(state, eirin, {
+        spellId, targetUnitId: fur.id, secondTargetUnitId: archers.id,
+      }, { mana: 20, ensureKnown: true });
+      expect(result.error).toContain('破万法');
+      expect(eirin.mana).toBe(20);
+      expect(fur.status).toBe('alive');
+      expect(fur.statusEffects.bellBond).toBeUndefined();
+    }
+    expect(cast(eirin, 'life_exorcism', archers).ok).toBe(true);
+    expect(archers.statusEffects.buffSeal).toBeUndefined();
+    expect(cast(eirin, 'life_heal', archers).ok).toBe(true);
+  });
+});
 
 describe('冥府勾魂的阵亡兵力与月狂赤瞳的射程', () => {
   function reapingBattle() {
@@ -249,6 +351,22 @@ describe('封魔斩魂与赤星叩关', () => {
 
 describe('灭世天罚与吸收护盾', () => {
   const spell = catalog.spells.chaos_starfall;
+
+  it('各档 AI 都跳过灭世天罚，玩家仍可对同一片敌阵施放', () => {
+    const { state, eirin, archers, fur } = battle();
+    eirin.knownSpellIds = [spell.id];
+    eirin.mana = 200;
+    state.activeUnitId = eirin.id;
+    fur.pos = getHexNeighbors(archers.pos)[0];
+    state.turnQueue = [archers.id];
+    for (const profile of Object.values(AI_DIFFICULTY_PROFILES)) {
+      const intel = buildBattlefieldIntel(state, eirin, catalog, profile);
+      expect(evaluateBestSpellAction(state, eirin, intel, catalog)).toBeNull();
+    }
+    const result = castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: archers.pos });
+    expect(result.ok, result.error).toBe(true);
+    expect(eirin.pendingStarfall?.center).toEqual(archers.pos);
+  });
 
   it.each(['casual', 'standard', 'master'] as const)('%s 档射手整队避开敌我双方的落星，再由施法者实际引爆', (difficulty) => {
     const { state, archers, eirin, fur } = battle();
@@ -1146,7 +1264,49 @@ describe('幻想乡五种战斗法术', () => {
     expect(getAvailableCorpseHp(state, dog, catalog)).toBe(0);
   });
 
-  it('毒瘴妖免疫单体毒法术和波及双方的瘴疫，普通活体仍会染疫', () => {
+  it('反魂幽曲对敌方生命系减疗五轮，重复施加不叠加，净化可提前恢复治疗', () => {
+    const { state, remilia, archers, dog, maiden } = battle();
+    const sing = () => {
+      state.turnQueue = [maiden.id];
+      maiden.hasActedThisRound = false;
+      expect(castSpellAsUnit(state, remilia, { spellId: 'death_unholy_song' }).ok).toBe(true);
+    };
+    expect(catalog.spells.death_unholy_song).toMatchObject({ level: 3, manaCost: 5 });
+    sing();
+    sing();
+    const heal = () => {
+      archers.count = 10;
+      return reviveAndHealUnit(state, archers, 100, catalog).healedHp;
+    };
+    expect(heal()).toBe(65);
+    expect(dog.modifiers.some(m => m.spellId === 'death_unholy_song')).toBe(false);
+    cleanseNegativeEffects(archers);
+    expect(heal()).toBe(100);
+    sing();
+    for (let round = 0; round < 4; round++) nextRound(state);
+    expect(heal()).toBe(65);
+    nextRound(state);
+    expect(heal()).toBe(100);
+  });
+
+  it('彼岸献祭以祭品剩余总生命的 150% 治疗友军并补员', () => {
+    const { state, remilia, dog, maiden, eirin } = battle();
+    dog.count = 1;
+    maiden.count = 2;
+    maiden.currentHp = 9;
+    const donorHp = computeUnitStats(maiden, state, catalog).maxHp + maiden.currentHp;
+    state.turnQueue = [eirin.id];
+    const result = castSpellAsUnit(state, remilia, {
+      spellId: 'death_sacrifice', targetUnitId: maiden.id, secondTargetUnitId: dog.id,
+    });
+    expect(result.ok, result.error).toBe(true);
+    expect(maiden.status).toBe('dead');
+    const cast = result.events.find(event => event.type === 'SPELL_CAST');
+    expect(cast?.healMap?.[dog.id]).toBe(Math.round(donorHp * 1.5));
+    expect(dog.count).toBeGreaterThan(1);
+  });
+
+  it('毒瘴妖免疫单体毒法术，瘴疫越过施法者，同时波及敌我其他活体', () => {
     const map = buildShrineNightBattleMap();
     flattenAllMapTiles(map.tiles, 1);
     const { state } = createBattleState({
@@ -1154,6 +1314,7 @@ describe('幻想乡五种战斗法术', () => {
       leftSlots: [
         { kind: 'hero', defId: 'hero_remilia', col: 3, row: 8 },
         { kind: 'creature', defId: 'miasma_venom_youkai', count: 4, col: 5, row: 8 },
+        { kind: 'creature', defId: 'ofuda_archer', count: 40, col: 3, row: 5 },
       ],
       rightSlots: [
         { kind: 'creature', defId: 'miasma_venom_youkai', count: 3, col: 8, row: 6 },
@@ -1166,6 +1327,7 @@ describe('幻想乡五种战斗法术', () => {
     const venom = units.filter((u) => u.defId === 'miasma_venom_youkai');
     const enemy = venom.find((u) => u.side !== caster.side)!;
     const living = units.find((u) => u.defId === 'kedama')!;
+    const ally = units.find((u) => u.defId === 'ofuda_archer')!;
     const before = venom.map((u) => [u.currentHp, u.count]);
     const poison = castSpellAsUnit(state, caster, { spellId: 'death_poison', targetUnitId: enemy.id }, { ensureKnown: true, mana: 20 });
     expect(poison.ok).toBe(false);
@@ -1176,6 +1338,10 @@ describe('幻想乡五种战斗法术', () => {
     expect(plague.ok, plague.error).toBe(true);
     const event = plague.events.find((e) => e.type === 'SPELL_CAST');
     expect(event?.affectedUnitIds).toContain(living.id);
+    expect(event?.affectedUnitIds).toContain(ally.id);
+    expect(event?.affectedUnitIds).not.toContain(caster.id);
+    expect(event?.damageMap?.[caster.id]).toBeUndefined();
+    expect(caster.statusEffects.plaguePower ?? 0).toBe(0);
     expect(living.statusEffects.plaguePower).toBeGreaterThan(0);
     expect(venom.map((u) => [u.currentHp, u.count])).toEqual(before);
     for (const u of venom) {
@@ -1186,24 +1352,28 @@ describe('幻想乡五种战斗法术', () => {
     }
   });
 
-  it('谢幕保存施法时的三成兵力，护命后保留，实际被敌方击杀时只打击一次', () => {
+  it('谢幕按施法时整队的普攻造成 150% 伤害，护命后保留，被敌方击杀只还击一次', () => {
     const { state, remilia, dog, archers } = battle();
     expect(castSpellAsUnit(state, remilia, { spellId: 'death_farewell', targetUnitId: dog.id }).ok).toBe(true);
-    expect(dog.statusEffects.farewell).toEqual({ count: 6, rounds: 5 });
+    const castCount = dog.count;
+    expect(dog.statusEffects.farewell).toMatchObject({ count: castCount, rounds: 5 });
     dog.count = 1;
     dog.statusEffects.guardianAngelLives = 1;
     const events: CombatEvent[] = [];
     const hit = () => applyDamageToUnit(state, dog, 10000, catalog, events, true, 'physical', archers);
     hit();
     expect(dog.status).toBe('alive');
-    expect(dog.statusEffects.farewell?.count).toBe(6);
+    expect(dog.statusEffects.farewell?.count).toBe(castCount);
     expect(events.some((e) => e.type === 'SPELL_CAST')).toBe(false);
+    const expected = rollStrikeDamage({ ...state, rng: { ...state.rng } }, { ...dog, count: castCount },
+      archers, false, true, 1, 'clear', 1, catalog, 0, 1.5).damage;
+    dog.baseStats = { ...dog.baseStats, attack: 1, minDamage: 1, maxDamage: 1 };
     hit();
     hit();
     const counters = events.filter((e) => e.type === 'SPELL_CAST');
     expect(counters).toHaveLength(1);
     expect(counters[0]).toMatchObject({ spellId: 'death_farewell', casterId: dog.id, affectedUnitIds: [archers.id] });
-    expect(counters[0].damageMap?.[archers.id].damage).toBeGreaterThan(0);
+    expect(counters[0].damageMap?.[archers.id].damage).toBe(expected);
     expect(dog.status).toBe('dead');
   });
 

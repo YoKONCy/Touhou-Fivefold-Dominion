@@ -198,8 +198,9 @@ export interface UnitStatusEffects {
   arcaneHex?: ArcaneHex;
   bellBond?: { partnerId: string; rounds: number; healing: number; lastRound: number };
   manaOverload?: { rounds: number; charges: number };
+  buffSeal?: { rounds: number; sinceCommand: number };
   grazeEmber?: { rounds: number; casterId: string; power: number; lastRound?: number };
-  farewell?: { rounds: number; count: number };
+  farewell?: { rounds: number; count: number; attackStats?: Pick<ComputedUnitStats, 'attack' | 'minDamage' | 'maxDamage'> };
   yesterdayAnchor?: { pos: HexCoord };
   /** 定身剩余回合（轮到行动时强制跳过并解除） */
   stunnedRounds: number;
@@ -466,7 +467,7 @@ export type SpellTargetType =
 
 /** HoMM4 专项法术结算原语（确保 142 个法术全部走真实引擎逻辑，零空壳！） */
 export type SpellSpecialEffect =
-  | 'bell_bond' | 'corpse_lantern' | 'farewell' | 'yesterday_anchor' | 'rift_mirror'
+  | 'bell_bond' | 'corpse_lantern' | 'farewell' | 'yesterday_anchor' | 'rift_mirror' | 'buff_seal'
   | 'standard'
   | 'bless'
   | 'mass_bless'
@@ -708,6 +709,8 @@ export interface CreatureDefinition {
   tier: 1 | 2 | 3 | 4;
   alignment: Alignment;
   description: string;
+  /** 可选：悬停图鉴底部的东方风俏皮彩蛋语录 */
+  flavor?: string;
   footprint: FootprintSize;
   baseStats: {
     attack: number;
@@ -854,6 +857,7 @@ export function resolveUnitSummonKind(
 /** 激活中的战场符卡结界领域 */
 export interface ActiveFieldAura {
   id: string;
+  appliedCommand?: number;
   spellCardId: string;
   damageBearing?: boolean;
   name: string;
@@ -903,6 +907,7 @@ export interface BattleState {
   battleSpellFlags: {
     resonanceLockoutUntilRound?: Partial<Record<SideId, Partial<Record<'air' | 'fire' | 'water' | 'earth', number>>>>;
     manaFlareSides?: Partial<Record<SideId, boolean>>;
+    manaFlareAppliedCommand?: Partial<Record<SideId, number>>;
     necromancyWardActive: boolean;
     deflectorWalls?: { side: SideId; keys: string[]; expiresRound: number }[];
     empMines?: EmpMineTrap[];

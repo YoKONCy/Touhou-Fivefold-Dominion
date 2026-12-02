@@ -7,6 +7,7 @@ import { hasActiveStealth, inRadarCoverage } from './spells/orderTech';
 import { computeArmyAlignmentMorale } from './alignment';
 import { creatureSpellTitle } from './spells/titles';
 import { getMountHp, MOUNTED_SPEED_BONUS } from './combat/shields';
+import { isEngagedInMelee } from './combat/footprints';
 import { getEquippedSets, resolveHeroEquipment } from './equipment';
 import { isImmuneToMorale, isUndeadUnit } from './creatureTypes';
 import { getFootprintHexes, minHexSetDistance } from './hex';
@@ -43,9 +44,11 @@ import type {
   StatModifier,
 } from './types';
 
+import { blocksNewFieldBuff } from './spells/buffSeal';
+
 export function getFieldAuraModifiers(unit: BattleUnit, aura: ActiveFieldAura) {
   if (unit.abilities.magicImmune) return [];
-  if (unit.side === aura.casterSide) return aura.allyModifiers;
+  if (unit.side === aura.casterSide) return blocksNewFieldBuff(unit, aura.appliedCommand) ? [] : aura.allyModifiers;
   return unit.abilities.debuffWard && !aura.damageBearing ? [] : aura.enemyModifiers;
 }
 
@@ -852,6 +855,10 @@ export function computeUnitStats(
     if (key === 'speed' && unit.statusEffects.hookSlow) {
       finalVal *= 0.5;
       items.push({ sourceName: '链钩减速', deltaText: '-50%' });
+    }
+    if (key === 'speed' && !unit.abilities.teleport && !unit.abilities.globalTeleport && isEngagedInMelee(state, unit)) {
+      finalVal *= 0.6;
+      items.push({ sourceName: '近战交战', deltaText: '-40%' });
     }
     if (key === 'grazeChance') {
       finalVal = Math.max(0, Math.min(0.85, Number(finalVal.toFixed(3))));

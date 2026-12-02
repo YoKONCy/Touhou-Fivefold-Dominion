@@ -3,6 +3,7 @@
  * 涵盖特殊效果（祝福/诅咒/驱散/结界/反伤/控场/魅惑/击退/勾魂/湮灭/连锁闪电）与标准治疗/增益/减益/伤害。
  */
 
+import { healFrontUnit } from '../combat/stackHealth';
 import {
   DARK_MAGIC_VULNERABILITY_MULT,
   isDarkMagicVulnerable,
@@ -100,14 +101,16 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     const dollOrigin = tUnit.pos;
     unit.pos = dollOrigin;
     tUnit.pos = masterOrigin;
-    unit.statusEffects.puppetSwapGuard = true;
-    touchStatusFlag(unit, 'puppetSwapGuard');
+    if (!unit.statusEffects.buffSeal) {
+      unit.statusEffects.puppetSwapGuard = true;
+      touchStatusFlag(unit, 'puppetSwapGuard');
+    }
     const moveOptions = { teleport: true, forced: true, spellMovement: true };
     moveThroughEmbers(state, unit, [masterOrigin, dollOrigin], catalog, events, moveOptions);
     moveThroughEmbers(state, tUnit, [dollOrigin, masterOrigin], catalog, events, moveOptions);
     ctx.displacedUnits.push({ unitId: unit.id, to: dollOrigin }, { unitId: tUnit.id, to: masterOrigin });
     ctx.affectedUnitIds.push(unit.id);
-    ctx.noteText = `大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%、穿甲 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}%`;
+    ctx.noteText = unit.statusEffects.buffSeal ? '丝偶易位 · 增益受封' : `大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%、穿甲 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}%`;
     state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，与${tUnit.name}交换位置。`);
   } else if (eff === 'field_repair') {
     cleanseNegativeEffects(tUnit);
@@ -142,7 +145,8 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     touchStatusFlag(tUnit, 'grazeEmber');
     ctx.noteText = '擦火还礼';
   } else if (eff === 'farewell') {
-    tUnit.statusEffects.farewell = { rounds: spell.buffDuration!, count: Math.ceil(tUnit.count * 0.3) };
+    const { attack, minDamage, maxDamage } = tStats;
+    tUnit.statusEffects.farewell = { rounds: spell.buffDuration!, count: tUnit.count, attackStats: { attack, minDamage, maxDamage } };
     touchStatusFlag(tUnit, 'farewell');
     ctx.noteText = '丧钟已鸣';
   } else if (eff === 'yesterday_anchor') {
@@ -180,7 +184,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     state.actionLog.push(`✦ ${unit.name} 对 ${tUnit.name} 施放「星律解咒」，清除了全部正负法术状态！`);
   } else if (eff === 'steal_enchantment') {
     const stolen = cleansePositiveEffects(tUnit, state);
-    const allies = Object.values(state.units).filter((a) => a.status === 'alive' && a.side === unit.side && !a.abilities.magicImmune);
+    const allies = Object.values(state.units).filter((a) => a.status === 'alive' && a.side === unit.side && !a.abilities.magicImmune && !a.statusEffects.buffSeal);
     if (stolen.length > 0 && allies.length > 0) {
       const pick = allies[Math.floor(nextRandom(state.rng) * allies.length)];
       pushSpellModifier(pick, { ...stolen[0], id: `stolen:${state.commandSeq}` });
@@ -415,7 +419,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     if (isImmuneToLivingEffects(tUnit)) {
       return { ok: false, error: '机械/不死/元素/幻象单位免疫「冥府勾魂」', events: [] };
     }
-    const raw = calcPower(spell.damageBase ?? 76, 1.0);
+    const raw = calcPower(spell.damageBase!, 1.0);
     if (tUnit.kind === 'creature' && !tUnit.abilities.magicImmune) {
       const casterHeroCls =
         unit.kind === 'hero'
@@ -494,9 +498,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
       );
     } else if (spell.healBase) {
       const healAmount = Math.max(1, Math.round(calcPower(spell.healBase, 0.6)));
-      const before = tUnit.currentHp;
-      tUnit.currentHp = Math.min(tStats.maxHp, tUnit.currentHp + healAmount);
-      ctx.healMap[tUnit.id] = Math.max(0, tUnit.currentHp - before);
+      ctx.healMap[tUnit.id] = healFrontUnit(tUnit, tStats.maxHp, healAmount);
       if (spell.id === 'life_heal') {
         clearPoison(tUnit.statusEffects);
         tUnit.statusEffects.plaguePower = 0;
@@ -533,9 +535,14 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     }
 
     if (spell.damageBase) {
-      const spWeight = spell.level >= 4 ? 0.8 : spell.level === 3 ? 0.6 : 0.5;
+      const spWeight = spell.damageSpellPowerFactor ?? (spell.level >= 4 ? 0.8 : spell.level === 3 ? 0.6 : 0.5);
       const raw = calcPower(spell.damageBase, spWeight);
       const splash = findRearSplash(state, ctx.castOrigin, spell, tUnit, catalog);
+      // 致命一击也先封住护命与重生；刷新只延长时间，保留原先的领域生效顺序。
+      if (eff === 'buff_seal') {
+        tUnit.statusEffects.buffSeal = { rounds: spell.debuffDuration!, sinceCommand: tUnit.statusEffects.buffSeal?.sinceCommand ?? state.commandSeq };
+        touchStatusFlag(tUnit, 'buffSeal');
+      }
       ctx.damageMap[tUnit.id] = computeAndApplySpellDamage(state, unit, tUnit, spell, raw, catalog, events, deps, 0.7);
       triggerMagicMirror(raw);
       const lossText = tUnit.kind === 'creature' ? `（折损 ${ctx.damageMap[tUnit.id].kills} 兵）` : '';

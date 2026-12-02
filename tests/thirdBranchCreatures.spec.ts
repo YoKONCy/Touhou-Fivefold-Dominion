@@ -39,6 +39,42 @@ function battle(left: Slot[], right: Slot[]) {
   return { state, get, turn, run, cast, stats };
 }
 
+describe('近战交战移动力', () => {
+  it('按双方占地判定，移动指令使用减速后的步数，脱离后立即恢复', () => {
+    const { state, get, stats, turn, run } = battle(
+      [['kedama', 9, 10], ['taiko_drummer', 9, 11]], [['might_mountain_thrower', 7, 10]],
+    );
+    const unit = get('kedama'), enemy = get('might_mountain_thrower');
+    unit.baseStats.speed = 10;
+    const reach = () => getUnitReachableMap(state, unit, catalog).costs;
+    const initiative = unit.baseStats.initiative;
+    expect(stats(unit)).toMatchObject({ speed: 6, initiative });
+    expect(stats(unit).breakdowns.speed).toContainEqual({ sourceName: '近战交战', deltaText: '-40%' });
+    expect(stats(enemy).speed).toBe(Math.round(enemy.baseStats.speed * 0.6));
+    expect(reach().get(hexKey(at(15, 10)))).toBe(6);
+    expect(reach().has(hexKey(at(16, 10)))).toBe(false);
+    turn(unit);
+    expect(run({ type: 'MOVE', unitId: unit.id, to: at(16, 10) }).ok).toBe(false);
+    expect(run({ type: 'MOVE', unitId: unit.id, to: at(15, 10) }).ok).toBe(true);
+    expect(stats(unit).speed).toBe(10);
+    unit.pos = at(9, 10);
+    enemy.status = 'dead';
+    expect(stats(unit).speed).toBe(10);
+  });
+
+  it.each([
+    ['might_crimson_thunderbird', 6], ['arcane_hexer', 10], ['abyss_gap_devil', 10],
+  ] as const)('%s 贴身时按其飞行或瞬移能力结算', (id, expectedSpeed) => {
+    const { state, get, stats } = battle([[id, 6, 10]], [['kedama', 5, 10]]);
+    const unit = get(id);
+    unit.baseStats.speed = 10;
+    expect(stats(unit).speed).toBe(expectedSpeed);
+    const reach = getUnitReachableMap(state, unit, catalog).costs;
+    expect(reach.has(hexKey(at(6 + expectedSpeed, 10)))).toBe(true);
+    expect(reach.has(hexKey(at(7 + expectedSpeed, 10)))).toBe(id === 'abyss_gap_devil');
+  });
+});
+
 describe('混沌与力量第三兵种线', () => {
   it('两翼 C 阵各有四个新阶位，开战后所有占地有效且无重叠', () => {
     for (const faction of ['chaos', 'might'] as const) for (const side of ['left', 'right'] as const) {
@@ -78,6 +114,8 @@ describe('混沌与力量第三兵种线', () => {
     turn(master);
     expect(cast(master, 'puppet_control', doll).ok).toBe(false);
     master.status = 'dead';
+    expect(stats(doll).speed).toBe(5);
+    enemy.status = 'dead';
     expect(stats(doll)).toMatchObject({ attack: 16, defense: 14, speed: 9, grazeChance: 0.15 });
   });
 
@@ -546,17 +584,19 @@ describe('混沌与力量第三兵种线', () => {
     expect(attack.ok).toBe(true);
     const pulls = attack.events.filter(event => event.type === 'UNIT_MOVED' && event.chainPullSourceId === warrior.id);
     expect(pulls).toHaveLength(1);
-    const path = withinHookRange ? [at(6 + distance, 10), at(5, 10)] : [15, 14, 13].map(col => at(col, 10));
+    const path = withinHookRange ? [at(6 + distance, 10), at(5, 10)] : [15, 14, 13, 12, 11].map(col => at(col, 10));
     expect(pulls[0]).toMatchObject({ unitId: enemy.id, path });
     expect(enemy.pos).toEqual(path[path.length - 1]);
-    expect(stats(enemy).speed).toBe(withinHookRange ? Math.round(speed / 2) : speed);
+    expect(stats(enemy).speed).toBe(withinHookRange ? Math.round(speed * 0.5 * 0.6) : speed);
   });
 
-  it('链钩超程回收大型单位时，前缘受阻只拉一格或原地停留', () => {
+  it('链钩超程最多拖动大型单位四格，前缘任一格受阻即停', () => {
     const { state, get } = battle([['red_chain_warrior', 5, 10]], [['might_mountain_thrower', 15, 10]]);
     const warrior = get('red_chain_warrior'), target = get('might_mountain_thrower');
     const trace = () => traceChainPull(state, warrior, target);
-    expect(trace()).toMatchObject({toRear:false, path:[15,14,13].map(col => at(col,10))});
+    expect(trace()).toMatchObject({toRear:false, path:[15,14,13,12,11].map(col => at(col,10))});
+    state.tiles[hexKey(at(11,11))].terrain = 'wall';
+    expect(trace().path).toEqual([15,14,13,12].map(col => at(col,10)));
     state.tiles[hexKey(at(13,11))].terrain = 'wall';
     expect(trace().path).toEqual([15,14].map(col => at(col,10)));
     state.tiles[hexKey(at(14,11))].terrain = 'wall';
@@ -625,7 +665,7 @@ describe('混沌与力量第三兵种线', () => {
         const modifierIds: Record<number, string> = { 3: 'death_disrupting_ray', 7: 'death_fatigue', 8: 'death_sorrow' };
         const id = modifierIds[slot];
         if (id) expect(target.modifiers.filter(m => m.spellId === id)).toMatchObject(
-          catalog.spells[id].debuffModifiers!.map(m => ({ stat: m.stat, value: m.value, remainingRounds: 3 })));
+          catalog.spells[id].debuffModifiers!.map(m => ({ stat: m.stat, value: m.value, remainingRounds: id === 'death_fatigue' ? 6 : 3 })));
       }
     });
 
@@ -695,8 +735,8 @@ describe('混沌与力量第三兵种线', () => {
     expect(target.pos).toEqual(at(5, 10));
     const hit = result.events.find(e => e.type === 'SPELL_CAST');
     expect(hit?.type === 'SPELL_CAST' && hit.damageMap).toEqual({
-      [target.id]: { damage: Math.round(pending.damage * 0.3), kills: expect.any(Number), grazed: false },
-      [ally.id]: { damage: Math.round(pending.damage * 0.3), kills: expect.any(Number), grazed: false },
+      [target.id]: { damage: Math.round(pending.damage * 0.45), kills: expect.any(Number), grazed: false },
+      [ally.id]: { damage: Math.round(pending.damage * 0.45), kills: expect.any(Number), grazed: false },
     });
     expect(state.pendingOniThrow).toBeUndefined();
   });
@@ -723,7 +763,7 @@ describe('混沌与力量第三兵种线', () => {
   it.each([
     { fireResistant: false, damage: 50 },
     { fireResistant: true, damage: 25 },
-  ])('十只火鼠余烬只留五格，两轮消退，一次移动结算一次，火抗为 $fireResistant 时受到 $damage 点火伤', ({ fireResistant, damage }) => {
+  ])('十只火鼠移动七格沿途留火两轮，敌军一次移动只受一次灼伤，火抗为 $fireResistant 时受到 $damage 点火伤', ({ fireResistant, damage }) => {
     const { state, get, turn, run } = battle([['cinder_mouse', 4, 10, 10]], [['ofuda_archer', 6, 9, 50]]);
     const mouse = get('cinder_mouse'), enemy = get('ofuda_archer');
     enemy.baseStats = { ...enemy.baseStats, magicResistance: 0, grazeChance: 0 };
@@ -733,15 +773,15 @@ describe('混沌与力量第三兵种线', () => {
     const move = run({ type: 'MOVE', unitId: mouse.id, to: at(11, 10) });
     expect(move.ok).toBe(true);
     expect(move.events.find(e => e.type === 'UNIT_MOVED')).toMatchObject({ unitId: mouse.id, leavesEmbers: true });
-    expect(state.battleSpellFlags.embers?.map(e => e.key)).toEqual([6, 7, 8, 9, 10].map(col => hexKey(at(col, 10))));
-    expect(state.battleSpellFlags.embers?.map(e => e.power)).toEqual([50, 50, 50, 50, 50]);
+    const trail = [4, 5, 6, 7, 8, 9, 10].map(col => ({ key: hexKey(at(col, 10)), power: 50 }));
+    expect(state.battleSpellFlags.embers?.map(({ key, power }) => ({ key, power }))).toEqual(trail);
     mouse.count = 1;
-    enemy.pos = at(5, 10);
-    const result = run({ type: 'MOVE', unitId: enemy.id, to: at(9, 10) });
+    enemy.pos = at(3, 10);
+    const result = run({ type: 'MOVE', unitId: enemy.id, to: at(7, 10) });
     expect(result.ok).toBe(true);
     const hits = result.events.filter(e => e.type === 'SPELL_CAST' && e.spellId === 'cinder_embers');
     expect(hits).toHaveLength(1);
-    expect(hits[0]).toMatchObject({ casterId: mouse.id, targetHex: at(6, 10), damageMap: { [enemy.id]: { damage } } });
+    expect(hits[0]).toMatchObject({ casterId: mouse.id, targetHex: at(4, 10), damageMap: { [enemy.id]: { damage } } });
     while (state.round < 3) {
       state.turnQueue = []; state.waitQueue = [];
       const events: CombatEvent[] = [];

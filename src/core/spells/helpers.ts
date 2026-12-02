@@ -9,7 +9,8 @@ import { clearPoison, getActivePoison } from './poison';
 import type { Alignment } from '../alignment';
 import { getOccupiedHexKeys } from '../combat/spatial';
 import { getMountHp } from '../combat/shields';
-import { getRevivalCountLimit } from '../combat/stackHealth';
+import { getReceivedHealing, getRevivalCountLimit } from '../combat/stackHealth';
+import { blocksNewFieldBuff, blocksUnitBuff, BUFF_SEAL_REASON } from './buffSeal';
 import { untieBells } from './bellBond';
 import { canControlPuppet, canPlaceFootprintAt, canSwapPuppetPositions, recallLanding } from '../combat/displacement';
 import type { CombatContentCatalog } from '../combatEngine';
@@ -73,7 +74,7 @@ export function getWarBloodSacrificeShield(state: BattleState, caster: BattleUni
 }
 
 export function canReceiveDivineIntervention(target: BattleUnit): boolean {
-  return target.status === 'alive' && target.count > 0 &&
+  return !target.statusEffects.buffSeal && target.status === 'alive' && target.count > 0 &&
     !target.abilities.magicImmune && !isImmuneToLivingHeal(target);
 }
 
@@ -270,6 +271,9 @@ export function validateCorpseSpellTarget(
   }
 
   const eff = spell.specialEffect ?? 'standard';
+  if (eff === 'raise_steeds' && caster.statusEffects.buffSeal) {
+    return { ok: false, reason: BUFF_SEAL_REASON, shortLabel: '破万法' };
+  }
   if (eff === 'raise_steeds' && (!caster.abilities.mountHpPerRider || getMountHp(caster) > 0)) {
     return { ok: false, reason: '仅落马的无头骑士可以唤回冥驹', shortLabel: '须全队落马' };
   }
@@ -277,6 +281,7 @@ export function validateCorpseSpellTarget(
     (eff === 'animate_dead' || eff === 'death_call') && target.side === caster.side;
 
   if (isAllyInPlaceRevive) {
+    if (target.statusEffects.buffSeal) return { ok: false, reason: BUFF_SEAL_REASON, shortLabel: '破万法' };
     const rejection = getSoulReapingRevivalRejection(target, state, catalog);
     if (rejection) return rejection;
   }
@@ -503,7 +508,7 @@ export function getEffectiveSpellManaCost(
       cost = Math.max(1, cost + activeCls.passive.manaCostDelta);
     }
   }
-  if (state.battleSpellFlags?.manaFlareSides?.[caster.side]) {
+  if (state.battleSpellFlags?.manaFlareSides?.[caster.side] && !blocksNewFieldBuff(caster, state.battleSpellFlags.manaFlareAppliedCommand?.[caster.side])) {
     cost = Math.max(1, cost - 2);
   }
   if (caster.statusEffects?.powerDrain || caster.statusEffects?.magicLeechCasterId) {
@@ -589,6 +594,9 @@ export function validateSpellUnitTarget(
   }
   if (spell.targetType === 'ally_unit' && target.side !== caster.side) {
     return { ok: false, reason: '该术式仅可作用于友军', shortLabel: '仅限友军' };
+  }
+  if (spell.targetType === 'ally_unit' && blocksUnitBuff(eff === 'puppet_recycle' ? caster : target, spell)) {
+    return { ok: false, reason: BUFF_SEAL_REASON, shortLabel: '破万法' };
   }
   if (eff === 'spirit_detonation' && (target.id === caster.id || !isNatureSpirit(target))) {
     return { ok: false, reason: '请选择己方自然召唤物或元素', shortLabel: '无法归灵' };
@@ -745,7 +753,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
   if (se.fearShotSeal) { delete se.fearShotSeal; removed++; }
   delete se.arcaneHexExpiresRound;
-  for (const key of ['galeBleed', 'rockBind', 'spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark', 'empDisabled', 'agedRounds', 'frozenRounds'] as const) {
+  for (const key of ['buffSeal', 'galeBleed', 'rockBind', 'spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark', 'empDisabled', 'agedRounds', 'frozenRounds'] as const) {
     if (se[key]) { delete se[key]; removed++; }
   }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
@@ -1163,7 +1171,7 @@ export function computeReviveAndHealProjection(
   const oldCount = wasDead ? 0 : target.count;
   const oldTotal = wasDead ? 0 : (target.count - 1) * maxHp + target.currentHp;
   const maxTotal = getRevivalCountLimit(target) * maxHp;
-  const nextTotal = Math.min(maxTotal, oldTotal + Math.max(1, Math.round(power)));
+  const nextTotal = Math.min(maxTotal, oldTotal + getReceivedHealing(target, Math.max(1, power)));
   if (nextTotal <= oldTotal) {
     return {
       revivedCount: 0,

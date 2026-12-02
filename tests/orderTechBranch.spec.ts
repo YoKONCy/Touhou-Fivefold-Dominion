@@ -7,6 +7,7 @@ import { consumeActiveUnitTurn } from '@core/combat/turnQueue';
 import { advanceTurn } from '@core/combat/turnFlow';
 import { previewAttack } from '@core/combat/attackPreview';
 import { performAttackResolution } from '@core/combat/commands';
+import { getOccupiedHexKeys, getUnitOccupiedHexes } from '@core/combat/spatial';
 import { applyDamageToUnit, calculateDamageRange, canUnitRetaliateThisRound } from '@core/combat/damage';
 import { moveThroughEmbers } from '@core/combat/creatureTactics';
 import { getUnitShield } from '@core/combat/shields';
@@ -37,12 +38,19 @@ function battle() {
 }
 
 describe('秩序天工机阵', () => {
-  it('两方均能部署七队，只有哨兵和无人机是机械信标', () => {
+  it('两方均能部署七队，哨兵、无人机和战斗 II 型均为机械信标', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', leftFaction: 'order', rightFaction: 'order', lineupVariant: 'C' });
     for (const side of ['left', 'right']) {
       const units = Object.values(state.units).filter(u => u.side === side);
       expect(units).toHaveLength(7);
-      expect(units.filter(u => u.abilities.mechanical).map(u => u.defId).sort()).toEqual(['autonomous_drone', 'recon_sentry']);
+      expect(units.filter(u => u.abilities.mechanical).map(u => u.defId).sort()).toEqual(['autonomous_drone', 'combat_mk2', 'recon_sentry']);
+      const mech = units.find(u => u.defId === 'combat_mk2')!;
+      expect(mech.count).toBe(4);
+      const occupied = getOccupiedHexKeys(state, mech.id);
+      for (const cell of getUnitOccupiedHexes(mech).map(hexKey)) {
+        expect(state.tiles[cell]?.blocksGround).toBe(false);
+        expect(occupied.has(cell)).toBe(false);
+      }
     }
   });
 
@@ -141,6 +149,9 @@ describe('秩序天工机阵', () => {
     expect(stats().defense).toBe(before.defense + 3);
     expect(getUnitEffectiveMagicResistance(sentry, state, catalog)).toBeCloseTo(before.magicResistance + 0.2);
     expect(target('module_overclock', master, master).ok).toBe(false);
+    master.pos = at(15);
+    state.tiles[hexKey(at(7))].losObstruction = 'full';
+    state.tiles[hexKey(at(7))].elevation = 3;
     expect(target('module_overclock').ok).toBe(true);
     expect(getUnitShield(sentry).hp).toBe(master.count * 75);
     expect(stats().speed).toBe(before.speed + 3);

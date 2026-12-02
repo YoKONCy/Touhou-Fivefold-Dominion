@@ -93,12 +93,12 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   module_overclock: {
     id: 'module_overclock', ...CREATURE_SPELL_NAMES.module_overclock, alignment: 'order', level: 4, manaCost: 5,
-    range: 10, fixedRange: true, targetType: 'ally_unit', specialEffect: 'module_overclock', isCreatureOnly: true, ignoreLos: true, buffDuration: 3,
+    range: 0, fixedRange: true, targetType: 'ally_unit', specialEffect: 'module_overclock', isCreatureOnly: true, ignoreLos: true, buffDuration: 3,
     vfxKey: 'module_overclock', description: ORDER_SPELL_COPY.module_overclock.effect,
   },
   orbital_laser: {
     id: 'orbital_laser', ...CREATURE_SPELL_NAMES.orbital_laser, alignment: 'order', level: 4, manaCost: 10,
-    range: 0, fixedRange: true, targetType: 'hex_aoe', specialEffect: 'orbital_laser', isCreatureOnly: true, ignoreLos: true, aoeRadius: 1, damageBase: 55, damageSpellPowerFactor: 1,
+    range: 0, fixedRange: true, targetType: 'hex_aoe', specialEffect: 'orbital_laser', isCreatureOnly: true, ignoreLos: true, aoeRadius: 1, damageBase: 60, damageSpellPowerFactor: 1,
     vfxKey: 'orbital_laser', description: ORDER_SPELL_COPY.orbital_laser.effect,
   },
   ferry_boundary: {
@@ -173,6 +173,12 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     targetType: 'corpse_unit', range: 16, ignoreLos: true, aoeRadius: 2, ...DISINTEGRATE_POWER,
     specialEffect: 'corpse_lantern', vfxKey: 'soul_rise', summary: DEATH_SPELL_COPY.death_corpse_lantern.summary,
     description: DEATH_SPELL_COPY.death_corpse_lantern.effect,
+  },
+  death_break_enchantment: {
+    id: 'death_break_enchantment', name: '破万法', spellCardPrefix: '断符', alignment: 'death', level: 4, manaCost: 8,
+    targetType: 'enemy_unit', range: 8, fixedRange: true, damageBase: 45, damageSpellPowerFactor: 0.6,
+    debuffDuration: 2, specialEffect: 'buff_seal', vfxKey: 'death_curse',
+    description: DEATH_SPELL_COPY.death_break_enchantment.effect,
   },
   death_farewell: {
     id: 'death_farewell', name: '亡者谢幕', spellCardPrefix: '丧符', alignment: 'death', level: 3, manaCost: 5,

@@ -25,7 +25,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 1,
     alignment: 'nature',
     footprint: '1x1',
-    description: '自然 1 阶召请福童：寄宿古宅灵脉的招福妖童，自带极高幸运、影遁潜行并可施放「因幡鸿运」。',
+    description: '寄宿古宅灵脉的招福妖童，自带极高幸运与「影遁潜行」，更能施放「因幡鸿运」将好运洒向友军。',
+    flavor: '“只要宅子里还住着她，今天抽签多半就是大吉。”',
     baseStats: {
       attack: 11, defense: 11, minDamage: 2, maxDamage: 4, maxHp: 13,
       speed: 6, initiative: 10, range: 1, ammo: 0, morale: 2, luck: 5, magicResistance: 0.05, grazeChance: 0.05,
@@ -43,7 +44,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 2,
     alignment: 'nature',
     footprint: '1x1',
-    description: '自然 2 阶召请妖怪：玄武之泽的豪迈河童众，身板结实且可施放「神乐欢欣」振奋友军士气。',
+    description: '出身玄武之泽的豪迈河童众，身板结实且士气高昂，高歌「神乐欢欣」即可令友军斗志倍增！',
+    flavor: '“头顶的碟子千万别干——当然，拿黄瓜来慰劳也很管用。”',
     baseStats: {
       attack: 14, defense: 14, minDamage: 6, maxDamage: 10, maxHp: 38,
       speed: 6, initiative: 10, range: 1, ammo: 0, morale: 3, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
@@ -61,7 +63,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 3,
     alignment: 'nature',
     footprint: '1x1',
-    description: '自然 3 阶元素精魂：由青岚疾风凝结的高速风灵，具备飞行、元素体质与「虚无体质」（物防 +100%）。',
+    description: '由青岚疾风凝结的高速元素精魂，御空「飞行」且具「虚无体质」，刀箭袭来皆如斩入空风、物理防御倍增！',
+    flavor: '“抓不住、劈不实，顺便还能帮你吹乱对面整整齐齐的队形。”',
     baseStats: {
       attack: 16, defense: 20, minDamage: 15, maxDamage: 20, maxHp: 70,
       speed: 10, initiative: 14, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
@@ -77,7 +80,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 3,
     alignment: 'nature',
     footprint: '2x2',
-    description: '自然 3 阶元素精魂：远古山岩凝聚的沉重守护者，坐拥高额护甲与 50% 魔法抗性。',
+    description: '远古山岩凝聚的沉重元素守护者，虽步履缓重，却凭巍峨铁壁护甲与 50% 高额魔抗屹立阵前不动摇。',
+    flavor: '“走得慢不是缺点，反正对面撞上来一样得崩掉两颗牙。”',
     baseStats: {
       attack: 20, defense: 23, minDamage: 16, maxDamage: 22, maxHp: 105,
       speed: 3, initiative: 6, range: 1, ammo: 0, morale: 0, luck: 0, magicResistance: 0.5, grazeChance: 0.05,
@@ -93,7 +97,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 3,
     alignment: 'nature',
     footprint: '1x2',
-    description: '地底业焰化成的飞行元素，身具炽焰抗性，以无限弹药的烈焰弹幕攻击，擅长无限远程反击。',
+    description: '自地底业焰升腾的飞行元素精魂，天生「炽焰抗性」与「无限弹药」，坐拥「无限远程反击」令敌方射手不敢轻举妄动！',
+    flavor: '“谁敢朝它放冷箭，就做好收一串火星回礼的准备吧。”',
     baseStats: {
       attack: 17, defense: 16, minDamage: 16, maxDamage: 21, maxHp: 66,
       speed: 5, initiative: 11, range: 11, ammo: 0, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
@@ -109,7 +114,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 3,
     alignment: 'nature',
     footprint: '1x2',
-    description: '自然 3 阶元素精魂：深山灵泉化成的近战施法精魂，拥有 26 MP、寒冰抗性与元素体质，精通极寒冰瀑、时计缓流、幽冥蚀力与泥沼陷地。',
+    description: '深山灵泉化形的施法元素精魂，天生「寒冰抗性」且灵力丰沛，精通极寒冰瀑、时计缓流、幽冥蚀力与泥沼陷地。',
+    flavor: '“平时温顺得像一汪山泉，惹急了就能把整条路泡成泥潭。”',
     baseStats: {
       attack: 11, defense: 15, minDamage: 9, maxDamage: 11, maxHp: 55,
       speed: 6, initiative: 10, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
@@ -127,7 +133,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 3,
     alignment: 'nature',
     footprint: '1x2',
-    description: '自然 3 阶召请妖植：扎根战场的固定妖花（移动力 1），可无视障碍物发射远程荆棘花刺，命中活体必触发「虚弱攻击」（4 回合伤害 -25%）。',
+    description: '扎根战场的巨型妖植，虽步履难移，却能「无视障碍射击」漫天棘刺，命中活体更必附「虚弱攻击」令敌军战力大减！',
+    flavor: '“花田主人嘱咐过：只管远远欣赏，千万别踩进它的射程。”',
     baseStats: {
       attack: 19, defense: 17, minDamage: 17, maxDamage: 23, maxHp: 65,
       speed: 1, initiative: 10, range: 15, ammo: 18, morale: 0, luck: 1, magicResistance: 0.05, grazeChance: 0.05,
@@ -143,7 +150,8 @@ export const NATURE_SUMMON_ONLY_CREATURES: Record<string, CreatureDefinition> = 
     tier: 4,
     alignment: 'nature',
     footprint: '1x2',
-    description: '自然 4 阶终极召请：1×2 妖怪之山巅峰大天狗，兼具 12 速「飞行」、「先攻」与近战必触发的「天狗风缚」定身压制！',
+    description: '执掌妖怪之山疾风威压的巅峰大天狗，兼具极速「飞行」与「先攻」，近战必以「天狗风缚」死死锁住强敌！',
+    flavor: '“团扇一挥狂风大作，连逃跑的借口都被吹到山脚下了。”',
     baseStats: {
       attack: 28, defense: 25, minDamage: 34, maxDamage: 55, maxHp: 215,
       speed: 12, initiative: 15, range: 1, ammo: 0, morale: 2, luck: 2, magicResistance: 0.05, grazeChance: 0.05,

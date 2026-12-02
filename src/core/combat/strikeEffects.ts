@@ -17,6 +17,7 @@ import type {
   BattleState,
   BattleUnit,
   CombatEvent,
+  ComputedUnitStats,
   SecondaryHitReport,
   StatModifier,
   StrikeReport,
@@ -83,7 +84,9 @@ export function rollStrikeDamage(
   extraMult = 1,
   shotRay?: ShotRay,
   allowMeleeGraze = false,
+  attackSnapshot?: Pick<ComputedUnitStats, 'attack' | 'minDamage' | 'maxDamage'>,
 ): StrikeReport {
+  const atkStats = computeUnitStats(attacker, state, catalog);
   const range = calculateDamageRange(
     state,
     attacker,
@@ -96,8 +99,9 @@ export function rollStrikeDamage(
     chargeSteps,
     false,
     shotRay,
+    undefined,
+    attackSnapshot ?? atkStats,
   );
-  const atkStats = computeUnitStats(attacker, state, catalog);
   const defStats = computeUnitStats(defender, state, catalog);
 
   if (defender.abilities.block && nextRandom(state.rng) < 0.35) {

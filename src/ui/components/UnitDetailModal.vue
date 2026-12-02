@@ -10,7 +10,11 @@ import { ALIGNMENT_META } from '@core/alignment';
 import { MAX_UNIT_BUFF_SLOTS } from '@core/statusCap';
 import type { PrimarySkillId, SecondarySkillId, SkillRank } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
-import { getVoxelPortraitFrames, hasCustomAvatar } from '@renderer/voxelSprites';
+import {
+  getVoxelPortraitFrames,
+  hasCustomAvatar,
+  resolveUnitDisplayBlueprintId,
+} from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import HudHoverTooltip from '@ui/components/HudHoverTooltip.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
@@ -133,13 +137,13 @@ const creatureDef = computed(() => {
   return TOUHOU_CATALOG.creatures[u.defId] ?? null;
 });
 
-const factionStamp = computed(() => (unit.value?.side === 'left' ? '博麗' : '霧雨'));
+const factionStamp = computed(() => (unit.value?.side === 'left' ? '阵营A' : '阵营B'));
 
 const portraitUrl = computed(() => {
   void store.stateVersion;
   if (!unit.value) return '';
   const targetSize = unit.value.kind === 'hero' ? 144 : 112;
-  const frames = getVoxelPortraitFrames(unit.value.voxelBlueprintId, targetSize);
+  const frames = getVoxelPortraitFrames(resolveUnitDisplayBlueprintId(unit.value), targetSize);
   return frames[animFrameIdx.value % frames.length] ?? frames[0];
 });
 
@@ -291,7 +295,7 @@ function handleReturnToPrep(): void {
               :alt="unit.name"
               class="h-full w-full object-cover transition"
               :class="[
-                hasCustomAvatar(unit.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art',
+                hasCustomAvatar(resolveUnitDisplayBlueprintId(unit)) ? 'hd-avatar-art' : 'pixel-art',
                 unit.isIllusion ? 'opacity-72 blur-[0.75px] saturate-125 brightness-110' : '',
               ]"
               :style="
@@ -317,7 +321,7 @@ function handleReturnToPrep(): void {
             <!-- 兵种名匾 -->
             <div class="urushi-plaque flex items-center justify-between gap-2 px-3 py-1.5">
               <div class="flex min-w-0 items-center gap-2">
-                <span class="th-hanko shrink-0 px-1.5 py-0.5 text-[9.5px]">{{ factionStamp }}</span>
+                <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">{{ factionStamp }}</span>
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
                     <h2 class="font-display truncate text-[15px] font-black text-[#f5edd8]">

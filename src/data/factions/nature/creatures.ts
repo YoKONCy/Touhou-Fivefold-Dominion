@@ -7,7 +7,8 @@ import type { CreatureDefinition } from '@core/types';
 export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
   kamaitachi: {
     id: 'kamaitachi', name: '镰鼬', tier: 1, alignment: 'nature', branchTag: 't1_c', footprint: '1x1',
-    description: '疾驰山道的镰爪小兽，擅长撕开伤口，追击步履受阻的敌人。',
+    description: '疾驰山道的旋风镰爪小兽，扑击以「裂风割伤」令敌军越走伤越深；面对流血、减速或步履受阻之敌，更能凭「乘风掠影」免受反击！',
+    flavor: '“山道上摔了一跤却莫名多道口子？那八成是三兄弟路过打招呼了。”',
     baseStats: {
       attack: 11, defense: 9, minDamage: 3, maxDamage: 5, maxHp: 15,
       speed: 9, initiative: 14, range: 1, ammo: 0, morale: 1,
@@ -18,7 +19,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
   },
   kudzu_treant: {
     id: 'kudzu_treant', name: '葛藤树精', tier: 2, alignment: 'nature', branchTag: 'c', footprint: '2x1',
-    description: '古藤缠住近身敌人。扎根时再生增强，枝叶为友军的射击与法术让路。',
+    description: '古藤盘结的苍翠守护树精，挥枝以「葛藤缠绕」锁住近敌并凭「森息再生」自愈补员；防御「扎根固土」时稳如磐石，更分枝为友军箭矢法术让道！',
+    flavor: '“看着慢吞吞的老树，真把根扎下去可比城墙还难请动。”',
     baseStats: {
       attack: 10, defense: 17, minDamage: 3, maxDamage: 5, maxHp: 61,
       speed: 4, initiative: 7, range: 1, ammo: 0, morale: 1,
@@ -29,7 +31,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
   },
   spirit_caller: {
     id: 'spirit_caller', name: '唤灵者', tier: 4, alignment: 'nature', branchTag: 'c', footprint: '1x1',
-    description: '以灵弹远攻的山林祭司，能唤来万灵护身，亦能将它们归还灵脉，引发爆裂。',
+    description: '执杖远攻的山林大祭司，凭「四象灵脉共鸣」与万灵互通增幅、借「灵脉护主」分摊伤害，危急时更能引爆召唤灵躯归还地脉震荡敌阵！',
+    flavor: '“请神容易送神难？只要引爆得够干脆，送灵其实很快哦。”',
     baseStats: {
       attack: 22, defense: 22, minDamage: 24, maxDamage: 34, maxHp: 185,
       speed: 6, initiative: 12, range: 11, ammo: 12, morale: 2,
@@ -49,7 +52,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 't1_a',
     footprint: '1x1',
     description:
-      '翠岚灵境 1 阶自然系轻盈精灵：振翅凌空飞行且具备「不受反击」特技，成群游走点杀敌军侧翼后排。',
+      '穿行花丛与树冠间的轻盈小妖精，振翅「飞行」且「不受反击」，天生高擦弹，成群游走骚扰敌军侧翼后排防不胜防。',
+    flavor: '“虽然单打独斗连弹幕都捏不圆，但一百只一起捣乱就另当别论啦！”',
     baseStats: {
       attack: 10,
       defense: 10,
@@ -83,7 +87,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 't1_b',
     footprint: '1x1',
     description:
-      '翠岚灵境 1 阶自然系山林尖兵：巡守妖怪之山的疾行白狼群，步履迅猛且具备「双重攻击」，扑身一跃瞬间连咬两段。',
+      '巡守妖怪之山的敏捷白狼群，步履如风且天生「双重攻击」，扑身一跃瞬间连咬两口撕开防线。',
+    flavor: '“擅闯妖怪之山前请先登记——否则先接待你的是它们的牙口。”',
     baseStats: {
       attack: 10,
       defense: 10,
@@ -116,7 +121,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'a',
     footprint: '2x1',
     description:
-      '翠岚灵境 2 阶自然系仙山猛兽：2×1 雪白墨纹虎灵，疾驰如风且天生拥有「先攻」，交锋瞬间抢先撕裂敌军防线。',
+      '驰骋深山雪岭的墨纹白虎灵兽，身姿矫健且自带「先攻」，交锋瞬间抢先扑杀撕裂敌阵锋芒！',
+    flavor: '“山中无老虎的时候妖精称大王，虎灵兽一来大家瞬间安静如鸡。”',
     baseStats: {
       attack: 16,
       defense: 14,
@@ -149,7 +155,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'b',
     footprint: '1x1',
     description:
-      '翠岚灵境 2 阶自然系精锐神射手：拉满风木长弓瞬发「双重连射」，流风羽箭「无视障碍物」穿透掩体，但仍遵循常规远程距离衰减。',
+      '张满风木长弓的森境神射手，瞬发「双重攻击」连珠箭雨，流风羽箭更能「无视障碍射击」穿透林木掩体！',
+    flavor: '“树林挡住视线？风会帮箭矢自己拐个弯的。”',
     baseStats: {
       attack: 14,
       defense: 12,
@@ -184,7 +191,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'a',
     footprint: '2x2',
     description:
-      '翠岚灵境 3 阶自然系空域霸主：2×2 展翼青岚神鹰，高速凌空「飞行」并坐拥「无限反击」，扑入敌阵以利爪护翼震慑群敌。',
+      '翱翔翠岚群峰之巅的空域霸主，高速凌空「飞行」并坐拥「无限反击」，扑入敌阵以利爪护翼令围攻者讨不到半点便宜！',
+    flavor: '“想靠人多围殴一只护巢的天鹰，通常只会多出几份战损报告。”',
     baseStats: {
       attack: 21,
       defense: 18,
@@ -218,7 +226,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'b',
     footprint: '2x2',
     description:
-      '翠岚灵境 3 阶自然系圣林瑞兽：2×2 通灵白泽，自带 25% 高额魔法抗性，近战灵角命中活体目标有概率触发「圣光致盲」令其 2 回合无法行动。',
+      '博闻通灵的圣林瑞兽，坐拥 25% 魔法抗性与厚实体魄，近战灵角迸发「圣光致盲」令活体敌军目眩停步！',
+    flavor: '“传说白泽知晓世间一切历史——至于刚才谁被闪瞎了眼，它也会记下来。”',
     baseStats: {
       attack: 21,
       defense: 19,
@@ -251,7 +260,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'a',
     footprint: '2x2',
     description:
-      '翠岚灵境 4 阶自然系涅槃神鸟：2×2 极速飞行单位，兼具「炽焰抗性」、「直线三格全额穿透火焰吐息」与每战一次的「浴火重生」绝技。',
+      '疾掠天际的涅槃神鸟，先手冠绝全场，兼具「炽焰抗性」、「三格炽焰吐息」直线穿透与每战一次的「浴火重生」绝技！',
+    flavor: '“好不容易把它打成一把灰，转眼又满脸精神地飞回来啦。”',
     baseStats: {
       attack: 26,
       defense: 27,
@@ -287,7 +297,8 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'b',
     footprint: '1x2',
     description:
-      '翠岚灵境 4 阶自然系御法仙姬：1×2 御风飞行施法者，天生自带「折光魔镜」反弹敌方单体伤害法术，并精通迷乱魔雾、绯想落雷、炽炎星爆、业火红环与五雷连锁。',
+      '御风凌空的仙家灵姬，常驻「折光魔镜」反向弹回敌方单体伤害术式，更精通迷乱魔雾、落雷、星爆、业火红环与五雷连锁！',
+    flavor: '“仙人讲究顺其自然——比如把你丢过来的火球顺手还给你。”',
     baseStats: {
       attack: 18,
       defense: 23,
@@ -317,6 +328,12 @@ export const NATURE_CREATURES: Record<string, CreatureDefinition> = {
       'chaos_fire_ring',
       'chaos_chain_lightning',
     ],
+    specificSpellBonusPct: {
+      chaos_lightning: 0.15,
+      chaos_fireball: 0.15,
+      chaos_fire_ring: 0.15,
+      chaos_chain_lightning: 0.15,
+    },
     voxelBlueprintId: 'creature_nature_faerie_spirit',
     themeColor: '#88f0cc',
     accentColor: '#ffe082',

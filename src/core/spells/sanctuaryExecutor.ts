@@ -32,7 +32,7 @@ export function executeSanctuarySpell(ctx: SpellCastContext): SpellBranchOutcome
     }
   } else if (spell.id === 'kagura_wind_dance') {
     for (const ally of Object.values(state.units)) {
-      if (ally.side !== unit.side || ally.status !== 'alive' || getUnitMinDistance(unit, ally) > 2) continue;
+      if (ally.side !== unit.side || ally.status !== 'alive' || ally.statusEffects.buffSeal || getUnitMinDistance(unit, ally) > 2) continue;
       for (const [stat, value] of [['speed', 2], ['initiative', 3], ['morale', 3]] as const) {
         ctx.pushSpellModifier(ally, { id: spell.id + ':' + stat, stat, value, mode: 'flat', sourceName: '神乐鼓舞',
           remainingRounds: 2, spellPolarity: 'positive' });

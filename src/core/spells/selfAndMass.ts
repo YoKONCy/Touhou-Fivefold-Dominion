@@ -10,6 +10,9 @@ import {
   isUndeadUnit,
 } from '../creatureTypes';
 import { getSpellShieldHp } from '../combat/shields';
+import { healFrontUnit } from '../combat/stackHealth';
+import { UNHOLY_SONG_HEALING_REDUCTION } from './deathMagic';
+import { blocksSelfBuff, blocksUnitBuff, BUFF_SEAL_REASON } from './buffSeal';
 import { resolveSparks } from './sparks';
 import { clearPoison } from './poison';
 import { computeUnitStats } from '../modifiers';
@@ -50,7 +53,8 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
   } = ctx;
 
   ctx.targetHex = unit.pos;
-  const allies = Object.values(state.units).filter((u) => u.status === 'alive' && u.side === unit.side);
+  if (blocksSelfBuff(unit, spell)) return { ok: false, error: BUFF_SEAL_REASON, events: [] };
+  const allies = Object.values(state.units).filter((u) => u.status === 'alive' && u.side === unit.side && !blocksUnitBuff(u, spell));
   const enemies = Object.values(state.units).filter((u) => u.status === 'alive' && u.side !== unit.side);
   const allAlive = Object.values(state.units).filter((u) => u.status === 'alive');
 
@@ -138,6 +142,9 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
       `🩸 ${unit.name} 发动命符「战争血祭」，上回合双方共承受 ${totalDamage} 点物理伤害，按 35% 获得 ${shield} 点护盾（上限 ${cap}，持续 3 回合）。${bonusText}，持续 ${spell.buffDuration} 回合。`,
     );
   } else if (eff === 'mana_flare') {
+    if (!state.battleSpellFlags.manaFlareSides?.[unit.side]) {
+      (state.battleSpellFlags.manaFlareAppliedCommand ??= {})[unit.side] = state.commandSeq;
+    }
     (state.battleSpellFlags.manaFlareSides ??= {})[unit.side] = true;
     ctx.affectedUnitIds.push(...allies.map((ally) => ally.id));
     ctx.noteText = '灵脉沸腾 -2MP!';
@@ -229,7 +236,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     ctx.noteText = '万法归零!';
     state.actionLog.push(`✦ ${unit.name} 施放「万法归零」，涤荡了全场敌我法术状态！`);
   } else if (eff === 'steal_all_enchantments') {
-    const eligibleAllies = allies.filter((a) => !a.abilities.magicImmune);
+    const eligibleAllies = allies.filter((a) => !a.abilities.magicImmune && !a.statusEffects.buffSeal);
     let stolenCount = 0;
     for (const e of enemies) {
       if (e.abilities.magicImmune || isTargetResistingHostileSpell(state, unit, e, catalog)) continue;
@@ -356,17 +363,18 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
       if (e.abilities.magicImmune || e.alignment !== 'life' || isTargetResistingHostileSpell(state, unit, e, catalog)) {
         continue;
       }
-      pushSpellModifier(e, { id: `spell:unholy:d1:${state.commandSeq}:${e.id}`, stat: 'minDamage', mode: 'percent', value: -0.2, sourceName: '幽曲·反魂幽曲', remainingRounds: 5, spellPolarity: 'negative' });
-      pushSpellModifier(e, { id: `spell:unholy:d2:${state.commandSeq}:${e.id}`, stat: 'maxDamage', mode: 'percent', value: -0.2, sourceName: '幽曲·反魂幽曲', remainingRounds: 5, spellPolarity: 'negative' });
-      pushSpellModifier(e, { id: `spell:unholy:def:${state.commandSeq}:${e.id}`, stat: 'defense', mode: 'percent', value: -0.2, sourceName: '幽曲·反魂幽曲', remainingRounds: 5, spellPolarity: 'negative' });
+      for (const stat of ['minDamage', 'maxDamage', 'defense'] as const) {
+        pushSpellModifier(e, { id: `spell:unholy:${stat}:${state.commandSeq}:${e.id}`, stat, mode: 'percent', value: -0.2,
+          sourceName: '幽曲·反魂幽曲', remainingRounds: spell.debuffDuration!, spellPolarity: 'negative' });
+      }
       ctx.affectedUnitIds.push(e.id);
     }
     ctx.noteText = '反魂幽曲!';
-    state.actionLog.push(`☠ ${unit.name} 奏响「反魂幽曲」，压制敌方生命系单位伤害与防御 -20%！`);
+    state.actionLog.push(`${unit.name}奏响「反魂幽曲」，敌方生命系单位伤害、防御降低 20%，受到的治疗降低 ${UNHOLY_SONG_HEALING_REDUCTION * 100}%。`);
   } else if (eff === 'plague') {
     const tickDmg = Math.round(calcPower(spell.damageBase ?? 14, 0.4));
     for (const u of allAlive) {
-      if (u.abilities.magicImmune || isImmuneToLivingEffects(u) || isImmuneToPoisonSpell(u, spell) || u.statusEffects?.sanctuary) continue;
+      if (u.id === unit.id || u.abilities.magicImmune || isImmuneToLivingEffects(u) || isImmuneToPoisonSpell(u, spell) || u.statusEffects?.sanctuary) continue;
       if (isTargetResistingHostileSpell(state, unit, u, catalog)) continue;
       if (tickDmg >= (u.statusEffects.plaguePower ?? 0)) u.statusEffects.plagueSourceId = unit.id;
       u.statusEffects.plaguePower = Math.max(u.statusEffects.plaguePower ?? 0, tickDmg);
@@ -406,9 +414,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
       if (spell.healBase) {
         const tStats = computeUnitStats(t, state, catalog);
         const amt = Math.round(calcPower(spell.healBase, 0.5));
-        const before = t.currentHp;
-        t.currentHp = Math.min(tStats.maxHp, t.currentHp + amt);
-        ctx.healMap[t.id] = Math.max(0, t.currentHp - before);
+        ctx.healMap[t.id] = healFrontUnit(t, tStats.maxHp, amt);
         clearPoison(t.statusEffects);
         t.statusEffects.plaguePower = 0;
       }

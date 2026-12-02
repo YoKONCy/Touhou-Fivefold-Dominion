@@ -1177,9 +1177,25 @@ describe('四种碰撞体积（1×1 / 1×2 / 2×1 / 2×2）占位、卡位与直
 
 describe('东方特色擦弹减伤机制', () => {
   it('擦弹机制：触发时应精确执行 25% 减伤（×0.75），且非英雄单位遵循基础 5% 与特例擦弹表', () => {
-    // 1. 静态契约：全部非英雄生物除特例高擦弹兵种外，基础擦弹率均严格为 0.05
+    // 1. 多数兵种以 5% 为基础擦弹率，特殊兵种采用各自的面板值。
     const specialGraze: Record<string, number> = {
+      shide_child: 0.46,
+      exorcism_cannon: 0,
+      cinder_mouse: 0.1,
+      mobile_doll: 0.15,
+      arcane_hexer: 0.08,
+      puppet_master: 0.1,
+      autonomous_drone: 0.12,
+      zombie: 0,
+      headless_knight: 0,
+      mountain_spider: 0.09,
+      red_chain_warrior: 0.06,
+      four_arm_oni: 0.07,
+      might_oni_vanguard: 0.23,
       might_roaming_hound: 0.25,
+      kamaitachi: 0.15,
+      kudzu_treant: 0,
+      spirit_caller: 0.08,
       nature_sprite: 0.3,
       nature_tiger_spirit: 0.15,
     };

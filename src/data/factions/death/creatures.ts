@@ -7,7 +7,8 @@ import type { CreatureDefinition } from '@core/types';
 export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
   zombie: {
     id: 'zombie', name: '僵尸', tier: 1, alignment: 'death', branchTag: 'c', footprint: '1x1',
-    description: '迟缓而坚韧的不死步兵，免疫非伤害技能施加的减益。',
+    description: '贴着镇魂道符迈步前行的不死步兵，身板坚韧而步履迟缓，天生「不坏尸身」无惧非伤害类减益咒术。',
+    flavor: '“只要额头那张符没被风吹歪，它们连诅咒都懒得理会。”',
     baseStats: { attack: 9, defense: 13, minDamage: 3, maxDamage: 4, maxHp: 25, speed: 6,
       initiative: 6, range: 1, ammo: 0, morale: 0, luck: 0, magicResistance: 0, grazeChance: 0 },
     abilities: { undead: true, debuffWard: true },
@@ -15,7 +16,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
   },
   ferryman: {
     id: 'ferryman', name: '摆渡人', tier: 2, alignment: 'death', branchTag: 'c', footprint: '1x1',
-    description: '以渡篙划开阴阳两界，能隔一格刺击越界的敌军。',
+    description: '执掌三途渡篙的彼岸引渡者，可挥篙划开阴阳界线，对「越界」的敌军隔格探魂突刺。',
+    flavor: '“船费照旧，只是今天顺路也收一点越界罚款。”',
     baseStats: { attack: 15, defense: 14, minDamage: 7, maxDamage: 10, maxHp: 43, speed: 6,
       initiative: 11, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.15, grazeChance: 0.05, spellPower: 3, maxMana: 8 },
     abilities: { spellcaster: true, boundaryReach: true }, knownSpellIds: ['ferry_boundary'],
@@ -23,7 +25,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
   },
   yama: {
     id: 'yama', name: '阎魔', tier: 3, alignment: 'death', branchTag: 'c', footprint: '1x1',
-    description: '可在移动力范围内瞬移。以悔悟棒裁决召唤物，也能抵御它们的攻击。亲手判死的兵力无法复活。',
+    description: '执悔悟棒巡审战场的冥界裁决者，可于步距内「瞬间移动」；裁决专克召唤与幻象，亲手判死的敌兵永绝复生。',
+    flavor: '“是非曲直自有记录——至于说教，等打完这场再慢慢听吧。”',
     baseStats: { attack: 22, defense: 20, minDamage: 17, maxDamage: 22, maxHp: 88, speed: 8,
       initiative: 13, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.25, grazeChance: 0.05 },
     abilities: { finalJudgment: true, teleport: true, summonWard: true },
@@ -31,7 +34,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
   },
   headless_knight: {
     id: 'headless_knight', name: '无头骑士', tier: 4, alignment: 'death', branchTag: 'c', footprint: '2x1',
-    description: '持黑暗大剑的亡骑，以战马承伤。落马后可借附近残骸重新上马。',
+    description: '提剑策马的亡灵重骑，由幽冥战马代为承伤，携「长武器」「冲锋」与「反禁手」破阵；即便落马，亦能借残骸再唤冥驹。',
+    flavor: '“别问他头去哪了，反正手里那把大剑从没砍歪过。”',
     baseStats: { attack: 26, defense: 26, minDamage: 37, maxDamage: 53, maxHp: 215, speed: 8,
       initiative: 12, range: 1, ammo: 0, morale: 0, luck: 0, magicResistance: 0.2, grazeChance: 0, spellPower: 3, maxMana: 16 },
     abilities: { undead: true, mountHpPerRider: 60, longWeapon: true, counterSuppression: true, charge: true, spellcaster: true },
@@ -45,7 +49,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 't1_a',
     footprint: '1x1',
-    description: '幽冥公馆 1 阶死亡系不死前排：贴附冥界灵符苏醒的娇小尸壳傀儡，兼具「不死」免疫心智与「骸骨体质」承受远程打击时有效防御 +100%。',
+    description: '贴附冥界灵符苏醒的娇小不死傀儡，免疫心智动摇，凭「骸骨体质」在箭雨弹幕下依然屹立不倒。',
+    flavor: '“骨头架子空荡荡的，弓箭穿过去多半只打了个寂寞。”',
     baseStats: {
       attack: 10,
       defense: 14,
@@ -78,7 +83,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 't1_b',
     footprint: '1x1',
-    description: '幽冥公馆 1 阶暗系使魔，能够「飞行」，行动前以「魔力吸取」窃取敌方施法者的灵力供给友军。自带 10 MP，可施放「厄祟缠身」「蚀灵消咒」和「腐骨阴线」。',
+    description: '红魔馆振翅「飞行」的暗系使魔，行动前以「魔力吸取」窃取敌方灵力反哺友军，兼通厄祟、消咒与破防阴线。',
+    flavor: '“大图书馆的书还没整理完，顺手借一点对面的灵力不过分吧？”',
     baseStats: {
       attack: 12,
       defense: 9,
@@ -116,7 +122,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'a',
     footprint: '1x2',
-    description: '幽冥公馆 2 阶死亡系幽灵战力：1×2 轻盈漂浮的「不死」灵体，凭「虚无体质」令近战与远程有效防御翻倍，近战命中非魔免活体敌军时必定施加 3 回合「衰老」！',
+    description: '轻盈漂浮的「不死」幽灵，凭「虚无体质」令近战与远程有效防御翻倍，近身一触便必令活体敌军陷入「衰老」！',
+    flavor: '“刀剑劈过去像斩在冷雾里，可被它碰一下却会瞬间腰酸背痛。”',
     baseStats: {
       attack: 13,
       defense: 15,
@@ -151,7 +158,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'b',
     footprint: '2x1',
-    description: '幽冥公馆 2 阶死亡系高速突袭群鸦：2×1 展翼黑羽地狱鸦群，凌空「飞行」且「不受反击」，主动近战时以「三翼裂袭」横扫前方五格宽、两格深的扁弧。',
+    description: '凌空展翼的高速黑羽群鸦，俯冲突袭「不受反击」，更以「三翼裂袭」沿前方宽阔扇弧一口气横扫数队敌军！',
+    flavor: '“比起地底那只爱炫耀核焰的同伴，它们更喜欢一拥而上。”',
     baseStats: {
       attack: 16,
       defense: 13,
@@ -185,7 +193,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'a',
     footprint: '1x1',
-    description: '幽冥公馆 3 阶死亡系红魔夜族精锐：「不死」「暗系」「飞行」且「不受反击」，近战命中活体目标自动触发「吸血复苏」将 50% 伤害化为生命并复活阵亡同袍！',
+    description: '夜雾中优雅掠行的红魔血族精锐：「不死」「暗系」「飞行」且「不受反击」，近战噬敌可凭「吸血复苏」以血续命、重聚同袍！',
+    flavor: '“优雅的夜宴讲究礼节——比如，绝不给猎物还手的机会。”',
     baseStats: {
       attack: 21,
       defense: 19,
@@ -221,7 +230,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'b',
     footprint: '1x1',
-    description: '幽冥公馆 3 阶死亡系铃兰瘴毒射手，生命力顽强。命中活体目标时触发「剧毒喷射」，每只造成 14 点无视防御的基础毒伤，并使目标每轮持续中毒。天生「毒免」，免疫「铃兰剧毒」与「黄泉瘴疫」。',
+    description: '身披无名之丘铃兰毒雾的顽强射手，天生「毒免」；弹雨命中活体即触发「剧毒喷射」，令敌军持续中毒溃败。',
+    flavor: '“铃兰花香飘过来的时候，屏住呼吸其实已经晚啦。”',
     baseStats: {
       attack: 20,
       defense: 19,
@@ -256,7 +266,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'a',
     footprint: '2x2',
-    description: '幽冥公馆 4 阶不死骨龙，身形 2×2，能飞行。「骸骨体质」使远程防御提高 100%。「死灵恐惧」压制活体敌军的反击。主动近战命中可击退最多 2 格并封射至目标下次行动结束；近战反击也可击退，打断敌人的连击。全魔法免疫单位免疫此效果。',
+    description: '展翼遮天的高阶不死骸龙，凭「骸骨体质」无惧远程齐射；扑击携「死灵恐惧」压制活体反击、震退敌阵并封锁射击！',
+    flavor: '“虽然只剩一副龙骨，吼起来照样能让前排吓得连退两步。”',
     baseStats: {
       attack: 28,
       defense: 25,
@@ -291,7 +302,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'b',
     footprint: '1x2',
-    description: '幽冥公馆 4 阶暗系魔王，身形 1×2，能以「深渊瞬移」直达全图空位，自带「抗生结界」。拥有 8 MP，可召唤深渊冰魔，或施放「冥樱吸魂」。每只存活的魔王对每支活体敌军造成 33 点基础伤害，吸取的生机可补回本队减员。',
+    description: '撕裂隙间直抵全图任意空位的暗系魔王，自带「抗生结界」，既可召请深渊冰魔，亦能施放「冥樱吸魂」收割生机补回减员。',
+    flavor: '“距离对隙间来说只是个笑话——你的后排也是。”',
     baseStats: {
       attack: 27,
       defense: 25,
@@ -330,7 +342,8 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'neutral',
     footprint: '1x1',
-    description: '双修英雄或深渊隙间恶魔可召唤的 3 阶暗系冰魔少女。天生「寒冰抗性」，免疫冰系法术且寒冰承伤减半。近战命中时有概率以「寒霜冻结」冰封目标 2 回合。',
+    description: '自深渊寒隙唤出的暗系冰魔少女，天生「寒冰抗性」无惧霜雪法术，近战寒刃更有机会将敌军封入玄冰！',
+    flavor: '“比起雾之湖的冰妖精，她的冷气可要认真得多。”',
     baseStats: {
       attack: 19,
       defense: 18,

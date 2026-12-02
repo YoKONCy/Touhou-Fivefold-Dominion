@@ -12,7 +12,8 @@ export const RESERVE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'nature',
     branchTag: 'neutral',
     footprint: '1x1',
-    description: '自然森境 2 阶自然系轻盈射手：凌空飞行并挥洒密集花瓣弹幕。',
+    description: '怀抱灿烂向日葵凌空「飞行」的轻盈妖精，挥洒密集金黄花瓣弹幕压制战场。',
+    flavor: '“太阳花田最热情的迎客方式，就是先送你一轮弹幕。”',
     baseStats: {
       attack: 12,
       defense: 9,
@@ -46,7 +47,8 @@ export const RESERVE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'life',
     branchTag: 'neutral',
     footprint: '2x2',
-    description: '信仰圣域 3 阶生命系重装守护兽：2×2 玄石镇守巨兽，具备「无限反击」。',
+    description: '镇守古道鸟居的玄石巨兽，体魄沉厚且自带「无限反击」，寸步不让地迎击一切来犯之敌。',
+    flavor: '“风吹日晒几百年，最不怕的就是有人轮流上来敲打。”',
     baseStats: {
       attack: 15,
       defense: 19,
@@ -77,7 +79,8 @@ export const RESERVE_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'neutral',
     footprint: '1x2',
-    description: '幽冥楼府 2 阶死亡系不死灵体：1×2 拖曳幽冥尾焰漂浮，凌空「飞行」且「不受反击」。',
+    description: '自旧地狱深处涌出的「不死」游魂，拖曳青紫冥焰凌空「飞行」，扑袭敌阵「不受反击」。',
+    flavor: '“地底间歇泉一喷发，最先溜上来凑热闹的准是它们。”',
     baseStats: {
       attack: 15,
       defense: 10,

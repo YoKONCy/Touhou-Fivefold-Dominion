@@ -22,7 +22,11 @@ import {
 import { computeUnitStats } from '@core/modifiers';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import { getSpellIconDataUrl } from '@renderer/spellIcons';
-import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
+import {
+  getVoxelAvatarDataUrl,
+  hasCustomAvatar,
+  resolveUnitDisplayBlueprintId,
+} from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import { formatUnitRange } from '@ui/semanticFormat';
 import HudHoverTooltip from '@ui/components/HudHoverTooltip.vue';
@@ -190,9 +194,10 @@ const displayAlignMeta = computed(() =>
 );
 
 const displayPortraitUrl = computed(() => {
+  void store.stateVersion;
   const u = displayUnit.value;
   if (!u) return '';
-  return getVoxelAvatarDataUrl(u.voxelBlueprintId, 56);
+  return getVoxelAvatarDataUrl(resolveUnitDisplayBlueprintId(u), 56);
 });
 
 const displayHpPct = computed(() => {
@@ -260,10 +265,10 @@ const spellCtx = computed(() => store.hoverSpellContext);
 const areaRangedCtx = computed(() => store.hoverAreaRangedPreview);
 
 const atkAvatarLeft = computed(() =>
-  atkCtx.value ? getVoxelAvatarDataUrl(atkCtx.value.attacker.voxelBlueprintId, 36) : '',
+  atkCtx.value ? getVoxelAvatarDataUrl(resolveUnitDisplayBlueprintId(atkCtx.value.attacker), 36) : '',
 );
 const atkAvatarRight = computed(() =>
-  atkCtx.value ? getVoxelAvatarDataUrl(atkCtx.value.defender.voxelBlueprintId, 36) : '',
+  atkCtx.value ? getVoxelAvatarDataUrl(resolveUnitDisplayBlueprintId(atkCtx.value.defender), 36) : '',
 );
 const retaliationGuard = computed(() => {
   const ctx = atkCtx.value;
@@ -860,7 +865,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
                 :src="atkAvatarLeft"
                 alt=""
                 class="h-5 w-5 shrink-0 border border-[#d44252]/70 bg-[#0d0a10] object-cover"
-                :class="hasCustomAvatar(atkCtx.attacker.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
+                :class="hasCustomAvatar(resolveUnitDisplayBlueprintId(atkCtx.attacker)) ? 'hd-avatar-art' : 'pixel-art'"
               />
               <span class="font-display truncate text-[9.5px] text-[#e6d3b3]">
                 {{ atkCtx.attacker.name }}
@@ -884,7 +889,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
                 :src="atkAvatarRight"
                 alt=""
                 class="h-5 w-5 shrink-0 border border-[#5e9ae0]/70 bg-[#0d0a10] object-cover"
-                :class="hasCustomAvatar(atkCtx.defender.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
+                :class="hasCustomAvatar(resolveUnitDisplayBlueprintId(atkCtx.defender)) ? 'hd-avatar-art' : 'pixel-art'"
               />
               <span class="font-display truncate text-[9.5px] text-[#c7d8ee]">
                 {{ atkCtx.defender.name }}
@@ -901,10 +906,10 @@ function inspectDisplayUnit(e: MouseEvent): void {
           </div>
           <div v-if="retaliationGuard" class="col-span-2 flex items-center gap-1.5 border border-[#99763a]/40 bg-[#140f17] p-1.5">
             <img
-              :src="getVoxelAvatarDataUrl(retaliationGuard.voxelBlueprintId, 36)"
+              :src="getVoxelAvatarDataUrl(resolveUnitDisplayBlueprintId(retaliationGuard), 36)"
               alt=""
               class="h-5 w-5 shrink-0 object-cover"
-              :class="hasCustomAvatar(retaliationGuard.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
+              :class="hasCustomAvatar(resolveUnitDisplayBlueprintId(retaliationGuard)) ? 'hd-avatar-art' : 'pixel-art'"
             />
             <div>
               <div class="font-display text-[#e6d3b3]">{{ retaliationGuard.name }} · 前卫替伤</div>
@@ -980,7 +985,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
               :src="displayPortraitUrl"
               :alt="displayUnit.name"
               class="h-full w-full object-cover"
-              :class="hasCustomAvatar(displayUnit.voxelBlueprintId) ? 'hd-avatar-art' : 'pixel-art'"
+              :class="hasCustomAvatar(resolveUnitDisplayBlueprintId(displayUnit)) ? 'hd-avatar-art' : 'pixel-art'"
             />
           </button>
 

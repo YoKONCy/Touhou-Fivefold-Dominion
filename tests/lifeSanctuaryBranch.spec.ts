@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chooseTacticalAiCommand } from '@ai/tacticalAi';
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG as catalog } from '@data/battlePresets';
 import { HEX_DIRECTIONS, getFootprintHexes, hexDistance, hexKey, minHexSetDistance } from '@core/hex';
 import { cannonAimHexes, cannonBlastScale, cannonMagicBonus, hundredRendHexes } from '@core/spells/sanctuary';
@@ -124,6 +125,55 @@ describe('生命破魔神阵', () => {
     expect(traceKnockback(state, guard, enemy.pos).path).toEqual([guard.pos]);
     expect(traceChainPull(state, enemy, guard).path).toEqual([guard.pos]);
     expect(getThrowLandings(state, enemy, guard)).toEqual([]);
+  });
+
+  it.each(['casual', 'standard', 'master'] as const)('%s 敌方武士放弃追敌、回护巨炮，再从护卫范围内迎击突入的敌人', difficulty => {
+    const { state, guard, cannon, enemy, hero, child, dancer } = battle();
+    for (const ally of [hero, child, dancer]) ally.status = 'dead';
+    guard.side = cannon.side = 'right';
+    enemy.side = 'left';
+    guard.pos = at(11); cannon.pos = at(3); enemy.pos = at(13);
+    guard.mana = 0;
+    enemy.count = enemy.maxCount = enemy.currentHp = 1;
+    state.activeUnitId = guard.id;
+    const decide = () => chooseTacticalAiCommand(state, catalog, { difficulty });
+    const distanceToCannon = () => minHexSetDistance(getFootprintHexes(cannon.pos, cannon.footprint), [guard.pos]);
+    expect(guard.baseStats.speed).toBe(7);
+    expect(previewAttack(state, guard.id, enemy.id, catalog).valid).toBe(true);
+    const retreat = decide();
+    expect(retreat?.type).toBe('MOVE');
+    expect(dispatchCombatCommand(state, retreat!, catalog).ok).toBe(true);
+    expect(distanceToCannon()).toBeLessThanOrEqual(2);
+    state.activeUnitId = guard.id;
+    guard.hasActedThisRound = false;
+    expect(decide()?.type).toBe('DEFEND');
+    enemy.pos = at(5);
+    const intercept = decide();
+    expect(intercept).toMatchObject({ type: 'ATTACK', targetId: enemy.id });
+    expect(dispatchCombatCommand(state, intercept!, catalog).ok).toBe(true);
+    expect(distanceToCannon()).toBeLessThanOrEqual(2);
+  });
+
+  it('武士失去最后一名后排后恢复主动接敌', () => {
+    const { state, guard, enemy, cannon, child, hero, dancer } = battle();
+    for (const ally of [cannon, child, hero, dancer]) ally.status = 'dead';
+    guard.pos = at(3); enemy.pos = at(8);
+    enemy.count = enemy.maxCount = enemy.currentHp = 1;
+    guard.mana = 0;
+    state.activeUnitId = guard.id;
+    expect(chooseTacticalAiCommand(state, catalog)).toMatchObject({ type: 'ATTACK', targetId: enemy.id });
+  });
+
+  it('武士守阵时优先反攻已贴住巨炮的敌人', () => {
+    const { state, guard, cannon, enemy, child, hero, dancer } = battle();
+    for (const ally of [child, hero, dancer]) ally.status = 'dead';
+    cannon.pos = at(3); guard.pos = at(3, 8); enemy.pos = at(2);
+    guard.mana = 0;
+    enemy.count = enemy.maxCount = 3;
+    const decoy = { ...structuredClone(enemy), id: 'decoy', pos: at(3, 7) };
+    state.units[decoy.id] = decoy;
+    state.activeUnitId = guard.id;
+    expect(chooseTacticalAiCommand(state, catalog)).toMatchObject({ type: 'ATTACK', targetId: enemy.id });
   });
 
   it('疾风鼓舞两格内友军两轮，同源增益刷新', () => {

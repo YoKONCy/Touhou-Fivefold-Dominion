@@ -15,7 +15,7 @@ import { buildClassTooltip, formatClassRequirement } from './helpers';
 const props = defineProps<{
   /** 当前展示的英雄单位 */
   unit: BattleUnit;
-  /** 阵营落款朱印文案（博麗 / 霧雨） */
+  /** 阵营落款朱印文案（阵营A / 阵营B） */
   factionStamp: string;
   /** 单位阵营视觉元数据 */
   alignMeta: AlignmentMeta | null;
@@ -62,7 +62,7 @@ const lockedAdvancedClasses = computed<AdvancedClassDef[]>(() => {
   <!-- 顶段：指挥官御览横匾 + 可交互「37 进阶职业自由切换签」 -->
   <div class="urushi-plaque relative z-20 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
     <div class="flex flex-wrap items-center gap-2">
-      <span class="th-hanko px-1.5 py-0.5 text-[10px]">{{ props.factionStamp }}</span>
+      <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[10px]">{{ props.factionStamp }}</span>
       <span
         class="font-num border border-[#cfa75b]/60 bg-[#1a1316] px-2 py-0.5 text-[11.5px] font-bold text-[#f5df9e]"
       >

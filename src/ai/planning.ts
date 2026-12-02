@@ -4,6 +4,7 @@
 
 import {
   checkSpellLineOfSight,
+  getMeleeReachAgainst,
   getUnitMinDistance,
   getUnitOccupiedHexes,
   isEngagedInMelee,
@@ -11,6 +12,7 @@ import {
 } from '@core/combatEngine';
 import { crossesKnownMine } from '@core/spells/orderTech';
 import { projectedBoundaryMark } from '@core/spells/ferryBoundary';
+import { OMAMORI_INTERCEPT_RADIUS } from '@core/spells/sanctuary';
 import { getFootprintHexes, hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
 import type { BattleState, BattleUnit, CombatCommand } from '@core/types';
 import type { BattlefieldIntel } from './threatMap';
@@ -134,6 +136,87 @@ function selectNavigationTarget(unit: BattleUnit, intel: BattlefieldIntel): Batt
   })[0];
 }
 
+/** 统一估算落脚和沿路触发的地形代价。 */
+function movementHazardPenalty(state: BattleState, unit: BattleUnit, intel: BattlefieldIntel) {
+  const quicksand = new Set(state.battleSpellFlags.quicksandHexKeys ?? []);
+  const avoidsQuicksand = quicksand.size > 0 && !unit.abilities.flying && !unit.abilities.teleport &&
+    !unit.abilities.globalTeleport && !unit.statusEffects.terrainWalk &&
+    !getUnitOccupiedHexes(unit).some(h => quicksand.has(hexKey(h)));
+  const hasBoundary = state.battleSpellFlags.ferryBoundaries?.length && unit.alignment !== 'death';
+  const hasMines = state.battleSpellFlags.empMines?.length;
+  return (tile: HexCoord, foot: HexCoord[]) => {
+    const path = hasBoundary || hasMines ? reconstructHexPath(intel.getActiveReachable(), tile) ?? [] : [];
+    return (avoidsQuicksand && foot.some(h => quicksand.has(hexKey(h))) ? 65 : 0) +
+      (hasBoundary && projectedBoundaryMark(state, unit, path) ? 50 : 0) +
+      (hasMines && crossesKnownMine(state, unit, path) ? 140 : 0);
+  };
+}
+
+export interface OmamoriGuardPlan {
+  command: CombatCommand;
+  canActFrom: (pos: HexCoord) => boolean;
+  attackersInReachOfBackline: Set<string>;
+}
+
+/** 先寻找能护住后排的落点，移动、驻守与近战进攻共用这些位置。 */
+export function planOmamoriGuard(state: BattleState, unit: BattleUnit, intel: BattlefieldIntel, catalog: CombatContentCatalog): OmamoriGuardPlan | null {
+  if (!unit.abilities.omamoriIntercept || intel.starfall?.mustLeave || state.pendingPostSpellActionUnitId === unit.id) return null;
+  const foes = intel.enemies.filter(enemy => !enemy.abilities.noMelee && !enemy.statusEffects.sanctuary);
+  if (!foes.length) return null;
+  const attackersInReachOfBackline = new Set<string>();
+  const wards = intel.allies.flatMap(ally => {
+    const profile = intel.getProfile(ally.id)!;
+    if (ally.id === unit.id || ally.abilities.omamoriIntercept || ally.statusEffects.sanctuary || profile.isFrontlineHero) return [];
+    const backlineCaster = profile.isSpellcaster && (ally.kind === 'hero' ||
+      ally.knownSpellIds.some(id => (catalog.spells[id]?.range ?? 0) > OMAMORI_INTERCEPT_RADIUS));
+    if (!profile.isActiveRanged && !backlineCaster) return [];
+    // 残局只剩射手且尚未贴住后排时，武士可主动贴身封射。
+    if (intel.enemies.length === 1 && intel.getProfile(foes[0].id)?.isActiveRanged &&
+        getUnitMinDistance(foes[0], ally) > getMeleeReachAgainst(foes[0], ally)) return [];
+    const cells = getUnitOccupiedHexes(ally);
+    let nearestFoe = foes[0];
+    let distance = Infinity;
+    for (const foe of foes) {
+      const d = getUnitMinDistance(foe, ally);
+      if (d < distance) { distance = d; nearestFoe = foe; }
+      if (d <= getMeleeReachAgainst(foe, ally) && !intel.getProfile(foe.id)!.isHardCCed) attackersInReachOfBackline.add(foe.id);
+    }
+    const threatened = distance <= 2 ? 75 : distance <= intel.getProfile(nearestFoe.id)!.stats.speed + 1 ? 25 : 0;
+    return [{ cells, enemyCells: getUnitOccupiedHexes(nearestFoe), distance, weight: 40 + 5 * profile.tierWeight + threatened }];
+  });
+  if (!wards.length) return null;
+
+  const hazardAt = movementHazardPenalty(state, unit, intel);
+  const scores = new Map<string, number>();
+  let best = unit.pos;
+  let bestScore = -Infinity;
+  for (const [key, cost] of intel.getActiveReachable().costs) {
+    const tile = state.tiles[key];
+    if (!tile || (intel.starfall && !intel.starfall.allows(tile))) continue;
+    const foot = getFootprintHexes(tile, unit.footprint);
+    let coverage = 0;
+    let approach = -Infinity;
+    for (const ward of wards) {
+      const gap = minHexSetDistance(foot, ward.cells) - OMAMORI_INTERCEPT_RADIUS;
+      approach = Math.max(approach, ward.weight / 10 - 10 * Math.max(0, gap));
+      if (gap > 0) continue;
+      // 同样能反斩时优先站在来敌一侧，并尽量同时照看多队。
+      const inFront = minHexSetDistance(foot, ward.enemyCells) < ward.distance;
+      coverage += ward.weight + (inFront ? 4 : 0);
+    }
+    const score = coverage + approach - hazardAt(tile, foot) - cost * 0.25 -
+      Math.min(12, intel.getFootprintDanger(tile, unit.footprint) * 0.08);
+    scores.set(key, score);
+    if (score > bestScore) { best = tile; bestScore = score; }
+  }
+  if (!scores.size) return null;
+  const canActFrom = (pos: HexCoord) => (scores.get(hexKey(pos)) ?? -Infinity) >= bestScore - 5;
+  const command: CombatCommand = canActFrom(unit.pos)
+    ? { type: 'DEFEND', unitId: unit.id }
+    : { type: 'MOVE', unitId: unit.id, to: { q: best.q, r: best.r } };
+  return { command, canActFrom, attackersInReachOfBackline };
+}
+
 /** 计算无法直接施法/攻击时的最优战术走位、卡位防御或等待指令 */
 export function evaluateBestMoveOrDefend(
   state: BattleState,
@@ -145,12 +228,7 @@ export function evaluateBestMoveOrDefend(
   const reachable = intel.getActiveReachable();
   const navTarget = selectNavigationTarget(unit, intel);
   const navTargetHexes = intel.occupiedHexesByUnitId.get(navTarget.id) ?? getUnitOccupiedHexes(navTarget);
-  const quicksandSet = new Set(state.battleSpellFlags?.quicksandHexKeys ?? []);
-  const avoidsQuicksand = !getUnitOccupiedHexes(unit).some((h) => quicksandSet.has(hexKey(h))) &&
-    !unit.abilities.flying &&
-    !unit.abilities.teleport &&
-    !unit.abilities.globalTeleport &&
-    !unit.statusEffects?.terrainWalk;
+  const hazardAt = movementHazardPenalty(state, unit, intel);
 
   // 进入走位阶段时已无值得施放的术式。孤军英雄耗尽弹药后，向近战接敌点推进。
   const loneExhaustedHero =
@@ -177,11 +255,7 @@ export function evaluateBestMoveOrDefend(
     const nearestEnemyDist = Math.min(
       ...enemies.map((e) => minHexSetDistance(foot, getUnitOccupiedHexes(e))),
     );
-    const stepOnQuicksand = avoidsQuicksand && foot.some((h) => quicksandSet.has(hexKey(h)));
-    const crossing = state.battleSpellFlags.ferryBoundaries?.length && unit.alignment !== 'death'
-      && projectedBoundaryMark(state, unit, reconstructHexPath(reachable, tile) ?? []);
-    const mineRisk = state.battleSpellFlags.empMines?.length && crossesKnownMine(state, unit, reconstructHexPath(reachable, tile) ?? []);
-    const hazardPenalty = (mineRisk ? 140 : 0) + (stepOnQuicksand ? 65 : 0) + (crossing ? 50 : 0);
+    const hazardPenalty = hazardAt(tile, foot);
 
     // 1. 法系/远程后排英雄（严禁前顶：安全第一、抢高台扩射程、超距时主动前压至射界内避免双方僵持）
     if (isBacklineHero) {

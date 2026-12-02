@@ -26,7 +26,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
     flavor: '隔着战场，指示灯依次亮起。',
   },
   module_overclock: {
-    summary: '为一队友军机械超频并充盾。',
+    summary: '为全图任一队友军机械超频并充盾，无视遮挡。',
     effect: '三轮内移动力 +3，物理攻击和反击增伤 25%，无视 25% 防御。护盾由匠师兵力决定。',
     flavor: '安全阀打开，动力炉开始轰鸣。',
   },

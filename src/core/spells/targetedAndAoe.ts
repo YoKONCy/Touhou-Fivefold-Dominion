@@ -1,4 +1,6 @@
 import { clearBindingsFromSource } from '../combat/damage';
+import { SACRIFICE_HEALING_MULTIPLIER } from './deathMagic';
+import { blocksLinkedBuff, BUFF_SEAL_REASON } from './buffSeal';
 import { isAnchored, recordSpiritLoss } from './forestSpirits';
 /**
  * 两步点选术式（隙间瞬移 / 替身雏偶 / 彼岸献祭）与区域范围术式（hex_aoe）执行器
@@ -65,6 +67,9 @@ export function executeAllyToAllySpell(ctx: SpellCastContext): SpellBranchOutcom
   if (first.abilities.magicImmune || second.abilities.magicImmune) {
     return { ok: false, error: '全魔法免疫单位不受该法术影响', events: [] };
   }
+  if (blocksLinkedBuff(ctx.spell.specialEffect, first, true) || blocksLinkedBuff(ctx.spell.specialEffect, second, false)) {
+    return { ok: false, error: BUFF_SEAL_REASON, events: [] };
+  }
   if (
     effectiveRange > 0 &&
     (deps.getUnitMinDistance(unit, first) > effectiveRange ||
@@ -118,7 +123,7 @@ export function executeAllyToAllySpell(ctx: SpellCastContext): SpellBranchOutcom
   recordSpiritLoss(state, first);
   clearBindingsFromSource(state, first.id);
   events.push({ type: 'UNIT_DIED', unitId: first.id });
-  const res = reviveAndHealUnit(state, second, sacrificedHp * 1.25 * schoolMult, catalog, false);
+  const res = reviveAndHealUnit(state, second, sacrificedHp * SACRIFICE_HEALING_MULTIPLIER * schoolMult, catalog, false);
   ctx.reviveMap[second.id] = res;
   if (res.healedHp > 0) ctx.healMap[second.id] = res.healedHp;
   ctx.noteText = `彼岸献祭 +${res.revivedCount}!`;

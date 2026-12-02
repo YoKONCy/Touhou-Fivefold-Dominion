@@ -308,6 +308,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       'death_raise_vampires',
       'death_sacrifice',
       'death_farewell',
+      'death_break_enchantment',
       'death_corpse_lantern',
       'chaos_magic_arrow',
       'chaos_haste',
@@ -375,8 +376,8 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     },
     initialSubSkills: {
       melee: 5,
-      archery: 5,
-      magic_resistance: 5,
+      archery: 4,
+      magic_resistance: 4,
     },
     initialSelectedClassId: undefined,
     initialPotions: [

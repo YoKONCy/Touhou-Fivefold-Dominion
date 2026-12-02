@@ -5,6 +5,7 @@
 import { hasResonance } from '@core/spells/forestSpirits';
 import { getActivePoison } from '@core/spells/poison';
 import { GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
+import { FAREWELL_DAMAGE_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 import { ARCANE_HEXES } from '@core/spells/arcaneHex';
 import { creatureSpellTitle, formatBattleSpellTitle, formatSpellCardTitle } from '@core/spells/titles';
 import { ALIGNMENT_META } from '@core/alignment';
@@ -124,6 +125,8 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
+  if (se.buffSeal) pushStatus('buffSeal', 'death_magic', '禁益', '断符「破万法」', se.buffSeal.rounds + ' 轮',
+    ['无法获得新的增益、接受治疗或复活。'], false, 'death_break_enchantment', String(se.buffSeal.rounds));
   if (se.empDisabled) pushStatus('empDisabled', 'spell_debuff', '失能', '电磁失能', '至下次常规行动结束', ['无法反击，先手主动性 −3。'], false, 'emp_mine');
   if (se.industryLinkRounds) pushStatus('industryLinkRounds', 'spell_buff', '联网', '重工联网', se.industryLinkRounds + ' 轮', ['攻击 +2，防御 +3，魔抗 +20 个百分点。'], true, 'heavy_industry_link');
   if (se.moduleOverclock) pushStatus('moduleOverclock', 'spell_buff', '超频', '模块超频', se.moduleOverclock.rounds + ' 轮', ['移动力 +3，物理攻击与反击增伤 25%，穿甲 25%。', '剩余护盾 ' + se.moduleOverclock.shieldHp], true, 'module_overclock');
@@ -181,7 +184,7 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
   }
   if (se.farewell) {
     pushStatus('st_farewell', 'death_magic', '谢幕', '丧符「亡者谢幕」', `剩余 ${se.farewell.rounds} 轮`,
-      [`被敌军全灭时，以 ${se.farewell.count} 名士兵的兵力还击击杀者一次。`], true, 'death_farewell', `${se.farewell.rounds}`);
+      [`被敌军全灭时，以 ${se.farewell.count} 名士兵的兵力还击击杀者，造成普攻 ${FAREWELL_DAMAGE_MULTIPLIER * 100}% 的伤害。`], true, 'death_farewell', `${se.farewell.rounds}`);
   }
   if (se.yesterdayAnchor) {
     const { q, r } = se.yesterdayAnchor.pos;
@@ -527,6 +530,7 @@ function appendGroupedModifierStatuses(unit: BattleUnit, list: HudIconBadge[]): 
   }
 
   for (const [sourceName, info] of grouped.entries()) {
+    if (info.spellId === 'death_unholy_song') info.lines.push(`受到治疗 -${UNHOLY_SONG_HEALING_REDUCTION * 100}%`);
     const sp = info.spellId ? TOUHOU_CATALOG.spells[info.spellId] : undefined;
     const spellTitle = sp && [sp.name, formatSpellCardTitle(sp), `${sp.spellCardPrefix}·${sp.name}`].includes(sourceName)
       ? sp : undefined;

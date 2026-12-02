@@ -1,4 +1,5 @@
 import { computeUnitStats } from '../modifiers';
+import { healFrontUnit } from '../combat/stackHealth';
 import type { BattleState, BattleUnit } from '../types';
 import type { CombatContentCatalog } from '../combat/types';
 
@@ -22,8 +23,7 @@ export function ringGrazeBells(state: BattleState, unit: BattleUnit, catalog: Co
   if (partner.side !== unit.side) return;
   bond.lastRound = other.lastRound = state.round;
   for (const recipient of [unit, partner]) {
-    const before = recipient.currentHp;
-    recipient.currentHp = Math.min(computeUnitStats(recipient, state, catalog).maxHp, before + bond.healing);
-    if (recipient.currentHp > before) state.actionLog.push(`「缘结双铃」为${recipient.name}恢复 ${recipient.currentHp - before} 生命。`);
+    const healed = healFrontUnit(recipient, computeUnitStats(recipient, state, catalog).maxHp, bond.healing);
+    if (healed > 0) state.actionLog.push(`「缘结双铃」为${recipient.name}恢复 ${healed} 生命。`);
   }
 }

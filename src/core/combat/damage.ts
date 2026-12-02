@@ -6,6 +6,7 @@
 import { recordSpiritLoss } from '../spells/forestSpirits';
 import { clearPoison } from '../spells/poison';
 import { GUARDIAN_ANGEL_PERCENT } from '../spells/lifeRecovery';
+import { FAREWELL_DAMAGE_MULTIPLIER } from '../spells/deathMagic';
 import { creatureSpellTitle } from '../spells/titles';
 import {
   DARK_VS_LIVING_DAMAGE_MULT,
@@ -22,7 +23,7 @@ import {
 import { getFootprintHexes, hexKey, type HexCoord } from '../hex';
 import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT, SUMMON_WARD_REDUCTION_PERCENT, getDamageAfterGuards, getSpiritDamageShare, previewGuardedDamage, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
 import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
-import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
+import type { BattleState, BattleUnit, CombatEvent, ComputedUnitStats, SideId } from '../types';
 import { getUnitMinDistance, getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
 import { hasActiveStealth, inRadarCoverage, physicalShotProtection, type ShotRay } from '../spells/orderTech';
@@ -53,7 +54,8 @@ export function onUnitDefeated(
   delete target.statusEffects.farewell;
   if (!farewell || !source || source.side === target.side || source.status !== 'alive' || source.statusEffects.sanctuary) return;
   const echo = { ...target, count: farewell.count };
-  const strike = rollStrikeDamage(state, echo, source, Boolean(target.abilities.ranged), true, 1, 'clear', 1, catalog);
+  const strike = rollStrikeDamage(state, echo, source, Boolean(target.abilities.ranged), true, 1, 'clear', 1,
+    catalog, 0, FAREWELL_DAMAGE_MULTIPLIER, undefined, false, farewell.attackStats);
   if (!strike.blocked) {
     strike.kills = applyPhysicalStrike(state, target, source, strike, catalog, events);
     if (strike.grazed) grantGrazeReward(state, source, strike.grazeManaGain, catalog);
@@ -235,7 +237,7 @@ export function getRebirthCount(unit: BattleUnit): number {
 }
 
 export function canRebirth(unit: BattleUnit): boolean {
-  return unit.kind === 'creature' && Boolean(unit.abilities.rebirth) && !unit.statusEffects.rebirthUsed
+  return unit.kind === 'creature' && Boolean(unit.abilities.rebirth) && !unit.statusEffects.rebirthUsed && !unit.statusEffects.buffSeal
     && !unit.statusEffects.disintegrated && !unit.isIllusion && getRebirthCount(unit) > 0;
 }
 
@@ -243,7 +245,7 @@ export function canRebirth(unit: BattleUnit): boolean {
 export function canStrikeDefeatUnit(state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog, attacker: BattleUnit): boolean {
   const recipient = getDamageRecipient(state, target);
   if (target.status !== 'alive' || target.statusEffects.sanctuary || recipient.statusEffects.sanctuary ||
-      (recipient.statusEffects.guardianAngelLives ?? 0) > 0 || canRebirth(recipient)) return false;
+      (!recipient.statusEffects.buffSeal && (recipient.statusEffects.guardianAngelLives ?? 0) > 0) || canRebirth(recipient)) return false;
   const maxHp = computeUnitStats(recipient, state, catalog).maxHp;
   const totalHp = (recipient.count - 1) * maxHp + recipient.currentHp;
   return previewGuardedDamage(state, recipient, damage, attacker, catalog) >= totalHp + getUnitShield(recipient).hp;
@@ -263,13 +265,13 @@ export function calculateDamageRange(
   forPreview = true,
   shotRay?: ShotRay,
   previewStrike?: { scale?: number; wardConsumed?: boolean },
+  atkStats: Pick<ComputedUnitStats, 'attack' | 'minDamage' | 'maxDamage'> = computeUnitStats(attacker, state, catalog),
 ): {
   minDamage: number;
   maxDamage: number;
   highGroundBonus: boolean;
   notes: string[];
 } {
-  const atkStats = computeUnitStats(attacker, state, catalog);
   const defStats = computeUnitStats(defender, state, catalog);
 
   const hookCtx: AttackHookContext = {
@@ -776,7 +778,7 @@ function applyResolvedDamage(
   const remaining = Math.max(0, totalHp - effectiveDamage);
 
   if (remaining <= 0) {
-    if (target.statusEffects?.guardianAngelLives && target.statusEffects.guardianAngelLives > 0) {
+    if (!target.statusEffects.buffSeal && target.statusEffects.guardianAngelLives && target.statusEffects.guardianAngelLives > 0) {
       target.statusEffects.guardianAngelLives = Math.max(0, target.statusEffects.guardianAngelLives - 1);
       const remainNote =
         target.statusEffects.guardianAngelLives > 0

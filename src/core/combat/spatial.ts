@@ -23,6 +23,9 @@ import { validateCorpseSpellTarget } from '../spells/helpers';
 import { hasIgnoreTerrainPenaltyTrait } from '../traits';
 import { getUnitMovementDomain, type BattleState, type BattleUnit, type SpellDef } from '../types';
 import type { CombatContentCatalog } from './types';
+import { getUnitMinDistance, getUnitOccupiedHexes } from './footprints';
+
+export { getUnitMinDistance, getUnitOccupiedHexes, isEngagedInMelee } from './footprints';
 
 const tileMapCache = new WeakMap<Record<string, HexTile>, { size: number; map: Map<string, HexTile> }>();
 
@@ -81,11 +84,6 @@ export function traceKnockback(state: BattleState, target: BattleUnit, from: Hex
   return { path, destination, collision, bystander };
 }
 
-/** 获取单个单位当前占据的全部六边形坐标 */
-export function getUnitOccupiedHexes(unit: BattleUnit): HexCoord[] {
-  return getFootprintHexes(unit.pos, unit.footprint);
-}
-
 /** 从双方最近的占地格确定死灵恐惧的击退方向。 */
 export function getFearKnockbackPath(state: BattleState, dragon: BattleUnit, victim: BattleUnit): HexCoord[] {
   const { fromHex, toHex } = findClosestHexPair(getUnitOccupiedHexes(dragon), getUnitOccupiedHexes(victim));
@@ -130,11 +128,6 @@ export function getMeleeCleaveTargets(
     const occupied = getUnitOccupiedHexes(unit);
     return arc ? occupied.some(h => arc.has(hexKey(h))) : minHexSetDistance(attackerHexes, occupied) <= 1;
   });
-}
-
-/** 计算两支单位所有占据格之间的最小六边形距离 */
-export function getUnitMinDistance(a: BattleUnit, b: BattleUnit): number {
-  return minHexSetDistance(getUnitOccupiedHexes(a), getUnitOccupiedHexes(b));
 }
 
 /** 根据指定六边形格反查站在该格上的单位（优先返回存活单位，仅在允许时返回倒地英雄） */
@@ -228,16 +221,6 @@ export function getOccupiedHexKeys(state: BattleState, excludeUnitId?: string): 
     }
   }
   return set;
-}
-
-/** 判断单位是否处于敌军近战贴身压制状态（任意占据格与敌军占据格相邻） */
-export function isEngagedInMelee(state: BattleState, unit: BattleUnit): boolean {
-  const myHexes = getUnitOccupiedHexes(unit);
-  for (const other of Object.values(state.units)) {
-    if (other.status !== 'alive' || other.side === unit.side) continue;
-    if (minHexSetDistance(myHexes, getUnitOccupiedHexes(other)) <= 1) return true;
-  }
-  return false;
 }
 
 /** 计算单位在当前状态下的全部可移动六边形（严格校验多格碰撞体积与天狗风缚定身） */

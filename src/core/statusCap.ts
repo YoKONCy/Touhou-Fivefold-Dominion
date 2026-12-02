@@ -52,6 +52,7 @@ const STATUS_FLAG_DETECTORS: Array<{
   isActive: (se: UnitStatusEffects) => boolean;
   clear: (unit: BattleUnit, state?: BattleState) => void;
 }> = [
+  { key: 'buffSeal', label: '破万法', isActive: se => Boolean(se.buffSeal), clear: u => { delete u.statusEffects.buffSeal; } },
   { key: 'galeBleed', label: '裂风流血', isActive: se => Boolean(se.galeBleed), clear: u => { delete u.statusEffects.galeBleed; } },
   { key: 'rockBind', label: '岩缚', isActive: se => Boolean(se.rockBind), clear: u => { delete u.statusEffects.rockBind; } },
   { key: 'shideWardRounds', label: '纸垂御符', isActive: se => Boolean(se.shideWardRounds), clear: u => { delete u.statusEffects.shideWardRounds; } },
@@ -358,6 +359,7 @@ const STATUS_FLAG_DETECTORS: Array<{
 ];
 
 const dispellableDebuffs = new Set([
+  'buffSeal',
   'galeBleed', 'rockBind', 'empDisabled', 'boundaryMark', 'spiderWeb', 'hookSlow', 'arcaneHex', 'fearShotSeal', 'stunnedRounds', 'terrifiedRounds',
   'frozenRounds', 'agedRounds', 'blindRounds', 'boundRounds', 'confusionRounds', 'songOfPeaceRounds', 'cowardiceRounds',
   'berserkRounds', 'hypnotizedRounds', 'poisonPower', 'plaguePower', 'curse', 'powerDrain', 'spellShacklePower',
@@ -446,6 +448,7 @@ export function upsertUnitModifier(
   state: BattleState,
   mod: StatModifier,
 ): void {
+  if (unit.statusEffects.buffSeal && mod.spellPolarity === 'positive') return;
   const order = mod.appliedOrder ?? allocateStatusOrder(state);
   const enriched: StatModifier = { ...mod, appliedOrder: order };
   // 同来源同属性直接覆盖刷新，保留 1 槽位
