@@ -9,6 +9,8 @@
  * 5. 严防误打醒被致盲 / 镇魂神乐控制的敌方核心主力
  */
 
+import { cannonAimHexes } from '@core/spells/sanctuary';
+import { crossesKnownMine } from '@core/spells/orderTech';
 import { getUnitShield } from '@core/combat/shields';
 import {
   AREA_RANGED_RADIUS,
@@ -20,6 +22,7 @@ import {
   findUnitAtHex,
   getMeleeCleaveDamageMultiplier,
   getMeleeCleaveTargets,
+  getMeleeReachAgainst,
   getUnitOccupiedHexes,
   hasDoubleStrikeForMode,
   isEngagedInMelee,
@@ -30,12 +33,14 @@ import {
 } from '@core/combatEngine';
 import { isImmuneToLivingEffects, isImmuneToLivingHeal, isUndeadUnit } from '@core/creatureTypes';
 import { getRevivalCountLimit } from '@core/combat/stackHealth';
+import { getMeleeLifeDrainRatio } from '@core/modifiers';
 import {
   getFootprintHexes,
   getHexRange,
   hexDistance,
   hexKey,
   hexRay,
+  reconstructHexPath,
   minHexSetDistance,
   type HexCoord,
 } from '@core/hex';
@@ -164,7 +169,7 @@ function scoreAttackPreview(
   const landingAnchor = preview.isRanged ? unit.pos : (preview.moveTo ?? unit.pos);
   const landingFoot = getFootprintHexes(landingAnchor, unit.footprint);
 
-  const hasDouble = hasDoubleStrikeForMode(unit, preview.isRanged);
+  const hasDouble = hasDoubleStrikeForMode(unit, preview.isRanged) && !preview.fearInterruptsFollowUp;
   const singleAvgDeal = (preview.expectedMinDamage + preview.expectedMaxDamage) / 2;
   // 双重连击单位若第一下未能全灭目标，计入第二段连击预期收益
   const doubleFactor =
@@ -239,15 +244,15 @@ function scoreAttackPreview(
   }
 
   // 3. 吸血收益
+  const drainRatio = preview.isRanged ? 0 : getMeleeLifeDrainRatio(unit, catalog);
   if (
-    !preview.isRanged &&
-    (unit.abilities.lifeDraining || unit.statusEffects?.vampiricTouch) &&
+    drainRatio > 0 &&
     (!isImmuneToLivingHeal(unit) || isUndeadUnit(unit)) &&
     !isImmuneToLivingEffects(enemy)
   ) {
     const missingSelf = Math.max(0, getRevivalCountLimit(unit) * activeProfile.stats.maxHp - activeProfile.totalHp);
     if (missingSelf > 0) {
-      score += Math.min(missingSelf, avgDeal * 0.5) * activeProfile.valuePerHp * 0.72;
+      score += Math.min(missingSelf, avgDeal * drainRatio) * activeProfile.valuePerHp * 0.72;
     }
   }
 
@@ -397,13 +402,14 @@ export function evaluateBestAttackAction(
     }
   };
 
-  const considerAreaHex = (targetHex: HexCoord, rawScore: number) => {
+  const considerAreaHex = (targetHex: HexCoord, rawScore: number, targetUnitId?: string) => {
     const tag = `atk_hex:${targetHex.q},${targetHex.r}`;
     const score = rawScore * deterministicScoreJitter(seedSalt, tag, profile.noiseRatio);
     if (!best || score > best.score) {
       best = {
         command: {
           type: 'ATTACK_HEX',
+          targetUnitId,
           unitId: unit.id,
           targetHex,
         },
@@ -415,6 +421,7 @@ export function evaluateBestAttackAction(
 
   // 0. 掷山大力鬼「飞石轰击」2 环完全 AOE 智能瞄点（支持超射程瞄准敌人附近空地以避开友军或一石多鸟！）
   if (unit.abilities.areaRanged && intel.activeProfile.isActiveRanged && safeAttack(unit.pos)) {
+    const cannonTargets = new Map<string, string>();
     const candInfo = new Map<string, { hex: HexCoord; enemyNear: number; allyNear: number }>();
     const touchCand = (hex: HexCoord, isEnemy: boolean) => {
       const k = hexKey(hex);
@@ -429,6 +436,13 @@ export function evaluateBestAttackAction(
     };
     for (const e of enemies) {
       if (e.statusEffects?.sanctuary) continue;
+      if (unit.abilities.cannonMinRange) {
+        for (const cell of cannonAimHexes(state, unit, e)) {
+          cannonTargets.set(hexKey(cell), e.id);
+          touchCand(cell, true);
+        }
+        continue;
+      }
       const seenForEnemy = new Set<string>();
       for (const eh of getUnitOccupiedHexes(e)) {
         for (const nb of getHexRange(eh, AREA_RANGED_RADIUS)) {
@@ -454,10 +468,11 @@ export function evaluateBestAttackAction(
     // 优先评估多敌军重叠且远离友军的高价值瞄点，兼顾精准与亚毫秒性能
     const candidates = Array.from(candInfo.values())
       .sort((a, b) => (b.enemyNear * 3 - b.allyNear * 4) - (a.enemyNear * 3 - a.allyNear * 4))
-      .slice(0, 32);
+      .slice(0, unit.abilities.cannonMinRange ? undefined : 32);
 
     for (const { hex: candHex } of candidates) {
-      const areaPrev = previewAreaRangedAttack(state, unit.id, candHex, catalog);
+      const designated = cannonTargets.get(hexKey(candHex));
+      const areaPrev = previewAreaRangedAttack(state, unit.id, candHex, catalog, designated);
       if (!areaPrev.valid || areaPrev.targets.length === 0) continue;
       let areaScore = 0;
       let hitEnemyCount = 0;
@@ -506,23 +521,17 @@ export function evaluateBestAttackAction(
         if (hitEnemyCount >= 2) areaScore += hitEnemyCount * 36;
         if (hitFriendlyCount === 0) areaScore += 16; // 精准空地避友红利
         areaScore += 26; // 无反击远程区域轰炸安全红利（与 safeStrikeBonus 同量纲）
-        considerAreaHex(candHex, areaScore);
+        considerAreaHex(candHex, areaScore, designated);
       }
     }
   }
 
-  const maxMeleeReach = unit.abilities.longWeapon ? 2 : 1;
   const hasAreaOrPosSpecial = Boolean(
     unit.abilities.multipleAttack ||
       unit.abilities.threeHeadedAttack ||
       unit.abilities.breathAttack ||
-      unit.abilities.flameBreath3 ||
-      unit.abilities.longWeapon,
+      unit.abilities.flameBreath3,
   );
-  const attackerSpeedBound =
-    unit.abilities.globalTeleport
-      ? 99
-      : intel.activeProfile.stats.speed + maxMeleeReach + (unit.footprint === '1x1' ? 0 : 1);
   const attackerHexes = intel.occupiedHexesByUnitId.get(unit.id) ?? getUnitOccupiedHexes(unit);
 
   for (const enemy of enemies) {
@@ -542,12 +551,15 @@ export function evaluateBestAttackAction(
     if (unit.abilities.noMelee) continue;
 
     const defHexes = intel.occupiedHexesByUnitId.get(enemy.id) ?? getUnitOccupiedHexes(enemy);
+    const maxMeleeReach = getMeleeReachAgainst(unit, enemy);
+    const preferSafePoke = maxMeleeReach > getMeleeReachAgainst(enemy, unit);
+    const ringRadius = maxMeleeReach + (unit.footprint === '1x1' ? 0 : 1);
+    const attackerSpeedBound = unit.abilities.globalTeleport ? 99 : intel.activeProfile.stats.speed + ringRadius;
     // 粗距快速剪枝：物理距离超过最大移速+攻击半径的敌军直接跳过，避免无意义寻路
     if (minHexSetDistance(attackerHexes, defHexes) > attackerSpeedBound) continue;
 
     // 2. 仅围绕敌军周边小环面在 O(1) 可达表内筛选合法近战落脚点，绝不遍历全图 250 格！
     const reachableCosts = intel.getActiveReachable().costs;
-    const ringRadius = maxMeleeReach + (unit.footprint === '1x1' ? 0 : 1);
     const checkedKeys = new Set<string>();
     const validMelee: Array<{ anchor: HexCoord; foot: HexCoord[] }> = [];
 
@@ -556,6 +568,7 @@ export function evaluateBestAttackAction(
         const ck = hexKey(cand);
         if (checkedKeys.has(ck) || !reachableCosts.has(ck) || !safeAttack(cand)) continue;
         checkedKeys.add(ck);
+        if (state.battleSpellFlags.empMines?.length && crossesKnownMine(state, unit, reconstructHexPath(intel.getActiveReachable(), cand) ?? [])) continue;
         const foot = getFootprintHexes(cand, unit.footprint);
         const d = minHexSetDistance(foot, defHexes);
         if (d >= 1 && d <= maxMeleeReach) {
@@ -572,7 +585,7 @@ export function evaluateBestAttackAction(
         const danger = intel.getFootprintDanger(ra.anchor, unit.footprint);
         let hScore = elev * 10 - danger * 0.22;
         const dToDef = minHexSetDistance(ra.foot, defHexes);
-        if (unit.abilities.longWeapon && !enemy.abilities.longWeapon && dToDef === 2) {
+        if (preferSafePoke && dToDef === 2) {
           hScore += 95;
         }
         if (profile.enableAreaMeleeOptimization) {
@@ -597,7 +610,7 @@ export function evaluateBestAttackAction(
       })
       .sort((a, b) => b.hScore - a.hScore);
 
-    const inspectLimit = profile.enableAreaMeleeOptimization && hasAreaOrPosSpecial ? 2 : 1;
+    const inspectLimit = profile.enableAreaMeleeOptimization && (hasAreaOrPosSpecial || maxMeleeReach > 1) ? 2 : 1;
     for (const { anchor } of ranked.slice(0, inspectLimit)) {
       const prev = previewAttack(state, unit.id, enemy.id, catalog, anchor);
       if (prev.valid && !prev.isRanged) {

@@ -18,7 +18,7 @@ export function previewWindmill(
     const ring = getHexRing(center, distance);
     for (const [i, pos] of ring.entries()) {
       const unit = occupants.get(hexKey(pos));
-      if (!unit || unit.footprint !== '1x1' || unit.statusEffects.sanctuary) continue;
+      if (!unit || unit.abilities.immovable || unit.footprint !== '1x1' || unit.statusEffects.sanctuary) continue;
       for (let offset = 1; offset < ring.length; offset++) {
         const to = ring[(ring.length + i + step * offset) % ring.length];
         const key = hexKey(to);

@@ -31,6 +31,7 @@ export function canPlaceFootprintAt(
 
 /** 大型目标也须整队落在合法地块上，且至少有一个占地格贴着搬运者。 */
 export function getThrowLandings(state: BattleState, carrier: BattleUnit, target: BattleUnit): HexCoord[] {
+  if (target.abilities.immovable) return [];
   const body = getFootprintHexes(carrier.pos, carrier.footprint);
   const domain = getUnitMovementDomain(target);
   return getHexRange(carrier.pos, 4).filter(pos => {
@@ -42,7 +43,7 @@ export function getThrowLandings(state: BattleState, carrier: BattleUnit, target
 
 /** 分别校验两个落点的地形、占地以及第三方阻挡。 */
 export function canSwapPuppetPositions(state: BattleState, master: BattleUnit, doll: BattleUnit): boolean {
-  if (master.id === doll.id || doll.side !== master.side || !doll.abilities.puppet || doll.status !== 'alive') return false;
+  if (master.abilities.immovable || doll.abilities.immovable || master.id === doll.id || doll.side !== master.side || !doll.abilities.puppet || doll.status !== 'alive') return false;
   const fits = (unit: BattleUnit, other: BattleUnit) =>
     canPlaceFootprintAt(state, other.pos, unit.footprint, unit.id, unit.abilities.flying, other.id) &&
     getFootprintHexes(other.pos, unit.footprint).every(h => canStepOnTile(state.tiles[hexKey(h)], getUnitMovementDomain(unit), false));
@@ -51,6 +52,7 @@ export function canSwapPuppetPositions(state: BattleState, master: BattleUnit, d
 }
 
 export function recallLanding(state: BattleState, master: BattleUnit, doll: BattleUnit): HexCoord | undefined {
+  if (doll.abilities.immovable) return;
   const rear = master.facing === 'right' ? 3 : 0;
   for (const index of [rear, (rear + 1) % 6, (rear + 5) % 6]) {
     const dir = HEX_DIRECTIONS[index];
@@ -60,16 +62,32 @@ export function recallLanding(state: BattleState, master: BattleUnit, doll: Batt
   }
 }
 
-export function hookLanding(state: BattleState, carrier: BattleUnit, target: BattleUnit): HexCoord | undefined {
+/** 射程内越过武者落在身后，超射程则沿钩线逐格拖近。 */
+export function traceChainPull(state: BattleState, carrier: BattleUnit, target: BattleUnit) {
   const { fromHex, toHex } = findClosestHexPair(getFootprintHexes(target.pos, target.footprint), getFootprintHexes(carrier.pos, carrier.footprint));
   const line = hexLine(fromHex, toHex);
-  if (line.length < 2) return;
+  const path = [target.pos];
+  const toRear = line.length - 1 <= carrier.baseStats.range;
+  if (target.abilities.immovable) return { path, toRear };
+  if (!toRear) {
+    const domain = getUnitMovementDomain(target);
+    for (const step of line.slice(1, 3)) {
+      const next = { q: target.pos.q + step.q - fromHex.q, r: target.pos.r + step.r - fromHex.r };
+      if (!canPlaceFootprintAt(state, next, target.footprint, target.id, target.abilities.flying) ||
+          !getFootprintHexes(next, target.footprint).every(h => canStepOnTile(state.tiles[hexKey(h)], domain, false))) break;
+      path.push(next);
+    }
+    return { path, toRear };
+  }
+  if (line.length < 2) return { path, toRear };
   const prev = line[line.length - 2];
   const rear = { q: 2 * toHex.q - prev.q, r: 2 * toHex.r - prev.r };
   const rearKey = hexKey(rear);
-  return getThrowLandings(state, carrier, target)
+  const landing = getThrowLandings(state, carrier, target)
     .filter(pos => getFootprintHexes(pos, target.footprint).some(h => hexKey(h) === rearKey))
     .sort((a, b) => hexDistance(a, rear) - hexDistance(b, rear))[0];
+  if (landing) path.push(landing);
+  return { path, toRear };
 }
 
 export function canControlPuppet(state: BattleState, doll: BattleUnit): boolean {

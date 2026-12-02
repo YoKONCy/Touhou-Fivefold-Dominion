@@ -8,6 +8,7 @@
  */
 
 import { ALIGNMENT_META, type Alignment } from '@core/alignment';
+import { hasPhysicalShot } from '@core/spells/orderTech';
 import { isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   resolveUnitSummonKind,
@@ -20,7 +21,8 @@ import {
 export type SpellPolarityKind = 'damage' | 'heal' | 'buff' | 'debuff' | 'utility';
 
 export function formatUnitRange(unit: BattleUnit, range: number, meleeLabel: string): string {
-  if (!unit.abilities.ranged || isRangedSealed(unit)) return meleeLabel;
+  if (!hasPhysicalShot(unit) || isRangedSealed(unit)) return meleeLabel;
+  if (unit.abilities.closeDefenseShot) return '4';
   if (unit.abilities.longRange || (unit.statusEffects.precisionRounds ?? 0) > 0) return '无限∞';
   return String(range);
 }
@@ -108,6 +110,7 @@ const UTILITY_EFFECTS = new Set([
   'teleport',
   'dispel',
   'steal_enchantment',
+  'emp_mine', 'deflector_wall',
   'quicksand',
   'ferry_boundary',
   'raise_steeds',
@@ -116,6 +119,7 @@ const UTILITY_EFFECTS = new Set([
 ]);
 
 const HEAL_EFFECTS = new Set([
+  'field_repair',
   'puppet_repair',
   'puppet_recycle',
   'regeneration',
@@ -159,6 +163,8 @@ export function classifySpellPolarity(spell: SpellDef): SpellPolarityKind {
     return 'utility';
   }
   const eff = spell.specialEffect;
+  if (eff === 'hundred_rend_slash') return 'damage';
+  if (eff === 'kagura_encore_dance') return 'utility';
   if (eff && UTILITY_EFFECTS.has(eff)) {
     return 'utility';
   }

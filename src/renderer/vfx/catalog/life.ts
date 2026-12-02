@@ -5,6 +5,14 @@
 import type { SpellVfxChoreography } from './types';
 
 export const LIFE_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  shide_ward: { casterFx: 'ofuda_seal_ring', casterPalette: 'shrine_gold', travel: 'ofuda_arc', travelColor: 0xffe6b1,
+    impactFx: 'healing_bloom', impactPalette: 'spring_dew', secondaryFx: 'ofuda_seal_ring', sound: 'spell_buff', shake: 0.6 },
+  hundred_rend_slash: { casterFx: 'spell_charge', casterPalette: 'shrine_gold', impactFx: 'sword_slash',
+    impactPalette: 'shrine_gold', sound: 'attack_melee_heavy', shake: 2.4 },
+  kagura_wind_dance: { casterFx: 'shrine_bell_ripple', casterPalette: 'celestial_jade', impactFx: 'shrine_bell_ripple',
+    impactPalette: 'spring_dew', perTargetFx: 'healing_bloom', perTargetPalette: 'celestial_jade', sound: 'spell_buff', shake: 0.8 },
+  kagura_encore_dance: { casterFx: 'shrine_bell_ripple', casterPalette: 'shrine_gold', travel: 'ofuda_arc',
+    travelColor: 0xffc790, impactFx: 'sunburst', impactPalette: 'shrine_gold', secondaryFx: 'shrine_bell_ripple', sound: 'spell_buff', shake: 1.2 },
   life_soul_slash: {
     casterFx: 'ofuda_seal_ring', casterPalette: 'shrine_gold', impactFx: 'sunburst', impactPalette: 'shrine_gold',
     perTargetFx: 'sword_slash', perTargetPalette: 'shrine_gold',

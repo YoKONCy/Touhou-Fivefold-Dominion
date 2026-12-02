@@ -1,10 +1,69 @@
 /**
- * 信仰圣域 · 生命系完整 8 兵种静态定义（T1 双建 + T2/T3/T4 二选一互斥）
+ * 信仰圣域 · 生命系各阶兵种静态定义
  */
 
 import type { CreatureDefinition } from '@core/types';
 
+const prayerStats = {
+  attack: 19,
+  defense: 18,
+  minDamage: 13,
+  maxDamage: 18,
+  maxHp: 62,
+  speed: 6,
+  initiative: 11,
+  range: 11,
+  ammo: 14,
+  morale: 2,
+  luck: 2,
+  magicResistance: 0.05,
+  grazeChance: 0.05,
+  spellPower: 5,
+  maxMana: 18,
+};
+
 export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
+  shide_child: {
+    id: 'shide_child', name: '纸垂童子', alignment: 'life', tier: 1, branchTag: 't1_c', footprint: '1x1',
+    description: '挥动御币，为友军祓除恶咒、贴上护身纸垂。',
+    baseStats: {
+      attack: 8, defense: 10, minDamage: 2, maxDamage: 4, maxHp: 16, speed: 6, initiative: 11,
+      range: 1, ammo: 0, morale: 2, luck: 2, magicResistance: 0.1, grazeChance: 0.46, spellPower: 2, maxMana: 9,
+    },
+    abilities: { spellcaster: true },
+    knownSpellIds: ['shide_ward'],
+    voxelBlueprintId: 'creature_shide_child', themeColor: '#f2f7ff', accentColor: '#e02841',
+  },
+  omamori_samurai: {
+    id: 'omamori_samurai', name: '御守武士', alignment: 'life', tier: 2, branchTag: 'c', footprint: '1x1',
+    description: '以居合护卫身旁友军，刀势展开时可连斩前方敌阵。',
+    baseStats: {
+      attack: 14, defense: 17, minDamage: 8, maxDamage: 10, maxHp: 46, speed: 5, initiative: 10,
+      range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.05, spellPower: 3, maxMana: 6,
+    },
+    abilities: { spellcaster: true, immovable: true, omamoriIntercept: true },
+    knownSpellIds: ['hundred_rend_slash'],
+    voxelBlueprintId: 'creature_omamori_samurai', themeColor: '#2e5ec2', accentColor: '#e3304f',
+  },
+  kagura_dancer: {
+    id: 'kagura_dancer', name: '神乐舞者', alignment: 'life', tier: 3, branchTag: 'c', footprint: '1x1',
+    description: '振铃射出灵弹，以神乐鼓舞同伴或邀其再次出阵。',
+    baseStats: { ...prayerStats, attack: prayerStats.attack - 1, minDamage: prayerStats.minDamage - 1,
+      maxDamage: prayerStats.maxDamage - 1, range: prayerStats.range - 1 },
+    abilities: { ranged: true, spellcaster: true },
+    knownSpellIds: ['kagura_wind_dance', 'kagura_encore_dance'],
+    voxelBlueprintId: 'creature_kagura_dancer', themeColor: '#f5f9ff', accentColor: '#dc2847',
+  },
+  exorcism_cannon: {
+    id: 'exorcism_cannon', name: '破魔巨炮', alignment: 'life', tier: 4, branchTag: 'c', footprint: '2x2',
+    description: '从敌军迎炮一侧选点，炮火波及敌我两圈。破魔弹对亡灵、死亡阵营与暗系追加魔法伤害。',
+    baseStats: {
+      attack: 26, defense: 23, minDamage: 34, maxDamage: 48, maxHp: 205, speed: 4, initiative: 8,
+      range: 16, ammo: 10, morale: 0, luck: 0, magicResistance: 0.05, grazeChance: 0,
+    },
+    abilities: { mechanical: true, ranged: true, longRange: true, preventReturnFire: true, siegeBreaker: true, areaRanged: true, cannonMinRange: 2, exorcismBonusMagic: true },
+    voxelBlueprintId: 'creature_exorcism_cannon', themeColor: '#d62646', accentColor: '#ffe278',
+  },
   /** 生命 T1-A：博丽毛玉 · 符箓定身 + 无限反击 */
   kedama: {
     id: 'kedama',
@@ -87,7 +146,7 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
       minDamage: 8,
       maxDamage: 10,
       maxHp: 48,
-      speed: 6,
+      speed: 7,
       initiative: 9,
       range: 1,
       ammo: 0,
@@ -184,23 +243,7 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'b',
     footprint: '1x1',
     description: '信仰圣域 3 阶生命系神术射手：远程净化弹幕与「抗死结界」，且可开启魔导折本施放生命魔法治愈与护身结界！',
-    baseStats: {
-      attack: 19,
-      defense: 18,
-      minDamage: 13,
-      maxDamage: 18,
-      maxHp: 62,
-      speed: 6,
-      initiative: 11,
-      range: 11,
-      ammo: 14,
-      morale: 2,
-      luck: 2,
-      magicResistance: 0.05,
-      grazeChance: 0.05,
-      spellPower: 5,
-      maxMana: 18,
-    },
+    baseStats: prayerStats,
     abilities: {
       ranged: true,
       deathWard: true,

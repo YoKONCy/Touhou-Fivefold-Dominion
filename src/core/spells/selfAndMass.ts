@@ -54,6 +54,15 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
   const enemies = Object.values(state.units).filter((u) => u.status === 'alive' && u.side !== unit.side);
   const allAlive = Object.values(state.units).filter((u) => u.status === 'alive');
 
+  if (eff === 'heavy_industry_link') {
+    for (const ally of allies.filter(a => a.abilities.mechanical)) {
+      ally.statusEffects.industryLinkRounds = 3;
+      touchStatusFlag(ally, 'industryLinkRounds');
+      ctx.affectedUnitIds.push(ally.id);
+    }
+    ctx.noteText = '机械已联网';
+    return null;
+  }
   if (eff === 'rabbit_transform') {
     if (command.targetUnitId && command.targetUnitId !== unit.id) {
       return { ok: false, error: '「兔化」仅可对自己施放', events: [] };
@@ -246,7 +255,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     state.actionLog.push(`✦ ${unit.name} 展开「万象蜃楼」，全队远程减伤与擦弹率大幅提升！`);
   } else if (eff === 'mass_precision') {
     for (const a of allies) {
-      if (a.abilities.magicImmune || !a.abilities.ranged || a.abilities.noRanged) continue;
+      if (a.abilities.magicImmune || !(a.abilities.ranged || a.abilities.closeDefenseShot) || a.abilities.noRanged) continue;
       a.statusEffects.precisionRounds = 6;
       touchStatusFlag(a, 'precisionRounds');
       grantTempAbility(a, 'longRange');

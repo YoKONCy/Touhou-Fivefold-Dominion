@@ -2,7 +2,7 @@ import { getFootprintHexes, hexDistance, hexKey, hexLine, minHexSetDistance, typ
 import { enforceUnitStatusSlotCap, markStatusEffectOrder } from '../statusCap';
 import type { BattleState, BattleUnit } from '../types';
 
-export const FERRY_LINE_LIMIT = 5;
+export const FERRY_LINE_LIMIT = 6;
 export const FERRY_LINE_MIN = 2;
 export const FERRY_BOUNDARY_ROUNDS = 2;
 
@@ -11,7 +11,7 @@ export function canDrawBoundary(state: BattleState, caster: BattleUnit, pos: Hex
 }
 
 export function validateBoundary(state: BattleState, caster: BattleUnit, path: HexCoord[], range: number) {
-  if (path.length < FERRY_LINE_MIN || path.length > FERRY_LINE_LIMIT) return '请按住拖动，连续绘制 2 至 5 格界限';
+  if (path.length < FERRY_LINE_MIN || path.length > FERRY_LINE_LIMIT) return `请按住拖动，连续绘制 ${FERRY_LINE_MIN} 至 ${FERRY_LINE_LIMIT} 格界限`;
   if (new Set(path.map(hexKey)).size !== path.length) return '界限不能经过重复格';
   if (path.some((pos, i) => !canDrawBoundary(state, caster, pos, range) || (i > 0 && hexDistance(path[i-1], pos) !== 1))) {
     return '界限须在射程内逐格相连';

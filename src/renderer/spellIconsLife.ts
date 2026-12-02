@@ -25,6 +25,38 @@ function drawWardShield(p: SpellIconPainter, rim: string, fill: string, core: st
 }
 
 export const LIFE_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  shide_ward: p => {
+    p.glow(12, 11, 8, '#d5a96a', 0.4);
+    p.line(4, 19, 16, 5, '#a36c44', 3);
+    p.line(5, 18, 16, 5, '#f0ca86');
+    for (const [x,y] of [[8,8],[14,5]]) {
+      p.poly([[x,y],[x+5,y+2],[x+2,y+5],[x+5,y+6],[x+2,y+11],[x,y+9],[x+1,y+7],[x-2,y+6]],'#ede8dd');
+      p.line(x+1,y+1,x+4,y+2,'#cc5960');
+    }
+  },
+  hundred_rend_slash: p => {
+    p.glow(12,12,9,'#d66a63',0.45);
+    for (const shift of [-3,1,5]) {
+      p.poly([[3,16+shift],[8,14+shift],[15,8+shift],[21,3+shift],[17,10+shift],[9,16+shift]],'#e9c697');
+      p.line(9,14+shift,17,8+shift,'#fff5d3');
+    }
+    p.sparkle(15,11,'#fff9e8',2);
+  },
+  kagura_wind_dance: p => {
+    p.glow(13,10,8,'#9bd7be',0.45);
+    p.line(6,20,15,8,'#cca355',2);
+    for (const [x,y] of [[15,5],[11,8],[18,9]]) {
+      p.circle(x,y,3,'#ae7537'); p.circle(x,y-1,2,'#ffd883'); p.hline(x-1,y+1,3,'#8d573c');
+    }
+    p.poly([[4,10],[9,11],[5,13],[10,14],[3,16],[6,13]],'#93d7c2');
+  },
+  kagura_encore_dance: p => {
+    p.glow(12,12,9,'#df7494',0.5);
+    p.ring(12,11,7,'#d59968'); p.line(7,6,12,4,'#fff0ac',2);
+    p.poly([[13,2],[19,4],[15,8]],'#ffe297');
+    p.stamp(7,8,['...YY.....','..YyyY....','.GyyGyG...','..YYGG....','..gGG.YY..','.....YyyY.','....GyyGyG','.....YYGG.','.....gGG..']);
+    p.line(9,16,6,20,'#ee8a9c',2);
+  },
   // 一刀斩开御札，刀镡与裂成两片的纸互相错开。
   life_soul_slash: (p) => {
     p.glow(12, 12, 9, '#dc925f', 0.48);

@@ -5,6 +5,7 @@
 import { clearPoison } from '../spells/poison';
 import { isImmuneToLivingEffects, isImmuneToMindSpells, isImmuneToMorale, isUndeadUnit } from '../creatureTypes';
 import { hexDistance, hexKey, hexRay, minHexSetDistance } from '../hex';
+import type { ShotRay } from '../spells/orderTech';
 import { computeUnitStats, getDamageRecipient, getUnitEffectiveMagicResistance } from '../modifiers';
 import { computeAndApplySpellDamage } from '../spells/helpers';
 import { ringGrazeBells } from '../spells/bellBond';
@@ -79,6 +80,8 @@ export function rollStrikeDamage(
   catalog: CombatContentCatalog,
   chargeSteps = 0,
   extraMult = 1,
+  shotRay?: ShotRay,
+  allowMeleeGraze = false,
 ): StrikeReport {
   const range = calculateDamageRange(
     state,
@@ -91,6 +94,7 @@ export function rollStrikeDamage(
     catalog,
     chargeSteps,
     false,
+    shotRay,
   );
   const atkStats = computeUnitStats(attacker, state, catalog);
   const defStats = computeUnitStats(defender, state, catalog);
@@ -150,7 +154,7 @@ export function rollStrikeDamage(
 
   let grazed = false;
   let grazeManaGain = 0;
-  if (isRanged && defStats.grazeChance > 0) {
+  if ((isRanged || allowMeleeGraze) && defStats.grazeChance > 0) {
     if (nextRandom(state.rng) < defStats.grazeChance) {
       grazed = true;
       grazeManaGain = 3;
@@ -168,7 +172,7 @@ export function rollStrikeDamage(
   let damage = resolveRoll(rolledDamage);
   if (attacker.abilities.puppetConversion) {
     const maximum = resolveRoll(range.maxDamage);
-    if (canStrikeDefeatUnit(state, defender, maximum, catalog)) {
+    if (canStrikeDefeatUnit(state, defender, maximum, catalog, attacker)) {
       damage = maximum;
       range.notes.push('密偶化（本击可灭队，取最高伤害）');
     }
@@ -538,7 +542,7 @@ export function applyPhysicalStrike(
   const maxHp = soulSlash ? computeUnitStats(victim, state, catalog).maxHp : 0;
   const previousCount = victim.count;
   const previousHp = victim.currentHp;
-  const { damage, kills } = dealDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker, attackerCount);
+  const { damage, kills } = dealDamageToUnit(state, target, strike.damage, catalog, events, true, 'physical', attacker, attackerCount, true);
   strike.damage = damage;
   if (!soulSlash) return kills;
   const lostHp = Math.min(strike.damage, (previousCount - victim.count) * maxHp + previousHp - victim.currentHp);

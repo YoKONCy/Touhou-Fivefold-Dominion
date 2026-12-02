@@ -4,7 +4,7 @@
 
 import { getActivePoison } from '@core/spells/poison';
 import { ARCANE_HEXES } from '@core/spells/arcaneHex';
-import { creatureSpellTitle } from '@core/spells/titles';
+import { creatureSpellTitle, formatBattleSpellTitle, formatSpellCardTitle } from '@core/spells/titles';
 import { ALIGNMENT_META } from '@core/alignment';
 import { isUnitOnHighlandPlatform } from '@core/h4SpellExecutor';
 import { getPoisonTickDamage } from '@core/combat/damage';
@@ -65,7 +65,7 @@ function createStatusPusher(list: HudIconBadge[]) {
       bg: positive ? 'rgba(18, 46, 36, 0.94)' : 'rgba(54, 18, 46, 0.94)',
       border: positive ? '#56ab80' : '#c95ca8',
       tooltip: {
-        title,
+        title: sp && title === sp.name ? formatSpellCardTitle(sp) : title,
         tag,
         tagTone: positive ? 'default' : 'danger',
         accent: sp ? ALIGNMENT_META[sp.alignment].textColor : positive ? '#84e8b4' : '#f29ee0',
@@ -122,7 +122,10 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
-  if (se.boundaryMark) pushStatus('boundaryMark', 'spell_debuff', '越界', creatureSpellTitle('ferry_boundary'), '至下次行动结束', ['防御与魔抗减半。布界的摆渡人对本队增伤 50%。'], false, 'ferry_boundary');
+  if (se.empDisabled) pushStatus('empDisabled', 'spell_debuff', '失能', '电磁失能', '至下次常规行动结束', ['无法反击，先手主动性 −3。'], false, 'emp_mine');
+  if (se.industryLinkRounds) pushStatus('industryLinkRounds', 'spell_buff', '联网', '重工联网', se.industryLinkRounds + ' 轮', ['攻击 +2，防御 +3，魔抗 +20 个百分点。'], true, 'heavy_industry_link');
+  if (se.moduleOverclock) pushStatus('moduleOverclock', 'spell_buff', '超频', '模块超频', se.moduleOverclock.rounds + ' 轮', ['移动力 +3，物理攻击与反击增伤 25%，穿甲 25%。', '剩余护盾 ' + se.moduleOverclock.shieldHp], true, 'module_overclock');
+  if (se.boundaryMark) pushStatus('boundaryMark', 'spell_debuff', '越界', creatureSpellTitle('ferry_boundary'), '至下次行动结束', ['防御与魔抗减半。敌方摆渡人对本队获得长手，布界者对本队额外造成 50% 伤害。'], false, 'ferry_boundary');
   if (unit.abilities.mountHpPerRider) {
     const hp = getMountHp(unit);
     pushStatus('steeds', 'charge', hp > 0 ? '骑乘' : '落马', '冥驹', hp > 0 ? '骑乘中' : '徒步',
@@ -286,7 +289,7 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
     pushStatus('st_faura', 'chaos_magic', '炎缠', '炎符「不死炎缠」', '近战 +25%', ['近战攻击附带额外 +25% 火焰灼烧伤害，不加成远程射击。'], true, 'chaos_fire_aura');
   }
   if (se?.auraOfFear) {
-    pushStatus('st_fear', 'terrorOnHit', '威慑', '怖符「幽冥威慑」', '免反击', ['进攻活体非魔免敌军时完全压制对方反击，对机械、不死、元素、幻象无效。'], true, 'death_aura_of_fear');
+    pushStatus('st_fear', 'fearAttack', '威慑', '怖符「幽冥威慑」', '死灵恐惧', ['近战命中可击退敌人，反击推退可打断连击。'], true, 'death_aura_of_fear');
   }
   if (se?.slayer) {
     pushStatus('st_slayer', 'atk', '屠龙', '斩符「屠龙魔刃」', '对 4 阶 +50%', ['攻击 4 阶巨兽与龙类单位时伤害额外 +50%。'], true, 'chaos_slayer');
@@ -299,6 +302,9 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
   }
   if (se?.bloodlustRounds && se.bloodlustRounds > 0) {
     pushStatus('st_bloodlust', 'chaos_magic', '狂战', '鬼符「鬼神狂战」', `剩余 ${se.bloodlustRounds} 回合`, ['仅近战攻击伤害 +25%，不加成远程射击。'], true, 'chaos_bloodlust', `${se.bloodlustRounds}`);
+  }
+  if (se?.shideWardRounds) {
+    pushStatus('st_shide_ward', 'life_magic', '御符', '纸垂御符', `剩余 ${se.shideWardRounds} 轮`, ['下次受到攻击时减伤 20%，随后消耗。'], true, 'shide_ward', String(se.shideWardRounds));
   }
   if (se?.soulSlashRounds) {
     pushStatus('st_soul_slash', 'life_magic', '斩魂', '斩符「封魔斩魂」', `剩余 ${se.soulSlashRounds} 轮`, ['近战命中追加 15% 生命系魔法伤害，对亡灵或暗系提升至 30%。'], true, 'life_soul_slash', `${se.soulSlashRounds}`);
@@ -499,6 +505,9 @@ function appendGroupedModifierStatuses(unit: BattleUnit, list: HudIconBadge[]): 
 
   for (const [sourceName, info] of grouped.entries()) {
     const sp = info.spellId ? TOUHOU_CATALOG.spells[info.spellId] : undefined;
+    const spellTitle = sp && [sp.name, formatSpellCardTitle(sp), `${sp.spellCardPrefix}·${sp.name}`].includes(sourceName)
+      ? sp : undefined;
+    const shortName = spellTitle?.name ?? formatBattleSpellTitle(sourceName.replace(/^[^「」·]+·/, ''));
     const polMeta = info.positive ? SPELL_POLARITY_META.buff : SPELL_POLARITY_META.debuff;
     const badges: HudTooltipMiniBadge[] = [];
     if (sp) {
@@ -512,12 +521,12 @@ function appendGroupedModifierStatuses(unit: BattleUnit, list: HudIconBadge[]): 
       spellIconId: info.spellId,
       roundsBadge: info.remaining != null ? `${info.remaining}` : undefined,
       polarity: info.positive ? 'positive' : 'negative',
-      shortLabel: sourceName.replace(/^[^·]+·/, '').slice(0, 3),
+      shortLabel: shortName.slice(0, 3),
       accent: info.positive ? '#b8f0d0' : '#e6bcf5',
       bg: info.positive ? 'rgba(18, 46, 36, 0.94)' : 'rgba(48, 20, 56, 0.94)',
       border: info.positive ? '#56ab80' : '#a862c7',
       tooltip: {
-        title: sourceName,
+        title: spellTitle ? formatSpellCardTitle(spellTitle) : sourceName,
         tag: info.remaining != null ? `剩余 ${info.remaining} 回合` : '持续效果',
         tagTone: info.positive ? 'default' : 'danger',
         accent: sp ? ALIGNMENT_META[sp.alignment].textColor : info.positive ? '#7fe0ae' : '#d699f0',

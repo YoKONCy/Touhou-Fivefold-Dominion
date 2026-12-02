@@ -2,6 +2,7 @@
  * 统一属性修饰器管线（Modifier Stack）+ 全 36 技能树数值引擎 + 全 48 职业判定与光环引擎 + DLC 组合神器套装引擎
  */
 
+import { hasActiveStealth, inRadarCoverage } from './spells/orderTech';
 import { computeArmyAlignmentMorale } from './alignment';
 import { creatureSpellTitle } from './spells/titles';
 import { getMountHp, MOUNTED_SPEED_BONUS } from './combat/shields';
@@ -24,6 +25,7 @@ import {
   TACTICS_SPEED_BY_RANK,
 } from './h4Skills';
 import { HERO_TRAIT_REGISTRY } from './traits';
+import { resolveUnitSummonKind } from './types';
 import type {
   ActiveFieldAura,
   AdvancedClassDef,
@@ -71,6 +73,20 @@ export function resolveAdvancedClass(
 /** 便捷重导出：查询英雄已解锁的全部可切换进阶职业 */
 export { resolveEligibleAdvancedClasses };
 
+/** 兵种、附魔和当前英雄职业提供的近战吸血共用同一比例。 */
+export function getMeleeLifeDrainRatio(
+  unit: BattleUnit, registry: GameDataRegistry,
+  heroClass = unit.kind === 'hero' ? resolveActiveHeroClass(unit.skills, unit.subSkills, registry.advancedClasses, unit.selectedAdvancedClassId) : null,
+): number {
+  if (unit.abilities.lifeDraining || unit.statusEffects.vampiricTouch) return 0.5;
+  return heroClass?.passive?.grantVampiric ? heroClass.passive.vampiricRatio ?? 0.5 : 0;
+}
+
+/** 幽冥威慑授予骨龙的击退型恐惧，普通恐惧仅压制反击。 */
+export function getMeleeFearEffect(unit: BattleUnit) {
+  return unit.statusEffects.auraOfFear ? 'knockback' : unit.abilities.fearAttack;
+}
+
 /**
  * 计算英雄当前激活的《极速风暴》组合神器套装
  */
@@ -93,16 +109,19 @@ export function getDamageRecipient(state: BattleState, target: BattleUnit): Batt
 
 export const PUPPET_SWAP_REDUCTION_PERCENT = 25;
 export const PUPPET_SWAP_ARMOR_PIERCE_PERCENT = 50;
+export const SUMMON_WARD_REDUCTION_PERCENT = 40;
 
-/** 易位的全伤害减免在护盾吸收前统一结算。 */
-export function getDamageAfterPuppetGuard(unit: BattleUnit, damage: number): number {
-  if (!unit.statusEffects.puppetSwapGuard || damage <= 0) return damage;
-  return Math.max(1, Math.round(damage * (100 - PUPPET_SWAP_REDUCTION_PERCENT) / 100));
+/** 承伤者的减免在护盾前生效，预估与实扣使用同一来源并只取整一次。 */
+export function getDamageAfterGuards(unit: BattleUnit, damage: number, source: BattleUnit | undefined): number {
+  if (damage <= 0) return damage;
+  const swap = unit.statusEffects.puppetSwapGuard ? 1 - PUPPET_SWAP_REDUCTION_PERCENT / 100 : 1;
+  const ward = unit.abilities.summonWard && source && resolveUnitSummonKind(source) ? 1 - SUMMON_WARD_REDUCTION_PERCENT / 100 : 1;
+  return swap === 1 && ward === 1 ? damage : Math.max(1, Math.round(damage * swap * ward));
 }
 
 /** 判断具备「影遁潜行」的单位周围 6 格内是否没有任何存活敌军（满足时潜行额外获得一倍效果） */
 export function isStealthDeepened(unit: BattleUnit, state: BattleState): boolean {
-  if (!unit.abilities.stealth || unit.status !== 'alive') return false;
+  if (!hasActiveStealth(state, unit) || unit.status !== 'alive') return false;
   const myHexes = getFootprintHexes(unit.pos, unit.footprint);
   for (const other of Object.values(state.units)) {
     if (other.status !== 'alive' || other.side === unit.side) continue;
@@ -470,7 +489,7 @@ export function collectUnitModifiers(
         { id: 'hero_sk:scout_graze', stat: 'grazeChance', mode: 'flat', value: scoutRank * 0.03, sourceName: `侦查洞察 Lv.${scoutRank}`, remainingRounds: null },
       );
     }
-    if ((sub.stealth ?? 0) > 0) {
+    if ((sub.stealth ?? 0) > 0 && !inRadarCoverage(state, unit)) {
       list.push({ id: 'hero_sub:stealth', stat: 'grazeChance', mode: 'flat', value: sub.stealth! * 0.05, sourceName: `子技能·潜行 Lv.${sub.stealth}`, remainingRounds: null });
     }
 
@@ -584,8 +603,15 @@ export function collectUnitModifiers(
     }
   }
 
+  if (unit.statusEffects.industryLinkRounds) {
+    for (const [stat, value] of [['attack', 2], ['defense', 3], ['magicResistance', 0.2]] as const) {
+      list.push({ id: 'industry:' + stat, stat, value, mode: 'flat', sourceName: '重工联网', remainingRounds: unit.statusEffects.industryLinkRounds });
+    }
+  }
+  if (unit.statusEffects.moduleOverclock) list.push({ id: 'overclock:speed', stat: 'speed', mode: 'flat', value: 3, sourceName: '模块超频', remainingRounds: unit.statusEffects.moduleOverclock.rounds });
+  if (unit.statusEffects.empDisabled) list.push({ id: 'emp:initiative', stat: 'initiative', mode: 'flat', value: -3, sourceName: '电磁失能', remainingRounds: 1 });
   // 9. 特技被动与异常状态修正
-  if (unit.abilities.stealth) {
+  if (hasActiveStealth(state, unit)) {
     const deepened = isStealthDeepened(unit, state);
     list.push({
       id: 'sys:stealth_graze',
@@ -651,7 +677,7 @@ export function getUnitEffectiveMagicResistance(
   registry: GameDataRegistry,
 ): number {
   if (unit.abilities.magicImmune) return 1;
-  let total = unit.baseStats.magicResistance;
+  let total = unit.baseStats.magicResistance + (unit.statusEffects.industryLinkRounds ? 0.2 : 0);
 
   for (const traitId of unit.innateTraitIds) {
     const trait = HERO_TRAIT_REGISTRY[traitId];
@@ -807,6 +833,10 @@ export function computeUnitStats(
     }
     if (key === 'grazeChance') {
       finalVal = Math.max(0, Math.min(0.85, Number(finalVal.toFixed(3))));
+      if (inRadarCoverage(state, unit)) {
+        finalVal = Math.max(0, Number((finalVal - 0.05).toFixed(3)));
+        items.push({ sourceName: '雷达反隐', deltaText: '-5%' });
+      }
     } else if (key === 'magicResistance') {
       finalVal = unit.abilities.magicImmune
         ? 1

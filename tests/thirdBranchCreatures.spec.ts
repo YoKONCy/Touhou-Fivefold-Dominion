@@ -5,7 +5,7 @@ import { dealDamageToUnit, rollStrikeDamage } from '@core/combat/damage';
 import { createSpellCastPowerContext, previewSpellSummonForecast } from '@core/spells/summonForecast';
 import { getActivePoison } from '@core/spells/poison';
 import { cleanseNegativeEffects } from '@core/spells/helpers';
-import { getThrowLandings, recallLanding } from '@core/combat/displacement';
+import { getThrowLandings, recallLanding, traceChainPull } from '@core/combat/displacement';
 import { checkSpellLineOfSight } from '@core/combat/terrainAndTrajectory';
 import { advanceTurn } from '@core/combat/turnFlow';
 import { chooseTacticalAiCommand } from '@ai/tacticalAi';
@@ -545,10 +545,22 @@ describe('混沌与力量第三兵种线', () => {
     const attack = run({ type: 'ATTACK', unitId: warrior.id, targetId: enemy.id });
     expect(attack.ok).toBe(true);
     const pulls = attack.events.filter(event => event.type === 'UNIT_MOVED' && event.chainPullSourceId === warrior.id);
-    expect(pulls).toHaveLength(withinHookRange ? 1 : 0);
-    if (withinHookRange) expect(pulls[0]).toMatchObject({ unitId: enemy.id, path: [at(6 + distance, 10), at(5, 10)] });
-    expect(enemy.pos).toEqual(at(withinHookRange ? 5 : 6 + distance, 10));
+    expect(pulls).toHaveLength(1);
+    const path = withinHookRange ? [at(6 + distance, 10), at(5, 10)] : [15, 14, 13].map(col => at(col, 10));
+    expect(pulls[0]).toMatchObject({ unitId: enemy.id, path });
+    expect(enemy.pos).toEqual(path[path.length - 1]);
     expect(stats(enemy).speed).toBe(withinHookRange ? Math.round(speed / 2) : speed);
+  });
+
+  it('链钩超程回收大型单位时，前缘受阻只拉一格或原地停留', () => {
+    const { state, get } = battle([['red_chain_warrior', 5, 10]], [['might_mountain_thrower', 15, 10]]);
+    const warrior = get('red_chain_warrior'), target = get('might_mountain_thrower');
+    const trace = () => traceChainPull(state, warrior, target);
+    expect(trace()).toMatchObject({toRear:false, path:[15,14,13].map(col => at(col,10))});
+    state.tiles[hexKey(at(13,11))].terrain = 'wall';
+    expect(trace().path).toEqual([15,14].map(col => at(col,10)));
+    state.tiles[hexKey(at(14,11))].terrain = 'wall';
+    expect(trace().path).toEqual([target.pos]);
   });
 
   it('链钩后方被友军占据时仍可造成射击伤害，双方保留原位', () => {

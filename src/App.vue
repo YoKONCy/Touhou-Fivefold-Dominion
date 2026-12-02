@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { soundEngine } from '@audio/index';
+import { formatBattleSpellTitle } from '@core/spells/titles';
 import { PLAYABLE_FACTION_META } from '@data/battlePresets';
 import { BattleStage } from '@renderer/battleStage';
 import { useBattleStore } from '@ui/battleStore';
@@ -159,7 +160,7 @@ onBeforeUnmount(() => {
           >
             <div v-for="(cap, idx) in store.battleState.capturedSpellCards" :key="idx">
               <span class="th-hanko-outline mr-1.5 px-1 py-0.5 text-[9px]">收</span>
-              <span class="font-display">{{ cap.spellCardName }}</span>
+              <span class="font-display" :title="cap.spellCardName">{{ formatBattleSpellTitle(cap.spellCardName) }}</span>
               <span class="text-[#cabba2]"> — <RichSemanticText :text="cap.bonusText" /></span>
             </div>
           </div>

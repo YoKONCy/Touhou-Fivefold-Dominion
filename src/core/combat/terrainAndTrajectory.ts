@@ -15,7 +15,8 @@ import {
   type LineOfSightResult,
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
-import { getRangedSealLabel, isRangedSealed } from './actionRestrictions';
+import { cannonAimHexes } from '../spells/sanctuary';
+import { getAttackStatusRestriction, getRangedSealLabel, isRangedSealed } from './actionRestrictions';
 import { getEffectiveSpellRange } from '../spells/helpers';
 import type {
   BattleState,
@@ -34,6 +35,12 @@ import {
   isEngagedInMelee,
 } from './spatial';
 import type { CombatContentCatalog } from './types';
+
+/** 筛出既在迎炮面、又有合法弹道的落点。 */
+export function legalCannonAimHexes(state: BattleState, cannon: BattleUnit, enemy: BattleUnit | undefined, catalog: CombatContentCatalog) {
+  if (!enemy || getAttackStatusRestriction(state, cannon, enemy, catalog)) return [];
+  return cannonAimHexes(state, cannon, enemy).filter(cell => checkAreaRangedCapability(state, cannon, cell, catalog).canRanged);
+}
 
 /** 获取地形格的战术中文名称与规则说明（供阻挡诊断与右侧地形情报卡统一复用） */
 export function getTerrainTacticalInfo(tile: HexTile): {
@@ -320,7 +327,7 @@ export function checkRangedCapability(
   penaltyTier: RangedPenaltyTier;
   fromHex: HexCoord;
   toHex: HexCoord;
-  blockedKind?: 'no_ranged' | 'no_ammo' | 'melee_engaged' | 'los_blocked';
+  blockedKind?: 'no_ranged' | 'no_ammo' | 'melee_engaged' | 'los_blocked' | 'close_range';
   engagedByUnitName?: string;
 } {
   const stats = computeUnitStats(attacker, state, catalog);
@@ -338,7 +345,7 @@ export function checkRangedCapability(
 
   const hasAmmo = Boolean(attacker.abilities.unlimitedShots) || attacker.ammo > 0;
   const canShootWhileEngaged = Boolean(attacker.abilities.noMelee);
-  if (!attacker.abilities.ranged || isRangedSealed(attacker)) {
+  if (!(attacker.abilities.ranged || attacker.abilities.closeDefenseShot) || isRangedSealed(attacker)) {
     return {
       canRanged: false,
       los: emptyLos,
@@ -359,6 +366,12 @@ export function checkRangedCapability(
       ...closestPair,
       blockedKind: 'no_ammo',
     };
+  }
+  if (attacker.abilities.closeDefenseShot) {
+    const allowed = distance <= 4;
+    return { canRanged: allowed, distance, rangePenalty: allowed ? 1 : 0, penaltyTier: 'full', ...closestPair,
+      blockedKind: allowed ? undefined : 'close_range', los: allowed ? { canShoot: true, status: 'clear', losMultiplier: 1,
+        intermediateHexes: hexLine(closestPair.fromHex, closestPair.toHex).slice(1, -1), blockingHexes: [] } : emptyLos };
   }
   if (!canShootWhileEngaged && (distance <= 1 || isEngagedInMelee(state, attacker))) {
     let engagedName = distance <= 1 ? defender.name : undefined;
@@ -488,7 +501,7 @@ export function checkAreaRangedCapability(
       blockedKind: 'no_ammo',
     };
   }
-  if (!state.tiles[hexKey(targetHex)] || atkHexes.some((h) => hexEquals(h, targetHex))) {
+  if (!state.tiles[hexKey(targetHex)] || distance <= (attacker.abilities.cannonMinRange ?? 0) || atkHexes.some((h) => hexEquals(h, targetHex))) {
     return {
       canRanged: false,
       los: emptyLos,
@@ -592,7 +605,7 @@ export function buildAreaRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: isRangedSealed(attacker) ? `「${getRangedSealLabel(attacker)}」封锁远程投掷` : '该单位无区域投掷能力',
+      reason: isRangedSealed(attacker) ? `「${getRangedSealLabel(attacker)}」封锁远程轰击` : '该单位无区域轰击能力',
       losStatus: 'blocked',
       intermediateHexes: hexLine(rangedCheck.fromHex, rangedCheck.toHex).slice(1, -1),
       blockingHex: null,
@@ -606,7 +619,7 @@ export function buildAreaRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: '巨岩弹药已耗尽，无法发起远程轰击',
+      reason: '弹药已耗尽，无法发起远程轰击',
       losStatus: 'blocked',
       intermediateHexes: hexLine(rangedCheck.fromHex, rangedCheck.toHex).slice(1, -1),
       blockingHex: null,
@@ -620,7 +633,7 @@ export function buildAreaRangedTrajectoryPreview(
       fromHex: rangedCheck.fromHex,
       toHex: rangedCheck.toHex,
       blocked: true,
-      reason: '无法向自身脚下或战场外投掷巨岩',
+      reason: attacker.abilities.cannonMinRange ? '落点须在战场内且距炮身至少三格' : '无法向自身脚下或战场外投掷巨岩',
       losStatus: 'blocked',
       intermediateHexes: [],
       blockingHex: null,
@@ -630,8 +643,8 @@ export function buildAreaRangedTrajectoryPreview(
   }
   if (rangedCheck.blockedKind === 'melee_engaged') {
     const reason = rangedCheck.engagedByUnitName
-      ? `被敌军【${rangedCheck.engagedByUnitName}】贴身交战，无法投掷巨岩`
-      : '与敌军贴身交战中，无法投掷巨岩';
+      ? `被敌军【${rangedCheck.engagedByUnitName}】贴身交战，无法远程轰击`
+      : '与敌军贴身交战中，无法远程轰击';
     return {
       kind: 'ranged',
       fromHex: rangedCheck.fromHex,
@@ -672,6 +685,8 @@ export function buildRangedTrajectoryPreview(
   rangedCheck: ReturnType<typeof checkRangedCapability>,
 ): ProjectileTrajectoryPreview {
   const excludeIds = new Set<string>([attacker.id, defender.id]);
+  if (rangedCheck.blockedKind === 'close_range') return { kind: 'ranged', fromHex: rangedCheck.fromHex, toHex: rangedCheck.toHex,
+    blocked: true, reason: '近防射击最远四格', outOfRange: { distance: rangedCheck.distance, maxRange: 4 }, losStatus: 'clear', intermediateHexes: [], partialHexes: [], blockers: [], blockingHex: null };
 
   if (rangedCheck.blockedKind === 'no_ranged') {
     return {
@@ -823,6 +838,7 @@ export function evaluateRangedRetaliation(
   attacker: BattleUnit,
   catalog: CombatContentCatalog,
 ): {
+  ray?: { fromHex: HexCoord; toHex: HexCoord };
   canRetaliate: boolean;
   actualTarget: BattleUnit;
   interceptedBy: BattleUnit | null;
@@ -843,6 +859,11 @@ export function evaluateRangedRetaliation(
     blockingHexes: [],
   };
 
+  if (defender.abilities.closeDefenseShot) {
+    const shot = checkRangedCapability(state, defender, attacker, catalog);
+    return { canRetaliate: shot.canRanged && !attacker.abilities.preventReturnFire, actualTarget: attacker, interceptedBy: null,
+      ray: { fromHex: shot.fromHex, toHex: shot.toHex }, los: shot.los, distance: directDistance, rangePenalty: shot.rangePenalty, penaltyTier: shot.penaltyTier };
+  }
   const hasAmmo = Boolean(defender.abilities.unlimitedShots) || defender.ammo > 0;
   const canShootWhileEngaged = Boolean(defender.abilities.noMelee);
   if (attacker.abilities.preventReturnFire || !defender.abilities.ranged || isRangedSealed(defender) || !hasAmmo) {
@@ -889,6 +910,7 @@ export function evaluateRangedRetaliation(
   }
 
   interface RetaliationRayCandidate {
+    ray: { fromHex: HexCoord; toHex: HexCoord };
     interceptedBy: BattleUnit | null;
     interceptStep: number;
     los: LineOfSightResult;
@@ -960,14 +982,14 @@ export function evaluateRangedRetaliation(
 
       if (!hitAlly) {
         if (!bestDirect || los.losMultiplier > bestDirect.los.losMultiplier) {
-          bestDirect = { interceptedBy: null, interceptStep: Infinity, los };
+          bestDirect = { ray: { fromHex: dHex, toHex: aHex }, interceptedBy: null, interceptStep: Infinity, los };
         }
       } else if (
         !bestIntercept ||
         los.losMultiplier > bestIntercept.los.losMultiplier ||
         (los.losMultiplier === bestIntercept.los.losMultiplier && hitStep < bestIntercept.interceptStep)
       ) {
-        bestIntercept = { interceptedBy: hitAlly, interceptStep: hitStep, los };
+        bestIntercept = { ray: { fromHex: dHex, toHex: path[hitStep] }, interceptedBy: hitAlly, interceptStep: hitStep, los };
       }
     }
   }
@@ -999,6 +1021,7 @@ export function evaluateRangedRetaliation(
     canRetaliate: true,
     actualTarget,
     interceptedBy: chosen.interceptedBy,
+    ray: chosen.ray,
     los: chosen.los,
     distance: actualDistance,
     rangePenalty,

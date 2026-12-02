@@ -3,7 +3,7 @@
  */
 
 import { soundEngine } from '@audio/index';
-import { BOULDER_THROW_TITLE } from '@core/spells/titles';
+import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { hexKey, hexToPixel } from '@core/hex';
 import type { CombatEvent } from '@core/types';
 import { resolveUnitRangedProjectile } from '../rangedProjectileFx';
@@ -93,7 +93,7 @@ export async function animateCombatExchange(
       ctx.spawnFloatingText(targetNode.baseX, targetNode.baseY - 36 * targetNode.spriteScale, '厄运 ×0.5', '#c299ff');
     } else if (strike.isRanged) {
       const fromUnit = ctx.getCurrentState()?.units[fromNode.unitId];
-      const proj = resolveUnitRangedProjectile(fromUnit?.defId, fromNode.blueprintId);
+      const proj = resolveUnitRangedProjectile(fromUnit?.defId, fromNode.blueprintId, strike.closeMissile);
       soundEngine.playAtStageX(
         proj.kind === 'explosive_shell' ? 'spell_aoe' : 'hit_impact',
         targetNode.baseX,
@@ -523,6 +523,9 @@ export async function animateCombatExchange(
             `⚡ 赤雷 -${sub.damage}${!subNode.isHero && sub.kills > 0 ? ` (-${sub.kills}☠)` : ''}`,
             '#7be8ff',
           );
+        } else if (sub.kind === 'missile') {
+          ctx.fxBridge.spawnEffect('spark_arc', subNode.baseX, subNode.baseY - 10, { paletteKey: 'shrine_gold' });
+          ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 32, '导弹溅射 −' + sub.damage, '#ffcb8f');
         } else if (sub.kind === 'arcane_shot') {
           ctx.spawnFloatingText(subNode.baseX, subNode.baseY - 36 * subNode.spriteScale, `秘法 -${sub.damage}`, '#ddbdff');
         } else if (sub.kind === 'sparks' || sub.kind === 'poison') {
@@ -603,7 +606,7 @@ export async function animateCombatExchange(
     await sleep(90);
     if (followRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode), atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.0 });
-      const dur = ctx.spawnUnitRangedShot(atkNode, defNode, pullsTarget && !follow.blocked);
+      const dur = ctx.spawnUnitRangedShot(atkNode, defNode, pullsTarget && !follow.blocked, ev.attackerStrike?.closeMissile);
       await sleep(shotImpactMs(atkNode, dur, 0.88));
     } else {
       soundEngine.playAtStageX('attack_melee_slash', atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.05 });
@@ -625,7 +628,7 @@ export async function animateCombatExchange(
       setNodeAnim(defNode, 'hit', 9, false);
       if (followRanged) {
         const atkUnit = ctx.getCurrentState()?.units[atkNode.unitId];
-        const proj = resolveUnitRangedProjectile(atkUnit?.defId, atkNode.blueprintId);
+        const proj = resolveUnitRangedProjectile(atkUnit?.defId, atkNode.blueprintId, ev.attackerStrike?.closeMissile);
         const fAngle = Math.atan2(defNode.baseY - atkNode.baseY, defNode.baseX - atkNode.baseX);
         soundEngine.playAtStageX(proj.kind === 'explosive_shell' ? 'spell_aoe' : 'hit_impact', defNode.baseX, VIRTUAL_WIDTH, { volume: 1.0 });
         ctx.fxBridge.spawnEffect(proj.impactFx, defNode.baseX, defNode.baseY - 12, {
@@ -684,7 +687,7 @@ export async function animateCombatExchange(
     if (isRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode), atkNode.baseX, VIRTUAL_WIDTH);
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(defNode), defNode.baseX, VIRTUAL_WIDTH, { delay: 0.04 });
-      const d1 = ctx.spawnUnitRangedShot(atkNode, defNode, holdFirstShot);
+      const d1 = ctx.spawnUnitRangedShot(atkNode, defNode, holdFirstShot, ev.attackerStrike?.closeMissile);
       const d2 = ctx.spawnUnitRangedShot(defNode, retTargetNode);
       await sleep(Math.max(shotImpactMs(atkNode, d1, 0.92), shotImpactMs(defNode, d2, 0.92)));
     } else {
@@ -756,7 +759,7 @@ export async function animateCombatExchange(
 
     if (step.strike.isRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(step.from), step.from.baseX, VIRTUAL_WIDTH);
-      const shotDur = ctx.spawnUnitRangedShot(step.from, step.to, holdFirstShot && step.from === atkNode);
+      const shotDur = ctx.spawnUnitRangedShot(step.from, step.to, holdFirstShot && step.from === atkNode, step.strike.closeMissile);
       await sleep(shotImpactMs(step.from, shotDur, 0.9));
     } else {
       const heavy = step.from.footprint === '2x2';
@@ -826,14 +829,15 @@ export async function animateAreaRangedAttack(
   const state = ctx.getCurrentState();
   const elev = state?.tiles[hexKey(ev.targetHex)]?.elevation ?? 1;
   const targetPt = hexToPixel(ev.targetHex, STAGE_PROJECTION, elev);
-  ctx.spawnFloatingText(atkNode.baseX, atkNode.baseY - 39, BOULDER_THROW_TITLE, '#ffe885');
+  const cannon = state?.units[ev.attackerId]?.abilities.exorcismBonusMagic;
+  ctx.spawnFloatingText(atkNode.baseX, atkNode.baseY - 39, cannon ? '破魔炮击' : formatBattleSpellTitle(BOULDER_THROW_TITLE), '#ffe885');
   atkNode.facing = targetPt.x >= atkNode.baseX ? 'right' : 'left';
 
   setNodeAnim(atkNode, 'attack', 9.5, false);
   await sleep(130);
 
   soundEngine.playAtStageX('attack_melee_heavy', atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.05 });
-  ctx.spawnProjectile(atkNode.baseX, atkNode.baseY - 22, targetPt.x, targetPt.y - 8, 0xd96b2b, {
+  ctx.spawnProjectile(atkNode.baseX, atkNode.baseY - 22, targetPt.x, targetPt.y - 8, cannon ? 0xffda99 : 0xd96b2b, {
     kind: 'explosive_shell',
     accentColor: 0xffe082,
     arcHeight: 34,
@@ -841,6 +845,7 @@ export async function animateAreaRangedAttack(
   });
   await sleep(290);
 
+  if (cannon) ctx.fxBridge.spawnEffect('ofuda_seal_ring', targetPt.x, targetPt.y - 5, { paletteKey: 'shrine_gold', light: 1.5 });
   // 巨岩落地：强力震屏 + 2 环震爆烟尘特效
   ctx.triggerImpactJuice(6.8, 0.08);
   soundEngine.playAtStageX('spell_aoe', targetPt.x, VIRTUAL_WIDTH, { volume: 1.12 });
@@ -852,7 +857,7 @@ export async function animateAreaRangedAttack(
   });
 
   if (ev.hits.length === 0) {
-    ctx.spawnFloatingText(targetPt.x, targetPt.y - 26, '巨岩砸地!', '#f2b866');
+    ctx.spawnFloatingText(targetPt.x, targetPt.y - 26, cannon ? '破魔炮击' : '巨岩砸地!', '#f2b866');
   } else {
     for (const h of ev.hits) {
       const victimNode = ctx.unitNodes.get(h.targetId);
@@ -870,6 +875,8 @@ export async function animateAreaRangedAttack(
         maxDuration: 0.75,
       });
       const killTxt = !victimNode.isHero && h.strike.kills > 0 ? ` (-${h.strike.kills}☠)` : '';
+      const bonus = h.strike.secondaryHits?.find(hit => hit.kind === 'exorcism');
+      if (bonus) ctx.spawnFloatingText(victimNode.baseX, victimNode.baseY - 48 * victimNode.spriteScale, '破魔 −' + bonus.damage, '#ffeab1');
       const prefix = h.isFriendly ? '误伤 ' : '';
       ctx.spawnFloatingText(
         victimNode.baseX,

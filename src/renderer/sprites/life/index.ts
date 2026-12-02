@@ -10,6 +10,7 @@
  *   数学精确光栅化立体琉璃太极核、高弹性挤压拉伸云团绒毛、雕花古金八卦环与 3D 公转棱镜浮游炮！
  */
 
+import { SANCTUARY_RIGS } from './sanctuary';
 import type { SpriteRigSpec } from '../../voxelSprites';
 import { creatureExorcistBladeSpec } from './exorcistBlade';
 import { creatureHakureiSeraphSpec } from './hakureiSeraph';
@@ -22,6 +23,7 @@ import { creatureYinyangTurretSpec } from './yinyangTurret';
 
 /** 生命阵营全量 8 大兵种 64×72 HD 像素精灵表 */
 export const HD_LIFE_FACTION_RIG_SPECS: Record<string, SpriteRigSpec> = {
+  ...SANCTUARY_RIGS,
   creature_kedama: creatureKedamaSpec,
   creature_ofuda_archer: creatureOfudaArcherSpec,
   creature_komainu: creatureKomainuSpec,

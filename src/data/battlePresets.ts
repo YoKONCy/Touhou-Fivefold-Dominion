@@ -65,6 +65,8 @@ export const PLAYABLE_FACTION_META: Record<
     name: '信仰圣域',
     heroName: '博丽灵梦',
     themeColor: '#e04f5f',
+    variantCName: '破魔神阵',
+    variantCSummary: '御守武士护阵，神乐舞者与破魔巨炮协同轰击',
     variantAName: '铁壁退魔',
     variantBName: '神使苏生',
     variantASummary: '博丽灵梦率镇守狛犬 / 退魔剑士 / 御柱天马正面对决',
@@ -77,6 +79,8 @@ export const PLAYABLE_FACTION_META: Record<
     heroName: '八意永琳',
     themeColor: '#6699ff',
     variantAName: '净秽法阵',
+    variantCName: '天工机阵',
+    variantCSummary: '八意永琳以哨兵反隐、无人机前出定位，奇械师与机神匠师架设阵地。',
     variantBName: '河童机神',
     variantASummary: '八意永琳率净秽者 / 幻月妖 / 幻法狸妖与重装月兔近卫控场轰杀',
     variantBSummary: '八意永琳率 2×2 巨神非想天则 / 1×2 六臂战斗 II 型铁壁先攻推进',
@@ -152,7 +156,7 @@ export const LINEUP_VARIANT_META: Record<
   C: {
     short: '阵C',
     title: 'C 阵 · 阵营特色编队',
-    summary: '混沌丝偶工坊、力量鬼王鼓阵、死亡彼岸行军、自然万象式神，其余阵营使用 B 阵。',
+    summary: '秩序天工机阵、混沌丝偶工坊、力量鬼王鼓阵、死亡彼岸行军、自然万象式神，其余阵营使用 B 阵。',
   },
 };
 
@@ -173,12 +177,23 @@ export function buildFactionArmySlots(
   side: SideId,
   variant: LineupVariant,
 ): ArmyPlacementSlot[] {
-  if (variant === 'C' && (faction === 'chaos' || faction === 'might' || faction === 'death')) {
+  if (variant === 'C' && faction === 'life') {
+    const newTroops: Record<string, string> = { kedama: 'shide_child', yinyang_turret: 'omamori_samurai',
+      prayer_maiden: 'kagura_dancer', hakurei_seraph: 'exorcism_cannon' };
+    return buildFactionArmySlots(faction, side, 'B').map(slot => ({ ...slot, defId: newTroops[slot.defId] ?? slot.defId }));
+  }
+  if (variant === 'C' && (faction === 'chaos' || faction === 'might' || faction === 'death' || faction === 'order')) {
     const replacements: Record<string, string> = faction === 'chaos'
       ? { forest_shadow_imp: 'cinder_mouse', grimoire_familiar: 'mobile_doll', miasma_nightmare: 'arcane_hexer', arcane_colossus: 'puppet_master' }
+      : faction === 'order' ? { youkai_rabbit: 'recon_sentry', tanuki_illusionist: 'autonomous_drone', lunar_genie: 'artificer', purity_titan: 'mecha_artificer_master' }
       : faction === 'death' ? { corpse_husk: 'zombie', wraith_spirit: 'ferryman', crimson_vampire: 'yama', bone_dragon: 'headless_knight' }
       : { might_berserker: 'taiko_drummer', might_roaming_hound: 'mountain_spider', might_mountain_thrower: 'red_chain_warrior', might_crimson_thunderbird: 'four_arm_oni' };
-    return buildFactionArmySlots(faction, side, 'A').map(slot => ({ ...slot, defId: replacements[slot.defId] ?? slot.defId }));
+    return buildFactionArmySlots(faction, side, 'A').map(slot => {
+      const defId = replacements[slot.defId] ?? slot.defId;
+      // 左阵无人机停在匠师侧翼，相隔两格，开局即可提供点防御。
+      const row = side === 'left' && defId === 'autonomous_drone' ? 10 : slot.row;
+      return { ...slot, defId, row };
+    });
   }
   if (faction === 'life') {
     if (side === 'left') {

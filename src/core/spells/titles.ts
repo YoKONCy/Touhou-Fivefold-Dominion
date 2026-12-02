@@ -3,6 +3,16 @@ import type { SpellDef } from '../types';
 type SpellTitle = Pick<SpellDef, 'name' | 'spellCardPrefix'>;
 
 export const CREATURE_SPELL_NAMES = {
+  field_repair: { spellCardPrefix: '缮械', name: '战地整备' },
+  emp_mine: { spellCardPrefix: '雷符', name: '磁暴绊雷' },
+  deflector_wall: { spellCardPrefix: '壁符', name: '偏置力场' },
+  heavy_industry_link: { spellCardPrefix: '联符', name: '重工联网' },
+  module_overclock: { spellCardPrefix: '核符', name: '模块超频' },
+  orbital_laser: { spellCardPrefix: '轨符', name: '轨道聚能炮' },
+  shide_ward: { spellCardPrefix: '垂符', name: '纸垂净祓' },
+  hundred_rend_slash: { spellCardPrefix: '刀符', name: '百裂斩' },
+  kagura_wind_dance: { spellCardPrefix: '舞符', name: '神乐·疾风之舞' },
+  kagura_encore_dance: { spellCardPrefix: '舞符', name: '神乐·再起之舞' },
   ferry_boundary: { spellCardPrefix: '渡符', name: '阴阳两隔' },
   raise_steeds: { spellCardPrefix: '冥骑', name: '白骨嘶风' },
   spider_web: { spellCardPrefix: '蛛符', name: '山路千丝结' },
@@ -26,7 +36,8 @@ export function creatureSpellTitle(id: keyof typeof CREATURE_SPELL_NAMES): strin
   return formatSpellCardTitle(CREATURE_SPELL_NAMES[id]);
 }
 
-/** 战斗指令与法术列表使用专属招式全称，其余沿用原有简名。 */
-export function formatBattleSpellTitle(spell: SpellDef): string {
-  return Object.hasOwn(CREATURE_SPELL_NAMES, spell.id) ? formatSpellCardTitle(spell) : spell.name;
+/** 卡面和战场提示只显示招式名。英雄符卡、领域等旧数据将前缀和招式名存在同一字符串中。 */
+export function formatBattleSpellTitle(spell: Pick<SpellDef, 'name'> | string): string {
+  const name = typeof spell === 'string' ? spell : spell.name;
+  return name.replace(/^[^「」]+「([^「」]+)」$/u, '$1');
 }

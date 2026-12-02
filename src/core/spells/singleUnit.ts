@@ -16,6 +16,7 @@ import { nextRandom } from '../rng';
 import { clearBindingsFromSource, clearDuelLocksOnTarget, getPoisonTickDamage, onUnitDefeated } from '../combat/damage';
 import { recallLanding } from '../combat/displacement';
 import { moveThroughEmbers } from '../combat/creatureTactics';
+import { fieldRepairBudget, moduleShieldCapacity } from './orderTech';
 import { getFireBoltPower } from './summonForecast';
 import { clearPoison, getActivePoison } from './poison';
 import { getPuppetRecycleHp, getPuppetRepairHp } from './puppets';
@@ -108,6 +109,16 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     ctx.affectedUnitIds.push(unit.id);
     ctx.noteText = `大师减伤 ${PUPPET_SWAP_REDUCTION_PERCENT}%、穿甲 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}%`;
     state.actionLog.push(`${unit.name}施放${formatSpellCardTitle(spell)}，与${tUnit.name}交换位置。`);
+  } else if (eff === 'field_repair') {
+    cleanseNegativeEffects(tUnit);
+    ctx.reviveMap[tUnit.id] = reviveAndHealUnit(state, tUnit, fieldRepairBudget(unit.count, ctx.casterStats.spellPower), catalog);
+    if (!tUnit.abilities.unlimitedShots) tUnit.ammo = tUnit.maxAmmo;
+    ctx.noteText = '机械整备完毕';
+  } else if (eff === 'module_overclock') {
+    const capacity = moduleShieldCapacity(unit.count);
+    tUnit.statusEffects.moduleOverclock = { rounds: 3, capacity, shieldHp: capacity };
+    touchStatusFlag(tUnit, 'moduleOverclock');
+    ctx.noteText = '模块超频';
   } else if (eff === 'puppet_repair') {
     ctx.reviveMap[tUnit.id] = reviveAndHealUnit(state, tUnit, getPuppetRepairHp(unit.count, tStats.maxHp), catalog);
     ctx.noteText = '人形修缮';
@@ -345,7 +356,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
     tUnit.statusEffects.auraOfFear = true;
     touchStatusFlag(tUnit, 'auraOfFear');
     ctx.noteText = '幽冥威慑!';
-    state.actionLog.push(`☠ ${unit.name} 为 ${tUnit.name} 施加「幽冥威慑」，进攻非免疫敌军时压制其反击！`);
+    state.actionLog.push(`☠ ${unit.name} 为 ${tUnit.name} 施加「幽冥威慑」，赋予死灵恐惧。`);
   } else if (eff === 'vampiric_touch') {
     tUnit.statusEffects.vampiricTouch = true;
     touchStatusFlag(tUnit, 'vampiricTouch');

@@ -2,8 +2,9 @@
  * 攻击预估器（悬停敌方单位时实时计算精确伤害、弹道阻挡诊断与反击风险）
  */
 
+import { cannonAimHexes, cannonBlastScale, cannonMagicBonus } from '../spells/sanctuary';
 import { isImmuneToLivingEffects, isUndeadUnit } from '../creatureTypes';
-import { BOULDER_THROW_TITLE } from '../spells/titles';
+import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '../spells/titles';
 import {
   getFootprintHexes,
   getHexRange,
@@ -13,10 +14,10 @@ import {
   reconstructHexPath,
   type HexCoord,
 } from '../hex';
-import { computeUnitStats } from '../modifiers';
+import { computeUnitStats, getDamageAfterGuards, getDamageRecipient, getUnitEffectiveMagicResistance, getMeleeFearEffect, getMeleeLifeDrainRatio } from '../modifiers';
 import type { AreaRangedPreview, AttackPreview, BattleState, BattleUnit } from '../types';
 import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel, isRangedSealed } from './actionRestrictions';
-import { hookLanding } from './displacement';
+import { traceChainPull } from './displacement';
 import {
   calculateDamageRange,
   canUnitRetaliateThisRound,
@@ -29,6 +30,8 @@ import {
 } from './damage';
 import {
   findBestMeleeApproachHex,
+  getFearKnockbackPath,
+  getMeleeReachAgainst,
   getThreeWingArcHexes,
   getUnitOccupiedHexes,
   getUnitReachableMap,
@@ -37,9 +40,12 @@ import {
   buildAreaRangedTrajectoryPreview,
   buildRangedTrajectoryPreview,
   checkAreaRangedCapability,
+  legalCannonAimHexes,
   checkRangedCapability,
   evaluateRangedRetaliation,
 } from './terrainAndTrajectory';
+import { crossesKnownMine, hasPhysicalShot, usesCloseMissile } from '../spells/orderTech';
+
 import { projectedBoundaryMark } from '../spells/ferryBoundary';
 import type { CombatContentCatalog } from './types';
 
@@ -96,9 +102,11 @@ export function previewAttack(
   }
 
   const rangedCheck = checkRangedCapability(state, attacker, defender, catalog);
-  const useRanged = !forceMelee && !preferredMoveTo && rangedCheck.canRanged;
+  const useRanged = !forceMelee && !preferredMoveTo && (attacker.abilities.cannonMinRange
+    ? legalCannonAimHexes(state, attacker, defender, catalog).length > 0
+    : rangedCheck.canRanged);
   const rangedTrajectory =
-    attacker.abilities.ranged && !forceMelee
+    hasPhysicalShot(attacker) && !forceMelee
       ? buildRangedTrajectoryPreview(state, attacker, defender, rangedCheck)
       : null;
   const rangedBlockReason =
@@ -198,31 +206,29 @@ export function previewAttack(
     finalAtkPos,
     useRanged,
     1,
-    useRanged ? rangedCheck.rangePenalty : 1,
+    useRanged ? rangedCheck.rangePenalty * (usesCloseMissile(attacker, rangedCheck.distance) ? 1.2 : 1) : 1,
     catalog,
-    chargeSteps,
+    chargeSteps, true, useRanged ? rangedCheck : undefined,
   );
   const defStats = computeUnitStats(defender, state, catalog);
   const atkStats = computeUnitStats(attacker, state, catalog);
 
   const hasDoubleStrike = hasDoubleStrikeForMode(attacker, useRanged);
-  const strikeCountMult = hasDoubleStrike ? 2 : 1;
-  const totalMinDmg = atkRange.minDamage * strikeCountMult;
-  const totalMaxDmg = atkRange.maxDamage * strikeCountMult;
 
   const finalAtkHexes = getFootprintHexes(finalAtkPos, attacker.footprint);
   const defenderHexes = getUnitOccupiedHexes(defender);
   const finalMeleeDist = minHexSetDistance(finalAtkHexes, defenderHexes);
-  const defenderMeleeReach = defender.abilities.longWeapon ? 2 : 1;
+  const defenderMeleeReach = getMeleeReachAgainst(defender, attacker);
   const isLongWeaponPoke = !useRanged && finalMeleeDist > defenderMeleeReach;
 
+  const fear = getMeleeFearEffect(attacker);
   const fearSuppressRetaliation = Boolean(
     !useRanged &&
-      (attacker.statusEffects?.auraOfFear || attacker.abilities.fearAttack) &&
+      fear &&
       !isImmuneToLivingEffects(defender) &&
       !defender.abilities.magicImmune,
   );
-  const fearKnockback = fearSuppressRetaliation && attacker.abilities.fearAttack === 'knockback';
+  const fearKnockback = fearSuppressRetaliation && fear === 'knockback';
   const defenderRetaliationReady = canUnitRetaliateThisRound(defender);
   let willRetaliate = false;
   let retaliationTarget: BattleUnit = attacker;
@@ -249,7 +255,7 @@ export function previewAttack(
           true,
           1,
           defRet.rangePenalty,
-          catalog,
+          catalog, 0, true, defRet.ray,
         );
       }
     }
@@ -261,6 +267,16 @@ export function previewAttack(
       : computeUnitStats(retaliationTarget, state, catalog);
 
   const exchangeMode = resolveExchangeMode(attacker, defender, willRetaliate, useRanged);
+  const retaliationFearKnockback = !useRanged && willRetaliate && getMeleeFearEffect(defender) === 'knockback' &&
+    !attacker.abilities.magicImmune && !isImmuneToLivingEffects(attacker);
+  const fearInterruptsFollowUp = retaliationFearKnockback && hasDoubleStrike &&
+    getFearKnockbackPath(state, defender, { ...attacker, pos: finalAtkPos }).length > 1;
+  const followUp = hasDoubleStrike && getDamageRecipient(state, defender).statusEffects.shideWardRounds
+    ? calculateDamageRange(state, attacker, defender, finalAtkPos, useRanged, 1, useRanged ? rangedCheck.rangePenalty : 1,
+        catalog, chargeSteps, true, useRanged ? rangedCheck : undefined, { wardConsumed: true })
+    : atkRange;
+  const totalMinDmg = atkRange.minDamage + (hasDoubleStrike && !fearInterruptsFollowUp ? followUp.minDamage : 0);
+  const totalMaxDmg = atkRange.maxDamage + (hasDoubleStrike && (!fearInterruptsFollowUp || attacker.abilities.block) ? followUp.maxDamage : 0);
   const atkRawFS = useRanged
     ? Boolean(attacker.abilities.rangedFirstStrike)
     : Boolean(attacker.abilities.firstStrike);
@@ -268,14 +284,18 @@ export function previewAttack(
     ? Boolean(defender.abilities.rangedFirstStrike)
     : Boolean(defender.abilities.firstStrike);
   const notes = [...atkRange.notes];
+  if (movePath && crossesKnownMine(state, attacker, movePath)) notes.push('路径经过已显形的绊雷，触雷将中断移动和攻击。');
+  if (useRanged && usesCloseMissile(attacker, rangedCheck.distance)) notes.push('近防导弹（主目标120%，一格内其他敌军受到50%溅射）');
   if (suppressReply && (useRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id)) notes.push(useRanged ? '远程禁手（敌方无法回击）' : '操纵近战禁手（敌方无法反击）');
   if (useRanged && attacker.abilities.arcaneShot) {
     notes.push('秘法咒弹（追加 25% 魔法伤害，九种效果等概率触发，星尘迸裂可波及目标周围 2 格内的敌军）');
   }
-  if (useRanged && attacker.abilities.chainHook && rangedCheck.distance <= attacker.baseStats.range) {
-    notes.push(hookLanding(state, attacker, defender) ? '赤链命中将拉至身后，移动力减半' : '链钩落点受阻');
+  if (useRanged && attacker.abilities.chainHook) {
+    const { path, toRear } = traceChainPull(state, attacker, defender);
+    if (path.length < 2) notes.push('链钩落点受阻');
+    else notes.push(toRear ? '赤链命中将拉至身后，移动力减半' : `赤链命中将目标拉近 ${path.length - 1} 格`);
   }
-  if (!useRanged && attacker.abilities.oniThrow && defender.footprint !== '2x2') {
+  if (!useRanged && !attacker.encoreNoCast && attacker.abilities.oniThrow && !defender.abilities.immovable && defender.footprint !== '2x2') {
     notes.push('命中后可投掷存活目标，落点一圈敌我受到 30% 伤害');
   }
   if (!useRanged && attacker.statusEffects.soulSlashRounds && !defender.abilities.magicImmune) {
@@ -283,9 +303,11 @@ export function previewAttack(
   }
   if (fearSuppressRetaliation) {
     notes.push(attacker.abilities.fearAttack ? '死灵恐惧(免反击)' : '幽冥威慑(免反击)');
-    if (fearKnockback) notes.push('命中后击退最多 2 格，禁射至目标下次行动结束');
+    if (fearKnockback && defender.abilities.immovable) notes.push('不动如山免疫击退，禁射仍生效');
+    else if (fearKnockback) notes.push('命中后击退最多 2 格，禁射至目标下次行动结束');
   }
   if (!defenderRetaliationReady) notes.push('敌方本巡已反击');
+  if (retaliationFearKnockback) notes.push(fearInterruptsFollowUp ? '死灵恐惧：被反击推退会中断第二击' : '死灵恐惧：反击命中可击退最多 2 格');
   if (retaliationInterceptedBy) notes.push(`前卫替伤(${retaliationInterceptedBy.name})`);
   if (useRanged && rangedCheck.penaltyTier === 'half') notes.push('远程衰减 1/2');
   if (useRanged && rangedCheck.penaltyTier === 'quarter') notes.push('远程衰减 1/4');
@@ -293,7 +315,7 @@ export function previewAttack(
   if (useRanged && attacker.abilities.longRange) notes.push('精准无衰减');
   if (useRanged && attacker.abilities.noObstaclePenalty) notes.push('无视普通障碍');
   if (isLongWeaponPoke) notes.push('长手隔格(免反击)');
-  if (hasDoubleStrike) {
+  if (hasDoubleStrike && !fearInterruptsFollowUp) {
     notes.push(
       attacker.abilities.doubleStrike
         ? '双重攻击(×2)'
@@ -309,7 +331,10 @@ export function previewAttack(
   if (!useRanged && attacker.abilities.bindOnHit && !defender.abilities.debuffWard && !defender.abilities.magicImmune) notes.push('天狗风缚(定身禁足)');
   if (!useRanged && attacker.abilities.blindOnHit && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) notes.push('圣光致盲');
   if (defender.abilities.rebirth && !defender.statusEffects?.rebirthUsed && !defender.isIllusion) notes.push('敌方浴火重生待命');
-  if (!useRanged && attacker.abilities.lifeDraining && !isImmuneToLivingEffects(defender)) notes.push('吸血复苏(50%)');
+  if (!useRanged && !isImmuneToLivingEffects(defender)) {
+    const drainRatio = getMeleeLifeDrainRatio(attacker, catalog);
+    if (drainRatio > 0) notes.push(`吸血复苏(${Math.round(drainRatio * 100)}%)`);
+  }
   if (attacker.abilities.poisonAttack && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) {
     const previewPoison = computePoisonAttackDamage(attacker, defender, state, catalog);
     notes.push(`剧毒喷射(瞬发+${previewPoison}/每回${previewPoison})`);
@@ -356,6 +381,8 @@ export function previewAttack(
     isRanged: useRanged,
     isLongWeaponPoke,
     fearKnockback,
+    retaliationFearKnockback,
+    fearInterruptsFollowUp,
     rangedPenaltyTier: useRanged ? rangedCheck.penaltyTier : 'full',
     rangedMultiplier: useRanged ? rangedCheck.rangePenalty : 1,
     moveTo: hexEquals(finalAtkPos, attacker.pos) ? undefined : finalAtkPos,
@@ -388,6 +415,7 @@ export function previewAreaRangedAttack(
   attackerId: string,
   targetHex: HexCoord,
   catalog: CombatContentCatalog,
+  targetUnitId?: string,
 ): AreaRangedPreview {
   const affectedHexes = getHexRange(targetHex, AREA_RANGED_RADIUS).filter((h) => Boolean(state.tiles[hexKey(h)]));
   const invalid = (reason: string, trajectory?: AreaRangedPreview['trajectory']): AreaRangedPreview => ({
@@ -408,13 +436,20 @@ export function previewAreaRangedAttack(
     return invalid('攻击单位无效');
   }
   if (!attacker.abilities.areaRanged) {
-    return invalid(`该单位无法发动${BOULDER_THROW_TITLE}`);
+    return invalid(`该单位无法发动${formatBattleSpellTitle(BOULDER_THROW_TITLE)}`);
   }
   const peace = getPeaceRestriction(attacker);
   if (peace) {
     return { ...invalid(peace.reason), blockedLabel: peace.label };
   }
 
+  if (attacker.abilities.cannonMinRange) {
+    const enemy = targetUnitId ? state.units[targetUnitId] : undefined;
+    if (!enemy || getAttackStatusRestriction(state, attacker, enemy, catalog) ||
+        !cannonAimHexes(state, attacker, enemy).some(cell => hexKey(cell) === hexKey(targetHex))) {
+      return invalid('先选敌军，再选其迎炮一侧相邻的前三格。炮口两格内为盲区。');
+    }
+  }
   const areaCheck = checkAreaRangedCapability(state, attacker, targetHex, catalog);
   const trajectory = buildAreaRangedTrajectoryPreview(state, attacker, targetHex, areaCheck);
   if (!areaCheck.canRanged) {
@@ -441,9 +476,13 @@ export function previewAreaRangedAttack(
       true,
       1,
       areaCheck.rangePenalty,
-      catalog,
-      0,
+      catalog, 0, true, areaCheck, { scale: cannonBlastScale(attacker, victim, targetHex) },
     );
+    const resistance = getUnitEffectiveMagicResistance(victim, state, catalog);
+    const total = (physical: number) => physical +
+      getDamageAfterGuards(getDamageRecipient(state, victim), cannonMagicBonus(attacker, victim, physical, resistance), attacker);
+    dmg.minDamage = total(dmg.minDamage);
+    dmg.maxDamage = total(dmg.maxDamage);
     const vStats = computeUnitStats(victim, state, catalog);
     return {
       unitId: victim.id,
@@ -457,7 +496,7 @@ export function previewAreaRangedAttack(
     };
   });
 
-  const notes: string[] = [`${BOULDER_THROW_TITLE}（${AREA_RANGED_RADIUS}环全员100%物伤·敌我不分）`];
+  const notes: string[] = [attacker.abilities.cannonMinRange ? '破魔炮击（内圈全伤、外圈六成，波及敌我）' : `${BOULDER_THROW_TITLE}（${AREA_RANGED_RADIUS}环全员100%物伤·敌我不分）`];
   if (areaCheck.penaltyTier === 'half') notes.push('远程衰减 1/2');
   if (areaCheck.penaltyTier === 'quarter') notes.push('远程衰减 1/4');
   if (areaCheck.penaltyTier === 'eighth') notes.push('远程衰减 1/8');

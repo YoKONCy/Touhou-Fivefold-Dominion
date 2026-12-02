@@ -97,7 +97,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
     id: 'death_aura_of_fear', name: '幽冥威慑', spellCardPrefix: '怖符', enName: 'Aura of Fear',
     alignment: 'death', level: 3, manaCost: 5, targetType: 'ally_unit', range: 17,
     vfxKey: 'death_curse', specialEffect: 'aura_of_fear',
-    description: '死亡 3 级：为友军披上百鬼夜行般的幽冥威压，主动进攻非免疫敌军时使其不敢反击！',
+    description: DEATH_SPELL_COPY.death_aura_of_fear.effect,
   },
   death_magic_leech: {
     id: 'death_magic_leech', name: '噬灵魔蛭', spellCardPrefix: '噬符', enName: 'Magic Leech',
@@ -158,7 +158,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
     id: 'death_vampiric_touch', name: '绯红吸血', spellCardPrefix: '红符', enName: 'Vampiric Touch',
     alignment: 'death', level: 4, manaCost: 8, targetType: 'ally_unit', range: 18,
     vfxKey: 'death_curse', specialEffect: 'vampiric_touch',
-    description: '死亡 4 级神技：赋予友军红雾夜族的嗜血之力，每次近战伤害的 50% 转化为自身治疗与兵力复苏！',
+    description: DEATH_SPELL_COPY.death_vampiric_touch.effect,
   },
   death_hand_of_death: {
     id: 'death_hand_of_death', name: '冥府勾魂', spellCardPrefix: '死符', enName: 'Hand of Death',

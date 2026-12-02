@@ -166,7 +166,7 @@ const signatureCard = computed(() => {
 const canFireSpellCard = computed(() => {
   const h = hero.value;
   const card = signatureCard.value;
-  if (!h || !card || !store.isHumanTurn || store.isAnimating || store.activePeaceRestriction) return false;
+  if (!h || h.encoreNoCast || !card || !store.isHumanTurn || store.isAnimating || store.activePeaceRestriction) return false;
   return (h.mana ?? 0) >= card.manaCost && (h.spellCardCharge ?? 0) >= card.chargeCost;
 });
 
@@ -600,7 +600,7 @@ function confirmTouchInspector(): void {
                 </div>
 
                 <div class="font-display text-[11px] font-bold text-[#f7eedc]">
-                  {{ signatureCard.name }}
+                  {{ formatBattleSpellTitle(signatureCard) }}
                 </div>
                 <div
                   class="font-display mt-0.5 text-[9px]"

@@ -3,7 +3,9 @@
  */
 
 import { soundEngine } from '@audio/index';
-import { CREATURE_SPELL_NAMES } from '@core/spells/titles';
+import { hundredRendHexes } from '@core/spells/sanctuary';
+import { battlefieldViewer, mineVisibleTo } from '@core/spells/orderTech';
+import { CREATURE_SPELL_NAMES, formatBattleSpellTitle } from '@core/spells/titles';
 import { getHexRange, hexDistance, hexKey, hexToPixel } from '@core/hex';
 import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
@@ -28,10 +30,14 @@ export async function animateSpellCast(
 ): Promise<void> {
   const state = ctx.getCurrentState();
   if (!state) return;
+  if (ev.spellId === 'emp_mine' && ev.phase !== 'impact') {
+    const mine = finalState.battleSpellFlags.empMines?.find(m => m.casterId === ev.casterId && hexKey(m.center) === hexKey(ev.targetHex));
+    if (mine && !mineVisibleTo(mine, battlefieldViewer(state))) return;
+  }
   const tile = state.tiles[hexKey(ev.targetHex)];
   const targetPx = hexToPixel(ev.targetHex, STAGE_PROJECTION, tile?.elevation ?? 1);
   const choreo = getSpellVfxChoreography(
-    ev.spellId === 'chaos_graze_ember' && ev.phase === 'impact' ? 'chaos_fire_bolt' : ev.spellId,
+    ev.spellId === 'chaos_graze_ember' && ev.phase === 'impact' ? 'chaos_fire_bolt' : ev.spellId === 'emp_mine' && ev.phase === 'impact' ? 'emp_detonation' : ev.spellId,
   );
   const casterNode = ctx.unitNodes.get(ev.casterId);
   const origin = ev.originHex && hexToPixel(ev.originHex, STAGE_PROJECTION, state.tiles[hexKey(ev.originHex)]?.elevation ?? 1);
@@ -41,7 +47,7 @@ export async function animateSpellCast(
   // 阶段 1：施法者转向抬手 + 专属起手阵/蓄力灵光
   if (casterNode && ev.phase !== 'impact') {
     if (Object.hasOwn(CREATURE_SPELL_NAMES, ev.spellId) || ev.spellId === 'oni_throw') {
-      ctx.spawnFloatingText(casterX, casterY - 25, ev.spellName, '#ffe885');
+      ctx.spawnFloatingText(casterX, casterY - 25, formatBattleSpellTitle(ev.spellName), '#ffe885');
     }
     if (Math.abs(targetPx.x - casterNode.baseX) > 2) {
       casterNode.facing = targetPx.x >= casterNode.baseX ? 'right' : 'left';
@@ -58,7 +64,19 @@ export async function animateSpellCast(
     await sleep(115);
   }
 
-  if (ev.spellId === 'ferry_boundary' && ev.targetPath?.length) {
+  if (ev.spellId === 'hundred_rend_slash' && state.units[ev.casterId]) {
+    const area = hundredRendHexes(state, state.units[ev.casterId].pos, ev.targetHex);
+    const points = area.map(cell => hexToPixel(cell, STAGE_PROJECTION, state.tiles[hexKey(cell)].elevation));
+    soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
+    for (let wave = 0; wave < 7; wave++) {
+      if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+      for (const [i, pt] of points.entries()) {
+        if ((i + wave) % 2 === 0) ctx.fxBridge.spawnEffect('sword_slash', pt.x + (wave % 3 - 1) * 4, pt.y - 9,
+          { paletteKey: wave % 2 ? 'shrine_gold' : 'reimu_crimson', light: 1.1, speedScale: 2, maxDuration: 0.25 });
+      }
+      await sleep(48);
+    }
+  } else if (ev.spellId === 'ferry_boundary' && ev.targetPath?.length) {
     if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
     soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
     ctx.fxBridge.spawnEffect(choreo.impactFx, targetPx.x, targetPx.y, { paletteKey: choreo.impactPalette, light: 1.15, maxDuration: 0.65 });
@@ -173,7 +191,13 @@ async function animateSpellTravelAndImpact(
   const travelCol = choreo.travelColor ?? 0xffe484;
   const castAngle = Math.atan2(targetPx.y - 10 - casterY, targetPx.x - casterX);
 
-  if (travel === 'bolt' || travel === 'ofuda_arc') {
+  if (ev.spellId === 'orbital_laser') {
+    ctx.fxBridge.spawnEffect('lunar_sight_reticle', targetPx.x, targetPx.y, { paletteKey: 'order_lunar' });
+    await sleep(160);
+    ctx.spawnProjectile(targetPx.x, targetPx.y - 210, targetPx.x, targetPx.y, 0xc8ffff, { arcHeight: 0 });
+    soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
+    await sleep(100);
+  } else if (travel === 'bolt' || travel === 'ofuda_arc') {
     soundEngine.playAtStageX(choreo.sound, casterX, VIRTUAL_WIDTH, { volume: 0.95 });
     const spellKind: RangedProjectileKind =
       travel === 'ofuda_arc'
@@ -365,7 +389,7 @@ export async function animateSpellCardDeclared(
   soundEngine.play('spellcard_declare');
   const casterUnit = state?.units[ev.casterId];
   ctx.callbacks.onSpellCardBanner({
-    name: ev.spellCardName,
+    name: formatBattleSpellTitle(ev.spellCardName),
     subtitle: ev.subtitle,
     themeColor: ev.themeColor,
     accentColor: ev.accentColor,

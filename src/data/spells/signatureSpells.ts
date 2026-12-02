@@ -4,6 +4,7 @@
 
 import { PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_RECYCLE_PERCENT } from '@core/spells/puppets';
+import { FERRY_LINE_LIMIT, FERRY_LINE_MIN } from '@core/spells/ferryBoundary';
 import { CREATURE_SPELL_NAMES } from '@core/spells/titles';
 import type { SpellCardDef, SpellDef } from '@core/types';
 import { CHAOS_SPELL_COPY } from '../spellCopy/chaos';
@@ -14,10 +15,60 @@ import { DISINTEGRATE_POWER, FIRE_BOLT_BASE } from './chaos';
 
 /** 东方专属兵种术式与经典兼容法术 */
 export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
+  shide_ward: {
+    id: 'shide_ward', ...CREATURE_SPELL_NAMES.shide_ward, alignment: 'life', level: 1, manaCost: 3,
+    range: 5, fixedRange: true, targetType: 'ally_unit', specialEffect: 'shide_ward', isCreatureOnly: true, ignoreLos: true,
+    buffDuration: 2, vfxKey: 'shide_ward', description: LIFE_SPELL_COPY.shide_ward.effect,
+  },
+  hundred_rend_slash: {
+    id: 'hundred_rend_slash', ...CREATURE_SPELL_NAMES.hundred_rend_slash, alignment: 'life', level: 2, manaCost: 3,
+    range: 1, fixedRange: true, targetType: 'hex_aoe', specialEffect: 'hundred_rend_slash', isCreatureOnly: true, ignoreLos: true,
+    vfxKey: 'hundred_rend_slash', description: LIFE_SPELL_COPY.hundred_rend_slash.effect,
+  },
+  kagura_wind_dance: {
+    id: 'kagura_wind_dance', ...CREATURE_SPELL_NAMES.kagura_wind_dance, alignment: 'life', level: 3, manaCost: 4,
+    range: 0, fixedRange: true, targetType: 'self', specialEffect: 'kagura_wind_dance', isCreatureOnly: true, ignoreLos: true,
+    aoeRadius: 2, buffDuration: 2, vfxKey: 'kagura_wind_dance', description: LIFE_SPELL_COPY.kagura_wind_dance.effect,
+  },
+  kagura_encore_dance: {
+    id: 'kagura_encore_dance', ...CREATURE_SPELL_NAMES.kagura_encore_dance, alignment: 'life', level: 3, manaCost: 6,
+    range: 8, fixedRange: true, targetType: 'ally_unit', specialEffect: 'kagura_encore_dance', isCreatureOnly: true, ignoreLos: true,
+    vfxKey: 'kagura_encore_dance', description: LIFE_SPELL_COPY.kagura_encore_dance.effect,
+  },
+  field_repair: {
+    id: 'field_repair', ...CREATURE_SPELL_NAMES.field_repair, alignment: 'order', level: 3, manaCost: 4,
+    range: 4, fixedRange: true, targetType: 'ally_unit', specialEffect: 'field_repair', isCreatureOnly: true, ignoreLos: true,
+    vfxKey: 'field_repair', description: ORDER_SPELL_COPY.field_repair.effect,
+  },
+  emp_mine: {
+    id: 'emp_mine', ...CREATURE_SPELL_NAMES.emp_mine, alignment: 'order', level: 3, manaCost: 5,
+    range: 8, fixedRange: true, targetType: 'hex_empty', specialEffect: 'emp_mine', isCreatureOnly: true, ignoreLos: true,
+    isLightningSpell: true, vfxKey: 'emp_mine', description: ORDER_SPELL_COPY.emp_mine.effect,
+  },
+  deflector_wall: {
+    id: 'deflector_wall', ...CREATURE_SPELL_NAMES.deflector_wall, alignment: 'order', level: 3, manaCost: 4,
+    range: 10, fixedRange: true, targetType: 'hex_path', specialEffect: 'deflector_wall', isCreatureOnly: true, ignoreLos: true,
+    vfxKey: 'deflector_wall', description: ORDER_SPELL_COPY.deflector_wall.effect,
+  },
+  heavy_industry_link: {
+    id: 'heavy_industry_link', ...CREATURE_SPELL_NAMES.heavy_industry_link, alignment: 'order', level: 3, manaCost: 6,
+    range: 0, fixedRange: true, targetType: 'self', specialEffect: 'heavy_industry_link', isCreatureOnly: true, ignoreLos: true, massScope: 'all_allies', buffDuration: 3,
+    vfxKey: 'heavy_industry_link', description: ORDER_SPELL_COPY.heavy_industry_link.effect,
+  },
+  module_overclock: {
+    id: 'module_overclock', ...CREATURE_SPELL_NAMES.module_overclock, alignment: 'order', level: 4, manaCost: 5,
+    range: 10, fixedRange: true, targetType: 'ally_unit', specialEffect: 'module_overclock', isCreatureOnly: true, ignoreLos: true, buffDuration: 3,
+    vfxKey: 'module_overclock', description: ORDER_SPELL_COPY.module_overclock.effect,
+  },
+  orbital_laser: {
+    id: 'orbital_laser', ...CREATURE_SPELL_NAMES.orbital_laser, alignment: 'order', level: 4, manaCost: 10,
+    range: 0, fixedRange: true, targetType: 'hex_aoe', specialEffect: 'orbital_laser', isCreatureOnly: true, ignoreLos: true, aoeRadius: 1, damageBase: 55, damageSpellPowerFactor: 1,
+    vfxKey: 'orbital_laser', description: ORDER_SPELL_COPY.orbital_laser.effect,
+  },
   ferry_boundary: {
     id: 'ferry_boundary', ...CREATURE_SPELL_NAMES.ferry_boundary, alignment: 'death', level: 2, manaCost: 4,
-    range: 7, fixedRange: true, targetType: 'hex_path', specialEffect: 'ferry_boundary', isCreatureOnly: true,
-    ignoreLos: true, vfxKey: 'ferry_boundary', description: '按住地面，连续划过 2 至 5 格，松开后留下持续两轮的界限。非死亡系部队越界时防御与魔抗减半，施术者对其增伤 50%，直至目标的下次行动结束。飞行和强制位移可触发，瞬移可越界。',
+    range: 11, fixedRange: true, targetType: 'hex_path', specialEffect: 'ferry_boundary', isCreatureOnly: true,
+    ignoreLos: true, vfxKey: 'ferry_boundary', description: `连续划过 ${FERRY_LINE_MIN} 至 ${FERRY_LINE_LIMIT} 格，留下持续两轮的界限。非死亡系部队越界后，防御与魔抗减半，布界者对其增伤 50%，直至该部队下次行动结束。飞行和强制位移都会触发越界，瞬移可避开界限。`,
   },
   raise_steeds: {
     id: 'raise_steeds', ...CREATURE_SPELL_NAMES.raise_steeds, alignment: 'death', level: 4, manaCost: 12,

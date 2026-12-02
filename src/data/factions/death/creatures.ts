@@ -15,18 +15,18 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
   },
   ferryman: {
     id: 'ferryman', name: '摆渡人', tier: 2, alignment: 'death', branchTag: 'c', footprint: '1x1',
-    description: '以渡篙划开阴阳两界，追击越界者。',
+    description: '以渡篙划开阴阳两界，能隔一格刺击越界的敌军。',
     baseStats: { attack: 15, defense: 14, minDamage: 7, maxDamage: 10, maxHp: 43, speed: 6,
       initiative: 11, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.15, grazeChance: 0.05, spellPower: 3, maxMana: 8 },
-    abilities: { spellcaster: true }, knownSpellIds: ['ferry_boundary'],
+    abilities: { spellcaster: true, boundaryReach: true }, knownSpellIds: ['ferry_boundary'],
     voxelBlueprintId: 'creature_ferryman', themeColor: '#477eb8', accentColor: '#69fff3',
   },
   yama: {
     id: 'yama', name: '阎魔', tier: 3, alignment: 'death', branchTag: 'c', footprint: '1x1',
-    description: '手执悔悟棒审判幻象与召唤物，亲手判死的兵力无法复活。',
+    description: '可在移动力范围内瞬移。以悔悟棒裁决召唤物，也能抵御它们的攻击。亲手判死的兵力无法复活。',
     baseStats: { attack: 22, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 88, speed: 8,
       initiative: 13, range: 1, ammo: 0, morale: 0, luck: 1, magicResistance: 0.25, grazeChance: 0.05 },
-    abilities: { finalJudgment: true },
+    abilities: { finalJudgment: true, teleport: true, summonWard: true },
     voxelBlueprintId: 'creature_yama', themeColor: '#df2d48', accentColor: '#ffdb77',
   },
   headless_knight: {
@@ -256,7 +256,7 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     alignment: 'death',
     branchTag: 'a',
     footprint: '2x2',
-    description: '幽冥公馆 4 阶不死骨龙，身形 2×2，能飞行。「骸骨体质」使远程防御提高 100%。「死灵恐惧」压制活体敌军的反击，主动近战命中时将其击退最多 2 格，并封锁射击至其下次行动结束。全魔法免疫单位免疫此效果。',
+    description: '幽冥公馆 4 阶不死骨龙，身形 2×2，能飞行。「骸骨体质」使远程防御提高 100%。「死灵恐惧」压制活体敌军的反击。主动近战命中可击退最多 2 格并封射至目标下次行动结束；近战反击也可击退，打断敌人的连击。全魔法免疫单位免疫此效果。',
     baseStats: {
       attack: 28,
       defense: 25,

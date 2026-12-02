@@ -9,6 +9,7 @@
  *   同步清理对应的 `statusEffects` 旗标或 `unit.modifiers` 与临时赋予特技，绝不遗留幽灵数值！
  */
 
+import { nextInt } from './rng';
 import { clearPoison, getActivePoison } from './spells/poison';
 import { ARCANE_HEXES } from './spells/arcaneHex';
 import { creatureSpellTitle } from './spells/titles';
@@ -51,6 +52,10 @@ const STATUS_FLAG_DETECTORS: Array<{
   isActive: (se: UnitStatusEffects) => boolean;
   clear: (unit: BattleUnit, state?: BattleState) => void;
 }> = [
+  { key: 'shideWardRounds', label: '纸垂御符', isActive: se => Boolean(se.shideWardRounds), clear: u => { delete u.statusEffects.shideWardRounds; } },
+  { key: 'empDisabled', label: '电磁失能', isActive: se => Boolean(se.empDisabled), clear: u => { delete u.statusEffects.empDisabled; } },
+  { key: 'moduleOverclock', label: '模块超频', isActive: se => Boolean(se.moduleOverclock), clear: u => { delete u.statusEffects.moduleOverclock; } },
+  { key: 'industryLinkRounds', label: '重工联网', isActive: se => Boolean(se.industryLinkRounds), clear: u => { delete u.statusEffects.industryLinkRounds; } },
   { key: 'boundaryMark', label: creatureSpellTitle('ferry_boundary'), isActive: se => Boolean(se.boundaryMark), clear: u => { delete u.statusEffects.boundaryMark; } },
   { key: 'spiderWeb', label: creatureSpellTitle('spider_web'), isActive: se => Boolean(se.spiderWeb), clear: u => { delete u.statusEffects.spiderWeb; } },
   { key: 'hookSlow', label: '链钩减速', isActive: se => Boolean(se.hookSlow), clear: u => { delete u.statusEffects.hookSlow; } },
@@ -349,6 +354,36 @@ const STATUS_FLAG_DETECTORS: Array<{
     clear: (u) => { u.statusEffects.defenderBonus = false; },
   },
 ];
+
+const dispellableDebuffs = new Set([
+  'empDisabled', 'boundaryMark', 'spiderWeb', 'hookSlow', 'arcaneHex', 'fearShotSeal', 'stunnedRounds', 'terrifiedRounds',
+  'frozenRounds', 'agedRounds', 'blindRounds', 'boundRounds', 'confusionRounds', 'songOfPeaceRounds', 'cowardiceRounds',
+  'berserkRounds', 'hypnotizedRounds', 'poisonPower', 'plaguePower', 'curse', 'powerDrain', 'spellShacklePower',
+]);
+
+export function cleanseOneDebuff(state: BattleState, unit: BattleUnit) {
+  const actions = new Map<string, () => void>();
+  for (const mod of unit.modifiers) {
+    if (mod.spellPolarity !== 'negative') continue;
+    const group = mod.spellId ?? mod.sourceName;
+    actions.set(group, () => { unit.modifiers = unit.modifiers.filter(m => (m.spellId ?? m.sourceName) !== group); });
+  }
+  for (const flag of STATUS_FLAG_DETECTORS) {
+    if (!dispellableDebuffs.has(flag.key) || !flag.isActive(unit.statusEffects)) continue;
+    if (flag.key === 'powerDrain') {
+      if (unit.statusEffects.powerDrain) actions.set(flag.key, () => { delete unit.statusEffects.powerDrain; });
+      continue;
+    }
+    const group = flag.key === 'agedRounds' ? 'ability:aging' : flag.key === 'boundRounds' ? 'ability:binding' : flag.key;
+    actions.set(group, () => flag.clear(unit, state));
+  }
+  if (unit.statusEffects.magicLeechCasterId) actions.set('magicLeech', () => { delete unit.statusEffects.magicLeechCasterId; });
+  if (unit.statusEffects.grantedAbilities?.includes('noRanged')) actions.set('noRanged', () => {
+    unit.abilities.noRanged = false;
+    unit.statusEffects.grantedAbilities = unit.statusEffects.grantedAbilities?.filter(a => a !== 'noRanged');
+  });
+  if (actions.size) Array.from(actions.values())[nextInt(state.rng, 0, actions.size - 1)]();
+}
 
 /** 统计单位当前占用的全部独立 Buff/Debuff 槽位列表（按施加时间升序） */
 export function listActiveUnitStatusSlots(unit: BattleUnit): ActiveStatusSlotRecord[] {

@@ -43,6 +43,7 @@ export interface StageOverlayHints {
   meleeApproachHex: HexCoord | null;
   meleeTargetHex: HexCoord | null;
   targetingMode: 'normal' | 'spell_unit' | 'spell_aoe' | 'spell_path' | 'spell_empty_hex' | 'spell_card_line';
+  deflectorStroke?: boolean;
   spellRange: number;
   mirrorRange?: { origin: BattleUnit; range: number };
   /** 当前选定法术是否无视视线阻挡 */
@@ -53,6 +54,8 @@ export interface StageOverlayHints {
   lineLength: number;
   lineWidth?: 1 | 2;
   validSpellUnitIds: ReadonlySet<string>;
+  directionalCells?: HexCoord[];
+  cannonTargetId?: string;
   validEmptyHexKeys?: ReadonlySet<string>;
   /** 掷山大力鬼「飞石轰击」悬停 2 环落点范围预览（在瞄空模式与常规悬停敌军/敌人附近空地时均生效） */
   areaRangedPreview?: { centerHex: HexCoord; radius: number; valid: boolean } | null;
@@ -196,7 +199,7 @@ export interface StageAnimationContext {
   getCurrentState: () => BattleState | null;
   inscribeBoundary: (state: BattleState, path: HexCoord[]) => number;
   getUnitRangedShotSound: (node: UnitVisualNode) => ReturnType<typeof resolveRangedShotSound>;
-  spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull?: boolean) => number;
+  spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull?: boolean, closeMissile?: boolean) => number;
   spawnProjectile: (
     fromX: number,
     fromY: number,

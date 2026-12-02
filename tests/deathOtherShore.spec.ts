@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createReimuVsMarisaBattle, TOUHOU_CATALOG as catalog } from '@data/battlePresets';
 import { buildBattlefieldIntel } from '@ai/threatMap';
+import { evaluateBestAttackAction } from '@ai/combatEvaluator';
 import { evaluateBestSpellAction } from '@ai/spellEvaluator';
 import { AI_DIFFICULTY_PROFILES } from '@ai/types';
 import { previewAttack } from '@core/combat/attackPreview';
-import { applyDamageToUnit, calculateDamageRange, simulateKills } from '@core/combat/damage';
+import { dispatchCombatCommand } from '@core/combatEngine';
+import { applyDamageToUnit, calculateDamageRange, dealDamageToUnit, simulateKills } from '@core/combat/damage';
 import { moveThroughEmbers } from '@core/combat/creatureTactics';
 import { getMountHp } from '@core/combat/shields';
 import { getUnitReachableMap } from '@core/combat/spatial';
@@ -22,7 +24,7 @@ function battle() {
   clearMapObstacles(state.tiles,{flattenAllElevation:1});
   const find = (id: string) => Object.values(state.units).find(u => u.defId === id)!;
   const knight = find('headless_knight'), ferryman = find('ferryman'), yama = find('yama');
-  const zombie = find('zombie'), victim = find('kedama'), hero = find('hero_reimu');
+  const zombie = find('zombie'), victim = find('shide_child'), hero = find('hero_reimu');
   victim.pos = {q:3,r:9};
   knight.pos = {q:0,r:9};
   ferryman.pos = {q:1,r:7};
@@ -119,6 +121,57 @@ describe('死亡城镇彼岸行军', () => {
     expect(getAvailableCorpseHp(state,victim,catalog)).toBe(3*hp);
   });
 
+  it.each(['summoned','raised','illusion'] as const)('阎魔减免来自 %s 的物理与魔法伤害，减免先于护盾', kind => {
+    const {state,yama,victim} = battle();
+    const physical = () => calculateDamageRange(state,victim,yama,victim.pos,false,1,1,catalog).maxDamage;
+    const normal = physical();
+    victim.summonKind = kind;
+    expect(physical()).toBe(Math.round(normal * 0.6));
+    yama.statusEffects.tempShieldHp = 100;
+    const hp = yama.currentHp;
+    const hit = () => dealDamageToUnit(state,yama,50,catalog,[],true,'magic',victim).damage;
+    expect(hit()).toBe(30);
+    expect(yama.statusEffects.tempShieldHp).toBe(70);
+    delete victim.summonKind;
+    expect(hit()).toBe(50);
+    expect(yama.statusEffects.tempShieldHp).toBe(20);
+    expect(yama.currentHp).toBe(hp);
+  });
+
+  it('阎魔可在自身移动力内瞬移越障', () => {
+    const {state,yama} = battle();
+    yama.pos = {q:2,r:7};
+    for (const tile of Object.values(state.tiles)) if (tile.q === 5) tile.terrain = 'wall';
+    const reachable = getUnitReachableMap(state,yama,catalog);
+    expect(reachable.costs.has(hexKey({q:10,r:7}))).toBe(true);
+    expect(reachable.costs.has(hexKey({q:11,r:7}))).toBe(false);
+    state.activeUnitId = yama.id;
+    const result = dispatchCombatCommand(state,{type:'MOVE',unitId:yama.id,to:{q:10,r:7}},catalog);
+    expect(result.ok, result.error).toBe(true);
+    expect(yama.pos).toEqual({q:10,r:7});
+  });
+
+  it('召唤兵施法命中阎魔时，战报与实际损血只减免一次', () => {
+    function cast(summoned: boolean) {
+      const {state,yama,victim} = battle();
+      victim.pos = {q:3,r:7};
+      yama.pos = {q:4,r:7};
+      victim.abilities.spellcaster = true;
+      victim.isSummoned = summoned;
+      const hp = () => (yama.count - 1) * computeUnitStats(yama,state,catalog).maxHp + yama.currentHp;
+      const before = hp();
+      const result = castSpellAsUnit(state,victim,{spellId:'chaos_magic_arrow', targetUnitId:yama.id},{ensureKnown:true});
+      expect(result.ok, result.error).toBe(true);
+      const event = result.events.find(e => e.type === 'SPELL_CAST');
+      const damage = event?.damageMap?.[yama.id]?.damage;
+      expect(damage).toBe(before - hp());
+      return before - hp();
+    }
+    const normal = cast(false);
+    expect(normal).toBeGreaterThan(1);
+    expect(cast(true)).toBe(Math.round(normal * 0.6));
+  });
+
   it('AI 会给落马骑士选用有效残骸，也会用界线拦截高威胁飞兵', () => {
     const {state,knight,victim,ferryman} = battle();
     const choose = (unit: typeof knight) => evaluateBestSpellAction(state,unit,
@@ -161,13 +214,13 @@ describe('死亡城镇彼岸行军', () => {
     expect(Math.abs(roll(ferryman.id) - roll('未布界的摆渡人') * 1.5)).toBeLessThanOrEqual(2);
   });
 
-  it('单点不能布界，连续折线只结算一次并保留完整笔顺', () => {
+  it('十一格内可以连续布界六格，超距、超长、单点和重复落笔均不耗行动', () => {
     const {state, ferryman} = battle();
     const spellId = 'ferry_boundary';
-    const path = [{q:2,r:8}, {q:3,r:8}, {q:3,r:9}, {q:2,r:10}, {q:3,r:10}];
+    const path = [{q:7,r:7}, {q:8,r:7}, {q:8,r:8}, {q:9,r:8}, {q:10,r:8}, {q:11,r:8}];
     const cast = (targetPath?: typeof path) =>
-      castSpellAsUnit(state, ferryman, {spellId, targetHex:path[0], targetPath}, {mana:8});
-    for (const invalid of [undefined, [], [path[0]], [path[0], path[1], path[0]], [...path, {q:4,r:10}]]) {
+      castSpellAsUnit(state, ferryman, {spellId, targetHex:targetPath?.[0] ?? path[0], targetPath}, {mana:8});
+    for (const invalid of [undefined, [], [path[0]], [path[0], path[1], path[0]], [...path, {q:10,r:9}], [{q:12,r:7}, {q:13,r:7}]]) {
       expect(cast(invalid).ok).toBe(false);
       expect(ferryman.mana).toBe(8);
       expect(ferryman.hasActedThisRound).toBe(false);
@@ -179,6 +232,45 @@ describe('死亡城镇彼岸行军', () => {
     expect(ferryman.mana).toBe(4);
     expect(state.battleSpellFlags.ferryBoundaries).toEqual([{casterId:ferryman.id, keys:path.map(hexKey), expiresRound:round + 2}]);
     expect(result.events.filter(e => e.type === 'SPELL_CAST')).toMatchObject([{spellId, targetPath:path}]);
+  });
+
+  it('摆渡人只对越界目标获得长手，友方布界也能隔格出击', () => {
+    const {state, ferryman, victim} = battle();
+    ferryman.statusEffects.spiderWeb = true;
+    victim.pos = {q:3,r:7};
+    const attack = () => previewAttack(state, ferryman.id, victim.id, catalog);
+    expect(attack().valid).toBe(false);
+    victim.statusEffects.boundaryMark = {casterIds:['另一队摆渡人'], expiresOnTurnEnd:false};
+    victim.pos = {q:4,r:7};
+    expect(attack().valid).toBe(false);
+    victim.pos = {q:3,r:7};
+    expect(attack()).toMatchObject({valid:true, isRanged:false, moveTo:undefined, willRetaliate:false});
+
+    const intel = buildBattlefieldIntel(state, ferryman, catalog, AI_DIFFICULTY_PROFILES.master);
+    const command = evaluateBestAttackAction(state, ferryman, intel, catalog)?.command;
+    expect(command).toMatchObject({type:'ATTACK', targetId:victim.id, moveTo:undefined});
+    state.activeUnitId = ferryman.id;
+    const result = dispatchCombatCommand(state, command!, catalog);
+    expect(result.ok, result.error).toBe(true);
+    expect(result.events.find(e => e.type === 'COMBAT_EXCHANGE')).toMatchObject({defenderId:victim.id, defenderStrike:null});
+    expect(ferryman.pos).toEqual({q:1,r:7});
+  });
+
+  it('长手敌军突刺摆渡人时，途中新获的越界印记也会使摆渡人能够隔格反击', () => {
+    const {state, ferryman, victim} = battle();
+    victim.pos = {q:5,r:7};
+    victim.abilities.longWeapon = true;
+    const landing = {q:3,r:7};
+    const preview = () => previewAttack(state, victim.id, ferryman.id, catalog, landing, true);
+    expect(preview()).toMatchObject({valid:true, moveTo:landing, willRetaliate:false});
+    state.battleSpellFlags.ferryBoundaries = [{casterId:ferryman.id, keys:[hexKey(landing)], expiresRound:state.round+2}];
+    expect(preview()).toMatchObject({valid:true, moveTo:landing, willRetaliate:true});
+    expect(victim.statusEffects.boundaryMark).toBeUndefined();
+    state.activeUnitId = victim.id;
+    const result = dispatchCombatCommand(state, {type:'ATTACK', unitId:victim.id, targetId:ferryman.id, moveTo:landing}, catalog);
+    expect(result.ok, result.error).toBe(true);
+    expect(result.events.some(e => e.type === 'BOUNDARY_CROSSED' && e.unitId === victim.id)).toBe(true);
+    expect(result.events.find(e => e.type === 'COMBAT_EXCHANGE')).toMatchObject({defenderStrike:{isRetaliation:true}});
   });
 
   it('绘线取连续格，飞越及击退触发；瞬移、死亡阵营与界线过期不触发', () => {

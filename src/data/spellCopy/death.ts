@@ -64,8 +64,8 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '使一名敌军造成的全部战斗伤害降低 25%，持续 5 回合。',
   },
   death_aura_of_fear: {
-    summary: '如百鬼夜行般的幽冥威压。',
-    effect: '赋予一名友军恐惧光环，主动进攻非免疫敌军时压制对方反击。',
+    summary: '',
+    effect: '赋予友军骨龙般的威慑能力。主动近战压制活体敌人的反击，命中后将其击退最多 2 格，并封射至其下次行动结束。近战反击也能击退敌人，一旦推开便打断其连击。',
   },
   death_magic_leech: {
     summary: '寄生施法者灵脉的噬灵魔蛭。',
@@ -102,7 +102,7 @@ export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   death_vampiric_touch: {
     summary: '赐予嗜血本能的红雾密约。',
-    effect: '赋予一名友军吸血能力，将每次近战伤害的 50% 转化为自身治疗与兵力复苏。',
+    effect: '赋予尚无吸血能力的友军近战吸血。对活体敌军造成伤害时，将伤害的 50% 用于回复自身生命、补回减员。',
     flavor: '“红茶凉了没关系，反正真正解渴的并不是茶。”',
   },
   death_hand_of_death: {

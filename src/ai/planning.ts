@@ -9,6 +9,7 @@ import {
   isEngagedInMelee,
   type CombatContentCatalog,
 } from '@core/combatEngine';
+import { crossesKnownMine } from '@core/spells/orderTech';
 import { projectedBoundaryMark } from '@core/spells/ferryBoundary';
 import { getFootprintHexes, hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
 import type { BattleState, BattleUnit, CombatCommand } from '@core/types';
@@ -151,15 +152,14 @@ export function evaluateBestMoveOrDefend(
     !unit.abilities.globalTeleport &&
     !unit.statusEffects?.terrainWalk;
 
-  // 若仅剩孤军英雄且无蓝无箭，解除纯后排保命约束主动接战，避免双方残局无限对峙
+  // 进入走位阶段时已无值得施放的术式。孤军英雄耗尽弹药后，向近战接敌点推进。
   const loneExhaustedHero =
     unit.kind === 'hero' &&
     allies.length === 1 &&
-    !activeProfile.isSpellcaster &&
     !activeProfile.isActiveRanged;
   const isBacklineHero = unit.kind === 'hero' && !activeProfile.isFrontlineHero && !loneExhaustedHero;
   const isRangedRole = activeProfile.isActiveRanged;
-  const isSupportRole = !isBacklineHero && !isRangedRole && activeProfile.isSupportCaster;
+  const isSupportRole = !loneExhaustedHero && !isBacklineHero && !isRangedRole && activeProfile.isSupportCaster;
   const isTankRole = activeProfile.role === 'tank_frontline';
 
   // 己方需要被保护的后排核心（英雄或自由射手），用于肉盾护阵走位
@@ -180,7 +180,8 @@ export function evaluateBestMoveOrDefend(
     const stepOnQuicksand = avoidsQuicksand && foot.some((h) => quicksandSet.has(hexKey(h)));
     const crossing = state.battleSpellFlags.ferryBoundaries?.length && unit.alignment !== 'death'
       && projectedBoundaryMark(state, unit, reconstructHexPath(reachable, tile) ?? []);
-    const hazardPenalty = (stepOnQuicksand ? 65 : 0) + (crossing ? 50 : 0);
+    const mineRisk = state.battleSpellFlags.empMines?.length && crossesKnownMine(state, unit, reconstructHexPath(reachable, tile) ?? []);
+    const hazardPenalty = (mineRisk ? 140 : 0) + (stepOnQuicksand ? 65 : 0) + (crossing ? 50 : 0);
 
     // 1. 法系/远程后排英雄（严禁前顶：安全第一、抢高台扩射程、超距时主动前压至射界内避免双方僵持）
     if (isBacklineHero) {

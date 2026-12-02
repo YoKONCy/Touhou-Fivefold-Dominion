@@ -1,5 +1,5 @@
 import type { BattleState, BattleUnit, CombatEvent, SpellDef, StrikeReport } from '../types';
-import { getFootprintHexes, hexEquals, hexKey, minHexSetDistance, type HexCoord } from '../hex';
+import { getFootprintHexes, hexDistance, hexEquals, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
 import { ARCANE_HEX_DURATION_ROUNDS, ARCANE_POISON_ROUNDS, ARCANE_SHOT_DAMAGE_MULTIPLIER, ARCANE_SHOT_EFFECTS, ARCANE_SHOT_POOL } from '../spells/arcaneHex';
 import { addTimedPoison } from '../spells/poison';
 import { resolveSparks } from '../spells/sparks';
@@ -10,10 +10,11 @@ import { computeUnitStats } from '../modifiers';
 import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
 import { computeAndApplySpellDamage, validateSpellUnitTarget } from '../spells/helpers';
 import { dealDamageToUnit, applyMagicDamageToUnit, clearBindingsFromSource, grantGrazeReward, handlePostKillRewards } from './damage';
-import { getThrowLandings, hookLanding } from './displacement';
+import { canPlaceFootprintAt, getThrowLandings, traceChainPull } from './displacement';
 import { EMBER_LIFETIME_ROUNDS, recordEmber } from './emberTrail';
 import type { CombatContentCatalog } from './types';
 
+import { crossEmpMines } from './empMines';
 import { markBoundaryCrossing } from '../spells/ferryBoundary';
 import { ONI_THROW_TITLE } from '../spells/titles';
 
@@ -30,13 +31,23 @@ export function moveThroughEmbers(
   state: BattleState, unit: BattleUnit, path: HexCoord[], catalog: CombatContentCatalog, events: CombatEvent[],
   options: { teleport?: boolean; forced?: boolean; spellMovement?: boolean; chainPullSourceId?: string } = {},
 ) {
+  if (options.forced && unit.abilities.immovable) return;
   if (path.length < 2 || (path.length === 2 && hexEquals(path[0], path[1]))) return;
+  if (options.teleport || (!options.forced && (unit.abilities.teleport || unit.abilities.globalTeleport))) path = [path[0], path[path.length - 1]];
+  if (options.forced && !options.teleport && state.battleSpellFlags.empMines?.length && path.length === 2 && !unit.abilities.flying) {
+    path = hexLine(path[0], path[1]);
+  }
   const hit = new Set<string>();
   let walked = [path[0]];
+  let lastFree = path[0];
+  let stoppedByMine = false;
   const leavesEmbers = !options.forced && unit.abilities.emberTrail;
   const emitMovement = () => {
     if (!options.spellMovement && walked.length > 1) {
-      events.push({ type: 'UNIT_MOVED', unitId: unit.id, path: walked, leavesEmbers, chainPullSourceId: options.chainPullSourceId });
+      events.push({ type: 'UNIT_MOVED', unitId: unit.id, path: walked,
+        ...(leavesEmbers && { leavesEmbers: true }),
+        ...(options.chainPullSourceId && { chainPullSourceId: options.chainPullSourceId }),
+      });
     }
   };
   const flags = state.battleSpellFlags;
@@ -60,10 +71,29 @@ export function moveThroughEmbers(
         power: 5 * unit.count, expiresRound: state.round + EMBER_LIFETIME_ROUNDS,
       });
     }
-    if (!flags.embers?.length) continue;
+    if (flags.empMines?.length) {
+      if (options.forced && canPlaceFootprintAt(state, pos, unit.footprint, unit.id, unit.abilities.flying)) lastFree = pos;
+      const mineEvents: CombatEvent[] = [];
+      stoppedByMine = crossEmpMines(state, unit, previous, pos, Boolean(teleport), Boolean(unit.abilities.flying), step === path.length - 1, catalog, mineEvents);
+      // 被钩起或投出的地面部队可能经过其他单位头顶，截停后必须有合法的整队落点。
+      if (stoppedByMine && options.forced && !hexEquals(lastFree, pos)) {
+        unit.pos = { ...lastFree };
+        walked.push(lastFree);
+      }
+      if (mineEvents.length) {
+        emitMovement();
+        walked = [unit.pos];
+        events.push(...mineEvents);
+      }
+    }
+    if (unit.status !== 'alive') break;
+    if (!flags.embers?.length) {
+      if (stoppedByMine) break;
+      continue;
+    }
     const skipsIntermediateHexes = unit.abilities.flying || unit.abilities.teleport || unit.abilities.globalTeleport;
-    if (skipsIntermediateHexes && step < path.length - 1) continue;
-    const cells = new Set(getFootprintHexes(pos, unit.footprint).map(hexKey));
+    if (skipsIntermediateHexes && step < path.length - 1 && !stoppedByMine) continue;
+    const cells = new Set(getFootprintHexes(unit.pos, unit.footprint).map(hexKey));
     const previousCells = new Set(getFootprintHexes(skipsIntermediateHexes ? path[0] : previous, unit.footprint).map(hexKey));
     for (const ember of flags.embers) {
       if (ember.side === unit.side || hit.has(ember.sourceId) || !cells.has(ember.key) || previousCells.has(ember.key)) continue;
@@ -80,10 +110,11 @@ export function moveThroughEmbers(
       state.actionLog.push(`${unit.name}踏入余烬，受到 ${damage.damage} 点火伤。`);
       if (unit.status !== 'alive') break;
     }
-    if (unit.status !== 'alive') break;
+    if (unit.status !== 'alive' || stoppedByMine) break;
   }
   emitMovement();
   clearBindingsFromSource(state, unit.id);
+  return stoppedByMine;
 }
 
 export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target: BattleUnit, strike: StrikeReport, catalog: CombatContentCatalog, events: CombatEvent[], firingCount = attacker.count) {
@@ -152,10 +183,14 @@ export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target
 }
 
 export function pullWithChain(state: BattleState, attacker: BattleUnit, target: BattleUnit, catalog: CombatContentCatalog, events: CombatEvent[]) {
-  const pos = hookLanding(state, attacker, target);
-  if (!pos) return;
-  moveThroughEmbers(state, target, [target.pos, pos], catalog, events, { forced: true, chainPullSourceId: attacker.id });
+  const { path, toRear } = traceChainPull(state, attacker, target);
+  if (path.length < 2) return;
+  moveThroughEmbers(state, target, path, catalog, events, { forced: true, chainPullSourceId: attacker.id });
   if (target.status !== 'alive') return;
+  if (!toRear) {
+    state.actionLog.push(`${attacker.name}用长链将${target.name}拉近 ${hexDistance(path[0], target.pos)} 格。`);
+    return;
+  }
   target.statusEffects.hookSlow = true;
   markStatusEffectOrder(target, state, 'hookSlow');
   enforceUnitStatusSlotCap(target, undefined, state);
@@ -170,16 +205,17 @@ export function resolveOniThrow(state: BattleState, carrier: BattleUnit, to: Hex
   delete state.pendingOniThrow;
   if (!to) return true;
   moveThroughEmbers(state, target, [target.pos, to], catalog, events, { forced: true });
+  const landing = target.pos;
   const damage = Math.max(1, Math.round(pending.damage * 0.3));
   const damageMap: Record<string, { damage: number; kills: number; grazed: boolean }> = {};
   for (const victim of Object.values(state.units)) {
     if (victim.id === carrier.id || victim.status !== 'alive' || victim.statusEffects.sanctuary ||
-        minHexSetDistance([to], getFootprintHexes(victim.pos, victim.footprint)) > 1) continue;
+        minHexSetDistance([landing], getFootprintHexes(victim.pos, victim.footprint)) > 1) continue;
     const hit = dealDamageToUnit(state, victim, damage, catalog, events, true, 'physical', carrier);
     if (victim.side !== carrier.side) handlePostKillRewards(state, carrier, victim, hit.kills);
     damageMap[victim.id] = { ...hit, grazed: false };
   }
-  events.push({ type: 'SPELL_CAST', casterId: carrier.id, spellId: 'oni_throw', spellName: ONI_THROW_TITLE, targetHex: to,
+  events.push({ type: 'SPELL_CAST', casterId: carrier.id, spellId: 'oni_throw', spellName: ONI_THROW_TITLE, targetHex: landing,
     vfxKey: 'star_burst', affectedUnitIds: Object.keys(damageMap), damageMap });
   state.actionLog.push(`${carrier.name}发动${ONI_THROW_TITLE}，投出${target.name}，落点周围受到 ${damage} 点冲击伤害。`);
   return true;

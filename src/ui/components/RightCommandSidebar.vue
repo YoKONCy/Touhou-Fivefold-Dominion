@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasPhysicalShot } from '@core/spells/orderTech';
 import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
 /**
  * 幽夜漆金战术指令与情报右侧栏（256px 上「UI 控制区」+ 下「战术信息区」）
@@ -31,6 +32,7 @@ import RichSemanticText from '@ui/components/RichSemanticText.vue';
 import TierBadgeIcon from '@ui/components/TierBadgeIcon.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 import { buildUnitSpecialtyBadges, buildUnitStatusBadges } from '@ui/hudMetadata';
+import { compactBattleMessage } from '@ui/metadata/spellsAndStats';
 
 const store = useBattleStore();
 const {
@@ -51,7 +53,7 @@ const canOpenSpellbook = computed(() =>
   Boolean(
     store.activeUnit &&
       store.isHumanTurn &&
-      !store.battleState.pendingPostSpellActionUnitId &&
+      !store.activeUnit?.encoreNoCast && !store.battleState.pendingPostSpellActionUnitId &&
       !store.activeUnit.isIllusion &&
       (store.activeUnit.kind === 'hero' || store.activeUnit.knownSpellIds.length > 0),
   ),
@@ -83,7 +85,7 @@ const statusWord = computed(() => {
   if (!store.isHumanTurn) return '敌阵演算';
   if (store.activePeaceRestriction) return '镇魂中';
   if (store.declaringSpellCard) return '符卡瞄准';
-  if (store.areaRangedAimMode) return '投岩瞄空';
+  if (store.areaRangedAimMode) return store.activeUnit?.abilities.cannonMinRange ? '破魔炮击' : '投岩瞄空';
   if (store.selectedSpell?.targetType === 'hex_path') return '拖动布界';
   if (store.selectedSpellId) return '术式选点';
   if (store.canToggleAttackMode && store.effectiveAttackMode === 'melee') return '近战模式';
@@ -109,7 +111,7 @@ const activeTargetingBanner = computed(() => {
     const card = TOUHOU_CATALOG.spellCards[act.signatureSpellCardId];
     if (card) {
       return {
-        title: `符卡 · ${card.name}`,
+        title: `符卡 · ${formatBattleSpellTitle(card)}`,
         meta: `${card.manaCost} MP · ${card.lineWidth === 2 ? '宽 2 格 × 长' : '直线'} ${card.lineLength ?? 14} 格`,
         iconUrl: null as string | null,
         accent: '#f5df9e',
@@ -118,8 +120,8 @@ const activeTargetingBanner = computed(() => {
   }
   if (store.areaRangedAimMode && act.abilities.areaRanged) {
     return {
-      title: BOULDER_THROW_TITLE,
-      meta: `2 环全员 100% 物伤 · 敌我不分 · 弹药 ${act.ammo}/${act.maxAmmo}`,
+      title: store.activeUnit?.abilities.cannonMinRange ? '破魔炮击' : formatBattleSpellTitle(BOULDER_THROW_TITLE),
+      meta: `${act.abilities.cannonMinRange ? '内圈全伤 · 外圈六成' : '2 环全员 100% 物伤'} · 敌我不分 · 弹药 ${act.ammo}/${act.maxAmmo}`,
       iconUrl: null as string | null,
       accent: '#ffbc73',
     };
@@ -297,7 +299,7 @@ const showTerrainCard = computed(() => Boolean(store.hoveredTile && store.hovere
 /** 贴底最新 2 条精简战报 */
 const miniLogs = computed(() => {
   void store.stateVersion;
-  return store.battleState.actionLog.slice(-2).reverse();
+  return store.battleState.actionLog.slice(-2).reverse().map(compactBattleMessage);
 });
 
 function inspectDisplayUnit(e: MouseEvent): void {
@@ -468,7 +470,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
           class="lacquer-plaque-btn group flex h-8.5 items-center justify-center gap-1.5 px-2 disabled:opacity-40"
           :class="{ 'lacquer-plaque-btn-active border-[#f2aa5c]': store.areaRangedAimMode }"
           :disabled="store.isAnimating || !store.canAreaRangedAim"
-          :title="store.activePeaceRestriction?.reason ?? store.rangedBlockedReason ?? '开启后可瞄准全图任意格（含移动范围内空地）；常规远程模式下悬停敌军或敌军附近空地（含超射程）亦可直接 2 环投岩'"
+          :title="store.activePeaceRestriction?.reason ?? store.rangedBlockedReason ?? (store.activeUnit.abilities.cannonMinRange ? '选择敌军，再选迎炮一侧的落点' : '开启后可瞄准全图任意格（含移动范围内空地）；常规远程模式下悬停敌军或敌军附近空地（含超射程）亦可直接 2 环投岩')"
           @click="store.toggleAreaRangedAimMode()"
         >
           <span
@@ -480,7 +482,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             class="font-display text-[11px] font-bold"
             :class="store.areaRangedAimMode ? 'text-[#ffe09e]' : 'text-[#f2c48d] group-hover:text-[#ffe09e]'"
           >
-            {{ store.areaRangedAimMode ? '取消瞄空' : '投岩瞄空' }}
+            {{ store.areaRangedAimMode ? '取消瞄准' : store.activeUnit.abilities.cannonMinRange ? '破魔炮击' : '投岩瞄空' }}
           </span>
         </button>
 
@@ -563,7 +565,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
         <button
           class="lacquer-plaque-btn group flex h-8 items-center justify-center gap-1.5 px-2 disabled:opacity-32"
           :class="{ 'lacquer-plaque-btn-active': store.activeDrawer === 'potions' }"
-          :disabled="!isHeroActing || store.isAnimating || totalPotionCharges <= 0 || heroUsedPotionThisRound"
+          :disabled="!isHeroActing || store.activeUnit?.encoreNoCast || store.isAnimating || totalPotionCharges <= 0 || heroUsedPotionThisRound"
           :title="
             heroUsedPotionThisRound
               ? '本回合已饮用秘药，下回合恢复使用'
@@ -704,7 +706,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
       >
         <div class="flex items-center justify-between gap-1">
           <span class="font-display font-bold text-[#ffd296]">
-            {{ BOULDER_THROW_TITLE }} · 2 环全伤
+            {{ store.activeUnit?.abilities.cannonMinRange ? '破魔炮击 · 外圈六成' : formatBattleSpellTitle(BOULDER_THROW_TITLE) + ' · 2 环全伤' }}
           </span>
           <div class="flex items-center gap-1">
             <span
@@ -935,7 +937,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             :key="nIdx"
             class="border border-[#78654b]/40 bg-[#17121a] px-1 py-px text-[#bca98c]"
           >
-            <RichSemanticText :text="note" :show-inline-icons="false" />
+            <RichSemanticText :text="compactBattleMessage(note)" :show-inline-icons="false" />
           </span>
         </div>
       </section>
@@ -1062,10 +1064,10 @@ function inspectDisplayUnit(e: MouseEvent): void {
 
           <!-- 弹药 / 符卡充能紧凑双槽 -->
           <div
-            v-if="displayUnit.abilities.ranged || displayUnit.kind === 'hero'"
+            v-if="hasPhysicalShot(displayUnit) || displayUnit.kind === 'hero'"
             class="flex items-center justify-between gap-2 pt-0.5 text-[9.5px]"
           >
-            <div v-if="displayUnit.abilities.ranged" class="flex items-center gap-1 text-[#d9c8a8]">
+            <div v-if="hasPhysicalShot(displayUnit)" class="flex items-center gap-1 text-[#d9c8a8]">
               <span class="text-[#9b8c78]">弹药</span>
               <span
                 class="font-num font-bold"
@@ -1127,7 +1129,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             <div class="text-[8.5px] text-[#9b8c78]">射程</div>
             <div
               class="font-num text-[11.5px] font-bold"
-              :class="displayUnit.abilities.ranged && !isRangedSealed(displayUnit) ? 'text-[#a3d4ff]' : 'text-[#6c6054]'"
+              :class="hasPhysicalShot(displayUnit) && !isRangedSealed(displayUnit) ? 'text-[#a3d4ff]' : 'text-[#6c6054]'"
             >
               {{ formatUnitRange(displayUnit, displayStats.range, '近战') }}
             </div>

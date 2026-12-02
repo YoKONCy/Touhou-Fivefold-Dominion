@@ -3,6 +3,115 @@
 import type { SpellIconDrawFn } from './spellIconCore';
 
 export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  field_repair: p => {
+    p.glow(12, 12, 9, '#66c6d9', 0.45);
+    p.stamp(5, 5, [
+      '...gg......CC.',
+      '..gYYg.....IC.',
+      '..gYYg..cC.Ic.',
+      '...gg...cCCCC.',
+      '..gYYg....CC..',
+      '.gYGGYg..CC...',
+      'gYg..gYgCC....',
+      'gYg..gYCC.....',
+      '.gYGGYCC......',
+      '..gYYCC..gg...',
+      '...gCC..gYYg..',
+      '...CC...gYYg..',
+      '..cIC....gg...',
+    ]);
+  },
+  emp_mine: p => {
+    p.glow(12, 12, 9, '#66c6d9', 0.45);
+    p.stamp(5, 5, [
+      '......G.......',
+      '.....gYg......',
+      '..c..gYg..c...',
+      '...c.CIC.c....',
+      '....CCICC.....',
+      '..cCIBBBCc....',
+      '.cIBBcCcBICc..',
+      'cCBBCcIiCBBIC.',
+      '..CCCcCcCCCC..',
+      '..UggCCggUU...',
+      '..gYgUUgYYg...',
+      '..Gg....gG....',
+    ]);
+  },
+  deflector_wall: p => {
+    p.glow(12, 12, 9, '#66c6d9', 0.45);
+    p.stamp(5, 5, [
+      '...GG.........',
+      '..gYYg....gg..',
+      '..GCCc...gYYg.',
+      '..CIIIC..CICg.',
+      '..CICIICCICCC.',
+      '..CICIICIICIC.',
+      '..CICIICICCIC.',
+      '..CICIICIICIC.',
+      '..CUCIICICCIC.',
+      '..GggUUCIICIC.',
+      '..gYg..UICCIC.',
+      '...G....UCCUg.',
+      '.........gYYg.',
+      '..........gg..',
+    ]);
+  },
+  heavy_industry_link: p => {
+    p.glow(12, 12, 9, '#66c6d9', 0.45);
+    p.stamp(5, 5, [
+      '.....gGGg.....',
+      '....gYIIYg....',
+      '.....gCCg.....',
+      '......CC......',
+      '..CCCCCCCCCC..',
+      '..CC..CC..CC..',
+      '.gGGg.CC.gGGg.',
+      'gYIIYgCCgYIIYg',
+      '.gCCg.CC.gCCg.',
+      '......CC......',
+      '.....gGGg.....',
+      '....gYIIYg....',
+      '.....gGGg.....',
+    ]);
+  },
+  module_overclock: p => {
+    p.glow(12, 12, 9, '#66c6d9', 0.45);
+    p.stamp(5, 5, [
+      '....gGGGGg....',
+      '...gYIIIIYg...',
+      '...gCCGGCCg...',
+      '...gCCYGCCg...',
+      '...gCGYgCCg...',
+      '...gGYggCCg...',
+      '...gYIIIYgg...',
+      '...gGGgYgCg...',
+      '...gCCgYCCg...',
+      '...gCggCCCg...',
+      '...gCCCCCCg...',
+      '...gYIIIIYg...',
+      '....gGGGGg....',
+    ]);
+  },
+  orbital_laser: p => {
+    p.glow(12, 12, 9, '#66c6d9', 0.45);
+    p.stamp(5, 5, [
+      'gGGg.......gG.',
+      'gYYGGg...gGYYg',
+      '.gYYGg..gGYYg.',
+      '...gCCggCCgg..',
+      '....cCIICc....',
+      '.....gCCg.....',
+      '.....gIIg.....',
+      '......II......',
+      '......II......',
+      '...c..II..c...',
+      '....c.II.c....',
+      '...cCCiiCCc...',
+      '..CCcCiiCcCC..',
+      '.....CCCC.....',
+    ]);
+  },
   // 黄铜回溯表嵌在坐标钉上，刻痕沿表盘逆时针回绕。
   order_yesterday_anchor: (p) => {
     p.glow(12, 11, 9, '#9e83c7', 0.52);

@@ -5,6 +5,10 @@
 import type { SpellCopyEntry } from './types';
 
 export const LIFE_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  shide_ward: { summary: '以纸垂护身。', effect: '随机驱散友军的一项负面效果。御符持续两轮，可抵消下次攻击伤害的 20%。' },
+  hundred_rend_slash: { summary: '拔刀连斩敌阵。', effect: '朝选定方向连斩七次，每段对前方两排敌军造成 15% 近战伤害。' },
+  kagura_wind_dance: { summary: '振铃催阵。', effect: '两格内友军移动 +2、先手 +3、士气 +3，持续两轮。' },
+  kagura_encore_dance: { summary: '邀同伴再度出阵。', effect: '令本轮已行动的活体友军再行动一次，可移动、普攻、防御或等待。每队每轮限一次，神乐舞者无法应舞。' },
   life_soul_slash: {
     summary: '为全军兵刃附上斩魂灵光。',
     effect: '持续 5 轮。友军每次近战命中，按实际物理伤害的 15% 追加生命系魔法伤害，对亡灵或暗系目标提升至 30%。近战反击与多段攻击均可触发。',

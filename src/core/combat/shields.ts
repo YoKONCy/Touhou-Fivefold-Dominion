@@ -17,7 +17,7 @@ export function getSpellShieldHp(unit: BattleUnit): number {
 /** 马血与法术护盾共用血条，法术盾的容量单独记录。 */
 export function getUnitShield(unit: BattleUnit) {
   const spellHp = getSpellShieldHp(unit);
-  const hp = unit.status === 'alive' ? spellHp + getMountHp(unit) : 0;
-  const capacity = Math.max(spellHp, unit.statusEffects.shieldCapacity ?? 0) + getMountCapacity(unit);
+  const hp = unit.status === 'alive' ? spellHp + (unit.statusEffects.moduleOverclock?.shieldHp ?? 0) + getMountHp(unit) : 0;
+  const capacity = Math.max(spellHp, unit.statusEffects.shieldCapacity ?? 0) + (unit.statusEffects.moduleOverclock?.capacity ?? 0) + getMountCapacity(unit);
   return { hp, fraction: capacity > 0 ? hp / capacity : 0 };
 }

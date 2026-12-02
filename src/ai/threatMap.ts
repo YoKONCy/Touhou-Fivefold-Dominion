@@ -2,6 +2,7 @@
  * 战场态势感知、单位角色威胁估值、英雄前顶判据与 1 回合危险热力图子模块
  */
 
+import { hasPhysicalShot } from '@core/spells/orderTech';
 import { getActivePoison } from '@core/spells/poison';
 import type { Alignment } from '@core/alignment';
 import { isRangedSealed } from '@core/combat/actionRestrictions';
@@ -9,6 +10,7 @@ import { getStarfallDamageFactor, getStarfallOuterRadius } from '@core/spells/st
 import {
   canPlaceFootprintAt,
   getEffectiveSpellManaCost,
+  getMeleeReachAgainst,
   getUnitOccupiedHexes,
   getUnitReachableMap,
   isEngagedInMelee,
@@ -111,7 +113,7 @@ export interface BattlefieldIntel {
 /** 判定单位当前是否具备有效远程攻击手段（有远程特技、未被遗忘封禁、且仍有弹药或无限弹药） */
 export function isUnitActiveRanged(unit: BattleUnit): boolean {
   return (
-    Boolean(unit.abilities.ranged) &&
+    Boolean(hasPhysicalShot(unit)) &&
     !isRangedSealed(unit) &&
     (Boolean(unit.abilities.unlimitedShots) || unit.ammo > 0)
   );
@@ -230,7 +232,7 @@ export function evaluateNegativeDebuffScore(unit: BattleUnit): number {
   if (se.powerDrain) score += 32;
   if (se.spellShacklePower && se.spellShacklePower > 0) score += 68;
   if (se.grantedAbilities?.includes('noRanged') && unit.baseAbilities?.ranged) score += 58;
-  else if (se.fearShotSeal && unit.abilities.ranged) score += 30;
+  else if (se.fearShotSeal && hasPhysicalShot(unit)) score += 30;
   return score;
 }
 
@@ -303,7 +305,7 @@ export function buildBattlefieldIntel(
 
     const isActiveRanged = isUnitActiveRanged(u);
     const engaged = isEngagedInMelee(state, u);
-    const isUnpinnedRanged = isActiveRanged && !engaged;
+    const isUnpinnedRanged = isActiveRanged && (!engaged || Boolean(u.abilities.closeDefenseShot));
     const isHardCCed = isUnitHardCCed(u);
     const isWakeOnDamageCC = isUnitWakeOnDamageCC(u);
     const isFrontlineHero = isFrontlineCombatHero(u);
@@ -472,7 +474,7 @@ export function buildBattlefieldIntel(
             : ep.expectedDps;
       if (meleeThreat <= 5) continue;
 
-      const reachAdj = enemy.abilities.longWeapon ? 2 : 1;
+      const reachAdj = getMeleeReachAgainst(enemy, activeUnit);
       const moveBonus =
         enemy.abilities.globalTeleport
           ? 24

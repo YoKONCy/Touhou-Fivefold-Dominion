@@ -19,7 +19,7 @@ import {
   isImmuneToMindSpells,
   isMindSpellDef,
 } from './creatureTypes';
-import { computeUnitStats, getDamageAfterPuppetGuard, getDamageRecipient } from './modifiers';
+import { computeUnitStats, getDamageAfterGuards, getDamageRecipient } from './modifiers';
 import {
   enforceUnitStatusSlotCap,
   markStatusEffectOrder,
@@ -33,6 +33,7 @@ import type {
   CommandResult,
   StatModifier,
 } from './types';
+import { executeSanctuarySpell } from './spells/sanctuaryExecutor';
 import type { SpellBranchOutcome, SpellCastContext, SpellExecutionDeps } from './spells/context';
 import {
   getEffectiveSpellManaCost,
@@ -198,7 +199,9 @@ export function executeH4CastSpell(
 
   // 按目标模型与术式类型分发至对应子执行器
   let abortResult: SpellBranchOutcome = null;
-  if (eff === 'raise_steeds') {
+  if (eff === 'shide_ward' || eff === 'hundred_rend_slash' || eff === 'kagura_wind_dance' || eff === 'kagura_encore_dance') {
+    abortResult = executeSanctuarySpell(ctx);
+  } else if (eff === 'raise_steeds') {
     abortResult = executeRaiseSteeds(ctx);
   } else if (eff === 'corpse_lantern') {
     abortResult = executeCorpseLantern(ctx);
@@ -214,7 +217,7 @@ export function executeH4CastSpell(
     abortResult = executeAllyToAllySpell(ctx);
   } else if (eff === 'create_illusion' || eff === 'phantom_image') {
     abortResult = executeIllusionSpell(ctx);
-  } else if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_path') {
+  } else if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_path' || eff === 'emp_mine') {
     abortResult = executeHexAoeSpell(ctx);
   } else if (spell.targetType === 'self') {
     abortResult = executeSelfAndMassSpell(ctx);
@@ -270,8 +273,9 @@ export function executeH4CastSpell(
     const shackleDmg = Math.max(1, Math.round(unit.statusEffects.spellShacklePower * Math.max(1, effectiveCost / 3)));
     const sourceId = unit.statusEffects.spellShackleCasterId;
     const recipient = getDamageRecipient(state, unit);
-    const damage = recipient.statusEffects.sanctuary ? 0 : getDamageAfterPuppetGuard(recipient, shackleDmg);
-    const kills = deps.applyDamageToUnit(state, unit, shackleDmg, catalog, events, sourceId ? state.units[sourceId] : undefined);
+    const source = sourceId ? state.units[sourceId] : undefined;
+    const damage = recipient.statusEffects.sanctuary ? 0 : getDamageAfterGuards(recipient, shackleDmg, source);
+    const kills = deps.applyDamageToUnit(state, unit, shackleDmg, catalog, events, source);
     ctx.damageMap[unit.id] = { damage, kills, grazed: false };
     state.actionLog.push(`⛓ 「咒缚反噬」灼伤施法者 ${unit.name}，造成 ${damage} 点法力反噬！`);
   }
@@ -303,6 +307,15 @@ export function executeH4CastSpell(
   }
 
   deps.consumeActiveUnitTurn(state, unit, events, catalog, command.type);
+  if (eff === 'kagura_encore_dance' && command.targetUnitId) {
+    const ally = state.units[command.targetUnitId];
+    ally.lastEncoreRound = state.round;
+    ally.encoreNoCast = true;
+    ally.hasWaitedThisRound = false;
+    ally.hasActedThisRound = false;
+    state.waitQueue = state.waitQueue.filter(id => id !== ally.id);
+    state.turnQueue = [ally.id, ...state.turnQueue.filter(id => id !== ally.id)];
+  }
   const doll = eff === 'puppet_control' && command.targetUnitId ? state.units[command.targetUnitId] : undefined;
   if (doll?.status === 'alive' && unit.status === 'alive') {
     state.controlledPuppetId = doll.id;

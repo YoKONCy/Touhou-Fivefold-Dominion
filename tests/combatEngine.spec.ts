@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyDamageToUnit } from '@core/combat/damage';
 import { cleanseNegativeEffects } from '@core/h4SpellExecutor';
+import { cleansePositiveEffects } from '@core/spells/helpers';
 import type { CombatCommand } from '@core/types';
 import {
   computeArmyAlignmentMorale,
@@ -186,6 +187,28 @@ describe('骸骨巨龙的死灵恐惧', () => {
     expect(target.statusEffects.fearShotSeal).toBe(true);
   });
 
+  it.each(['空地', '只能退一格', '顶墙', '全魔免', '无反击次数'])('骨龙在%s反击，只有实际推退才打断敌方连击', (situation) => {
+    const { state, dragon, target, command } = createEncounter();
+    dragon.count = dragon.maxCount = 5;
+    target.abilities.meleeDoubleStrike = true;
+    if (situation === '顶墙') state.tiles[hexKey(offsetToAxial(9, 11))].terrain = 'wall';
+    if (situation === '只能退一格') state.tiles[hexKey(offsetToAxial(10, 11))].terrain = 'wall';
+    if (situation === '全魔免') target.abilities.magicImmune = true;
+    if (situation === '无反击次数') dragon.hasRetaliatedThisRound = true;
+    state.activeUnitId = target.id;
+    const steps = situation === '空地' ? 2 : situation === '只能退一格' ? 1 : 0;
+    const interrupt = steps > 0;
+    const preview = previewAttack(state, target.id, dragon.id, TOUHOU_CATALOG, undefined, true);
+    expect(preview).toMatchObject({valid:true, fearInterruptsFollowUp:interrupt});
+    const result = command({type:'ATTACK', unitId:target.id, targetId:dragon.id, forceMelee:true});
+    expect(result.ok, result.error).toBe(true);
+    const exchange = result.events.find(e => e.type === 'COMBAT_EXCHANGE');
+    expect(exchange?.attackerStrike).toBeTruthy();
+    expect(Boolean(exchange?.attackerStrike?.followUpStrike)).toBe(!interrupt);
+    expect(target.pos).toEqual(offsetToAxial(7 + steps, 10));
+    if (interrupt) expect(result.events.indexOf(exchange!)).toBeLessThan(result.events.findIndex(e => e.type === 'UNIT_MOVED'));
+  });
+
   it('本轮已行动的目标跨轮仍禁射，到期后保留独立的忘却弹幕', () => {
     const { state, target, command, attack } = createEncounter();
     target.hasActedThisRound = true;
@@ -214,6 +237,88 @@ describe('骸骨巨龙的死灵恐惧', () => {
     expect(attack().ok).toBe(true);
     expect(target.pos).toEqual(offsetToAxial(7, 10));
     expect(target.statusEffects.fearShotSeal).toBeUndefined();
+  });
+});
+
+describe('死亡近战附魔', () => {
+  function encounter() {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 0);
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles, seed: 812,
+      leftSlots: [
+        { kind: 'hero', defId: 'hero_remilia', col: 5, row: 9 },
+        { kind: 'creature', defId: 'kedama', count: 48, col: 6, row: 10 },
+        { kind: 'hero', defId: 'hero_reimu', col: 4, row: 9 },
+      ],
+      rightSlots: [{ kind: 'creature', defId: 'might_mountain_thrower', count: 8, col: 7, row: 10 }],
+      controllers: { left: 'human', right: 'human' },
+    }, TOUHOU_CATALOG);
+    const find = (defId: string) => Object.values(state.units).find(u => u.defId === defId)!;
+    const caster = find('hero_remilia'), ally = find('kedama'), enemy = find('might_mountain_thrower');
+    const cast = (spellId: string, target = ally) =>
+      castSpellAsUnit(state, caster, { spellId, targetUnitId: target.id }, { mana: 30 });
+    return { state, caster, ally, enemy, hero: find('hero_reimu'), cast };
+  }
+
+  it.each(['天生吸血', '职业吸血', '绯红吸血'])('已有%s的友军无法再获得绯红吸血，拒绝时保留灵力与行动', source => {
+    const { state, caster, ally, hero, cast } = encounter();
+    const target = source === '职业吸血' ? hero : source === '天生吸血' ? caster : ally;
+    if (source === '职业吸血') {
+      hero.skills = { life_magic: 2, death_magic: 2 };
+      hero.selectedAdvancedClassId = 'dark_priest';
+    }
+    if (source === '绯红吸血') expect(cast('death_vampiric_touch', target).ok).toBe(true);
+    expect(cast('death_vampiric_touch', target)).toMatchObject({ ok: false, error: expect.stringContaining('已有近战吸血'), events: [] });
+    expect(caster.mana).toBe(30);
+    expect(state.activeUnitId).toBe(caster.id);
+    expect(caster.hasActedThisRound).toBe(false);
+    cleansePositiveEffects(target, state);
+    expect(cast('death_vampiric_touch', target).ok).toBe(source === '绯红吸血');
+  });
+
+  it.each([true, 'knockback'] as const)('幽冥威慑不能重复授予已有恐惧的友军（%s）', fear => {
+    const { caster, ally, cast } = encounter();
+    ally.abilities.fearAttack = fear;
+    expect(cast('death_aura_of_fear')).toMatchObject({ ok: false, error: expect.stringContaining('已有死灵恐惧'), events: [] });
+    expect(caster.mana).toBe(30);
+    expect(caster.hasActedThisRound).toBe(false);
+    expect(ally.statusEffects.auraOfFear).toBeFalsy();
+  });
+
+  it('幽冥威慑可授予被禁射的友军，驱散后失去恐惧且可再次施放', () => {
+    const { state, caster, ally, enemy, cast } = encounter();
+    ally.statusEffects.fearShotSeal = true;
+    expect(cast('death_aura_of_fear').ok).toBe(true);
+    expect(cast('death_aura_of_fear')).toMatchObject({ ok: false, error: expect.stringContaining('已有死灵恐惧') });
+    expect(caster.mana).toBe(30);
+    cleansePositiveEffects(ally, state);
+    expect(previewAttack(state, ally.id, enemy.id, TOUHOU_CATALOG)).toMatchObject({ fearKnockback: false, willRetaliate: true });
+    expect(cast('death_aura_of_fear').ok).toBe(true);
+    state.activeUnitId = ally.id;
+    state.turnQueue = [enemy.id];
+    expect(previewAttack(state, ally.id, enemy.id, TOUHOU_CATALOG)).toMatchObject({ fearKnockback: true, willRetaliate: false });
+    const result = dispatchCombatCommand(state, { type: 'ATTACK', unitId: ally.id, targetId: enemy.id }, TOUHOU_CATALOG);
+    expect(result.ok, result.error).toBe(true);
+    expect(enemy.pos).toEqual(offsetToAxial(9, 10));
+    expect(enemy.statusEffects.fearShotSeal).toBe(true);
+  });
+
+  it('幽冥威慑对全魔免无效，反击活体可击退两格并打断第二击', () => {
+    const { state, ally, enemy, cast } = encounter();
+    expect(cast('death_aura_of_fear').ok).toBe(true);
+    state.activeUnitId = enemy.id;
+    enemy.abilities.meleeDoubleStrike = true;
+    const preview = () => previewAttack(state, enemy.id, ally.id, TOUHOU_CATALOG, undefined, true);
+    enemy.abilities.magicImmune = true;
+    expect(preview().retaliationFearKnockback).toBe(false);
+    delete enemy.abilities.magicImmune;
+    expect(preview()).toMatchObject({ retaliationFearKnockback: true, fearInterruptsFollowUp: true });
+    const result = dispatchCombatCommand(state, { type: 'ATTACK', unitId: enemy.id, targetId: ally.id, forceMelee: true }, TOUHOU_CATALOG);
+    const exchange = result.events.find(e => e.type === 'COMBAT_EXCHANGE');
+    expect(exchange?.defenderStrike?.isRetaliation).toBe(true);
+    expect(exchange?.attackerStrike?.followUpStrike).toBeUndefined();
+    expect(enemy.pos).toEqual(offsetToAxial(9, 10));
   });
 });
 

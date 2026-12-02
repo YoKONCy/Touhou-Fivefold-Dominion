@@ -47,6 +47,7 @@ export function traceKnockback(state: BattleState, target: BattleUnit, from: Hex
   let destination = target.pos;
   let collision: 'wall' | 'edge' | 'unit' | undefined;
   let bystander: BattleUnit | undefined;
+  if (target.abilities.immovable) return { path, destination, collision, bystander };
   for (const step of ray) {
     const next = { q: target.pos.q + step.q - contact.q, r: target.pos.r + step.r - contact.r };
     const currentCells = new Set(getFootprintHexes(destination, target.footprint).map(hexKey));
@@ -82,6 +83,12 @@ export function traceKnockback(state: BattleState, target: BattleUnit, from: Hex
 /** 获取单个单位当前占据的全部六边形坐标 */
 export function getUnitOccupiedHexes(unit: BattleUnit): HexCoord[] {
   return getFootprintHexes(unit.pos, unit.footprint);
+}
+
+/** 从双方最近的占地格确定死灵恐惧的击退方向。 */
+export function getFearKnockbackPath(state: BattleState, dragon: BattleUnit, victim: BattleUnit): HexCoord[] {
+  const { fromHex, toHex } = findClosestHexPair(getUnitOccupiedHexes(dragon), getUnitOccupiedHexes(victim));
+  return traceKnockback(state, victim, fromHex, toHex).path;
 }
 
 /** 从双方最近的接触格向前扫出扁弧，近排 3 格、外沿 5 格。 */
@@ -288,6 +295,12 @@ export function getUnitReachableMap(
   );
 }
 
+/** 按本次交锋的目标判断长手，越界印记对所有敌方摆渡人生效。 */
+export function getMeleeReachAgainst(attacker: BattleUnit, defender: BattleUnit): number {
+  const boundaryReach = attacker.abilities.boundaryReach && attacker.side !== defender.side && defender.statusEffects.boundaryMark;
+  return attacker.abilities.longWeapon || boundaryReach ? 2 : 1;
+}
+
 /** 获取攻击者近战攻击目标时的全部合法可达落脚锚点（原生支持 1x1~2x2 多格体积与 H4 长武器隔格攻击） */
 export function getValidMeleeApproachAnchors(
   state: BattleState,
@@ -297,7 +310,7 @@ export function getValidMeleeApproachAnchors(
 ): HexCoord[] {
   const reachable = getUnitReachableMap(state, attacker, catalog);
   const defHexes = getUnitOccupiedHexes(defender);
-  const maxReach = attacker.abilities.longWeapon ? 2 : 1;
+  const maxReach = getMeleeReachAgainst(attacker, defender);
   const result: HexCoord[] = [];
 
   for (const key of reachable.costs.keys()) {
@@ -337,7 +350,7 @@ export function findBestMeleeApproachHex(
 
   const reachable = getUnitReachableMap(state, attacker, catalog);
   const defHexes = getUnitOccupiedHexes(defender);
-  const preferSafePoke = Boolean(attacker.abilities.longWeapon) && !defender.abilities.longWeapon;
+  const preferSafePoke = getMeleeReachAgainst(attacker, defender) > getMeleeReachAgainst(defender, attacker);
 
   let best: HexCoord | null = null;
   let bestScore = Infinity;

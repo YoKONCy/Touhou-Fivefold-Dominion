@@ -65,6 +65,7 @@ export {
   findCorpseTargetAtHex,
   findUnitAtHex,
   getMeleeCleaveTargets,
+  getMeleeReachAgainst,
   getUnitMinDistance,
   getUnitOccupiedHexes,
   getUnitReachableMap,

@@ -5,6 +5,7 @@
  * 幻象实力门槛与同种叠堆合并算法，确保悬浮提示/战场瞄准数字与实战结算 100% 一致。
  */
 
+import { fieldRepairBudget } from './orderTech';
 import { getPuppetRecycleHp, getPuppetRepairHp, getPuppetSummonHp } from './puppets';
 import { getUnitMinDistance } from '../combat/spatial';
 import { getRevivalCountLimit } from '../combat/stackHealth';
@@ -752,13 +753,14 @@ export function previewSpellSummonForecast(
 ): SpellSummonForecast | null {
   if (!caster || caster.isIllusion) return null;
   const eff = spell.specialEffect ?? 'standard';
-  if (eff === 'puppet_repair' || eff === 'puppet_recycle') {
-    if (!targetUnit?.abilities.puppet || targetUnit.side !== caster.side || targetUnit.status !== 'alive') return null;
+  if (eff === 'field_repair' || eff === 'puppet_repair' || eff === 'puppet_recycle') {
+    if (!targetUnit || !(eff === 'field_repair' ? targetUnit.abilities.mechanical : targetUnit.abilities.puppet) || targetUnit.side !== caster.side || targetUnit.status !== 'alive') return null;
     const puppetMaxHp = computeUnitStats(targetUnit, state, catalog).maxHp;
     const recycle = eff === 'puppet_recycle';
     const recipient = recycle ? caster : targetUnit;
     const unitMaxHp = recycle ? computeUnitStats(caster, state, catalog).maxHp : puppetMaxHp;
-    const hp = recycle ? getPuppetRecycleHp(targetUnit, puppetMaxHp) : getPuppetRepairHp(caster.count, puppetMaxHp);
+    const hp = eff === 'field_repair' ? fieldRepairBudget(caster.count, computeUnitStats(caster, state, catalog).spellPower)
+      : recycle ? getPuppetRecycleHp(targetUnit, puppetMaxHp) : getPuppetRepairHp(caster.count, puppetMaxHp);
     const repair = computeReviveAndHealProjection(recipient, hp, unitMaxHp);
     const prefix = recycle ? `消耗${targetUnit.name} ×${targetUnit.count}，${caster.name}` : '';
     const detail = `${prefix}恢复 ${repair.healedHp} 生命 · 数量 ${recipient.count} → ${repair.nextCount} · 队首 ${repair.nextCurrentHp}/${unitMaxHp} HP`;

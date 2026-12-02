@@ -5,6 +5,7 @@
  * 全部纳入与普攻可横向比较的统一效用标尺，并严格校验引擎目标合法性、魔抗、暗系易伤与误伤风险。
  */
 
+import { hundredRendHexes } from '@core/spells/sanctuary';
 import { getActivePoison } from '@core/spells/poison';
 import { getRevivalCountLimit } from '@core/combat/stackHealth';
 import {
@@ -49,10 +50,12 @@ import {
   type HexCoord,
 } from '@core/hex';
 import { getPoisonTickDamage } from '@core/combat/damage';
-import { computeUnitStats, getDamageAfterPuppetGuard, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
+import { computeUnitStats, getDamageAfterGuards, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import type { BattleState, BattleUnit, CombatCommand, SpellDef } from '@core/types';
 import { MANA_OVERLOAD_MULTIPLIER, MANA_OVERLOAD_SURCHARGE, usesManaOverload, getStackableSummonUnits, canReceiveDivineIntervention, getBanishMultiplier, getDivineInterventionHealing, getLifeDrainMultiplier, getWarBloodSacrificeShield } from '@core/spells/helpers';
 import { previewWindmill, type WindmillRotation } from '@core/spells/windmill';
+import { hexLine } from '@core/hex';
+import { inBeaconRange, minePlacementError, distanceToUnit, fieldRepairBudget, moduleShieldCapacity } from '@core/spells/orderTech';
 import { getStarfallDamageFactor } from '@core/spells/starfall';
 import { getPuppetRecycleHp, getPuppetRepairHp } from '@core/spells/puppets';
 import { recallLanding } from '@core/combat/displacement';
@@ -81,6 +84,7 @@ function hasSpellModifier(unit: BattleUnit, spellId: string): boolean {
 
 /** 估算一次法术伤害在目标魔抗/魔免/结界/暗系易伤后的期望净伤害 */
 function estimateNetSpellDamage(
+  caster: BattleUnit,
   target: BattleUnit,
   targetProfile: UnitThreatProfile,
   spell: SpellDef,
@@ -117,7 +121,7 @@ function estimateNetSpellDamage(
   dmg *= Math.max(0, 1 - targetProfile.stats.magicResistance);
   // 估算擦弹折减期望（擦弹按约 40% 减伤）
   dmg *= 1 - Math.min(0.45, targetProfile.stats.grazeChance * 0.35);
-  return getDamageAfterPuppetGuard(target, Math.max(0, Math.round(dmg)));
+  return getDamageAfterGuards(target, Math.max(0, Math.round(dmg)), caster);
 }
 
 /** 同类毒素只保留较强者，估算补施后每轮新增的伤害。 */
@@ -199,7 +203,7 @@ export function evaluateHeroPotionCommand(
   intel: BattlefieldIntel,
   catalog: CombatContentCatalog,
 ): CombatCommand | null {
-  if (unit.kind !== 'hero' || unit.hasUsedPotionThisRound) return null;
+  if (unit.encoreNoCast || unit.kind !== 'hero' || unit.hasUsedPotionThisRound) return null;
   const stats = intel.activeProfile.stats;
   const dangerHere = intel.getFootprintDanger(unit.pos, unit.footprint);
   const inDanger = dangerHere > 45 || isEngagedInMelee(state, unit);
@@ -262,7 +266,7 @@ export function evaluateSpellCardAction(
   catalog: CombatContentCatalog,
 ): ScoredAiCommand | null {
   if (unit.isIllusion) return null;
-  if (unit.kind !== 'hero' || !unit.signatureSpellCardId) return null;
+  if (unit.encoreNoCast || unit.kind !== 'hero' || !unit.signatureSpellCardId) return null;
   if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) return null;
   const card = catalog.spellCards[unit.signatureSpellCardId];
   if (!card) return null;
@@ -339,7 +343,7 @@ export function evaluateBestSpellAction(
 ): ScoredAiCommand | null {
   if (unit.isIllusion) return null;
   if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) return null;
-  if (unit.knownSpellIds.length === 0) return null;
+  if (unit.encoreNoCast || unit.knownSpellIds.length === 0) return null;
 
   const { profile, personality, allies, enemies } = intel;
   const casterStats = intel.activeProfile.stats;
@@ -402,7 +406,8 @@ export function evaluateBestSpellAction(
   for (const spellId of unit.knownSpellIds) {
     const spell = catalog.spells[spellId];
     if (!spell || spell.isAdventureOnly || spell.targetType === 'adventure') continue;
-    if (spell.level > profile.maxSpellLevel && !unit.abilities.puppeteer) continue;
+    const engineerSkill = spell.isCreatureOnly && (unit.defId === 'artificer' || unit.defId === 'mecha_artificer_master');
+    if (spell.level > profile.maxSpellLevel && !unit.abilities.puppeteer && !engineerSkill) continue;
 
     const manaCost = getEffectiveSpellManaCost(state, unit, spell, catalog.advancedClasses);
     if (currentMana < manaCost) continue;
@@ -411,7 +416,7 @@ export function evaluateBestSpellAction(
     const effRange = getEffectiveSpellRange(state, unit, spell);
 
     // 寻常（初级）难度下关闭高阶复杂原型，仅保留基础伤害/治疗/简单单 Buff/Debuff
-    if (!profile.enableAdvancedSpells && !unit.abilities.puppeteer && eff !== 'spider_web') {
+    if (!profile.enableAdvancedSpells && !engineerSkill && !unit.abilities.puppeteer && eff !== 'spider_web') {
       const isSimple =
         eff === 'standard' ||
         eff === 'bless' ||
@@ -422,6 +427,15 @@ export function evaluateBestSpellAction(
       if (!isSimple) continue;
     }
 
+    if (eff === 'hundred_rend_slash') {
+      for (const direction of getHexRange(unit.pos, 1)) {
+        const cells = hundredRendHexes(state, unit.pos, direction);
+        const score = enemies.reduce((sum, enemy) => sum + (cells.length && !enemy.statusEffects.sanctuary && distanceToUnit(enemy, cells) === 0 ?
+          Math.min(intel.getProfile(enemy.id)?.totalHp ?? 0, intel.activeProfile.expectedDps * 1.05) : 0), 0);
+        consider({ type: 'CAST_SPELL', unitId: unit.id, spellId, targetHex: direction }, score, manaCost, spellId + hexKey(direction));
+      }
+      continue;
+    }
     // ============ A. 自身与全战场即时法术 (targetType === 'self') ============
     if (spell.targetType === 'self') {
       const score = evaluateSelfOrMassSpell(state, unit, spell, eff, intel, catalog);
@@ -445,6 +459,18 @@ export function evaluateBestSpellAction(
       continue;
     }
 
+    if (eff === 'emp_mine') {
+      for (const tile of getHexRange(unit.pos, effRange)) {
+        if (minePlacementError(state, unit.side, tile)) continue;
+        if (state.battleSpellFlags.empMines?.some(m => m.side === unit.side && hexDistance(m.center, tile) <= 2)) continue;
+        const score = enemies.reduce((sum, enemy) => {
+          const distance = distanceToUnit(enemy, [tile]);
+          return sum + (distance <= 3 && !enemy.abilities.magicImmune ? (intel.getProfile(enemy.id)?.expectedDps ?? 25) / (1 + Math.abs(distance - 2)) : 0);
+        }, 0);
+        if (score > 35) consider({ type: 'CAST_SPELL', unitId: unit.id, spellId, targetHex: tile }, score, manaCost, '绊雷' + hexKey(tile));
+      }
+      continue;
+    }
     if (eff === 'rift_mirror') {
       if (state.battleSpellFlags.riftMirrors?.[unit.side]) continue;
       for (const shooter of allies) {
@@ -595,6 +621,9 @@ function evaluateSelfOrMassSpell(
   const { allies, enemies, personality } = intel;
   const sp = intel.activeProfile.stats.spellPower;
 
+  if (eff === 'kagura_wind_dance') return allies.filter(a => getUnitMinDistance(unit, a) <= 2 && !a.modifiers.some(m => m.spellId === spell.id))
+    .reduce((sum, a) => sum + 17 + (intel.getProfile(a.id)?.expectedDps ?? 0) * 0.24, 0);
+  if (eff === 'heavy_industry_link') return allies.filter(a => a.abilities.mechanical && !a.statusEffects.industryLinkRounds).reduce((sum, a) => sum + 28 + (intel.getProfile(a.id)?.expectedDps ?? 0) * 0.4, 0);
   if (eff === 'rabbit_transform') {
     if (unit.abilities.magicImmune) return 0;
     if (unit.statusEffects?.rabbitFormRounds && unit.statusEffects.rabbitFormRounds > 0) return 0;
@@ -836,7 +865,7 @@ function evaluateSelfOrMassSpell(
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 24, 0.5, sp, catalog) * (isUnholy ? 1.0 : 0.55);
-      val += scoreDamageOnEnemy(state, ep, estimateNetSpellDamage(e, ep, spell, raw), intel);
+      val += scoreDamageOnEnemy(state, ep, estimateNetSpellDamage(unit, e, ep, spell, raw), intel);
     }
     return val * personality.nukeBias;
   }
@@ -850,7 +879,7 @@ function evaluateSelfOrMassSpell(
       if (isImmuneToLivingEffects(e)) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
-      const net = estimateNetSpellDamage(e, ep, spell, raw);
+      const net = estimateNetSpellDamage(unit, e, ep, spell, raw);
       const shield = (e.statusEffects.tempShieldHp ?? 0) + (e.statusEffects.bloodSacrificeShieldHp ?? 0);
       totalDmg += Math.min(ep.totalHp, Math.max(0, net - shield));
       val += scoreDamageOnEnemy(state, ep, net, intel);
@@ -868,7 +897,7 @@ function evaluateSelfOrMassSpell(
       if (e.abilities.magicImmune || isImmuneToLivingEffects(e) || isImmuneToPoisonSpell(e, spell) || e.statusEffects?.sanctuary) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
-      const net = estimateNetSpellDamage(e, ep, spell, raw);
+      const net = estimateNetSpellDamage(unit, e, ep, spell, raw);
       const extraTick = estimateExtraPoisonTick(raw, e.statusEffects.plaguePower, ep.stats.magicResistance);
       enemyVal += scoreDamageOnEnemy(state, ep, net + Math.round(1.4 * extraTick), intel);
     }
@@ -876,7 +905,7 @@ function evaluateSelfOrMassSpell(
       if (a.abilities.magicImmune || isImmuneToLivingEffects(a) || isImmuneToPoisonSpell(a, spell) || a.statusEffects?.sanctuary) continue;
       const ap = intel.getProfile(a.id);
       if (!ap) continue;
-      const net = estimateNetSpellDamage(a, ap, spell, raw);
+      const net = estimateNetSpellDamage(unit, a, ap, spell, raw);
       const extraTick = estimateExtraPoisonTick(raw, a.statusEffects.plaguePower, ap.stats.magicResistance);
       allyPenalty += (net + 1.4 * extraTick) * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 1.0);
     }
@@ -891,7 +920,7 @@ function evaluateSelfOrMassSpell(
       if (getUnitMinDistance(unit, e) > 2) continue;
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
-      val += scoreDamageOnEnemy(state, ep, estimateNetSpellDamage(e, ep, spell, raw), intel);
+      val += scoreDamageOnEnemy(state, ep, estimateNetSpellDamage(unit, e, ep, spell, raw), intel);
     }
     return val * personality.nukeBias;
   }
@@ -903,13 +932,13 @@ function evaluateSelfOrMassSpell(
     for (const e of enemies) {
       const ep = intel.getProfile(e.id);
       if (!ep) continue;
-      enemyVal += scoreDamageOnEnemy(state, ep, estimateNetSpellDamage(e, ep, spell, raw), intel);
+      enemyVal += scoreDamageOnEnemy(state, ep, estimateNetSpellDamage(unit, e, ep, spell, raw), intel);
     }
     for (const a of allies) {
       if (a.id === unit.id) continue;
       const ap = intel.getProfile(a.id);
       if (!ap) continue;
-      const net = estimateNetSpellDamage(a, ap, spell, raw);
+      const net = estimateNetSpellDamage(unit, a, ap, spell, raw);
       const lethalSelf = net >= ap.totalHp ? (a.kind === 'hero' ? 350 : 120) : 0;
       allyPenalty += net * ap.valuePerHp + lethalSelf;
     }
@@ -1038,7 +1067,7 @@ function evaluateHexAoeSpell(
   for (const e of candidates) {
     for (const h of getUnitOccupiedHexes(e)) {
       candidateMap.set(hexKey(h), h);
-      if (profile.enableMasterSpellCombos || eff === 'fire_ring' || eff === 'hell_windmill') {
+      if (profile.enableMasterSpellCombos || eff === 'orbital_laser' || eff === 'fire_ring' || eff === 'hell_windmill') {
         for (const nb of eff === 'hell_windmill' ? getHexRange(h, radius) : getHexNeighbors(h)) {
           const nk = hexKey(nb);
           if (state.tiles[nk]) candidateMap.set(nk, nb);
@@ -1088,6 +1117,22 @@ function evaluateHexAoeSpell(
     return best;
   }
 
+  if (eff === 'deflector_wall') {
+    const existing = new Set(state.battleSpellFlags.deflectorWalls?.filter(w => w.side === unit.side).flatMap(w => w.keys));
+    for (const ally of intel.allies) {
+      for (const enemy of enemies.filter(e => intel.getProfile(e.id)?.isActiveRanged)) {
+        const ray = hexLine(ally.pos, enemy.pos);
+        if (ray.some(h => existing.has(hexKey(h)))) continue;
+        for (const pos of ray.slice(0, -1)) {
+          const adjacent = getHexNeighbors(pos).filter(h => state.tiles[hexKey(h)] && hexDistance(unit.pos, h) <= effRange);
+          if (hexDistance(unit.pos, pos) > effRange || adjacent.length < 2) continue;
+          return { center: pos, path: [adjacent[0], pos, adjacent[Math.floor(adjacent.length / 2)]],
+            score: 30 + (intel.getProfile(enemy.id)?.expectedDps ?? 40) * 0.6 };
+        }
+      }
+    }
+    return null;
+  }
   if (isGroundStroke(spell)) {
     const { minLength, limit, canDraw } = groundStrokeRules(spell, state, unit, catalog);
     const boundary = eff === 'ferry_boundary';
@@ -1138,6 +1183,7 @@ function evaluateHexAoeSpell(
     if (effRange > 0 && hexDistance(unit.pos, center) > effRange) continue;
     if (!spell.ignoreLos && !checkSpellLineOfSight(state, unit, [center]).canCast) continue;
 
+    if (eff === 'orbital_laser' && !inBeaconRange(state, unit.side, center)) continue;
     const factorAt = (target: BattleUnit) => {
       const cells = getUnitOccupiedHexes(target);
       if (eff === 'fire_ring') return Number(cells.some(h => hexDistance(center, h) === 1));
@@ -1159,7 +1205,7 @@ function evaluateHexAoeSpell(
         affectedCount += 1;
         totalScore += ep.threatScore * 0.82;
       } else {
-        const netDmg = estimateNetSpellDamage(e, ep, spell, rawPower * factor);
+        const netDmg = estimateNetSpellDamage(unit, e, ep, spell, rawPower * factor);
         if (netDmg <= 0) continue;
         affectedCount += factor;
         totalScore += scoreDamageOnEnemy(state, ep, netDmg, intel);
@@ -1171,14 +1217,14 @@ function evaluateHexAoeSpell(
         const factor = factorAt(ally);
         if (!factor) continue;
         const ap = intel.getProfile(ally.id);
-        if (ap) totalScore -= scoreDamageOnEnemy(state, ap, estimateNetSpellDamage(ally, ap, spell, rawPower * factor), intel);
+        if (ap) totalScore -= scoreDamageOnEnemy(state, ap, estimateNetSpellDamage(unit, ally, ap, spell, rawPower * factor), intel);
       }
       totalScore *= 0.7;
     }
     const splash = affectedCount > 0 && findRearSplash(state, unit, spell, center, catalog);
     const splashProfile = splash && intel.getProfile(splash.target.id);
     if (splash && splashProfile) {
-      const net = estimateNetSpellDamage(splash.target, splashProfile, spell, rawPower * splash.factor);
+      const net = estimateNetSpellDamage(unit, splash.target, splashProfile, spell, rawPower * splash.factor);
       totalScore += scoreDamageOnEnemy(state, splashProfile, net, intel);
       if (net > 0) affectedCount++;
     }
@@ -1308,7 +1354,7 @@ function evaluateNecromancySpell(
       const plan = previewCorpseLantern(state, unit, cand, catalog);
       for (const enemy of plan.targets) {
         const profile = intel.getProfile(enemy.id)!;
-        score += scoreDamageOnEnemy(state, profile, estimateNetSpellDamage(enemy, profile, spell, plan.damage), intel);
+        score += scoreDamageOnEnemy(state, profile, estimateNetSpellDamage(unit, enemy, profile, spell, plan.damage), intel);
       }
     } else if (isAllyRevive) {
       const { proj } = computeAnimateAllyPlan(state, cand, eff, spell, calcPower, catalog);
@@ -1536,6 +1582,11 @@ function evaluateSingleUnitSpell(
   const sp = intel.activeProfile.stats.spellPower;
   const isEnemy = target.side !== unit.side;
 
+  if (eff === 'shide_ward') return (target.statusEffects.shideWardRounds ? 0 : 24 + tp.expectedDps * 0.2) +
+    tp.negativeDebuffScore;
+  if (eff === 'kagura_encore_dance') return tp.expectedDps * (target.abilities.ranged || intel.enemies.some(e => getUnitMinDistance(target, e) <= tp.stats.speed + 1) ? 1.35 : 0.35);
+  if (eff === 'field_repair') return Math.min(target.maxCount * tp.stats.maxHp - tp.totalHp, fieldRepairBudget(unit.count, sp)) + (target.maxAmmo - target.ammo) * 3 + (target.statusEffects.empDisabled ? 35 : 0);
+  if (eff === 'module_overclock') return target.statusEffects.moduleOverclock ? 0 : tp.expectedDps * 0.6 + Math.min(moduleShieldCapacity(unit.count), tp.totalHp) * 0.45;
   if (eff === 'spider_web') return target.statusEffects.spiderWeb ? 0 : tp.expectedDps * (target.abilities.ranged ? 0.55 : 1) + 32;
   if (eff === 'puppet_control') return tp.expectedDps * (intel.enemies.some(e => getUnitMinDistance(target, e) <= tp.stats.speed + 1) ? 1.35 : 0.25);
   if (eff === 'puppet_repair') return Math.min(target.maxCount * tp.stats.maxHp - tp.totalHp, getPuppetRepairHp(unit.count, tp.stats.maxHp));
@@ -1575,6 +1626,8 @@ function evaluateSingleUnitSpell(
       return (tp.threatScore * 1.25 + nearbyOtherEnemies.length * 38) * personality.controlIllusionBias;
     }
     if (eff === 'blind' || eff === 'song_of_peace') {
+      // 单挑时控制与攻击互相抵消，没有队友能利用这次空档。
+      if (intel.allies.length === 1 && intel.enemies.length === 1 && eff === 'song_of_peace') return 0;
       if (tp.isHardCCed) return 0;
       const unactedBonus = tp.canActLaterThisRound ? 45 : 15;
       return (tp.threatScore * 1.05 + unactedBonus) * personality.controlIllusionBias;
@@ -1589,7 +1642,7 @@ function evaluateSingleUnitSpell(
     }
     if (eff === 'wasp_swarm') {
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 14, 0.4, sp, catalog);
-      const dmgScore = scoreDamageOnEnemy(state, tp, estimateNetSpellDamage(target, tp, spell, raw), intel);
+      const dmgScore = scoreDamageOnEnemy(state, tp, estimateNetSpellDamage(unit, target, tp, spell, raw), intel);
       const ccScore = !tp.isHardCCed && tp.canActLaterThisRound ? tp.threatScore * 0.65 : 0;
       return (dmgScore + ccScore) * personality.controlIllusionBias;
     }
@@ -1607,17 +1660,17 @@ function evaluateSingleUnitSpell(
     if (eff === 'red_star_ram') {
       const power = getFireBoltPower(state, unit, catalog, true);
       let raw = power * RED_STAR_POWER.impact;
-      let net = estimateNetSpellDamage(target, tp, spell, raw);
+      let net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       let collateral = 0;
       if (net < tp.totalHp) {
         const { collision, bystander } = traceRedStarPush(state, origin, target);
         if (collision) {
           raw += power * RED_STAR_POWER.collision;
-          net += estimateNetSpellDamage(target, tp, spell, power * RED_STAR_POWER.collision);
+          net += estimateNetSpellDamage(unit, target, tp, spell, power * RED_STAR_POWER.collision);
         }
         const profile = bystander && intel.getProfile(bystander.id);
         if (bystander && profile) {
-          const damage = estimateNetSpellDamage(bystander, profile, spell, power * RED_STAR_POWER.bystander);
+          const damage = estimateNetSpellDamage(unit, bystander, profile, spell, power * RED_STAR_POWER.bystander);
           collateral = scoreDamageOnEnemy(state, profile, damage, intel) * (bystander.side === unit.side ? -1 : 1);
         }
       }
@@ -1648,20 +1701,20 @@ function evaluateSingleUnitSpell(
     }
     if (eff === 'poison') {
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 15, 0.4, sp, catalog);
-      const net = estimateNetSpellDamage(target, tp, spell, raw);
+      const net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       const extraTick = estimateExtraPoisonTick(raw, getActivePoison(target.statusEffects).power, tp.stats.magicResistance);
       return scoreDamageOnEnemy(state, tp, net + Math.round(1.5 * extraTick), intel) * personality.debuffNecroBias;
     }
     if (eff === 'banish') {
       const multiplier = getBanishMultiplier(target);
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 75, 0.9, sp, catalog) * multiplier;
-      const net = estimateNetSpellDamage(target, tp, spell, raw);
+      const net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       return scoreDamageOnEnemy(state, tp, net, intel) * (multiplier > 1 ? 1.25 : 0.6) * personality.controlIllusionBias;
     }
     if (eff === 'holy_word') {
       const mult = isUndeadUnit(target) || target.alignment === 'death' || target.abilities.darkNature ? 1.25 : target.alignment === 'chaos' ? 0.85 : 0.5;
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 24, 0.5, sp, catalog) * mult;
-      const net = estimateNetSpellDamage(target, tp, spell, raw);
+      const net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       return Math.max(0, scoreDamageOnEnemy(state, tp, net, intel) - mirrorRiskPenalty(raw)) * personality.nukeBias;
     }
     if (eff === 'hand_of_death') {
@@ -1677,13 +1730,13 @@ function evaluateSingleUnitSpell(
         const kills = Math.max(1, Math.min(target.count, Math.floor(effPow / Math.max(12, tp.stats.maxHp))));
         net = kills * tp.stats.maxHp;
       } else {
-        net = estimateNetSpellDamage(target, tp, spell, raw);
+        net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       }
       return Math.max(0, scoreDamageOnEnemy(state, tp, net, intel) - mirrorRiskPenalty(raw)) * personality.nukeBias;
     }
     if (eff === 'disintegrate') {
       const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 85, spell.damageSpellPowerFactor ?? 1, sp, catalog);
-      const net = estimateNetSpellDamage(target, tp, spell, raw);
+      const net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       const antiNecroBonus =
         net >= tp.totalHp &&
         intel.enemies.some((e) => e.knownSpellIds.some((id) => catalog.spells[id]?.targetType === 'corpse_unit'))
@@ -1695,7 +1748,7 @@ function evaluateSingleUnitSpell(
       // 完整模拟 4 次最近目标弹射，严格扣减弹回友军的误伤代价！
       const baseRaw = calcEstimatedPower(unit, spell, spell.damageBase ?? 68, 0.8, sp, catalog);
       const hitSet = new Set<string>([target.id]);
-      let totalScore = scoreDamageOnEnemy(state, tp, estimateNetSpellDamage(target, tp, spell, baseRaw), intel) - mirrorRiskPenalty(baseRaw);
+      let totalScore = scoreDamageOnEnemy(state, tp, estimateNetSpellDamage(unit, target, tp, spell, baseRaw), intel) - mirrorRiskPenalty(baseRaw);
 
       let curr = target;
       let currRaw = baseRaw * 0.5;
@@ -1712,7 +1765,7 @@ function evaluateSingleUnitSpell(
         hitSet.add(nextCand.id);
         const np = intel.getProfile(nextCand.id);
         if (np) {
-          const bounceNet = estimateNetSpellDamage(nextCand, np, spell, currRaw);
+          const bounceNet = estimateNetSpellDamage(unit, nextCand, np, spell, currRaw);
           if (nextCand.side !== unit.side) {
             totalScore += scoreDamageOnEnemy(state, np, bounceNet, intel);
           } else {
@@ -1730,12 +1783,12 @@ function evaluateSingleUnitSpell(
     if (spell.damageBase) {
       const spW = spell.level >= 4 ? 0.8 : spell.level === 3 ? 0.6 : 0.5;
       const raw = calcEstimatedPower(unit, spell, spell.damageBase, spW, sp, catalog);
-      const net = estimateNetSpellDamage(target, tp, spell, raw);
+      const net = estimateNetSpellDamage(unit, target, tp, spell, raw);
       let damageScore = scoreDamageOnEnemy(state, tp, net, intel);
       const splash = findRearSplash(state, origin, spell, target, catalog);
       const splashProfile = splash && intel.getProfile(splash.target.id);
       if (splash && splashProfile) {
-        const splashDamage = estimateNetSpellDamage(splash.target, splashProfile, spell, raw * splash.factor);
+        const splashDamage = estimateNetSpellDamage(unit, splash.target, splashProfile, spell, raw * splash.factor);
         damageScore += scoreDamageOnEnemy(state, splashProfile, splashDamage, intel);
       }
       score += Math.max(0, damageScore - mirrorRiskPenalty(raw)) * personality.nukeBias;
@@ -1813,7 +1866,7 @@ function evaluateSingleUnitSpell(
     return (tp.expectedDps * mult * 0.95 + tp.totalHp * mult * 0.22) * personality.buffBias;
   }
   if (eff === 'vampiric_touch') {
-    if (target.statusEffects?.vampiricTouch || target.abilities.lifeDraining || tp.isActiveRanged || target.abilities.noMelee) return 0;
+    if (tp.isActiveRanged || target.abilities.noMelee) return 0;
     return (tp.expectedDps * 0.82 + tp.totalHp * 0.14) * personality.debuffNecroBias;
   }
   if (eff === 'bless') {
@@ -1836,7 +1889,7 @@ function evaluateSingleUnitSpell(
     return tp.expectedDps * 0.48 * personality.buffBias;
   }
   if (eff === 'aura_of_fear') {
-    if (target.statusEffects?.auraOfFear || target.abilities.noRetaliation || tp.isActiveRanged || target.abilities.noMelee || tp.isHardCCed) return 0;
+    if (tp.isActiveRanged || target.abilities.noMelee || tp.isHardCCed) return 0;
     return tp.expectedDps * 0.56 * personality.debuffNecroBias;
   }
   if (eff === 'flight') {

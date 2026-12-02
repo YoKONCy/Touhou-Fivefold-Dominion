@@ -4,6 +4,7 @@
 
 import { getRangedSealLabel } from '@core/combat/actionRestrictions';
 import { MOUNTED_SPEED_BONUS } from '@core/combat/shields';
+import { SUMMON_WARD_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_CONVERSION_PERCENT } from '@core/spells/puppets';
 import { creatureSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
@@ -22,6 +23,16 @@ type UnitAbilities = BattleUnit['abilities'];
 
 /** 构造飞行与空间瞬移类机动特技徽章 */
 export function appendMovementSpecialtyBadges(ab: UnitAbilities, list: HudIconBadge[]): void {
+  for (const [ability, icon, shortLabel, title, detail] of [
+    ['closeDefenseShot', 'ranged', '近防炮', '近防射击', '四格内可穿过单位和地形全威力射击，也可贴身开火、回击射手。每发消耗一枚弹药。'],
+    ['radarReveal', 'longRange', '反隐', '雷达反隐', '十二格内敌军显形，擦弹率降低五个百分点。同侧雷达不叠加。'],
+    ['closeDefenseMissile', 'areaRanged', '制导', '近防导弹', '七格内主动射击造成 120% 伤害，周围一格其他敌军承受一半溅射。远程回击使用动能弹。'],
+    ['fireControlLink', 'ranged', '协射', '火控连携', '友军主动攻击七格内的敌人后，追射仍存活的目标。威力 20%，每轮两次，不耗弹药。'],
+    ['pointDefense', 'block', '点防御', '点防御', '两格内其他友军受到的远程物理伤害降低 15%。多个点防御不叠加。'],
+  ] as const) {
+    if (ab[ability]) list.push({ id: ability, icon, polarity: 'positive', shortLabel, accent: '#a2e4ee', bg: '#172d3c', border: '#587e9c',
+      tooltip: { title, tag: '天工机阵', accent: '#a2e4ee', badges: [SPEC_BADGE_UTILITY], lines: [detail] } });
+  }
   if (ab.flying) {
     list.push({
       id: 'flying',
@@ -49,7 +60,7 @@ export function appendMovementSpecialtyBadges(ab: UnitAbilities, list: HudIconBa
       id: 'globalTeleport',
       icon: 'globalTeleport',
       polarity: 'positive',
-      shortLabel: '深渊瞬移',
+      shortLabel: '深渊裂',
       accent: '#ff8fb8',
       bg: 'rgba(54, 14, 38, 0.94)',
       border: '#d93870',
@@ -330,8 +341,10 @@ export function appendCoreCombatSpecialtyBadges(unit: BattleUnit, ab: UnitAbilit
 }
 
 const CREATURE_TACTIC_BADGES = [
+  ['boundaryReach', 'longWeapon', '探魂', '隔岸探魂', '对带有「越界」的敌军获得长手，可隔一格近战攻击或反击。'],
   ['debuffWard', 'undead', '尸身', '不坏尸身', '免疫非伤害型技能的减益。'],
   ['finalJudgment', 'spell_damage', '裁决', '阎魔裁决', '亲手击杀的兵力无法复活，其残骸仍可招魂。对召唤物、招魂造物与幻象额外造成 150% 伤害。'],
+  ['summonWard', 'art_shield', '冥衣', '幽冥法衣', `来自召唤物、招魂部队和幻象的伤害降低 ${SUMMON_WARD_REDUCTION_PERCENT}%。`],
   ['counterSuppression', 'firstStrike', '反禁手', '反禁手', '敌方的近战禁手无法阻止骑士正常反击。'],
   ['mountHpPerRider', 'charge', '冥驹', '死亡骑士', `全队共享冥驹生命，受击优先扣除马血。只要还有马血，全队移动力 +${MOUNTED_SPEED_BONUS}，并可发动冲锋。`],
   ['emberTrail', 'fireShield', '余烬', '炉灰余烬', '走过的最后五格留火两轮，每只火鼠提供 5 点基础火伤。同一队敌军单次移动只会被同一火鼠队灼伤一次。'],
@@ -341,7 +354,7 @@ const CREATURE_TACTIC_BADGES = [
   ['preventReturnFire', 'ranged', '禁回击', '远程禁手', '主动射击时，目标无法对这次攻击发动远程回击。'],
   ['arcaneShot', 'spell_debuff', '咒弹', '秘法咒弹', ARCANE_SHOT_DESCRIPTION],
   ['taiko', 'morale', '战鼓', '太鼓齐鸣', '在场时全军士气 +1，多支鼓队共享一份鼓舞。'],
-  ['chainHook', 'bindOnHit', '链钩', '赤链钩索', `${RED_CHAIN_WARRIOR_RANGE} 格内主动射击命中后将目标拉到自身正后方，移动力减半至其下次行动结束。退路受阻时只造成射击伤害。`],
+  ['chainHook', 'bindOnHit', '链钩', '赤链钩索', `主动射击命中时，${RED_CHAIN_WARRIOR_RANGE} 格内可将目标拉到身后，使其移动力减半至下次行动结束。超出射程则拉近最多 2 格，遇阻停下。`],
   ['oniThrow', 'cleaveAllAround', '摔投', ONI_THROW_TITLE, '主动近战命中后可投掷存活的非 2×2 目标。落点及一格内敌我各受本次伤害的 30%，鬼王免疫。'],
 ] as const;
 

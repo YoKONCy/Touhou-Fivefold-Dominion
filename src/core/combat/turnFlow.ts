@@ -11,6 +11,8 @@ import type { BattleState, CombatEvent } from '../types';
 import { performAttackResolution } from './commands';
 import { applyPhysicalStrike } from './strikeEffects';
 import { moveThroughEmbers } from './creatureTactics';
+import { hasActiveStealth } from '../spells/orderTech';
+
 import { dealDamageToUnit, clearDuelLocksOnTarget, getPoisonTickDamage, previewAttack, rollStrikeDamage } from './damage';
 import { getUnitMinDistance, getUnitOccupiedHexes, getUnitReachableMap } from './spatial';
 import { resolveStarfall } from '../spells/starfall';
@@ -47,6 +49,7 @@ export function advanceTurn(
       nextUnit.isDefending = false;
 
       const se = nextUnit.statusEffects;
+      if (se.empDisabled) se.empDisabled.expiresOnTurnEnd = true;
       if (se.boundaryMark) se.boundaryMark.expiresOnTurnEnd = true;
       if (
         se.terrifiedRounds > 0 ||
@@ -84,6 +87,11 @@ export function advanceTurn(
         continue;
       }
 
+      if (nextUnit.encoreNoCast) {
+        state.activeUnitId = nextId;
+        events.push({ type: 'TURN_STARTED', unitId: nextId });
+        return;
+      }
       delete se.puppetSwapGuard;
       const startsWithStarfall = Boolean(nextUnit.pendingStarfall);
       if (startsWithStarfall) {
@@ -128,7 +136,7 @@ export function advanceTurn(
         const duelTarget = state.units[se.duelTargetUnitId];
         if (!duelTarget || duelTarget.status !== 'alive') {
           clearDuelLocksOnTarget(state, se.duelTargetUnitId, 'target_defeated', events);
-        } else if (duelTarget.abilities.stealth || duelTarget.statusEffects?.sanctuary) {
+        } else if (hasActiveStealth(state, duelTarget) || duelTarget.statusEffects?.sanctuary) {
           clearDuelLocksOnTarget(state, se.duelTargetUnitId, 'target_hidden', events);
         } else {
           const duelPreview = previewAttack(state, nextUnit.id, duelTarget.id, catalog, undefined, true);
@@ -230,6 +238,7 @@ export function advanceTurn(
 
     // 本巡全员已行动完毕 → 进入新回合
     state.round += 1;
+    if (state.battleSpellFlags.deflectorWalls) state.battleSpellFlags.deflectorWalls = state.battleSpellFlags.deflectorWalls.filter(w => w.expiresRound > state.round);
     if (state.battleSpellFlags.ferryBoundaries) state.battleSpellFlags.ferryBoundaries = state.battleSpellFlags.ferryBoundaries.filter(line => line.expiresRound > state.round);
     if (state.battleSpellFlags.embers) {
       state.battleSpellFlags.embers = state.battleSpellFlags.embers.filter(e => e.expiresRound > state.round);
@@ -255,6 +264,7 @@ export function advanceTurn(
 
     const units = Object.values(state.units);
     for (const unit of units) {
+      delete unit.encoreNoCast;
       // 先记录全场兵力，让轮初毒伤等效果造成的减员计入新一轮。
       if (unit.kind === 'creature') {
         unit.roundStartCounts = {
@@ -267,6 +277,8 @@ export function advanceTurn(
         delete statusEffects.arcaneHex;
         delete statusEffects.arcaneHexExpiresRound;
       }
+      if (statusEffects.industryLinkRounds && --statusEffects.industryLinkRounds <= 0) delete statusEffects.industryLinkRounds;
+      if (statusEffects.moduleOverclock && --statusEffects.moduleOverclock.rounds <= 0) delete statusEffects.moduleOverclock;
       if (statusEffects.bellBond && --statusEffects.bellBond.rounds <= 0) delete statusEffects.bellBond;
       if (statusEffects.manaOverload && --statusEffects.manaOverload.rounds <= 0) delete statusEffects.manaOverload;
       if (statusEffects.grazeEmber && --statusEffects.grazeEmber.rounds <= 0) delete statusEffects.grazeEmber;
@@ -307,6 +319,7 @@ export function advanceTurn(
       if (se.bloodlustRounds && se.bloodlustRounds > 0) {
         se.bloodlustRounds = Math.max(0, se.bloodlustRounds - 1);
       }
+      if (se.shideWardRounds && --se.shideWardRounds === 0) delete se.shideWardRounds;
       if (se.soulSlashRounds && --se.soulSlashRounds === 0) delete se.soulSlashRounds;
       if (se.bloodSacrificeShieldRounds && se.bloodSacrificeShieldRounds > 0) {
         se.bloodSacrificeShieldRounds = Math.max(0, se.bloodSacrificeShieldRounds - 1);

@@ -12,6 +12,7 @@
 import * as PIXI from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import { findUnitAtHex } from '@core/combatEngine';
+import { formatBattleSpellTitle } from '@core/spells/titles';
 import { hexKey, hexToPixel, pixelToHex, type HexCoord, type HexTile } from '@core/hex';
 import type { BattleState, BattleUnit, CombatEvent } from '@core/types';
 import {
@@ -33,6 +34,7 @@ import { sleep } from './stage/geometry';
 import { animateChainPull, animateUnitMove } from './stage/moveAnimations';
 import { ChainHookShot } from './stage/chainHookShot';
 import { EmberTrailLayer } from './stage/emberTrail';
+import { drawOrderTechField } from './stage/orderTechField';
 import { FerryBoundaryLayer } from './stage/ferryBoundary';
 import {
   computeHoverOverlaySignature,
@@ -125,6 +127,7 @@ export class BattleStage {
   private projectiles: ProjectileTrail[] = [];
   private readonly chains = new Set<ChainHookShot>();
   private readonly emberTrail = new EmberTrailLayer();
+  private readonly orderTechField = new PIXI.Graphics();
   private readonly ferryBoundary = new FerryBoundaryLayer();
 
   private currentState: BattleState | null = null;
@@ -196,7 +199,7 @@ export class BattleStage {
       getCurrentState: () => this.currentState,
       inscribeBoundary: (state, path) => this.ferryBoundary.inscribe(state, path),
       getUnitRangedShotSound: (node) => this.getUnitRangedShotSound(node),
-      spawnUnitRangedShot: (fromNode, toNode, hold) => this.spawnUnitRangedShot(fromNode, toNode, hold),
+      spawnUnitRangedShot: (fromNode, toNode, hold, missile) => this.spawnUnitRangedShot(fromNode, toNode, hold, missile),
       spawnProjectile: (fromX, fromY, toX, toY, color, opts) =>
         this.spawnProjectile(fromX, fromY, toX, toY, color, opts),
       spawnFloatingText: (x, y, message, color) => this.spawnFloatingText(x, y, message, color),
@@ -257,6 +260,7 @@ export class BattleStage {
       this.magicCircle.container,
       this.staticOverlayGraphics,
       this.emberTrail.container,
+      this.orderTechField,
       this.ferryBoundary.graphic,
       this.hoverOverlayGraphics,
       this.unitLayer,
@@ -703,6 +707,7 @@ export class BattleStage {
     this.currentState = state;
     this.currentTilesMap = new Map(Object.entries(state.tiles));
     this.emberTrail.sync(state);
+    drawOrderTechField(this.orderTechField, state);
     this.ferryBoundary.sync(state);
     for (const chain of this.chains) chain.release();
 
@@ -961,6 +966,10 @@ export class BattleStage {
           const leave = ev.leavesEmbers ? (hex: HexCoord) => this.emberTrail.leave(finalState, ev.unitId, hex, round) : undefined;
           await animateUnitMove(animCtx, ev.unitId, ev.path, leave);
         }
+      } else if (ev.type === 'EMP_REVEALED') {
+        const p = hexToPixel(ev.hex, STAGE_PROJECTION, finalState.tiles[hexKey(ev.hex)]?.elevation ?? 1);
+        this.fxBridge.spawnEffect('lunar_sight_reticle', p.x, p.y, { paletteKey: 'frost_cyan', maxDuration: 0.6 });
+        this.spawnFloatingText(p.x, p.y - 16, '发现绊雷', '#96efed');
       } else if (ev.type === 'BOUNDARY_CROSSED') {
         const tile = finalState.tiles[hexKey(ev.hex)];
         const p = hexToPixel(ev.hex, STAGE_PROJECTION, tile?.elevation ?? 1);
@@ -1041,7 +1050,7 @@ export class BattleStage {
         }
       } else if (ev.type === 'SPELL_CARD_CAPTURED') {
         soundEngine.play('spellcard_capture');
-        this.spawnFloatingText(VIRTUAL_WIDTH / 2, 72, `★ 符卡收取: ${ev.spellCardName}`, '#ffe484');
+        this.spawnFloatingText(VIRTUAL_WIDTH / 2, 72, `★ 符卡收取: ${formatBattleSpellTitle(ev.spellCardName)}`, '#ffe484');
         await sleep(500);
       } else if (ev.type === 'BATTLE_ENDED') {
         soundEngine.play(ev.winner === 'left' ? 'battle_victory' : 'battle_defeat');
@@ -1059,10 +1068,10 @@ export class BattleStage {
   }
 
   /** 按兵种发射对应的弹道，返回到达目标所需的秒数。 */
-  private spawnUnitRangedShot(fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull = false): number {
+  private spawnUnitRangedShot(fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull = false, closeMissile = false): number {
     if (this.destroyed) return 0;
     const unit = this.currentState?.units[fromNode.unitId];
-    const proj = resolveUnitRangedProjectile(unit?.defId, fromNode.blueprintId);
+    const proj = resolveUnitRangedProjectile(unit?.defId, fromNode.blueprintId, closeMissile);
     if (proj.kind === 'chain_hook') {
       const chain = new ChainHookShot(fromNode, toNode, proj, holdForPull);
       this.projectileLayer.addChild(chain.container);
@@ -1251,6 +1260,7 @@ export class BattleStage {
     for (const chain of this.chains) chain.destroy();
     this.chains.clear();
     this.emberTrail.destroy();
+    this.orderTechField.destroy();
     this.ferryBoundary.graphic.destroy();
     this.clearTouchHoldTimer();
     if (this.pendingResizeTimer !== null) {

@@ -5,6 +5,40 @@
 import type { CreatureDefinition } from '@core/types';
 
 export const ORDER_CREATURES: Record<string, CreatureDefinition> = {
+  recon_sentry: {
+    id: 'recon_sentry', name: '侦查哨兵', tier: 1, alignment: 'order', branchTag: 't1_c', footprint: '1x1',
+    description: '在四格内穿障射击，以雷达压制敌军的潜行和擦弹。',
+    baseStats: { attack: 11, defense: 13, minDamage: 3, maxDamage: 5, maxHp: 20, speed: 1, initiative: 13,
+      range: 4, ammo: 6, morale: 0, luck: 0, magicResistance: 0.1, grazeChance: 0.05 },
+    abilities: { mechanical: true, closeDefenseShot: true, radarReveal: true },
+    voxelBlueprintId: 'creature_recon_sentry', themeColor: '#b7bfc9', accentColor: '#6b9ade',
+  },
+  autonomous_drone: {
+    id: 'autonomous_drone', name: '自律型无人机', tier: 2, alignment: 'order', branchTag: 'c', footprint: '1x1',
+    description: '飞行火力平台。近距导弹可以溅射，并能追击友军的攻击目标、拦截邻近友军受到的射击。',
+    baseStats: { attack: 13, defense: 13, minDamage: 5, maxDamage: 7, maxHp: 32, speed: 8, initiative: 13,
+      range: 11, ammo: 14, morale: 0, luck: 0, magicResistance: 0.1, grazeChance: 0.12 },
+    abilities: { mechanical: true, ranged: true, flying: true, closeDefenseMissile: true, fireControlLink: true, pointDefense: true },
+    voxelBlueprintId: 'creature_autonomous_drone', themeColor: '#b7bfc9', accentColor: '#43c79a',
+  },
+  artificer: {
+    id: 'artificer', name: '奇械师', tier: 3, alignment: 'order', branchTag: 'c', footprint: '1x1',
+    description: '随军工匠，修复机械、补充弹药，也能用磁暴绊雷封锁通道。',
+    baseStats: { attack: 17, defense: 17, minDamage: 10, maxDamage: 15, maxHp: 64, speed: 6, initiative: 11,
+      range: 1, ammo: 0, morale: 1, luck: 1, magicResistance: 0.15, grazeChance: 0.05, spellPower: 5, maxMana: 18 },
+    abilities: { spellcaster: true },
+    knownSpellIds: ['field_repair', 'emp_mine'],
+    voxelBlueprintId: 'creature_artificer', themeColor: '#668eb7', accentColor: '#9cebea',
+  },
+  mecha_artificer_master: {
+    id: 'mecha_artificer_master', name: '机神匠师', tier: 4, alignment: 'order', branchTag: 'c', footprint: '1x1',
+    description: '统领机械部队的活体匠师，架设力场、连通机群，通过机械信标呼叫轨道打击。',
+    baseStats: { attack: 25, defense: 25, minDamage: 30, maxDamage: 46, maxHp: 195, speed: 6, initiative: 12,
+      range: 1, ammo: 0, morale: 2, luck: 1, magicResistance: 0.25, grazeChance: 0.05, spellPower: 6, maxMana: 26 },
+    abilities: { spellcaster: true },
+    knownSpellIds: ['deflector_wall', 'heavy_industry_link', 'module_overclock', 'orbital_laser'],
+    voxelBlueprintId: 'creature_mecha_artificer_master', themeColor: '#668eb7', accentColor: '#9cebea',
+  },
   /** 秩序 T1-A（对标 H4 Dwarf + 原创妖兔变身）：竹林妖怪兔 · 30% 魔抗 + 99MP 专属变身术「兔化」 */
   youkai_rabbit: {
     id: 'youkai_rabbit',

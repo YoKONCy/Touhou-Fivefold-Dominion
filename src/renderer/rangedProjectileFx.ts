@@ -16,6 +16,8 @@ import type { PixelFxEffectId, TouhouPaletteKey } from './pixelfxBridge';
 
 export type RangedProjectileKind =
   | 'arrow'
+  | 'slug'
+  | 'missile'
   | 'chain_hook'
   | 'light_orb'
   | 'dark_orb'
@@ -42,6 +44,8 @@ export interface RangedProjectileProfile {
 
 /** 按兵种标识或模型标识选取弹道。 */
 const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
+  recon_sentry: { kind: 'slug', primaryColor: 0x99cfda, accentColor: 0xffe0a0, arcHeight: 0, duration: 0.12, impactFx: 'thrust', impactPalette: 'order_lunar', impactLight: 1.2 },
+  autonomous_drone: { kind: 'slug', primaryColor: 0xa8ddd7, accentColor: 0xf5ffee, arcHeight: 0, duration: 0.13, impactFx: 'thrust', impactPalette: 'celestial_jade', impactLight: 1.2 },
   red_chain_warrior: {
     kind: 'chain_hook', primaryColor: 0x973f3c, accentColor: 0xffcd96, arcHeight: 6,
     duration: 0.23, impactFx: 'thrust', impactPalette: 'reimu_crimson', impactLight: 1.35,
@@ -182,6 +186,10 @@ const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
     impactFx: 'halo',
     impactPalette: 'reimu_crimson',
     impactLight: 1.5,
+  },
+  kagura_dancer: {
+    kind: 'light_orb', primaryColor: 0xffbc88, accentColor: 0xffebbd, arcHeight: 9, duration: 0.2,
+    impactFx: 'shrine_bell_ripple', impactPalette: 'shrine_gold', impactLight: 1.3,
   },
   prayer_maiden: {
     kind: 'light_orb',
@@ -465,6 +473,8 @@ const FALLBACK_LIGHT_ORB: RangedProjectileProfile = {
 
 /** 远程弹道对应的发射音效。 */
 const RANGED_SHOT_SOUND_MAP: Record<RangedProjectileKind, SoundId> = {
+  slug: 'shot_arrow',
+  missile: 'shot_explosive_shell',
   arrow: 'shot_arrow',
   chain_hook: 'shot_arrow',
   light_orb: 'shot_light_orb',
@@ -482,7 +492,9 @@ export function resolveRangedShotSound(kind: RangedProjectileKind): SoundId {
 export function resolveUnitRangedProjectile(
   defId?: string,
   blueprintId?: string,
+  closeMissile = false,
 ): RangedProjectileProfile {
+  if (closeMissile) return { kind: 'missile', primaryColor: 0xb6d5df, accentColor: 0xffb773, arcHeight: 12, duration: 0.23, impactFx: 'plasma_explosion', impactPalette: 'shrine_gold', impactLight: 1.5 };
   if (defId && UNIT_RANGED_PROFILES[defId]) {
     return UNIT_RANGED_PROFILES[defId];
   }
@@ -504,6 +516,17 @@ export function buildRangedProjectileGraphic(
 ): PIXI.Graphics {
   const g = new PIXI.Graphics();
 
+  if (kind === 'slug') {
+    g.poly([-9, 0, -3, -1.4, 3, -1.4, 5, 0, 3, 1.4, -3, 1.4]).fill(primaryColor);
+    g.moveTo(-7, 0).lineTo(3, 0).stroke({ color: accentColor, width: 1.1 });
+    return g;
+  }
+  if (kind === 'missile') {
+    g.poly([-4, -2, -7, -5, -6, -1, -13, 0, -6, 1, -7, 5, -3, 2]).fill(accentColor);
+    g.poly([-5, -2, 2, -2.5, 7, 0, 2, 2.5, -5, 2]).fill(primaryColor).stroke({ width: 0.8, color: 0x374a60 });
+    g.moveTo(1, -1.5).lineTo(4, -0.4).stroke({ width: 1, color: 0xffffff });
+    return g;
+  }
   if (kind === 'chain_hook') {
     g.poly([-1, 0, -7, -2, -4, 0, -8, 2, -3, 2, 1, 1]).fill(primaryColor);
     g.moveTo(0, 1).quadraticCurveTo(3, -1, 5, -4).quadraticCurveTo(10, -9, 13, -3)

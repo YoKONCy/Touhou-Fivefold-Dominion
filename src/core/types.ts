@@ -84,7 +84,13 @@ export interface ComputedUnitStats {
 export interface UnitAbilities {
   debuffWard?: boolean;
   finalJudgment?: boolean;
+  summonWard?: boolean;           // 幽冥法衣：减免来自召唤物、招魂部队与幻象的伤害
   counterSuppression?: boolean;
+  closeDefenseShot?: boolean;
+  radarReveal?: boolean;
+  closeDefenseMissile?: boolean;
+  fireControlLink?: boolean;
+  pointDefense?: boolean;
   mountHpPerRider?: number;
   emberTrail?: boolean;
   puppet?: boolean;
@@ -99,6 +105,7 @@ export interface UnitAbilities {
   rangedFirstStrike?: boolean;    // 远程先攻（远程互射与远程反击时优先结算，削减敌方还击兵力）
   negateFirstStrike?: boolean;    // 破先攻（无效化敌方先攻，强制拉回同时交锋）
   longWeapon?: boolean;           // 长武器（H4 枪兵专属稀有特技：近战攻击距离 +1，隔 1 格突刺且不受非长手目标反击）
+  boundaryReach?: boolean;        // 隔岸探魂：对带有越界印记的敌军获得长手
   noRetaliation?: boolean;        // 不受反击
   unlimitedRetaliation?: boolean; // 无限反击（护卫型单位每回合不限次数强力反击）
   ranged?: boolean;               // 远程射击与 H4 远程互射反击
@@ -155,6 +162,10 @@ export interface UnitAbilities {
   resurrection?: boolean;         // 战场复活（可施放苏生神术令友军阵亡兵力重返战阵）
   berserkDuel?: boolean;          // 死斗狂暴（近战交手或受近战攻击后锁定首个对手至死或隐身，期间自动追砍且受宿敌外伤害 -10%）
   strikeAndReturn?: boolean;      // 巡回突袭（移动后发动近战攻击且存活时，交锋结束自动折返起点格）
+  immovable?: boolean;
+  omamoriIntercept?: boolean;
+  cannonMinRange?: number;
+  exorcismBonusMagic?: boolean;
   areaRanged?: boolean;           // 飞石轰击（远程投掷完全 2 环 AOE 巨岩，敌我不分 100% 物理伤害，超射程亦可瞄准敌人附近空地）
   lightningStrike?: boolean;      // 赤雷天罚（近战命中 100% 稳定劈落雷电魔法追击，每只固定 18 点无视物防）
   armorPierce?: boolean;          // 碎甲重击（近战攻击忽略目标 50% 防御力）
@@ -219,6 +230,9 @@ export interface UnitStatusEffects {
   tempShieldHp?: number;
   /** 最近一次施加吸收盾后的总盾量。 */
   shieldCapacity?: number;
+  empDisabled?: { expiresOnTurnEnd: boolean };
+  moduleOverclock?: { rounds: number; shieldHp: number; capacity: number };
+  industryLinkRounds?: number;
   /** 命符「战争血祭」限时临时护盾生命与剩余回合 */
   bloodSacrificeShieldHp?: number;
   bloodSacrificeShieldRounds?: number;
@@ -248,6 +262,7 @@ export interface UnitStatusEffects {
   precisionRounds?: number;
   /** 鬼神狂战 / 百鬼狂潮（Bloodlust / Bloodfrenzy）：剩余回合内仅近战伤害 +25%，绝不加成远程 */
   bloodlustRounds?: number;
+  shideWardRounds?: number;
   soulSlashRounds?: number;
   /** 兔化变身剩余回合（竹林妖怪兔专属：持续期间切换为妖兔真身模型并获得先攻，到期或驱散后自动还原） */
   rabbitFormRounds?: number;
@@ -525,6 +540,8 @@ export type SpellSpecialEffect =
   | 'terrain_walk'
   | 'giant_strength'
   | 'dragon_strength'
+  | 'field_repair' | 'emp_mine' | 'deflector_wall' | 'heavy_industry_link' | 'module_overclock' | 'orbital_laser'
+  | 'shide_ward' | 'hundred_rend_slash' | 'kagura_wind_dance' | 'kagura_encore_dance'
   | 'ferry_boundary' | 'raise_steeds'
   | 'quicksand'
   | 'wasp_swarm'
@@ -735,6 +752,7 @@ export interface BattleUnit {
   /** 本场被勾魂或阎魔判死的兵数，仍保留招魂残骸。 */
   soulReapedCount?: number;
   /** 整支骑士部队共享的剩余马血。 */
+  droneLinkShots?: { round: number; used: number };
   mountHp?: number;
   currentHp: number;
   /** 兵队在上一轮和本轮开始时的存活数，入场时均取初始兵力。 */
@@ -766,6 +784,9 @@ export interface BattleUnit {
   /** 运行时控制异常状态（定身/震慑） */
   statusEffects: UnitStatusEffects;
   /** 回合行动状态 */
+  lastInterceptRound?: number;
+  lastEncoreRound?: number;
+  encoreNoCast?: boolean;
   hasActedThisRound: boolean;
   hasWaitedThisRound: boolean;
   isDefending: boolean;
@@ -833,6 +854,14 @@ export interface ActiveFieldAura {
 }
 
 /** 单场战斗的完整确定性状态树 */
+export interface EmpMineTrap {
+  casterId: string;
+  side: SideId;
+  center: HexCoord;
+  power: number;
+  revealedToEnemy: boolean;
+}
+
 export interface BattleState {
   controlledPuppetId?: string;
   /** 施法后仍在本次行动中，可移动、攻击或直接结束。 */
@@ -859,6 +888,8 @@ export interface BattleState {
   battleSpellFlags: {
     manaFlareSides?: Partial<Record<SideId, boolean>>;
     necromancyWardActive: boolean;
+    deflectorWalls?: { side: SideId; keys: string[]; expiresRound: number }[];
+    empMines?: EmpMineTrap[];
     ferryBoundaries?: { casterId: string; keys: string[]; expiresRound: number }[];
     quicksandHexKeys: string[];
     embers?: Array<{ key: string; sourceId: string; side: SideId; power: number; expiresRound: number }>;
@@ -886,7 +917,7 @@ export type CombatCommand =
   | { type: 'THROW'; unitId: string; to?: HexCoord }
   | { type: 'MOVE'; unitId: string; to: HexCoord }
   | { type: 'ATTACK'; unitId: string; targetId: string; moveTo?: HexCoord; forceMelee?: boolean }
-  | { type: 'ATTACK_HEX'; unitId: string; targetHex: HexCoord }
+  | { type: 'ATTACK_HEX'; unitId: string; targetHex: HexCoord; targetUnitId?: string }
   | {
       type: 'CAST_SPELL';
       unitId: string;
@@ -909,12 +940,13 @@ export interface SecondaryHitReport {
   targetId: string;
   damage: number;
   kills: number;
-  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash' | 'arcane_shot' | 'sparks' | 'poison';
+  kind: 'cleave' | 'breath' | 'fire_shield' | 'lightning' | 'soul_slash' | 'exorcism' | 'missile' | 'arcane_shot' | 'sparks' | 'poison';
   blocked?: boolean;
 }
 
 /** 单次打击的详细结果（供 UI 与特效表现层消费） */
 export interface StrikeReport {
+  closeMissile?: boolean;
   attackerId: string;
   defenderId: string;
   damage: number;
@@ -969,6 +1001,7 @@ export interface StrikeReport {
 
 /** 引擎执行后吐出的结构化演出事件流 */
 export type CombatEvent =
+  | { type: 'EMP_REVEALED'; hex: HexCoord }
   | { type: 'ROUND_STARTED'; round: number }
   | {
       type: 'STATUS_DOT_TICK';
@@ -1121,6 +1154,10 @@ export interface AttackPreview {
   threeWingArcHexes?: HexCoord[];
   /** 骨龙本次命中是否可以击退目标并封锁射击。 */
   fearKnockback?: boolean;
+  /** 骨龙的近战反击可使攻击者后退。 */
+  retaliationFearKnockback?: boolean;
+  /** 反击命中并造成位移时，本次连击将中断。 */
+  fearInterruptsFollowUp?: boolean;
   movePath?: HexCoord[];
   exchangeMode: 'simultaneous' | 'attacker_first' | 'defender_first' | 'one_way';
   expectedMinDamage: number;

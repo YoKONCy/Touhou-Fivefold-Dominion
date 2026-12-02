@@ -140,7 +140,6 @@ export function syncMidRoundMorale(
   catalog: CombatContentCatalog,
   events: CombatEvent[],
 ): void {
-  let anyChanged = false;
   const uniqueIds = Array.from(new Set(affectedUnitIds));
   for (const uid of uniqueIds) {
     const u = state.units[uid];
@@ -149,7 +148,6 @@ export function syncMidRoundMorale(
     const rolled = rollUnitRoundMorale(state, u, catalog);
     if (rolled.state !== prev) {
       u.roundMoraleState = rolled.state;
-      anyChanged = true;
       if (rolled.state === 'good') {
         events.push({ type: 'MORALE_TRIGGERED', unitId: u.id, kind: 'good', morale: rolled.morale });
         state.actionLog.push(
@@ -163,7 +161,7 @@ export function syncMidRoundMorale(
       }
     }
   }
-  if (anyChanged && state.turnQueue.length > 1) {
+  if (uniqueIds.length > 0 && state.turnQueue.length > 1) {
     const pending = state.turnQueue.filter((id) => id !== state.activeUnitId);
     const reordered = sortUnitIdsByTurnPriority(pending, state, catalog);
     state.turnQueue =
@@ -180,7 +178,7 @@ export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, even
   const anchor = unit.statusEffects.yesterdayAnchor;
   if (anchor && (action === 'ATTACK' || action === 'ATTACK_HEX' || action === 'DEFEND')) {
     delete unit.statusEffects.yesterdayAnchor;
-    if (unit.status === 'alive' && !hexEquals(unit.pos, anchor.pos)) {
+    if (unit.status === 'alive' && !unit.abilities.immovable && !hexEquals(unit.pos, anchor.pos)) {
       if (canPlaceFootprintAt(state, anchor.pos, unit.footprint, unit.id, unit.abilities.flying)) {
         moveThroughEmbers(state, unit, [unit.pos, anchor.pos], catalog, events, { forced: true, teleport: true });
         state.actionLog.push(`${unit.name}沿「昨日坐标」回到原位。`);
@@ -197,6 +195,8 @@ export function consumeActiveUnitTurn(state: BattleState, unit: BattleUnit, even
     delete state.controlledPuppetId;
     return;
   }
+  delete unit.encoreNoCast;
+  if (unit.statusEffects.empDisabled?.expiresOnTurnEnd) delete unit.statusEffects.empDisabled;
   unit.hasActedThisRound = true;
   state.turnQueue = state.turnQueue.filter((id) => id !== unit.id);
   state.waitQueue = state.waitQueue.filter((id) => id !== unit.id);

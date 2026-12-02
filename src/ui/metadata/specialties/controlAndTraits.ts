@@ -408,7 +408,16 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
     });
   }
 
-  if (ab.areaRanged) {
+  for (const [active, id, shortLabel, title, description] of [
+    [ab.immovable, 'immovable', '不动', '不动如山', '免疫击退、拉扯、投掷与法术强制位移。'],
+    [ab.omamoriIntercept, 'omamoriIntercept', '护主斩', '居合护主', '两格内其他友军遭受主动近战攻击后，向来敌反斩，造成六成近战伤害。每轮一次。'],
+    [ab.exorcismBonusMagic, 'exorcismBonusMagic', '破魔弹', '破魔炮击', '瞄准敌军迎炮一侧三格，落点须距炮身至少三格。一圈内全伤，第二圈六成，波及敌我。对不死、死亡阵营或暗系另加 15% 魔法伤害。'],
+  ] as const) {
+    if (active) list.push({ id, icon: id === 'exorcismBonusMagic' ? 'siegeBreaker' : 'defense', polarity: 'positive',
+      shortLabel, accent: '#f5cf92', bg: 'rgba(54, 34, 25, 0.94)', border: '#bb9162',
+      tooltip: { title, tag: '兵种特技', accent: '#f5cf92', badges: [id === 'exorcismBonusMagic' ? SPEC_BADGE_OFFENSE : SPEC_BADGE_DEFENSE], summary: description, lines: [] } });
+  }
+  if (ab.areaRanged && !ab.cannonMinRange) {
     list.push({
       id: 'areaRanged',
       icon: 'siegeBreaker',
@@ -664,7 +673,7 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         summary: '震慑生灵心魄的冥界龙威。',
         lines: [
           '主动近战进攻活体敌军时压制其反击。全魔法免疫、机械、不死、元素和幻象免疫此效果。',
-          ...(ab.fearAttack === 'knockback' ? ['命中后击退最多 2 格，退路受阻时停在最后可通行格。目标至下次行动结束前无法射击或远程反击。'] : []),
+          ...(ab.fearAttack === 'knockback' ? ['主动近战和反击命中均可击退最多 2 格。反击使敌人后退时，中断其连击。主动命中还封锁目标的射击和远程反击，直至其下次行动结束。'] : []),
         ],
       },
     });

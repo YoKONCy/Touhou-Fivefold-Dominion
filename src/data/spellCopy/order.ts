@@ -5,6 +5,36 @@
 import type { SpellCopyEntry } from './types';
 
 export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  field_repair: {
+    summary: '修复一队友军机械。',
+    effect: '补回损毁的兵力，解除全部负面状态并补满弹药。',
+    flavor: '扳手敲响，弹仓归位。',
+  },
+  emp_mine: {
+    summary: '在空地埋下一枚磁暴雷。',
+    effect: '敌军接近两格时显形，踏入或降落在周围一格时引爆，截停移动。两格内敌军受雷伤、先手 −3 且无法反击，直到下次行动结束。每方最多六枚。',
+    flavor: '林间响起一声细小的电鸣。',
+  },
+  deflector_wall: {
+    summary: '沿相邻三格架起力场。',
+    effect: '力场持续四轮。穿过它的敌方物理射击伤害减半，同方力场不叠加。部队可以自由穿行。',
+    flavor: '弹道在光幕上折向夜空。',
+  },
+  heavy_industry_link: {
+    summary: '接通全场友军机械。',
+    effect: '三轮内攻击 +2、防御 +3、魔抗 +20 个百分点。重复施放刷新持续时间。',
+    flavor: '隔着战场，指示灯依次亮起。',
+  },
+  module_overclock: {
+    summary: '为一队友军机械超频并充盾。',
+    effect: '三轮内移动力 +3，物理攻击和反击增伤 25%，无视 25% 防御。护盾由匠师兵力决定。',
+    flavor: '安全阀打开，动力炉开始轰鸣。',
+  },
+  orbital_laser: {
+    summary: '以友军机械为信标呼叫轨道炮击。',
+    effect: '以任意友军机械周围两格内的一格为中心，对一格半径内的敌军造成魔法伤害。',
+    flavor: '月面传回了锁定信号。',
+  },
   order_yesterday_anchor: {
     summary: '记下友军此刻的位置。',
     effect: '目标下次主动攻击或防御结束后回到记录点。移动、施法、等待、饮药及反击均保留坐标。若原位无法容纳整个单位，则留在现处，坐标消失。',

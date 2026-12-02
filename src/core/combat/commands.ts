@@ -11,12 +11,15 @@ import {
   isUndeadUnit,
 } from '../creatureTypes';
 import { resolveActiveHeroClass } from '../h4Skills';
+import { hasActiveStealth, usesCloseMissile } from '../spells/orderTech';
+import { cannonBlastScale, cannonMagicBonus, sanctuaryActionBlocked } from '../spells/sanctuary';
 import { BOULDER_THROW_TITLE } from '../spells/titles';
 import { executeH4CastSpell } from '../h4SpellExecutor';
 import { getRevivalCountLimit } from './stackHealth';
-import { findClosestHexPair, hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
-import { computeUnitStats, getUnitEffectiveMagicResistance } from '../modifiers';
+import { hexEquals, hexKey, spellCardRay, reconstructHexPath, type HexCoord } from '../hex';
+import { computeUnitStats, getMeleeLifeDrainRatio, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
+import { fireLinkedDrones, splashMissile } from './droneFire';
 import { applyPhysicalStrike } from './strikeEffects';
 import {
   enforceUnitStatusSlotCap,
@@ -53,10 +56,10 @@ import {
 } from './damage';
 import {
   findUnitAtHex,
+  getFearKnockbackPath,
   getUnitMinDistance,
   getUnitOccupiedHexes,
   getUnitReachableMap,
-  traceKnockback,
 } from './spatial';
 import {
   checkRangedCapability,
@@ -89,6 +92,9 @@ export function dispatchCombatCommand(
   }
 
   const events: CombatEvent[] = [];
+  if (unit.encoreNoCast && !['MOVE', 'ATTACK', 'ATTACK_HEX', 'DEFEND', 'WAIT'].includes(command.type)) {
+    return { ok: false, error: '应舞期间仅可移动、普攻、防御或等待', events: [] };
+  }
   const postSpellAction = state.pendingPostSpellActionUnitId === unit.id;
   if (command.type === 'END_POST_SPELL_ACTION') {
     if (!postSpellAction) return { ok: false, error: '当前没有待结束的施法后行动', events: [] };
@@ -145,7 +151,7 @@ export function dispatchCombatCommand(
 
   // ====== 2B. 区域飞石轰击指令（支持瞄准空地或单位格，超射程按距离衰减，2 环全员敌我不分 100% 物理伤害） ======
   if (command.type === 'ATTACK_HEX') {
-    return executeAreaRangedCommand(state, unit, command.targetHex, catalog, events);
+    return executeAreaRangedCommand(state, unit, command.targetHex, catalog, events, command.targetUnitId);
   }
 
   // ====== 3. 通用五系法术指令 ======
@@ -213,8 +219,9 @@ function executeAreaRangedCommand(
   targetHex: HexCoord,
   catalog: CombatContentCatalog,
   events: CombatEvent[],
+  targetUnitId?: string,
 ): CommandResult {
-  const areaPreview = previewAreaRangedAttack(state, unit.id, targetHex, catalog);
+  const areaPreview = previewAreaRangedAttack(state, unit.id, targetHex, catalog, targetUnitId);
   if (!areaPreview.valid) {
     return { ok: false, error: areaPreview.reason ?? '无法向目标格投掷巨岩', events: [] };
   }
@@ -242,12 +249,16 @@ function executeAreaRangedCommand(
       1,
       areaPreview.losStatus,
       areaPreview.rangedMultiplier,
-      catalog,
-      0,
-      1,
+      catalog, 0, cannonBlastScale(unit, victim, targetHex), areaPreview.trajectory ?? undefined,
     );
     if (!strike.blocked) {
       strike.kills = applyPhysicalStrike(state, unit, victim, strike, catalog, events);
+      const bonus = cannonMagicBonus(unit, victim, strike.damage, getUnitEffectiveMagicResistance(victim, state, catalog));
+      if (bonus && victim.status === 'alive') {
+        const hit = dealDamageToUnit(state, victim, bonus, catalog, events, true, 'magic', unit);
+        (strike.secondaryHits ??= []).push({ targetId: victim.id, kind: 'exorcism', ...hit });
+        strike.kills += hit.kills;
+      }
       if (strike.grazed) grantGrazeReward(state, victim, strike.grazeManaGain, catalog, unit, events);
       if (victim.side !== unit.side) {
         handlePostKillRewards(state, unit, victim, strike.kills);
@@ -272,7 +283,7 @@ function executeAreaRangedCommand(
   }
 
   state.actionLog.push(
-    hits.length > 0
+    unit.abilities.exorcismBonusMagic ? `${unit.name}炮击 (${targetHex.q}, ${targetHex.r})，波及：${logParts.join('、')}。` : hits.length > 0
       ? `🪨 ${unit.name}发动${BOULDER_THROW_TITLE}，巨岩砸向 (${targetHex.q}, ${targetHex.r})，2 环波及：${logParts.join('、')}！`
       : `🪨 ${unit.name}发动${BOULDER_THROW_TITLE}，巨岩砸向空地 (${targetHex.q}, ${targetHex.r})，烟尘四起但未击中任何单位。`,
   );
@@ -286,6 +297,9 @@ function executeAreaRangedCommand(
   });
 
   state.hasCombatStarted = true;
+  const primary = hits.find(h => !h.isFriendly && (targetUnitId ? h.targetId === targetUnitId :
+    getUnitOccupiedHexes(state.units[h.targetId]).some(cell => hexEquals(cell, targetHex))));
+  if (primary) fireLinkedDrones(state, unit, state.units[primary.targetId], catalog, events);
   consumeActiveUnitTurn(state, unit, events, catalog, 'ATTACK_HEX');
   advanceTurn(state, catalog, events);
   return { ok: true, events };
@@ -304,8 +318,8 @@ export function performAttackResolution(
   const didMove = Boolean(preview.moveTo && preview.movePath && preview.movePath.length > 1);
   const chargeSteps = !preview.isRanged && didMove && preview.movePath ? preview.movePath.length - 1 : 0;
   if (preview.moveTo && preview.movePath && preview.movePath.length > 1) {
-    moveThroughEmbers(state, unit, preview.movePath, catalog, events);
-    if (unit.status !== 'alive') return;
+    const stopped = moveThroughEmbers(state, unit, preview.movePath, catalog, events);
+    if (stopped || unit.status !== 'alive' || target.status !== 'alive') return;
   }
   if (unit.statusEffects?.sanctuary) {
     unit.statusEffects.sanctuary = false;
@@ -315,7 +329,11 @@ export function performAttackResolution(
   target.facing = unit.pos.q >= target.pos.q ? 'right' : 'left';
 
   const useRanged = preview.isRanged;
+  const guards = useRanged ? [] : Object.values(state.units).filter(guard => guard.abilities.omamoriIntercept &&
+    guard.side === target.side && guard.id !== target.id && guard.side !== unit.side && getUnitMinDistance(guard, target) <= 2);
   const rangedCheck = useRanged ? checkRangedCapability(state, unit, target, catalog) : null;
+  const missile = Boolean(rangedCheck && usesCloseMissile(unit, rangedCheck.distance));
+  const shotMultiplier = (rangedCheck?.rangePenalty ?? 1) * (missile ? 1.2 : 1);
   const defRangedCheck =
     useRanged && preview.willRetaliate ? evaluateRangedRetaliation(state, target, unit, catalog) : null;
   const retaliationInterceptor = defRangedCheck?.interceptedBy ?? null;
@@ -330,6 +348,7 @@ export function performAttackResolution(
     strike: StrikeReport,
     strikerCountOverride?: number,
   ) => {
+    if (missile && !strike.isRetaliation) strike.closeMissile = true;
     if (strike.blocked) return;
 
     strike.kills = applyPhysicalStrike(state, striker, victim, strike, catalog, events, undefined, strikerCountOverride);
@@ -338,6 +357,9 @@ export function performAttackResolution(
     resolveStoneGazeOnHit(state, striker, victim, strike, catalog, events, strikerCountOverride);
     applyHitStatusEffect(state, victim, strike.appliedStatus, striker);
 
+    if (strike.closeMissile && strike.damage > 0) {
+      splashMissile(state, striker, victim, strike, catalog, events);
+    }
     if (striker.abilities.arcaneShot && strike.isRanged) {
       applyArcaneShot(state, striker, victim, strike, catalog, events, strikerCountOverride);
     }
@@ -449,19 +471,15 @@ export function performAttackResolution(
       }
     }
 
-    const strikerClassVamp = Boolean(strikerHeroCls?.passive?.grantVampiric);
+    const drainRatio = getMeleeLifeDrainRatio(striker, catalog, strikerHeroCls);
     if (
       !strike.isRanged &&
       strike.damage > 0 &&
       striker.status === 'alive' &&
-      (striker.abilities.lifeDraining || striker.statusEffects?.vampiricTouch || strikerClassVamp) &&
+      drainRatio > 0 &&
       (!isImmuneToLivingHeal(striker) || isUndeadUnit(striker)) &&
       !isImmuneToLivingEffects(victim)
     ) {
-      const drainRatio =
-        striker.abilities.lifeDraining || striker.statusEffects?.vampiricTouch
-          ? 0.5
-          : strikerHeroCls?.passive?.vampiricRatio ?? 0.5;
       const drain = Math.max(1, Math.round(strike.damage * drainRatio));
       const sStats = computeUnitStats(striker, state, catalog);
       const maxHp = Math.max(1, sStats.maxHp);
@@ -473,7 +491,7 @@ export function performAttackResolution(
         striker.count = nextCount;
         striker.currentHp = nextTotal - (nextCount - 1) * maxHp;
         state.actionLog.push(
-          `🩸 ${striker.name} 触发「${striker.abilities.lifeDraining ? '吸血复苏' : '绯红吸血'}」，吸取了 ${nextTotal - curTotal} 点生命！`,
+          `🩸 ${striker.name} 触发「${striker.statusEffects.vampiricTouch ? '绯红吸血' : '吸血复苏'}」，吸取了 ${nextTotal - curTotal} 点生命！`,
         );
       }
     }
@@ -483,14 +501,14 @@ export function performAttackResolution(
     attackerStrike = rollStrikeDamage(
       state, unit, target, useRanged, false, 1,
       rangedCheck ? rangedCheck.los.status : 'clear',
-      rangedCheck ? rangedCheck.rangePenalty : 1,
-      catalog, chargeSteps,
+      shotMultiplier,
+      catalog, chargeSteps, 1, rangedCheck ?? undefined,
     );
     defenderStrike = rollStrikeDamage(
       state, target, retaliationTarget, useRanged, true, 1,
       defRangedCheck ? defRangedCheck.los.status : 'clear',
       defRangedCheck ? defRangedCheck.rangePenalty : 1,
-      catalog,
+      catalog, 0, 1, defRangedCheck?.ray,
     );
     if (retaliationInterceptor) {
       defenderStrike.interceptedByUnitId = retaliationInterceptor.id;
@@ -503,8 +521,8 @@ export function performAttackResolution(
     attackerStrike = rollStrikeDamage(
       state, unit, target, useRanged, false, 1,
       rangedCheck ? rangedCheck.los.status : 'clear',
-      rangedCheck ? rangedCheck.rangePenalty : 1,
-      catalog, chargeSteps,
+      shotMultiplier,
+      catalog, chargeSteps, 1, rangedCheck ?? undefined,
     );
     finalizeStrikeOnTarget(unit, target, attackerStrike);
 
@@ -513,7 +531,7 @@ export function performAttackResolution(
         state, target, retaliationTarget, useRanged, true, 1,
         defRangedCheck ? defRangedCheck.los.status : 'clear',
         defRangedCheck ? defRangedCheck.rangePenalty : 1,
-        catalog,
+        catalog, 0, 1, defRangedCheck?.ray,
       );
       if (retaliationInterceptor) {
         defenderStrike.interceptedByUnitId = retaliationInterceptor.id;
@@ -525,7 +543,7 @@ export function performAttackResolution(
       state, target, retaliationTarget, useRanged, true, 1,
       defRangedCheck ? defRangedCheck.los.status : 'clear',
       defRangedCheck ? defRangedCheck.rangePenalty : 1,
-      catalog,
+      catalog, 0, 1, defRangedCheck?.ray,
     );
     if (retaliationInterceptor) {
       defenderStrike.interceptedByUnitId = retaliationInterceptor.id;
@@ -536,8 +554,8 @@ export function performAttackResolution(
       attackerStrike = rollStrikeDamage(
         state, unit, target, useRanged, false, 1,
         rangedCheck ? rangedCheck.los.status : 'clear',
-        rangedCheck ? rangedCheck.rangePenalty : 1,
-        catalog, chargeSteps,
+        shotMultiplier,
+        catalog, chargeSteps, 1, rangedCheck ?? undefined,
       );
       finalizeStrikeOnTarget(unit, target, attackerStrike);
     }
@@ -557,8 +575,24 @@ export function performAttackResolution(
     resolveAreaMeleeEffects(state, unit, target, attackerStrike, chargeSteps, catalog, events);
   }
 
+  // 先结算反击造成的实际位移，移动演出排在本次交锋之后。
+  const counterMoveEvents: CombatEvent[] = [];
+  let pushedByCounter = false;
+  if (preview.retaliationFearKnockback && defenderStrike && !defenderStrike.blocked && unit.status === 'alive') {
+    const path = getFearKnockbackPath(state, target, unit);
+    if (path.length > 1) {
+      moveThroughEmbers(state, unit, path, catalog, counterMoveEvents, { forced: true });
+      pushedByCounter = !hexEquals(path[0], unit.pos);
+      if (pushedByCounter) {
+        const interrupted = hasDoubleStrikeForMode(unit, false) ? '，连击中断' : '';
+        state.actionLog.push(`${target.name}的「死灵恐惧」随反击逼退${unit.name}${interrupted}。`);
+      }
+    }
+  }
+
   if (
     attackerStrike &&
+    !pushedByCounter &&
     hasDoubleStrikeForMode(unit, useRanged) &&
     unit.status === 'alive' &&
     target.status === 'alive' &&
@@ -569,8 +603,8 @@ export function performAttackResolution(
     const follow = rollStrikeDamage(
       state, unit, target, useRanged, false, 1,
       rangedCheck ? rangedCheck.los.status : 'clear',
-      rangedCheck ? rangedCheck.rangePenalty : 1,
-      catalog, 0,
+      shotMultiplier,
+      catalog, 0, 1, rangedCheck ?? undefined,
     );
     finalizeStrikeOnTarget(unit, target, follow);
     attackerStrike.followUpStrike = {
@@ -649,9 +683,11 @@ export function performAttackResolution(
     attackerStrike,
     defenderStrike,
   });
+  events.push(...counterMoveEvents);
 
+  if (attackerStrike && target.status === 'alive') fireLinkedDrones(state, unit, target, catalog, events);
   const hookHit = attackerStrike?.blocked ? attackerStrike.followUpStrike : attackerStrike;
-  if (unit.abilities.chainHook && rangedCheck && rangedCheck.distance <= unit.baseStats.range &&
+  if (unit.abilities.chainHook && rangedCheck &&
       hookHit && !hookHit.blocked && target.status === 'alive' && unit.status === 'alive') {
     pullWithChain(state, unit, target, catalog, events);
   }
@@ -659,8 +695,7 @@ export function performAttackResolution(
   // 连击共用一次击退，在交锋结束后按双方实际接触格推动目标。
   if (preview.fearKnockback && target.status === 'alive' && attackerStrike &&
       (!attackerStrike.blocked || (attackerStrike.followUpStrike && !attackerStrike.followUpStrike.blocked))) {
-    const { fromHex, toHex } = findClosestHexPair(getUnitOccupiedHexes(unit), getUnitOccupiedHexes(target));
-    const { path } = traceKnockback(state, target, fromHex, toHex);
+    const path = getFearKnockbackPath(state, unit, target);
     if (path.length > 1) {
       moveThroughEmbers(state, target, path, catalog, events, { forced: true });
     }
@@ -678,7 +713,7 @@ export function performAttackResolution(
       unit.status === 'alive' &&
       !unit.statusEffects.duelTargetUnitId &&
       target.status === 'alive' &&
-      !target.abilities.stealth &&
+      !hasActiveStealth(state, target) &&
       !target.statusEffects?.sanctuary
     ) {
       unit.statusEffects.duelTargetUnitId = target.id;
@@ -690,7 +725,7 @@ export function performAttackResolution(
       target.status === 'alive' &&
       !target.statusEffects.duelTargetUnitId &&
       unit.status === 'alive' &&
-      !unit.abilities.stealth &&
+      !hasActiveStealth(state, unit) &&
       !unit.statusEffects?.sanctuary
     ) {
       target.statusEffects.duelTargetUnitId = unit.id;
@@ -699,10 +734,22 @@ export function performAttackResolution(
     }
   }
 
+  for (const guard of guards) {
+    if (unit.status !== 'alive') break;
+    if (!attackerStrike || guard.status !== 'alive' || guard.lastInterceptRound === state.round || sanctuaryActionBlocked(guard) || getPeaceRestriction(guard)) continue;
+    guard.lastInterceptRound = state.round;
+    const slash = rollStrikeDamage(state, guard, unit, false, true, 1, 'clear', 1, catalog, 0, 0.6);
+    slash.kills = applyPhysicalStrike(state, guard, unit, slash, catalog, events);
+    handlePostKillRewards(state, guard, unit, slash.kills);
+    events.push({ type: 'COMBAT_EXCHANGE', attackerId: guard.id, defenderId: unit.id, mode: 'one_way', attackerStrike: slash, defenderStrike: null });
+    state.actionLog.push(guard.name + '发动居合护主，反斩' + unit.name + '，造成 ' + slash.damage + ' 点伤害。');
+  }
+
   // 巡回猎犬「巡回突袭」：移动后发动近战攻击且存活未被控，交锋结束自动折返起跳原格
   if (
     !useRanged &&
     unit.abilities.strikeAndReturn &&
+    !pushedByCounter &&
     didMove &&
     preview.movePath &&
     unit.status === 'alive' &&
@@ -749,7 +796,7 @@ function executeAttackCommand(
 
   performAttackResolution(state, unit, target, preview, catalog, events);
   state.hasCombatStarted = true;
-  if (unit.abilities.oniThrow && !preview.isRanged && unit.status === 'alive' && target.status === 'alive' &&
+  if (!unit.encoreNoCast && unit.abilities.oniThrow && !preview.isRanged && unit.status === 'alive' && target.status === 'alive' &&
       target.footprint !== '2x2' && getThrowLandings(state, unit, target).length) {
     const exchange = events.find(e => e.type === 'COMBAT_EXCHANGE' && e.attackerId === unit.id && e.defenderId === target.id);
     const primary = exchange?.type === 'COMBAT_EXCHANGE' ? exchange.attackerStrike : null;

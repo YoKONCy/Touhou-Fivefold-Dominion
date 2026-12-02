@@ -24,7 +24,7 @@ export function applyRedStarRam(ctx: SpellCastContext, target: BattleUnit, boltP
       moveThroughEmbers(state, target, path, catalog, events, { forced: true, spellMovement: true });
       ctx.displacedUnits.push({ unitId: target.id, to: target.pos });
     }
-    if (collision && target.status === 'alive') {
+    if (collision && hexEquals(target.pos, destination) && target.status === 'alive') {
       const extra = hit(target, RED_STAR_POWER.collision);
       primary.damage += extra.damage;
       primary.kills += extra.kills;

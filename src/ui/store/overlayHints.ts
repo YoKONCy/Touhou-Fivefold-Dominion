@@ -2,6 +2,7 @@
  * 战斗舞台战术高亮提示（StageOverlayHints）纯函数组装子系统
  */
 
+import { hundredRendHexes } from '@core/spells/sanctuary';
 import {
   AREA_RANGED_RADIUS,
   canPlaceFootprintAt,
@@ -12,7 +13,8 @@ import {
   validateCorpseSpellTarget,
   type getUnitReachableMap,
 } from '@core/combatEngine';
-import { getDirectSpellOrigin, getRiftMirrorOrigin } from '@core/combat/terrainAndTrajectory';
+import { inBeaconRange, minePlacementError } from '@core/spells/orderTech';
+import { legalCannonAimHexes, getDirectSpellOrigin, getRiftMirrorOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
 import { getStackableSummonUnits } from '@core/spells/helpers';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
@@ -34,6 +36,7 @@ export function buildBattleOverlayHints(params: {
   isHumanTurn: boolean;
   isAnimating: boolean;
   declaringSpellCard: boolean;
+  cannonTargetId?: string;
   areaRangedAimMode?: boolean;
   hoverAreaRangedPreview?: AreaRangedPreview | null;
   selectedSpellId: string | null;
@@ -108,10 +111,16 @@ export function buildBattleOverlayHints(params: {
 
   // 掷山大力鬼「飞石轰击」瞄空投岩模式：复用 2 环 AOE 落点高亮与精准弹道诊断（支持超射程任意空地）
   if (areaRangedAimMode && act.abilities.areaRanged) {
+    if (act.abilities.cannonMinRange && !params.cannonTargetId) {
+      const targets = Object.values(st.units).filter(u => legalCannonAimHexes(st, act, u, TOUHOU_CATALOG).length);
+      return { ...baseEmpty, targetingMode: 'spell_unit', validSpellUnitIds: new Set(targets.map(u => u.id)) };
+    }
     return {
       ...baseEmpty,
       targetingMode: 'spell_aoe',
       spellRange: 99,
+      validEmptyHexKeys: act.abilities.cannonMinRange ? new Set(legalCannonAimHexes(st, act, st.units[params.cannonTargetId ?? ''], TOUHOU_CATALOG).map(hexKey)) : undefined,
+      cannonTargetId: params.cannonTargetId,
       spellIgnoreLos: false,
       aoeRadius: AREA_RANGED_RADIUS,
       trajectoryPreview: hoverAreaRangedPreview?.trajectory ?? null,
@@ -131,7 +140,7 @@ export function buildBattleOverlayHints(params: {
       const effRange = getEffectiveSpellRange(st, act, spell);
       const spellTraj = hoverSpellContext?.trajectory ?? null;
       if (spell.targetType === 'hex_path') {
-        return { ...baseEmpty, targetingMode: 'spell_path', spellRange: effRange, spellIgnoreLos: true,
+        return { ...baseEmpty, targetingMode: 'spell_path', deflectorStroke: spell.specialEffect === 'deflector_wall', spellRange: effRange, spellIgnoreLos: true,
           quicksandPath: params.quicksandPath ?? [] };
       }
       if (spell.targetType === 'hex_aoe') {
@@ -143,6 +152,8 @@ export function buildBattleOverlayHints(params: {
           spellRange: effRange,
           spellIgnoreLos: Boolean(spell.ignoreLos),
           aoeRadius: coreRadius === undefined ? radius : getStarfallOuterRadius(coreRadius),
+          validEmptyHexKeys: spell.specialEffect === 'orbital_laser' ? new Set(Object.values(st.tiles).filter(t => inBeaconRange(st, act.side, t)).map(hexKey)) : undefined,
+          directionalCells: spell.specialEffect === 'hundred_rend_slash' ? (hoveredHex ? hundredRendHexes(st, act.pos, hoveredHex) : []) : undefined,
           aoeCoreRadius: coreRadius,
           aoeRingOnly: spell.specialEffect === 'hell_windmill' || spell.specialEffect === 'fire_ring',
           quicksandPath: spell.specialEffect === 'quicksand' ? params.quicksandPath ?? [] : undefined,
@@ -165,6 +176,7 @@ export function buildBattleOverlayHints(params: {
         for (const tile of Object.values(st.tiles)) {
           if (
             (effRange <= 0 || minHexSetDistance(casterHexes, [tile]) <= effRange) &&
+            (spell.specialEffect !== 'emp_mine' || !minePlacementError(st, act.side, tile)) &&
             (stacks.length > 0 ||
               canPlaceFootprintAt(st, tile, tmpl?.footprint ?? '1x1', undefined, Boolean(tmpl?.abilities.flying)))
           ) {

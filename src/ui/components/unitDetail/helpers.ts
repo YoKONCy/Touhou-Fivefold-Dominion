@@ -5,6 +5,7 @@
  * 以及英雄已习得术式/符卡/腰带秘药等派生数据从组件模板中抽离，便于独立维护。
  */
 
+import { hasPhysicalShot } from '@core/spells/orderTech';
 import { ALIGNMENT_META } from '@core/alignment';
 import { getRangedSealLabel, isRangedSealed } from '@core/combat/actionRestrictions';
 import { getRevivalCountLimit } from '@core/combat/stackHealth';
@@ -515,24 +516,24 @@ export function buildStatRows(
       formatUnitRange(unit, stats.range, '—'),
       '#94c0ed',
       ['range'],
-      isRangedSealed(unit) ? [`「${getRangedSealLabel(unit)}」封锁远程射击`] : !unit.abilities.ranged ? ['近战单位，无远程攻击'] : [],
-      !unit.abilities.ranged || isRangedSealed(unit),
+      isRangedSealed(unit) ? [`「${getRangedSealLabel(unit)}」封锁远程射击`] : !hasPhysicalShot(unit) ? ['近战单位，无远程攻击'] : [],
+      !hasPhysicalShot(unit) || isRangedSealed(unit),
     ),
     mk(
       'ammo',
       'ammo',
-      unit.abilities.ranged && unit.abilities.unlimitedShots ? '无限弹药' : '剩余弹药',
-      !unit.abilities.ranged ? '—' : unit.abilities.unlimitedShots ? '∞' : `${unit.ammo}/${unit.maxAmmo}`,
-      unit.abilities.ranged && unit.abilities.unlimitedShots ? '#dfc4ff' : '#ebd394',
+      hasPhysicalShot(unit) && unit.abilities.unlimitedShots ? '无限弹药' : '剩余弹药',
+      !hasPhysicalShot(unit) ? '—' : unit.abilities.unlimitedShots ? '∞' : `${unit.ammo}/${unit.maxAmmo}`,
+      hasPhysicalShot(unit) && unit.abilities.unlimitedShots ? '#dfc4ff' : '#ebd394',
       [],
-      !unit.abilities.ranged
+      !hasPhysicalShot(unit)
         ? ['无弹药需求']
         : unit.abilities.unlimitedShots
           ? ['无限弹药：远程射击与远程反击永不消耗弹药']
           : unit.abilities.noMelee
             ? ['弹药耗尽后因近战禁手将无法发起普通攻击']
             : ['弹药耗尽后仅能转入近战交锋'],
-      !unit.abilities.ranged,
+      !hasPhysicalShot(unit),
     ),
     mk('init', 'init', '先手主动', `${stats.initiative}`, '#f2cf72', ['initiative']),
     mk(

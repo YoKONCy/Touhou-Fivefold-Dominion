@@ -86,6 +86,15 @@ export function chooseTacticalAiCommand(
   }
   const spellCardAction = evaluateSpellCardAction(state, unit, intel, catalog);
   const spellAction = evaluateBestSpellAction(state, unit, intel, catalog);
+  // 双方英雄均已孤军且弹药耗尽时，已能接敌就主动决斗，避免反复续盾、解咒。
+  const duelOpponent = intel.enemies.length === 1 ? intel.enemies[0] : undefined;
+  if (unit.kind === 'hero' && intel.allies.length === 1 && duelOpponent?.kind === 'hero' &&
+      !intel.activeProfile.isActiveRanged && !intel.getProfile(duelOpponent.id)?.isActiveRanged && attackAction) {
+    const spellCmd = spellAction?.command;
+    if (spellAction && spellCmd?.type === 'CAST_SPELL' && catalog.spells[spellCmd.spellId]?.damageBase && spellAction.score > attackAction.score) return spellCmd;
+    if (spellCardAction?.command.type === 'DECLARE_SPELL_CARD' && spellCardAction.command.targetHex && spellCardAction.score > attackAction.score) return spellCardAction.command;
+    return attackAction.command;
+  }
   const waitAction = evaluateTacticalWait(
     state,
     unit,

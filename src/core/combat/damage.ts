@@ -18,11 +18,12 @@ import {
   resolveActiveHeroClass,
 } from '../h4Skills';
 import { getFootprintHexes, hexKey, type HexCoord } from '../hex';
-import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
+import { computeUnitStats, PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT, SUMMON_WARD_REDUCTION_PERCENT, getDamageAfterGuards, getDamageRecipient, getUnitEffectiveMagicResistance, isStealthDeepened } from '../modifiers';
 import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, SideId } from '../types';
 import { getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
+import { hasActiveStealth, inRadarCoverage, physicalShotProtection, type ShotRay } from '../spells/orderTech';
 import { applyPhysicalStrike, rollStrikeDamage, grantGrazeReward } from './strikeEffects';
 import { convertDefeatedUnitToPuppets } from '../spells/puppets';
 import { resolveUnitSummonKind } from '../types';
@@ -137,7 +138,7 @@ export function computeLightningStrikeDamage(
 
 /** 判定单位在本回合是否仍保有反击次数 */
 export function canUnitRetaliateThisRound(unit: BattleUnit): boolean {
-  return Boolean(unit.abilities.unlimitedRetaliation) || !unit.hasRetaliatedThisRound;
+  return !unit.statusEffects.empDisabled && (Boolean(unit.abilities.unlimitedRetaliation) || !unit.hasRetaliatedThisRound);
 }
 
 /** 顺劈副目标伤害倍率：周身全扫为 85%，三翼裂袭为全额。 */
@@ -229,13 +230,13 @@ export function canRebirth(unit: BattleUnit): boolean {
 }
 
 /** 密偶化比较的是实际承伤者的整队生命与护盾。护命或重生可保住该队。 */
-export function canStrikeDefeatUnit(state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog): boolean {
+export function canStrikeDefeatUnit(state: BattleState, target: BattleUnit, damage: number, catalog: CombatContentCatalog, attacker: BattleUnit): boolean {
   const recipient = getDamageRecipient(state, target);
   if (target.status !== 'alive' || target.statusEffects.sanctuary || recipient.statusEffects.sanctuary ||
       (recipient.statusEffects.guardianAngelLives ?? 0) > 0 || canRebirth(recipient)) return false;
   const maxHp = computeUnitStats(recipient, state, catalog).maxHp;
   const totalHp = (recipient.count - 1) * maxHp + recipient.currentHp;
-  return getDamageAfterPuppetGuard(recipient, damage) >= totalHp + getUnitShield(recipient).hp;
+  return getDamageAfterGuards(recipient, damage, attacker) >= totalHp + getUnitShield(recipient).hp;
 }
 
 /** 计算一次打击的期望伤害区间（纯函数，用于攻击预测与正式结算） */
@@ -250,6 +251,8 @@ export function calculateDamageRange(
   catalog: CombatContentCatalog,
   chargeSteps = 0,
   forPreview = true,
+  shotRay?: ShotRay,
+  previewStrike?: { scale?: number; wardConsumed?: boolean },
 ): {
   minDamage: number;
   maxDamage: number;
@@ -276,6 +279,16 @@ export function calculateDamageRange(
   if (attacker.statusEffects.puppetSwapGuard) {
     hookCtx.defensePenetration = Math.max(hookCtx.defensePenetration, PUPPET_SWAP_ARMOR_PIERCE_PERCENT / 100);
     hookCtx.notes.push(`${creatureSpellTitle('puppet_swap')}（无视 ${PUPPET_SWAP_ARMOR_PIERCE_PERCENT}% 防御）`);
+  }
+  if (attacker.statusEffects.moduleOverclock) {
+    hookCtx.defensePenetration = Math.max(hookCtx.defensePenetration, 0.25);
+    hookCtx.damageMultiplier *= 1.25;
+    hookCtx.notes.push('模块超频（增伤、穿甲各25%）');
+  }
+  if (isRanged && attacker.side !== defender.side) {
+    const protection = physicalShotProtection(state, attacker, attackerPos, defender, shotRay);
+    if (protection.pointDefense) { hookCtx.damageMultiplier *= 0.85; hookCtx.notes.push('点防御（减伤 15%）'); }
+    if (protection.deflected) { hookCtx.damageMultiplier *= 0.5; hookCtx.notes.push('偏置力场（减伤50%）'); }
   }
   if (attacker.abilities.puppeteer && defender.abilities.mechanical) hookCtx.damageMultiplier *= 1.25;
   if (isRanged && attacker.statusEffects.spiderWeb) hookCtx.damageMultiplier *= 0.65;
@@ -458,13 +471,12 @@ export function calculateDamageRange(
     hookCtx.notes.push('鬼神狂战(+25%近战)');
   }
 
-  const stealthDeepened = isRanged && defender.abilities.stealth && isStealthDeepened(defender, state);
-  const stealthMult = isRanged && defender.abilities.stealth ? (stealthDeepened ? 0.7 : 0.85) : 1;
+  const stealthMult = isRanged && hasActiveStealth(state, defender) ? (isStealthDeepened(defender, state) ? 0.7 : 0.85) : 1;
   if (stealthMult < 1) {
-    hookCtx.notes.push(stealthDeepened ? '影遁深潜(-30%)' : '影遁减伤(-15%)');
+    hookCtx.notes.push(stealthMult === 0.7 ? '影遁深潜(-30%)' : '影遁减伤(-15%)');
   }
   const defenderStealthSub = defender.kind === 'hero' ? (defender.subSkills?.stealth ?? 0) : 0;
-  const subStealthMult = isRanged && defenderStealthSub > 0 ? Math.max(0.7, 1 - defenderStealthSub * 0.05) : 1;
+  const subStealthMult = isRanged && defenderStealthSub > 0 && !inRadarCoverage(state, defender) ? Math.max(0.7, 1 - defenderStealthSub * 0.05) : 1;
   if (subStealthMult < 1) {
     hookCtx.notes.push(`潜行规避(-${Math.round((1 - subStealthMult) * 100)}%)`);
   }
@@ -559,17 +571,29 @@ export function calculateDamageRange(
     hookCtx.notes.push('厄祟(低伤)');
   }
 
-  if (forPreview && attacker.abilities.puppetConversion && canStrikeDefeatUnit(state, defender, maxDamage, catalog)) {
+  if (forPreview && attacker.abilities.puppetConversion && canStrikeDefeatUnit(state, defender, maxDamage, catalog, attacker)) {
     minDamage = maxDamage;
     hookCtx.notes.push('密偶化（本击可灭队，取最高伤害）');
   }
   const recipient = getDamageRecipient(state, defender);
   if (recipient.statusEffects.puppetSwapGuard) {
     hookCtx.notes.push(`${creatureSpellTitle('puppet_swap')}（所受伤害降低 ${PUPPET_SWAP_REDUCTION_PERCENT}%）`);
-    if (forPreview) {
-      minDamage = getDamageAfterPuppetGuard(recipient, minDamage);
-      maxDamage = getDamageAfterPuppetGuard(recipient, maxDamage);
+  }
+  if (recipient.abilities.summonWard && resolveUnitSummonKind(attacker)) {
+    hookCtx.notes.push(`幽冥法衣（召唤物伤害降低 ${SUMMON_WARD_REDUCTION_PERCENT}%）`);
+  }
+  if (forPreview) {
+    if (previewStrike?.scale !== undefined) {
+      minDamage = Math.max(1, Math.round(minDamage * previewStrike.scale));
+      maxDamage = Math.max(1, Math.round(maxDamage * previewStrike.scale));
     }
+    if (recipient.statusEffects.shideWardRounds && !previewStrike?.wardConsumed) {
+      minDamage = Math.round(minDamage * 0.8);
+      maxDamage = Math.round(maxDamage * 0.8);
+      hookCtx.notes.push('纸垂御符（首击减伤 20%）');
+    }
+    minDamage = getDamageAfterGuards(recipient, minDamage, attacker);
+    maxDamage = getDamageAfterGuards(recipient, maxDamage, attacker);
   }
   return { minDamage, maxDamage, highGroundBonus, notes: hookCtx.notes };
 }
@@ -613,7 +637,7 @@ export function applyDamageToUnit(
 export function dealDamageToUnit(
   state: BattleState, target: BattleUnit, incoming: number, catalog: CombatContentCatalog, events: CombatEvent[],
   allowMartyrRedirect = true, damageCategory: 'physical' | 'magic' | 'other' = 'other', source?: BattleUnit,
-  sourceCount = source?.count ?? 0,
+  sourceCount = source?.count ?? 0, isAttack = false,
 ): { damage: number; kills: number } {
   if (target.status !== 'alive' || target.statusEffects.sanctuary || incoming <= 0) return { damage: 0, kills: 0 };
   const recipient = allowMartyrRedirect ? getDamageRecipient(state, target) : target;
@@ -623,7 +647,12 @@ export function dealDamageToUnit(
   } else if (allowMartyrRedirect && target.statusEffects.martyrProtectedByUnitId) {
     delete target.statusEffects.martyrProtectedByUnitId;
   }
-  const damage = getDamageAfterPuppetGuard(recipient, incoming);
+  if (isAttack && recipient.statusEffects.shideWardRounds) {
+    incoming = Math.round(incoming * 0.8);
+    delete recipient.statusEffects.shideWardRounds;
+    state.actionLog.push(recipient.name + '的纸垂御符抵消了两成攻击伤害。');
+  }
+  const damage = getDamageAfterGuards(recipient, incoming, source);
   const kills = applyResolvedDamage(state, recipient, damage, catalog, events, damageCategory, source, sourceCount);
   return { damage, kills };
 }
@@ -650,6 +679,13 @@ function applyResolvedDamage(
   }
 
   let effectiveDamage = damage;
+  const overclock = target.statusEffects.moduleOverclock;
+  if (overclock && overclock.shieldHp > 0) {
+    const absorbed = Math.min(effectiveDamage, overclock.shieldHp);
+    overclock.shieldHp -= absorbed;
+    effectiveDamage -= absorbed;
+    if (effectiveDamage <= 0) return 0;
+  }
   const mountHp = getMountHp(target);
   if (mountHp > 0) {
     const absorbed = Math.min(mountHp, effectiveDamage);

@@ -8,6 +8,8 @@
  * - 悬停选位、施法诊断、指针计算与舞台高亮构建已拆分至 src/ui/store/*
  */
 
+import { legalCannonAimHexes } from '@core/combat/terrainAndTrajectory';
+import { hasPhysicalShot } from '@core/spells/orderTech';
 import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
 import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { defineStore } from 'pinia';
@@ -136,6 +138,7 @@ export const useBattleStore = defineStore('battle', () => {
   const quicksandPath = ref<HexCoord[]>([]);
   const declaringSpellCard = ref(false);
   /** 掷山大力鬼专属：飞石轰击瞄空投岩模式（允许点击全图任意空地或单位格投掷 2 环 AOE 巨岩） */
+  const cannonTargetId = ref<string>();
   const areaRangedAimMode = ref(false);
   /** 远程单位（且未被近战禁手）主动切换的强制近战模式 */
   const forceMeleeMode = ref(false);
@@ -208,7 +211,7 @@ export const useBattleStore = defineStore('battle', () => {
         u.status === 'alive' &&
         isHumanTurn.value &&
         battleState.value.phase === 'active' &&
-        u.abilities.ranged &&
+        hasPhysicalShot(u) &&
         !u.abilities.noMelee,
     );
   });
@@ -220,14 +223,14 @@ export const useBattleStore = defineStore('battle', () => {
     const u = activeUnit.value;
     if (isRangedSealed(u)) return `「${getRangedSealLabel(u)}」封锁远程射击`;
     if (!u.abilities.unlimitedShots && u.ammo <= 0) return '弹药已耗尽，仅可近战';
-    if (isEngagedInMelee(battleState.value, u)) return '敌军贴身接战，仅可近战';
+    if (!u.abilities.closeDefenseShot && isEngagedInMelee(battleState.value, u)) return '敌军贴身接战，仅可近战';
     return null;
   });
 
   /** 当前行动单位的有效攻击模式（供右侧切换匾与预览逻辑共用） */
   const effectiveAttackMode = computed<'ranged' | 'melee'>(() => {
     if (!canToggleAttackMode.value) {
-      return activeUnit.value?.abilities.ranged && !isRangedSealed(activeUnit.value) ? 'ranged' : 'melee';
+      return activeUnit.value && hasPhysicalShot(activeUnit.value) && !isRangedSealed(activeUnit.value) ? 'ranged' : 'melee';
     }
     return forceMeleeMode.value || Boolean(rangedBlockedReason.value) ? 'melee' : 'ranged';
   });
@@ -242,7 +245,7 @@ export const useBattleStore = defineStore('battle', () => {
         isHumanTurn.value &&
         battleState.value.phase === 'active' &&
         u.abilities.areaRanged &&
-        u.abilities.ranged &&
+        hasPhysicalShot(u) &&
         !activePeaceRestriction.value &&
         !rangedBlockedReason.value,
     );
@@ -261,6 +264,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (getUnitOccupiedHexes(act).some((h) => hexEquals(h, hex))) return false;
 
     const standing = findUnitAtHex(st, hex, false);
+    if (act.abilities.cannonMinRange) return legalCannonAimHexes(st, act, standing ?? undefined, TOUHOU_CATALOG).length > 0;
     if (standing) {
       if (standing.side === act.side || getAttackStatusRestriction(st, act, standing, TOUHOU_CATALOG)) return false;
       const areaCap = checkAreaRangedCapability(st, act, hex, TOUHOU_CATALOG);
@@ -299,6 +303,16 @@ export const useBattleStore = defineStore('battle', () => {
   });
 
   /** 掷山大力鬼处于瞄空投岩模式，或常规远程悬停敌军/敌人附近空地（含超射程）时的 2 环全伤落点预估 */
+  const hoveringCannonTarget = computed(() => {
+    const act = activeUnit.value, hex = hoveredHex.value, st = battleState.value;
+    if (isAnimating.value || detailModal.value || activeDrawer.value === 'spells' || !act?.abilities.cannonMinRange ||
+        !hex || !canAreaRangedAim.value || effectiveAttackMode.value !== 'ranged' ||
+        selectedSpellId.value || declaringSpellCard.value) return false;
+    const selected = cannonTargetId.value ? st.units[cannonTargetId.value] : undefined;
+    if (legalCannonAimHexes(st, act, selected, TOUHOU_CATALOG).some(h => hexEquals(h, hex))) return false;
+    return legalCannonAimHexes(st, act, findUnitAtHex(st, hex, false) ?? undefined, TOUHOU_CATALOG).length > 0;
+  });
+
   const hoverAreaRangedPreview = computed<AreaRangedPreview | null>(() => {
     void stateVersion.value;
     if (
@@ -316,7 +330,8 @@ export const useBattleStore = defineStore('battle', () => {
     if (!areaRangedAimMode.value && !isAutoAreaRangedHex(battleState.value, act, hex, activeReachableHexKeys.value)) {
       return null;
     }
-    return previewAreaRangedAttack(battleState.value, act.id, hex, TOUHOU_CATALOG);
+    if (act.abilities.cannonMinRange && !cannonTargetId.value) return null;
+    return previewAreaRangedAttack(battleState.value, act.id, hex, TOUHOU_CATALOG, cannonTargetId.value);
   });
 
   const activeAttackableUnitIds = computed<ReadonlySet<string>>(() => {
@@ -459,7 +474,7 @@ export const useBattleStore = defineStore('battle', () => {
       selectedSpellId.value ||
       declaringSpellCard.value ||
       areaRangedAimMode.value ||
-      hoverAreaRangedPreview.value
+      hoverAreaRangedPreview.value || hoveringCannonTarget.value
     ) {
       return null;
     }
@@ -589,6 +604,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (isTouchMode.value) {
       return { kind: 'default', angleDeg: 0 };
     }
+    if (hoveringCannonTarget.value) return { kind: 'ranged', angleDeg: 0, label: '选定炮击目标' };
     return computeTacticalCursor({
       state: battleState.value,
       activeUnit: activeUnit.value,
@@ -637,8 +653,16 @@ export const useBattleStore = defineStore('battle', () => {
       };
     }
     // 掷山大力鬼瞄空投岩态，含常规远程悬停敌军或敌人附近超距空地。
-    if ((areaRangedAimMode.value || hoverAreaRangedPreview.value) && act && isHumanTurn.value) {
+    if ((areaRangedAimMode.value || hoverAreaRangedPreview.value || hoveringCannonTarget.value) && act && isHumanTurn.value) {
       const areaPrev = hoverAreaRangedPreview.value;
+      if (act.abilities.cannonMinRange) {
+        const selectEnemy = hoveringCannonTarget.value;
+        const canFire = Boolean(areaPrev?.valid);
+        return { mode: canFire || selectEnemy ? 'attack' : 'spell', title: '破魔炮击',
+          detail: canFire ? '炮火波及敌我，外圈六成伤害' : '选择敌军，再选迎炮一侧的高亮格',
+          badgeText: '炮击', badgeTone: 'warn', canConfirm: Boolean(canFire || selectEnemy), confirmLabel: canFire ? '开火' : '瞄准',
+          inspectUnitId: null, approachCount: 0, approachIndex: 0, isTargeting: true };
+      }
       if (previewHex && areaPrev) {
         const tierLabel =
           areaPrev.rangedPenaltyTier === 'full'
@@ -650,7 +674,7 @@ export const useBattleStore = defineStore('battle', () => {
                 : '投岩 1/8';
         return {
           mode: areaPrev.valid ? 'attack' : 'blocked',
-          title: `${BOULDER_THROW_TITLE} · 2 环全伤`,
+          title: `${formatBattleSpellTitle(BOULDER_THROW_TITLE)} · 2 环全伤`,
           detail: areaPrev.valid
             ? areaPrev.targets.length > 0
               ? `波及 ${areaPrev.targets.length} 支单位（敌我不分 100% 伤害）· 再次轻触或确认投岩`
@@ -668,7 +692,7 @@ export const useBattleStore = defineStore('battle', () => {
       }
       return {
         mode: 'spell',
-        title: BOULDER_THROW_TITLE,
+        title: formatBattleSpellTitle(BOULDER_THROW_TITLE),
         detail: '轻触全图任意单位或空地（含超射程）即可预览 2 环 100% 物理轰炸落点',
         badgeText: '投岩',
         badgeTone: 'warn',
@@ -684,7 +708,7 @@ export const useBattleStore = defineStore('battle', () => {
     // 1. 符卡直线宣言态
     if (declaringSpellCard.value && act && isHumanTurn.value) {
       const card = act.signatureSpellCardId ? TOUHOU_CATALOG.spellCards[act.signatureSpellCardId] : null;
-      const cardName = card?.name ?? '专属符卡';
+      const cardName = card ? formatBattleSpellTitle(card) : '专属符卡';
       const onSelf = Boolean(previewHex && getUnitOccupiedHexes(act).some((h) => hexEquals(h, previewHex)));
       if (previewHex && !onSelf) {
         return {
@@ -987,6 +1011,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function toggleDrawer(drawer: SecondaryDrawerType): void {
+    if ((drawer === 'spells' || drawer === 'potions') && activeUnit.value?.encoreNoCast) return;
     if (drawer === 'spells' && battleState.value.pendingPostSpellActionUnitId) return;
     detailModal.value = null;
     touchPreviewHex.value = null;
@@ -1166,6 +1191,7 @@ export const useBattleStore = defineStore('battle', () => {
 
   function buildOverlayHints(): StageOverlayHints {
     return buildBattleOverlayHints({
+      cannonTargetId: cannonTargetId.value,
       state: battleState.value,
       activeUnit: activeUnit.value,
       inspectedUnitId: inspectedUnitId.value,
@@ -1218,6 +1244,7 @@ export const useBattleStore = defineStore('battle', () => {
     windmillCenter.value = null;
     declaringSpellCard.value = false;
     areaRangedAimMode.value = false;
+    cannonTargetId.value = undefined;
     touchPreviewHex.value = null;
     manualApproachHex.value = null;
     refreshStageOverlay();
@@ -1230,6 +1257,7 @@ export const useBattleStore = defineStore('battle', () => {
       return;
     }
     if ((!canAreaRangedAim.value && !areaRangedAimMode.value) || isAnimating.value) return;
+    cannonTargetId.value = undefined;
     areaRangedAimMode.value = !areaRangedAimMode.value;
     if (areaRangedAimMode.value) {
       forceMeleeMode.value = false;
@@ -1238,9 +1266,9 @@ export const useBattleStore = defineStore('battle', () => {
       windmillCenter.value = null;
       declaringSpellCard.value = false;
       manualApproachHex.value = null;
-      showToast(`${BOULDER_THROW_TITLE} · 点击目标格投岩，波及周围 2 环，右键取消`);
+      showToast(activeUnit.value?.abilities.cannonMinRange ? '选择敌军，再选迎炮一侧的落点' : `${formatBattleSpellTitle(BOULDER_THROW_TITLE)} · 点击目标格投岩，波及周围 2 环，右键取消`);
     } else {
-      showToast('已退出飞石瞄空模式');
+      showToast('已取消瞄准');
     }
     soundEngine.play('ui_click');
     refreshStageOverlay();
@@ -1259,7 +1287,10 @@ export const useBattleStore = defineStore('battle', () => {
       return;
     }
     forceMeleeMode.value = !forceMeleeMode.value;
-    if (forceMeleeMode.value) areaRangedAimMode.value = false;
+    if (forceMeleeMode.value) {
+      areaRangedAimMode.value = false;
+      cannonTargetId.value = undefined;
+    }
     selectedSpellId.value = null;
     pendingSpellFirstUnitId.value = null;
     windmillCenter.value = null;
@@ -1411,7 +1442,7 @@ export const useBattleStore = defineStore('battle', () => {
 
   /** 原版 HoMM4 右键交互：选点态优先取消，常规态右键任意单位仅展开详情卡，不干扰当前行动操控 */
   function handleRightClickHex(hex: HexCoord, clientPos: { x: number; y: number }): void {
-    if (selectedSpellId.value || declaringSpellCard.value) {
+    if (selectedSpellId.value || declaringSpellCard.value || areaRangedAimMode.value) {
       clearTargeting();
       return;
     }
@@ -1695,7 +1726,20 @@ export const useBattleStore = defineStore('battle', () => {
         clearTargeting();
         return;
       }
-      void executeCommand({ type: 'ATTACK_HEX', unitId: act.id, targetHex: hex });
+      if (act.abilities.cannonMinRange) {
+        const chosen = cannonTargetId.value ? st.units[cannonTargetId.value] : undefined;
+        if (!legalCannonAimHexes(st, act, chosen, TOUHOU_CATALOG).some(cell => hexEquals(cell, hex))) {
+          if (clickedAliveUnit && legalCannonAimHexes(st, act, clickedAliveUnit, TOUHOU_CATALOG).length) {
+            cannonTargetId.value = clickedAliveUnit.id;
+            areaRangedAimMode.value = true;
+            touchPreviewHex.value = null;
+            refreshStageOverlay();
+            showToast('已瞄准' + clickedAliveUnit.name + '，选择迎炮一侧的高亮格开火');
+          } else showToast(chosen ? '请选择目标迎炮一侧的高亮格' : '请选择有合法炮击落点的敌军');
+          return;
+        }
+      }
+      void executeCommand({ type: 'ATTACK_HEX', unitId: act.id, targetHex: hex, targetUnitId: cannonTargetId.value });
       return;
     }
 
@@ -1878,6 +1922,7 @@ export const useBattleStore = defineStore('battle', () => {
   function selectSpell(spellId: string): void {
     const act = activeUnit.value;
     if (!act || !isHumanTurn.value || isAnimating.value) return;
+    if (act.encoreNoCast) { showToast('应舞期间无法施法'); return; }
     if (battleState.value.pendingPostSpellActionUnitId === act.id) {
       showToast('此次施法后仅可移动或攻击一次。');
       return;
@@ -1934,7 +1979,7 @@ export const useBattleStore = defineStore('battle', () => {
             : spell.specialEffect === 'bell_bond' ? '请选择第一名系铃的活体友军' : '【第1步】请先选择代为承伤的替身友军',
         );
       } else if (spell.targetType === 'hex_empty') {
-        showToast(spell.specialEffect === 'rift_mirror' ? '请选择放置折镜的空地' : `请在战场空地选择「${spell.name}」的召唤落点`);
+        showToast(spell.specialEffect === 'emp_mine' ? '请选择布设绊雷的空地' : spell.specialEffect === 'rift_mirror' ? '请选择放置折镜的空地' : `请在战场空地选择「${spell.name}」的召唤落点`);
       } else if (spell.targetType === 'corpse_unit') {
         const hintSuffix =
           spell.specialEffect === 'animate_dead' || spell.specialEffect === 'death_call'
@@ -1948,7 +1993,7 @@ export const useBattleStore = defineStore('battle', () => {
 
   function triggerSpellCard(): void {
     const act = activeUnit.value;
-    if (!act || !isHumanTurn.value || isAnimating.value || !act.signatureSpellCardId) return;
+    if (!act || !isHumanTurn.value || isAnimating.value || act.encoreNoCast || !act.signatureSpellCardId) return;
     if (act.isIllusion) {
       soundEngine.play('ui_blocked');
       showToast('幻象分身无法宣言符卡');
@@ -1981,7 +2026,7 @@ export const useBattleStore = defineStore('battle', () => {
       soundEngine.play('ui_click');
       declaringSpellCard.value = !declaringSpellCard.value;
       if (declaringSpellCard.value) {
-        showToast(`请在战场点击发射方向，轰出【${card.name}】！`);
+        showToast(`请在战场点击发射方向，轰出【${formatBattleSpellTitle(card)}】！`);
       }
       refreshStageOverlay();
     }
@@ -1990,6 +2035,7 @@ export const useBattleStore = defineStore('battle', () => {
   function usePotion(potionId: string): void {
     const act = activeUnit.value;
     if (!act || !isHumanTurn.value || isAnimating.value) return;
+    if (act.encoreNoCast) return;
     void executeCommand({ type: 'USE_POTION', unitId: act.id, potionId });
   }
 

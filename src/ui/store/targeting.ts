@@ -9,6 +9,7 @@ import {
   findCorpseTargetAtHex,
   findStackableSummonUnit,
   findUnitAtHex,
+  getMeleeReachAgainst,
   getEffectiveSpellManaCost,
   getEffectiveSpellRange,
   getUnitMinDistance,
@@ -21,6 +22,7 @@ import { previewWindmill } from '@core/spells/windmill';
 import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
 import { findRearSplash, getRemountBudget, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { traceRedStarPush } from '@core/spells/redStarRam';
+import { inBeaconRange, minePlacementError } from '@core/spells/orderTech';
 import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
 import { getPeaceRestriction } from '@core/combat/actionRestrictions';
@@ -77,9 +79,9 @@ export function pickDirectionalMeleeApproach(
   const rawCandidates = getValidMeleeApproachAnchors(state, attacker, defender, TOUHOU_CATALOG);
   if (rawCandidates.length === 0) return { chosen: null, candidates: [] };
 
-  // H4 长武器（镇守狛犬）悬停选位优化：对非长手目标优先锁定隔 1 格（distance === 2）免反击突刺环，防止误走贴脸吃反击！
+  // 能隔格压制对手时，优先选择长手突刺位。
   let candidates = rawCandidates;
-  if (attacker.abilities.longWeapon && !defender.abilities.longWeapon) {
+  if (getMeleeReachAgainst(attacker, defender) > getMeleeReachAgainst(defender, attacker)) {
     const defHexes = getUnitOccupiedHexes(defender);
     const safeDist2 = rawCandidates.filter(
       (c) => minHexSetDistance(getFootprintHexes(c, attacker.footprint), defHexes) === 2,
@@ -155,6 +157,14 @@ export function computeHoverSpellContext(params: {
     const traj = buildSpellTrajectoryPreview(st, act, spell, hex, null, effRange);
     const outOfRange = effRange > 0 && distance > effRange;
     const losBlocked = !spell.ignoreLos && !checkSpellLineOfSight(st, act, [hex]).canCast;
+    if (spell.specialEffect === 'hundred_rend_slash') {
+      return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast: distance === 1,
+        shortLabel: distance === 1 ? '百裂斩' : '请选择相邻方向', trajectory: null };
+    }
+    if (spell.specialEffect === 'orbital_laser' && !inBeaconRange(st, act.side, hex)) {
+      return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast: false,
+        shortLabel: '信标范围外', reason: '落点需要友军机械在两格内提供信标', trajectory: traj };
+    }
     if (spell.specialEffect === 'hell_windmill') {
       const clockwise = previewWindmill(st, hex, 'clockwise', spell.aoeRadius ?? 1).length;
       const counterclockwise = previewWindmill(st, hex, 'counterclockwise', spell.aoeRadius ?? 1).length;
@@ -197,15 +207,16 @@ export function computeHoverSpellContext(params: {
     const canDrop = existingSummon
       ? true
       : canPlaceFootprintAt(st, hex, tmpl?.footprint ?? '1x1', undefined, Boolean(tmpl?.abilities.flying));
-    const canCast = !outOfRange && canDrop;
+    const mineError = spell.specialEffect === 'emp_mine' ? minePlacementError(st, act.side, hex) : undefined;
+    const canCast = !outOfRange && canDrop && !mineError;
     const forecast = canCast
       ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, existingSummon ?? undefined)
       : null;
     const reason = outOfRange
       ? `超出施法射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）`
-      : !canDrop
+      : mineError ?? (!canDrop
         ? '该格存在障碍或已被占用'
-        : undefined;
+        : undefined);
     const traj = buildSpellTrajectoryPreview(
       st,
       act,
@@ -227,7 +238,7 @@ export function computeHoverSpellContext(params: {
       reason,
       shortLabel: canCast
         ? (forecast?.shortLabel ??
-          (spell.specialEffect === 'rift_mirror' ? '放置折镜' : existingSummon ? `叠加召唤·${existingSummon.name}` : `召唤·${tmpl?.name ?? spell.name}`))
+          (spell.specialEffect === 'emp_mine' ? '布设绊雷' : spell.specialEffect === 'rift_mirror' ? '放置折镜' : existingSummon ? `叠加召唤·${existingSummon.name}` : `召唤·${tmpl?.name ?? spell.name}`))
         : outOfRange
           ? '超出射程'
           : '落点受阻',
@@ -651,7 +662,7 @@ export function computeTacticalCursor(params: {
   }
 
   if ((areaRangedAimMode || hoverAreaRangedPreview) && act && isHumanTurn) {
-    if (!hoverAreaRangedPreview) return { kind: 'ranged', angleDeg: 0, label: '飞石瞄空' };
+    if (!hoverAreaRangedPreview) return { kind: 'ranged', angleDeg: 0, label: act.abilities.cannonMinRange ? '选择炮击目标' : '飞石瞄空' };
     if (!hoverAreaRangedPreview.valid) {
       return { kind: 'blocked', angleDeg: 0, label: getBlockedAttackLabel(hoverAreaRangedPreview) };
     }
@@ -659,7 +670,7 @@ export function computeTacticalCursor(params: {
     const tierTag = tier === 'full' ? '' : tier === 'half' ? '1/2·' : tier === 'quarter' ? '1/4·' : '1/8·';
     const hitLabel =
       hoverAreaRangedPreview.targets.length > 0
-        ? `投岩 ${tierTag}${hoverAreaRangedPreview.targets.length}队`
+        ? `${act.abilities.cannonMinRange ? '炮击' : '投岩'} ${tierTag}${hoverAreaRangedPreview.targets.length}队`
         : tier === 'full'
           ? '砸向空地'
           : `砸空 ${tierTag.replace('·', '')}`;

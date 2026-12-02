@@ -16,11 +16,12 @@ export function canDrawQuicksand(state: BattleState, caster: BattleUnit, pos: He
     minHexSetDistance(getFootprintHexes(caster.pos, caster.footprint), [pos]) <= range);
 }
 
-export function isGroundStroke(spell: SpellDef | null | undefined): spell is SpellDef & {specialEffect: 'quicksand' | 'ferry_boundary'} {
-  return spell?.specialEffect === 'quicksand' || spell?.specialEffect === 'ferry_boundary';
+export function isGroundStroke(spell: SpellDef | null | undefined): spell is SpellDef & {specialEffect: 'quicksand' | 'ferry_boundary' | 'deflector_wall'} {
+  return spell?.specialEffect === 'quicksand' || spell?.specialEffect === 'ferry_boundary' || spell?.specialEffect === 'deflector_wall';
 }
 
 export function groundStrokeRules(spell: SpellDef, state: BattleState, caster: BattleUnit, catalog: CombatContentCatalog) {
+  if (spell.specialEffect === 'deflector_wall') return { label: '绘制力场', minLength: 3, limit: 3, canDraw: canDrawBoundary, startHint: '请连续划过射程内的三格' };
   return spell.specialEffect === 'ferry_boundary'
     ? { label: '绘制界限', minLength: FERRY_LINE_MIN, limit: FERRY_LINE_LIMIT, canDraw: canDrawBoundary, startHint: '请从射程内的战场格起笔' }
     : { label: '绘制泥沼', minLength: 1, limit: getQuicksandLimit(state, caster, catalog), canDraw: canDrawQuicksand, startHint: '请从射程内可通行的陆地起笔' };

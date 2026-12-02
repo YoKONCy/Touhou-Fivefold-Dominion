@@ -11,6 +11,7 @@ import { formatSpellCardTitle } from './titles';
 import { getQuicksandLimit, validateQuicksandPath } from './quicksand';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import { previewWindmill } from './windmill';
+import { inBeaconRange, minePlacementError, minePower, distanceToUnit } from './orderTech';
 import { moveThroughEmbers } from '../combat/creatureTactics';
 import { untieBells } from './bellBond';
 import {
@@ -29,6 +30,7 @@ export function executeTeleportSpell(ctx: SpellCastContext): SpellBranchOutcome 
   if (!tUnit || tUnit.status !== 'alive' || tUnit.side !== unit.side) {
     return { ok: false, error: '请先选择一名己方存活单位作为传送目标', events: [] };
   }
+  if (tUnit.abilities.immovable) return { ok: false, error: '不动如山免疫强制位移', events: [] };
   if (tUnit.abilities.magicImmune) {
     return { ok: false, error: '全魔法免疫目标无法被传送术指定', events: [] };
   }
@@ -138,6 +140,15 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
     isTargetBlockedByLiving,
     isTargetBlockedByMind,
   } = ctx;
+  if (eff === 'deflector_wall') {
+    const path = command.targetPath ?? [];
+    const error = path.length !== 3 ? '力场必须连续绘制三格' : validateBoundary(state, unit, path, effectiveRange);
+    if (error) return { ok: false, error, events: [] };
+    (state.battleSpellFlags.deflectorWalls ??= []).push({ side: unit.side, keys: path.map(hexKey), expiresRound: state.round + 4 });
+    ctx.targetHex = path[0];
+    ctx.noteText = '力场展开';
+    return null;
+  }
   if (eff === 'ferry_boundary') {
     const path = command.targetPath ?? [];
     const error = validateBoundary(state, unit, path, effectiveRange);
@@ -172,6 +183,17 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   }
   ctx.targetHex = center;
 
+  if (eff === 'emp_mine') {
+    const error = minePlacementError(state, unit.side, center);
+    if (error) return { ok: false, error, events: [] };
+    const revealedToEnemy = Object.values(state.units).some(u => u.side !== unit.side && u.status === 'alive' && distanceToUnit(u, [center]) <= 2);
+    (state.battleSpellFlags.empMines ??= []).push({ casterId: unit.id, side: unit.side, center: { ...center },
+      power: minePower(unit.count, ctx.casterStats.spellPower), revealedToEnemy });
+    if (revealedToEnemy) state.actionLog.push('敌军发现了刚布设的磁暴绊雷。');
+    ctx.noteText = '绊雷已布设';
+    return null;
+  }
+  if (eff === 'orbital_laser' && !inBeaconRange(state, unit.side, center)) return { ok: false, error: '落点需要友军机械在两格内提供信标', events: [] };
   const radius = spell.aoeRadius ?? 1;
   if (eff === 'hell_windmill') {
     if (command.rotation !== 'clockwise' && command.rotation !== 'counterclockwise') {
@@ -202,7 +224,7 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   );
   const areaKeys = new Set(areaHexes.map(hexKey));
   const splash = findRearSplash(state, unit, spell, center, catalog);
-  const rawPower = calcPower(spell.damageBase ?? 26, spell.level >= 4 ? 0.6 : 0.5);
+  const rawPower = calcPower(spell.damageBase ?? 26, eff === 'orbital_laser' ? 1 : spell.level >= 4 ? 0.6 : 0.5);
 
   for (const candidate of Object.values(state.units)) {
     if (candidate.status !== 'alive' || candidate.side === unit.side) continue;

@@ -13,7 +13,7 @@ import type {
   StatKey,
 } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
-import { formatSpellCardTitle } from '@data/h4Spells';
+import { BOULDER_THROW_TITLE, formatBattleSpellTitle, formatSpellCardTitle, ONI_THROW_TITLE } from '@core/spells/titles';
 import { getSpellCardCopy, getSpellCopy } from '@data/spellCopy';
 import {
   classifySpellCardPolarity,
@@ -21,6 +21,23 @@ import {
   SPELL_POLARITY_META,
 } from '@ui/semanticFormat';
 import type { HudTooltipPayload } from './types';
+
+// 简报中只替换已登记的完整招式名，保留战报正文、其他引语和展开后的原文。
+const namedCards = Object.values(TOUHOU_CATALOG.spellCards);
+const compactTitles = new Map([
+  ...Object.values(TOUHOU_CATALOG.spells).map(formatSpellCardTitle),
+  ...namedCards.map(card => card.name),
+  ...namedCards.flatMap(card => card.fieldAura ? [card.fieldAura.name] : []),
+  ONI_THROW_TITLE, BOULDER_THROW_TITLE,
+].filter(title => title.includes('「')).map(title => [title, formatBattleSpellTitle(title)]));
+
+export function compactBattleMessage(text: string): string {
+  if (!text.includes('「')) return text;
+  for (const [title, shortName] of compactTitles) {
+    if (text.includes(title)) text = text.replaceAll(title, shortName);
+  }
+  return text;
+}
 
 /** 根据术式属性映射专属像素法术图标 ID（完整区分全部 142 个 HoMM4 术式类型） */
 export function getSpellIconKey(spell: SpellDef): string {

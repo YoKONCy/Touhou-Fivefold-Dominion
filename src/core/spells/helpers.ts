@@ -2,6 +2,7 @@
  * 法术通用计算、目标合法性校验、残骸与幻象评估、驱散与召唤生成辅助模块
  */
 
+import { canReceiveEncore } from './sanctuary';
 import { clearPoison, getActivePoison } from './poison';
 import type { Alignment } from '../alignment';
 import { getOccupiedHexKeys } from '../combat/spatial';
@@ -39,7 +40,7 @@ import {
   type FootprintSize,
   type HexCoord,
 } from '../hex';
-import { computeUnitStats, getDamageAfterPuppetGuard, getDamageRecipient, getUnitEffectiveMagicResistance } from '../modifiers';
+import { computeUnitStats, getDamageAfterGuards, getDamageRecipient, getMeleeFearEffect, getMeleeLifeDrainRatio, getUnitEffectiveMagicResistance } from '../modifiers';
 import { nextRandom } from '../rng';
 import { getSpellCastTraitContext } from '../traits';
 import type {
@@ -587,6 +588,21 @@ export function validateSpellUnitTarget(
   if (spell.targetType === 'ally_unit' && target.side !== caster.side) {
     return { ok: false, reason: '该术式仅可作用于友军', shortLabel: '仅限友军' };
   }
+  if (eff === 'kagura_encore_dance' && !canReceiveEncore(state, target)) {
+    return { ok: false, reason: '请选择本轮已行动、尚未应舞且可行动的活体友军，神乐舞者除外', shortLabel: '无法应舞' };
+  }
+  if ((eff === 'teleport' || eff === 'displacement') && target.abilities.immovable) {
+    return { ok: false, reason: '不动如山免疫强制位移', shortLabel: '不动如山' };
+  }
+  if (eff === 'vampiric_touch' && getMeleeLifeDrainRatio(target, catalog) > 0) {
+    return { ok: false, reason: '目标已有近战吸血能力，无法施放「绯红吸血」', shortLabel: '已有吸血' };
+  }
+  if (eff === 'aura_of_fear' && getMeleeFearEffect(target)) {
+    return { ok: false, reason: '目标已有死灵恐惧，无法施放「幽冥威慑」', shortLabel: '已有死灵恐惧' };
+  }
+  if ((eff === 'field_repair' || eff === 'module_overclock') && !target.abilities.mechanical) {
+    return { ok: false, reason: '请选择存活的友军机械', shortLabel: '仅限机械' };
+  }
   if (eff === 'mana_overload' && (target.isIllusion || !target.knownSpellIds.length || computeUnitStats(target, state, catalog).maxMana <= 0)) {
     return { ok: false, reason: '魔力过载需要有灵力的友方施法者', shortLabel: '需要施法者' };
   }
@@ -638,7 +654,7 @@ export function validateSpellUnitTarget(
     return { ok: false, reason: '该术式仅对活体生物生效（对机械/不死/元素/幻象无效）', shortLabel: '仅对活体生效' };
   }
   if (eff === 'precision' || eff === 'forgetfulness') {
-    if (!target.abilities.ranged || target.abilities.noRanged) {
+    if (!(target.abilities.ranged || target.abilities.closeDefenseShot) || target.abilities.noRanged) {
       return eff === 'precision'
         ? { ok: false, reason: '目标不具备有效远程攻击能力，无法施放「天眼狙定」', shortLabel: '非远程不可精准' }
         : { ok: false, reason: '目标无有效远程能力，无需封印弹幕', shortLabel: '非远程目标' };
@@ -724,7 +740,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
   if (se.fearShotSeal) { delete se.fearShotSeal; removed++; }
   delete se.arcaneHexExpiresRound;
-  for (const key of ['spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark'] as const) {
+  for (const key of ['spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark', 'empDisabled', 'agedRounds', 'frozenRounds'] as const) {
     if (se[key]) { delete se[key]; removed++; }
   }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
@@ -765,6 +781,8 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
 /** 消除单位身上的全部正面法术效果（魔力消除 Cancellation / 驱散 Dispel） */
 export function cleansePositiveEffects(target: BattleUnit, state?: BattleState): StatModifier[] {
   untieBells(target, state);
+  delete target.statusEffects.moduleOverclock;
+  delete target.statusEffects.industryLinkRounds;
   delete target.statusEffects.puppetSwapGuard;
   delete target.statusEffects.grazeEmber;
   delete target.statusEffects.manaOverload;
@@ -793,6 +811,7 @@ export function cleansePositiveEffects(target: BattleUnit, state?: BattleState):
   se.blur = false;
   se.precisionRounds = 0;
   se.bloodlustRounds = 0;
+  delete se.shideWardRounds;
   delete se.soulSlashRounds;
   if (se.rabbitFormRounds && se.rabbitFormRounds > 0) {
     se.rabbitFormRounds = 0;
@@ -1094,7 +1113,7 @@ export function computeAndApplySpellDamage(
   }
   const finalDmg = Math.max(1, Math.round(dmg));
   const recipient = getDamageRecipient(state, target);
-  const damage = recipient.statusEffects.sanctuary ? 0 : getDamageAfterPuppetGuard(recipient, finalDmg);
+  const damage = recipient.statusEffects.sanctuary ? 0 : getDamageAfterGuards(recipient, finalDmg, caster);
   const kills = deps.applyDamageToUnit(state, target, finalDmg, catalog, events, caster);
   if (grazed) deps.grantGrazeReward(state, target, 3, catalog, caster, events);
   deps.handlePostKillRewards(state, caster, target, kills);

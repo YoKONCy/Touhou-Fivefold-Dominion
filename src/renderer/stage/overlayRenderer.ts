@@ -20,6 +20,7 @@ import {
 } from '@core/hex';
 import type { BattleState, ProjectileTrajectoryPreview } from '@core/types';
 import { getFootprintCenterPixel, hexPolyFlatFromCoord } from './geometry';
+import { drawDeflectorWall } from './orderTechField';
 import { drawFerryLine, projectBoundary } from './ferryBoundary';
 import { STAGE_PROJECTION, type StageOverlayHints } from './types';
 
@@ -306,7 +307,7 @@ export function computeStaticOverlaySignature(state: BattleState, hints: StageOv
     hints.reachableHexKeys.size,
     hints.attackableUnitIds.size,
     hints.validSpellUnitIds.size,
-    hints.validEmptyHexKeys?.size ?? 0,
+    hints.validEmptyHexKeys?.size ?? 0, hints.cannonTargetId,
     state.battleSpellFlags?.quicksandHexKeys.length ?? 0,
   ].join('|');
 }
@@ -325,6 +326,7 @@ export function computeHoverOverlaySignature(staticSig: string, hints: StageOver
     hints.aoeRadius,
     hints.aoeCoreRadius,
     hints.aoeRingOnly,
+    hints.deflectorStroke,
     hints.quicksandPath?.map(hexKey).join(';'),
     hints.areaRangedPreview
       ? `${hexKey(hints.areaRangedPreview.centerHex)}:${hints.areaRangedPreview.radius}:${hints.areaRangedPreview.valid ? 1 : 0}`
@@ -466,7 +468,7 @@ export function renderStaticOverlay(
           }
         }
       }
-    } else if (hints.targetingMode === 'spell_empty_hex' && hints.validEmptyHexKeys) {
+    } else if (hints.validEmptyHexKeys && (hints.targetingMode === 'spell_empty_hex' || hints.targetingMode === 'spell_aoe')) {
       for (const k of hints.validEmptyHexKeys) {
         const tile = state.tiles[k];
         if (tile) {
@@ -532,11 +534,13 @@ export function renderHoverOverlay(
     const path = hints.quicksandPath ?? [];
     if (path.length) {
       for (const h of path) drawHexOn(g, state, h, 0x24485b, 0.28, 0x77efd6, 0.66, 1);
-      drawFerryLine(g, projectBoundary(state, path), 0);
+      if (hints.deflectorStroke) drawDeflectorWall(g, projectBoundary(state, path));
+      else drawFerryLine(g, projectBoundary(state, path), 0);
     } else if (hints.hoveredHex) {
       const valid = minHexSetDistance(getUnitOccupiedHexes(activeUnit), [hints.hoveredHex]) <= hints.spellRange;
       drawHexOn(g, state, hints.hoveredHex, valid ? 0x24485b : 0x632631, 0.34, valid ? 0x77efd6 : 0xff8293, 0.85, 1.3);
-      if (valid) drawFerryLine(g, projectBoundary(state, [hints.hoveredHex]), 0);
+      if (valid && hints.deflectorStroke) drawDeflectorWall(g, projectBoundary(state, [hints.hoveredHex]));
+      else if (valid) drawFerryLine(g, projectBoundary(state, [hints.hoveredHex]), 0);
     }
     return;
   }
@@ -549,13 +553,16 @@ export function renderHoverOverlay(
         drawHexOn(g, state, h, 0xff3855, 0.12, 0xff6b81, 0.42, 1.0);
       }
     }
+  } else if (hints.directionalCells) {
+    for (const cell of hints.directionalCells) drawHexOn(g, state, cell, 0xfa8c69, 0.32, 0xffda94, 0.9, 1.4);
   } else if (hints.quicksandPath?.length) {
     for (const h of hints.quicksandPath) drawHexOn(g, state, h, 0xd4a44a, 0.48, 0xffdf85, 0.95, 1.5);
   } else if (hints.targetingMode === 'spell_aoe' && activeUnit) {
     if (hints.hoveredHex) {
       const casterHexes = getUnitOccupiedHexes(activeUnit);
       const inRange =
-        hints.spellRange <= 0 || minHexSetDistance(casterHexes, [hints.hoveredHex]) <= hints.spellRange;
+        (hints.spellRange <= 0 || minHexSetDistance(casterHexes, [hints.hoveredHex]) <= hints.spellRange) &&
+        (!hints.validEmptyHexKeys || hints.validEmptyHexKeys.has(hexKey(hints.hoveredHex)));
       const losOk = hints.spellIgnoreLos || checkSpellLineOfSight(state, activeUnit, [hints.hoveredHex]).canCast;
       for (const h of getHexRange(hints.hoveredHex, hints.aoeRadius)) {
         if (hints.aoeRingOnly && hexKey(h) === hexKey(hints.hoveredHex)) continue;
