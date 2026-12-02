@@ -10,6 +10,7 @@ import {
   getUnitOccupiedHexes,
   getUnitReachableMap,
   previewAttack,
+  previewSpellSummonForecast,
 } from '@core/combatEngine';
 import { hexKey, offsetToAxial } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
@@ -54,12 +55,14 @@ describe('翠岚灵境 · 自然派系（11 城镇兵种 + 茨木华扇 + 16 召
       controllers: { left: 'human', right: 'human' },
     }, TOUHOU_CATALOG);
     const caster = Object.values(state.units).find(u => u.kind === 'hero')!;
+    caster.skills.nobility = 5;
     const townUnit = Object.values(state.units).find(u => u.defId === townId)!;
     const cast = () => castSpellAsUnit(state, caster, {
       spellId: spell.id, targetHex: offsetToAxial(7, 10),
     }, { ensureKnown: true });
     const summoned = () => Object.values(state.units).filter(u => u.summonKind === 'summoned');
 
+    const forecast = previewSpellSummonForecast(state, caster, spell, TOUHOU_CATALOG)!;
     const first = cast();
     expect(first.ok, first.error).toBe(true);
     expect(summoned()).toHaveLength(1);
@@ -69,11 +72,20 @@ describe('翠岚灵境 · 自然派系（11 城镇兵种 + 茨木华扇 + 16 召
     expect(stack.abilities).toEqual(townUnit.abilities);
     expect(stack.knownSpellIds).toEqual(townUnit.knownSpellIds);
 
-    const count = stack.count;
+    const maxHp = computeUnitStats(stack, state, TOUHOU_CATALOG).maxHp;
+    expect(maxHp).toBeGreaterThan(stack.baseStats.maxHp);
+    expect(forecast.unitMaxHp).toBe(maxHp);
+    expect(stack).toMatchObject({ count: forecast.count, currentHp: forecast.currentHp });
+    const totalHp = () => (stack.count - 1) * maxHp + stack.currentHp;
+    expect(totalHp()).toBe(forecast.hpPool);
+    stack.currentHp = 1;
+    const woundedHp = totalHp();
+    const merge = previewSpellSummonForecast(state, caster, spell, TOUHOU_CATALOG)!.mergedIntoExisting!;
     const second = cast();
     expect(second.ok, second.error).toBe(true);
     expect(summoned().map(unit => unit.id)).toEqual([stack.id]);
-    expect(stack.count).toBe(count * 2);
+    expect(totalHp()).toBe(woundedHp + forecast.hpPool);
+    expect(stack).toMatchObject({ count: merge.nextCount, currentHp: merge.nextCurrentHp });
     expect(townUnit.count).toBe(3);
   });
 

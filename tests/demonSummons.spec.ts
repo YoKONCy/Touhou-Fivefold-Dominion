@@ -102,13 +102,13 @@ describe('双修恶魔召唤', () => {
     expect(hero.mana).toBe(0);
     const summoned = Object.values(state.units).find((unit) => unit.isSummoned)!;
     expect(summoned).toMatchObject({
-      defId, side: hero.side, summonKind: 'summoned', count: first.count, pos: targetHex,
+      defId, side: hero.side, summonKind: 'summoned', count: first.count, currentHp: first.currentHp, pos: targetHex,
       footprint: template.footprint, abilities: template.abilities,
       knownSpellIds: template.knownSpellIds ?? [],
     });
     expect(castSpellAsUnit(state, hero, { spellId, targetHex }).ok).toBe(true);
     expect(Object.values(state.units).filter((unit) => unit.isSummoned)).toHaveLength(1);
-    expect(summoned.count).toBe(first.count * 2);
+    expect((summoned.count - 1) * first.unitMaxHp + summoned.currentHp).toBe(first.hpPool * 2);
   });
 
   it('召出的深渊隙间恶魔可用自身的 8 MP 召唤冰魔，与英雄的冰魔合队', () => {

@@ -8,6 +8,7 @@
 import { fieldRepairBudget } from './orderTech';
 import { getPuppetRecycleHp, getPuppetRepairHp, getPuppetSummonHp } from './puppets';
 import { getUnitMinDistance } from '../combat/spatial';
+import { createCreatureUnit } from '../combat/battleSetup';
 import { getRevivalCountLimit } from '../combat/stackHealth';
 import type { CombatContentCatalog } from '../combat/types';
 import { computeHeroSpellEffectivenessMultiplier, resolveActiveHeroClass } from '../h4Skills';
@@ -178,6 +179,20 @@ export function getFireBoltPower(state: BattleState, caster: BattleUnit, catalog
   return createSpellCastPowerContext(state, caster, bolt, catalog, activeCast).calcPower(bolt.damageBase!, 0.5);
 }
 
+/** 自然召唤按战场上的单兵生命上限拆分预算，包含首次落地即生效的全军光环。 */
+export function getSummonUnitMaxHp(
+  state: BattleState, caster: BattleUnit, spell: SpellDef, template: CreatureDefinition,
+  existing: BattleUnit | null | undefined, catalog: CombatContentCatalog,
+): number {
+  if (existing) return computeUnitStats(existing, state, catalog).maxHp;
+  if (spell.alignment !== 'nature') return template.baseStats.maxHp;
+  const unit = createCreatureUnit(`${caster.id}_summon_preview`, caster.side, template, 1, caster.pos);
+  unit.summonKind = 'summoned';
+  unit.isSummoned = true;
+  unit.summonedByNature = true;
+  return computeUnitStats(unit, state, catalog).maxHp;
+}
+
 /** 计算召唤类术式的生命预算与基础生成数量 */
 export function computeSummonCreaturePlan(
   spell: SpellDef,
@@ -187,20 +202,21 @@ export function computeSummonCreaturePlan(
   unitMaxHp = template.baseStats.maxHp,
   spellPower = 0,
 ) {
-  if (spell.id.startsWith('caller_summon_')) {
-    // 唤灵者单次召唤生命预算（已砍半平衡：2 只基础 7 法强合计 193 HP，约 2~4 只三阶灵体）
-    const hpPool = Math.round(casterCount * 65 + spellPower * 9);
-    return { budgetHp: hpPool, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
-  }
   if (spell.id === 'puppet_summon' || spell.id === 'puppet_summon_armed') {
     const hpPool = getPuppetSummonHp(casterCount, unitMaxHp);
     return { budgetHp: hpPool, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
   }
-  // 自然系三阶与四阶召唤在原系数基础上再削弱 25%，抑制高阶召唤强度超标
-  const highTierFactor = template.tier >= 3 ? 0.75 : 1;
-  const natureFactor = 0.8832 * (template.tier === 4 ? 0.85 : 1) * highTierFactor;
-  const schoolFactor = spell.alignment === 'nature' ? natureFactor : 1;
-  const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25) * schoolFactor;
+  const levelFactor = 0.75 + spell.level * 0.25;
+  if (spell.alignment === 'nature') {
+    const tierFactor = (template.tier >= 3 ? 0.75 : 1) * (template.tier === 4 ? 0.85 : 1);
+    const baseBudget = spell.id.startsWith('caller_summon_')
+      ? casterCount * 65 + spellPower * 9
+      : calcPower(45, 3) * levelFactor * 0.8832 * tierFactor;
+    const budgetHp = baseBudget * 1.1;
+    const hpPool = Math.floor(budgetHp);
+    return { budgetHp, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
+  }
+  const budgetHp = calcPower(45, 3) * levelFactor;
   const count = Math.max(1, Math.round(budgetHp / Math.max(10, template.baseStats.maxHp)));
   return { budgetHp, count, hpPool: count * unitMaxHp, currentHp: unitMaxHp };
 }
@@ -318,10 +334,9 @@ function forecastSummonCreature(
   const template = spell.summonTemplateId ? catalog.creatures[spell.summonTemplateId] : undefined;
   if (!template) return null;
 
-  const baseMaxHp = template.baseStats.maxHp;
   const existing = findStackableSummonUnit(state, caster.side, template.id, 'summoned', targetUnit?.pos);
 
-  const effUnitMaxHp = existing ? Math.max(1, computeUnitStats(existing, state, catalog).maxHp) : baseMaxHp;
+  const effUnitMaxHp = getSummonUnitMaxHp(state, caster, spell, template, existing, catalog);
   const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, caster.count, effUnitMaxHp, computeUnitStats(caster, state, catalog).spellPower);
   if (existing) {
     const merge = buildMergePreview(state, existing, hpPool, catalog);
@@ -340,8 +355,8 @@ function forecastSummonCreature(
         addedCount: merge.addedCount,
         nextCurrentHp: merge.nextCurrentHp,
       },
-      shortLabel: `叠加召唤·${existing.name} +${merge.addedCount}`,
-      hoverDetail: `直接并入场上 ${existing.name}：+${merge.addedCount} 只 · 数量 ${existing.count} → ${merge.nextCount}`,
+      shortLabel: `叠加召唤·${existing.name} +${merge.addedCount || `${hpPool} HP`}`,
+      hoverDetail: `并入 ${existing.name}：+${hpPool} HP · 数量 ${existing.count} → ${merge.nextCount} · 队首 ${merge.nextCurrentHp}/${effUnitMaxHp} HP`,
       tooltipLines: [
         `预计召唤：${template.name} ×${count}，共 ${hpPool} HP`,
         `战场已有同种单位：直接并入 ${existing.name}，总数 ${existing.count} → ${merge.nextCount}`,
@@ -349,13 +364,13 @@ function forecastSummonCreature(
     };
   }
 
-  const healthDetail = currentHp < baseMaxHp ? `队首 ${currentHp}/${baseMaxHp} HP` : `单体 ${baseMaxHp} HP`;
+  const healthDetail = currentHp < effUnitMaxHp ? `队首 ${currentHp}/${effUnitMaxHp} HP` : `单体 ${effUnitMaxHp} HP`;
   return {
     kind: 'summon',
     unitName: template.name,
     count,
     currentHp,
-    unitMaxHp: baseMaxHp,
+    unitMaxHp: effUnitMaxHp,
     hpPool,
     shortLabel: `召唤·${template.name} ×${count}`,
     hoverDetail: `预计召唤 ${template.name} ×${count} · ${healthDetail} · 总计 ${hpPool} HP`,

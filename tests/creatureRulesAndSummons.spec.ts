@@ -510,11 +510,11 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
       const spell = spells[id];
       return computeSummonCreaturePlan(spell, creatures[spell.summonTemplateId!], calcPower);
     };
-    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(993.6);
-    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(993.6);
-    expect(summon('nature_summon_venom_spawn').budgetHp).toBeCloseTo(1159.2);
+    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(1092.96);
+    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(1092.96);
+    expect(summon('nature_summon_venom_spawn').budgetHp).toBeCloseTo(1275.12);
     for (const id of ['nature_summon_faerie_dragon', 'nature_summon_mantis', 'nature_summon_phoenix', 'nature_summon_devil']) {
-      expect(summon(id).budgetHp, id).toBeCloseTo(1126.08);
+      expect(summon(id).budgetHp, id).toBeCloseTo(1238.688);
     }
     expect(summon('death_summon_ice_demon').budgetHp).toBeCloseTo(1500);
     const raise = (id: string, corpseHp: number) => {
@@ -525,6 +525,13 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(raise('death_raise_vampires', 300)).toBe(300);
     expect(raise('death_raise_ghost', 2000)).toBe(1000);
     expect(raise('death_raise_skeletons', 2000)).toBe(1000);
+  });
+
+  it('不死鸟召请的零头保留为队首生命，不足一只也按实际预算入场', () => {
+    const spell = TOUHOU_CATALOG.spells.nature_summon_phoenix;
+    const phoenix = TOUHOU_CATALOG.creatures[spell.summonTemplateId!];
+    expect(computeSummonCreaturePlan(spell, phoenix, () => 100)).toMatchObject({ hpPool: 123, count: 1, currentHp: 123 });
+    expect(computeSummonCreaturePlan(spell, phoenix, () => 300)).toMatchObject({ hpPool: 371, count: 2, currentHp: 106 });
   });
 
   it('死亡系全部召唤/招魂术式均生成正式死亡阵营兵种并忠实结算残兵与残骸池', () => {
@@ -1233,7 +1240,8 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     );
     expect(wolvesAfter1).toHaveLength(1);
     const wolfStack = wolvesAfter1[0];
-    const wolfCount1 = wolfStack.count;
+    const wolfMaxHp = computeUnitStats(wolfStack, state, TOUHOU_CATALOG).maxHp;
+    const wolfHp1 = (wolfStack.count - 1) * wolfMaxHp + wolfStack.currentHp;
 
     // UI 高亮应把已有召唤单位纳入合法目标，悬停直接提示「叠加召唤」
     const summonSpell = TOUHOU_CATALOG.spells.nature_summon_wolf;
@@ -1267,7 +1275,7 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(hoverExistingWolf.canCast).toBe(true);
     expect(hoverExistingWolf.shortLabel).toContain('叠加召唤');
 
-    // 第二次直接点击已有召唤狼所在格施放召唤，数量翻倍且场上仍只有 1 支召唤狼
+    // 在已有召唤狼所在格再次施放，总生命翻倍且仍是同一队。
     const sum2 = castSpellAsUnit(state, remilia, {
       spellId: 'nature_summon_wolf',
       targetHex: wolfStack.pos,
@@ -1278,8 +1286,8 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     );
     expect(wolvesAfter2).toHaveLength(1);
     expect(wolvesAfter2[0].id).toBe(wolfStack.id);
-    expect(wolfStack.count).toBe(wolfCount1 * 2);
-    expect(wolfStack.maxCount).toBe(wolfCount1 * 2);
+    expect((wolfStack.count - 1) * wolfMaxHp + wolfStack.currentHp).toBe(wolfHp1 * 2);
+    expect(wolfStack.maxCount).toBe(wolfStack.count);
   });
 
   it('复制施法生物生成的幻象分身必须剥夺施法者特技与灵力槽，严禁本人、指令、符卡或 AI 再施法', () => {
@@ -1451,8 +1459,6 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     });
     expect(wolfHover2.canCast).toBe(true);
     expect(wolfHover2.shortLabel).toContain('叠加召唤');
-    expect(wolfHover2.shortLabel).toContain(`+${wolfForecast1.count}`);
-    expect(wolfHover2.forecastDetail).toContain(`→ ${wolfForecast1.count * 2}`);
 
     // 2. 死亡招魂（raise_undead）：敌方毛玉折损 8 只 -> Hover 预测与真实唤起数量严格一致
     enemyKedama.count = 12;

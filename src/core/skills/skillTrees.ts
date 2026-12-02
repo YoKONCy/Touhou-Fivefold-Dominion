@@ -536,7 +536,7 @@ export const SECONDARY_SKILL_META: Record<SecondarySkillId, SecondarySkillMeta> 
     short: '召唤',
     h4Name: 'Summoning',
     desc: '共鸣幻想乡森林万灵与自然元素，逐阶大幅扩大自然系全部召唤生物军团规模。',
-    combatEffect: '自然系全部召唤生物数量每阶 +20%，宗师满级提升至 +100%。',
+    combatEffect: '每阶使自然召唤的总生命提高 20%，最高提高 100%。',
   },
 };
 

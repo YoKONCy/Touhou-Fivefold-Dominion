@@ -98,7 +98,7 @@ function createHeroUnit(
   };
 }
 
-function createCreatureUnit(
+export function createCreatureUnit(
   id: string,
   side: SideId,
   def: CreatureDefinition,

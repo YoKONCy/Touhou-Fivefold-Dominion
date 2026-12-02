@@ -4,7 +4,6 @@
  */
 
 import { hexEquals, hexKey, minHexSetDistance } from '../hex';
-import { computeUnitStats } from '../modifiers';
 import { formatSpellCardTitle } from './titles';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import {
@@ -23,6 +22,7 @@ import {
   computeEnemyCorpseConversionPlan,
   computeRaiseUndeadPlan,
   computeSummonCreaturePlan,
+  getSummonUnitMaxHp,
 } from './summonForecast';
 
 /** 自然召唤、双修恶魔召唤与兵种召唤共用落点和同种叠加规则 */
@@ -33,7 +33,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
   if (!template) return { ok: false, error: '未找到召唤生物模板', events: [] };
 
   const existing = findStackableSummonUnit(state, unit.side, template.id, 'summoned', command.targetHex);
-  const unitMaxHp = existing ? Math.max(1, computeUnitStats(existing, state, catalog).maxHp) : template.baseStats.maxHp;
+  const unitMaxHp = getSummonUnitMaxHp(state, unit, spell, template, existing, catalog);
   const { count, currentHp, hpPool } = computeSummonCreaturePlan(spell, template, calcPower, unit.count, unitMaxHp, ctx.casterStats.spellPower);
 
   if (existing) {
@@ -56,9 +56,10 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
     ctx.targetHex = existing.pos;
     ctx.summonedUnitIds.push(existing.id);
     ctx.affectedUnitIds.push(existing.id);
-    ctx.noteText = `叠加 ${existing.name} +${merged.addedCount} (共×${existing.count})!`;
+    const gain = merged.addedCount > 0 ? `${merged.addedCount} 名` : `${merged.addedHp} HP`;
+    ctx.noteText = `叠加 ${existing.name} +${gain} (共×${existing.count})!`;
     state.actionLog.push(
-      `✦ ${unit.name} 施放${castTitle}，将 ${merged.addedCount} 名召唤兵力叠加至已有 ${existing.name}（现共 ×${existing.count}）！`,
+      `✦ ${unit.name} 施放${castTitle}，${existing.name} 获得 ${merged.addedHp} HP（现共 ×${existing.count}）！`,
     );
     return null;
   }
@@ -78,6 +79,7 @@ export function executeSummonCreatureSpell(ctx: SpellCastContext): SpellBranchOu
   }
   const spawned = spawnSummonedStack(state, unit.side, template, count, spawnAnchor, {
     initialCurrentHp: currentHp,
+    initialMaxHp: unitMaxHp,
     isSummoned: true,
     summonKind: 'summoned',
   });

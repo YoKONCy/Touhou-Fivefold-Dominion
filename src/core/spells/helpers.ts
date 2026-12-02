@@ -964,12 +964,13 @@ export function spawnSummonedStack(
     summonKind?: 'illusion' | 'summoned' | 'raised';
     customName?: string;
     initialCurrentHp?: number;
+    initialMaxHp?: number;
   },
 ): BattleUnit {
   const id = `${side}_sum_${state.commandSeq}_${Object.keys(state.units).length}`;
   const clampedInitialHp = Math.max(
     1,
-    Math.min(def.baseStats.maxHp, Math.round(opts.initialCurrentHp ?? def.baseStats.maxHp)),
+    Math.min(opts.initialMaxHp ?? def.baseStats.maxHp, Math.round(opts.initialCurrentHp ?? def.baseStats.maxHp)),
   );
   const initialCount = Math.max(1, count);
   const unit: BattleUnit = {

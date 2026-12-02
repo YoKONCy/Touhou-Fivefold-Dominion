@@ -40,6 +40,7 @@ import {
 } from '@core/creatureTypes';
 import {
   computeDualTrackSpellPower,
+  computeMergedStackProjection,
   computeReviveAndHealProjection,
   getSchoolSpellMultiplier,
   validateSpellUnitTarget,
@@ -74,6 +75,7 @@ import {
   computeSummonCreaturePlan,
   createSpellCastPowerContext,
   getFireBoltPower,
+  getSummonUnitMaxHp,
 } from '@core/spells/summonForecast';
 import { getUnitShield } from '@core/combat/shields';
 import { blocksPureDebuff } from '@core/spells/helpers';
@@ -1304,14 +1306,17 @@ function evaluateSummonSpell(
   const { calcPower } = createSpellCastPowerContext(state, unit, spell, catalog);
   const stacks = getStackableSummonUnits(state, unit.side, tmpl.id, 'summoned');
   const existingSummon = stacks.find(s => effRange <= 0 || getUnitMinDistance(unit, s) <= effRange);
-  const unitMaxHp = existingSummon ? computeUnitStats(existingSummon, state, catalog).maxHp : tmpl.baseStats.maxHp;
+  const unitMaxHp = getSummonUnitMaxHp(state, unit, spell, tmpl, existingSummon, catalog);
   const { count, hpPool: summonedHp } = computeSummonCreaturePlan(spell, tmpl, calcPower, unit.count, unitMaxHp, intel.activeProfile.stats.spellPower);
   const element = unit.abilities.elementalResonance && getSpiritElement({ abilities: tmpl.abilities, defId: tmpl.id });
   const lockout = element ? state.battleSpellFlags.resonanceLockoutUntilRound?.[unit.side]?.[element] : undefined;
   const opensResonance = element && (lockout === undefined || state.round > lockout) &&
     !intel.allies.some(ally => getSpiritElement(ally) === element);
   const resonanceValue = opensResonance ? intel.activeProfile.expectedDps * 0.6 : 0;
-  const summonDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * count;
+  const addedCount = existingSummon && spell.alignment === 'nature'
+    ? computeMergedStackProjection(existingSummon.count, existingSummon.currentHp, unitMaxHp, summonedHp).addedCount
+    : count;
+  const summonDps = ((tmpl.baseStats.minDamage + tmpl.baseStats.maxDamage) / 2) * addedCount;
 
   // 若己方场上已有同种存活召唤单位且在射程内，直接叠加强化该堆叠（无需再找空地）
   if (existingSummon) {
