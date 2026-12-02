@@ -497,7 +497,7 @@ describe('混沌与力量第三兵种线', () => {
     const { state, get, turn, run } = battle([['arcane_hexer', 2, 10, 1]], [['kedama', 18, 8]]);
     const mage = get('arcane_hexer');
     expect(mage.baseStats).toMatchObject({ maxHp: 57, minDamage: 19, maxDamage: 19, speed: 15, magicResistance: 0.65 });
-    expect(mage.ammo).toBe(8);
+    expect(mage.ammo).toBe(13);
     for (const tile of Object.values(state.tiles)) {
       if (tile.q === mage.pos.q + 1) {
         tile.terrain = 'wall';

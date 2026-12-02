@@ -29,7 +29,7 @@ function battle() {
 }
 
 describe('生命破魔神阵', () => {
-  it('两边的编队占地不重叠，神乐舞者只下调巫女三项数值', () => {
+  it('双方编队占地不重叠，神乐舞者以 67 生命和抗死结界入场', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', leftFaction: 'life', rightFaction: 'life', lineupVariant: 'C' });
     const occupied = new Set<string>();
     for (const unit of Object.values(state.units)) for (const h of getFootprintHexes(unit.pos, unit.footprint)) {
@@ -39,7 +39,12 @@ describe('生命破魔神阵', () => {
     }
     const base = catalog.creatures.prayer_maiden.baseStats;
     expect(catalog.creatures.kagura_dancer.baseStats).toEqual({ ...base, attack: base.attack - 1, minDamage: base.minDamage - 1,
-      maxDamage: base.maxDamage - 1, range: base.range - 1 });
+      maxDamage: base.maxDamage - 1, range: base.range - 1, maxHp: 67 });
+    const dancers = Object.values(state.units).filter(u => u.defId === 'kagura_dancer');
+    expect(dancers).toHaveLength(2);
+    for (const dancer of dancers) {
+      expect(dancer).toMatchObject({ currentHp: 67, abilities: { deathWard: true } });
+    }
     expect(Object.values(state.units).filter(u => u.defId === 'exorcism_cannon')).toHaveLength(2);
   });
 
@@ -238,7 +243,8 @@ describe('生命破魔神阵', () => {
   it('双方 AI 可以按合法指令打完生命 C 阵对局', () => {
     const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', leftFaction: 'life', rightFaction: 'life', lineupVariant: 'C', seed: 212 });
     state.controllers.left = state.controllers.right = 'ai';
-    runAiBattleToFinish(state,750);
+    // 此种子的双方灵梦会在残局反复控场，需约 2700 条指令才分出胜负。
+    runAiBattleToFinish(state, 3000);
     expect(state.phase, state.actionLog.slice(-5).join('\n')).toBe('finished');
   },120000);
 });

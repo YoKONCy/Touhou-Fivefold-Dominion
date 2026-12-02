@@ -1160,9 +1160,8 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     expect(imp.mana).toBe(4);
     expect(enemyKedama.statusEffects.curse).toBe(true);
 
-    // 3d. 毒瘴妖面板为 15-20 伤，远程命中活体毛玉后瞬发「每只 14 点」无视防御剧毒扣血并挂上等额持续毒伤
-    expect(TOUHOU_CATALOG.creatures.miasma_venom_youkai.baseStats.minDamage).toBe(15);
-    expect(TOUHOU_CATALOG.creatures.miasma_venom_youkai.baseStats.maxDamage).toBe(20);
+    // 毒瘴妖的普通射击和每只 14 点的剧毒喷射分别结算。
+    expect(venom.baseStats).toMatchObject({ attack: 20, minDamage: 17, maxDamage: 21 });
     venom.pos = offsetToAxial(10, 10);
     const kedamaMaxHp = TOUHOU_CATALOG.creatures.kedama.baseStats.maxHp;
     const kedamaTotalBefore = (enemyKedama.count - 1) * kedamaMaxHp + enemyKedama.currentHp;

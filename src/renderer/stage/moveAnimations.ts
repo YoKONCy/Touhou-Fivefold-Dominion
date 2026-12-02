@@ -6,7 +6,7 @@ import * as PIXI from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import type { HexCoord } from '@core/hex';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
-import { creatureTeleportStyles, playCreatureTeleport } from './creatureTeleports';
+import { creatureTeleportStyles } from './creatureTeleports';
 import { getFootprintCenterPixel, sleep } from './geometry';
 import { VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
 import { applyNodeAnimFrame, setNodeAnim } from './unitNodeRenderer';
@@ -315,7 +315,7 @@ export async function animateUnitMove(
         return;
       }
       if (teleportStyle && !forcedMovement) {
-        await playCreatureTeleport(ctx, node, startCenter, endCenter, teleportStyle);
+        await teleportStyle(ctx, node, startCenter, endCenter);
         return;
       }
       soundEngine.playAtStageX('spell_orb', startCenter.x, VIRTUAL_WIDTH, { volume: 0.88 });

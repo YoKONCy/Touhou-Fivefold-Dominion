@@ -223,10 +223,10 @@ export const DEATH_CREATURES: Record<string, CreatureDefinition> = {
     footprint: '1x1',
     description: '幽冥公馆 3 阶死亡系铃兰瘴毒射手，生命力顽强。命中活体目标时触发「剧毒喷射」，每只造成 14 点无视防御的基础毒伤，并使目标每轮持续中毒。天生「毒免」，免疫「铃兰剧毒」与「黄泉瘴疫」。',
     baseStats: {
-      attack: 17,
+      attack: 20,
       defense: 19,
-      minDamage: 15,
-      maxDamage: 20,
+      minDamage: 17,
+      maxDamage: 21,
       maxHp: 95,
       speed: 6,
       initiative: 10,
