@@ -14,6 +14,7 @@ import { soundEngine } from '@audio/index';
 import { findVisibleUnitAtHex } from '@core/combatEngine';
 import { formatBattleSpellTitle } from '@core/spells/titles';
 import { hexKey, hexToPixel, pixelToHex, type HexCoord, type HexTile } from '@core/hex';
+import { getRaisedPlatformKeys } from '@core/spells/raisePlatform';
 import type { BattleState, BattleUnit, CombatEvent } from '@core/types';
 import {
   bakeLayeredEnvironmentTexture,
@@ -118,6 +119,8 @@ export class BattleStage {
   private environmentSprite: PIXI.Sprite | null = null;
   private gridSprite: PIXI.Sprite | null = null;
   private terrainPropNodes: PIXI.Sprite[] = [];
+  private readonly terrainPropTextures = new Map<'forest' | 'rock', PIXI.Texture>();
+  private platformKey = '';
   private gridMode: GridVisibilityMode = 'hidden';
   private unitNodes = new Map<string, UnitVisualNode>();
   /** 当前可操控单位头顶极其醒目的弹跳亮金大指示箭头 ▼ */
@@ -421,7 +424,9 @@ export class BattleStage {
     const groundHex = pixelToHex(vx, vy, STAGE_PROJECTION, this.currentTilesMap);
     const groundValid = this.currentTilesMap.has(hexKey(groundHex));
 
-    if (this.currentHints?.quicksandPath) return groundValid ? groundHex : null;
+    if (this.currentHints?.quicksandPath || (!includeKnockedOut && this.currentHints?.platformCells)) {
+      return groundValid ? groundHex : null;
+    }
     if (state) {
       const groundUnit = groundValid ? findVisibleUnitAtHex(state, groundHex, includeKnockedOut) : null;
       const activeUnit = state.activeUnitId ? state.units[state.activeUnitId] : null;
@@ -717,8 +722,14 @@ export class BattleStage {
     this.riftMirrors.sync(state);
     for (const chain of this.chains) chain.release();
 
-    // 首次烘焙五层景深暗夜实景大地 + 极淡贴地六边形网格 + 可深度混排的竹林/玄石碑
-    if (!this.environmentSprite) {
+    // 地面与格线仅在初次入场或高台布局变化时烘焙，重开与回放也会恢复对应地形。
+    const platformKey = getRaisedPlatformKeys(state).join('|');
+    if (!this.environmentSprite || this.platformKey !== platformKey) {
+      this.platformKey = platformKey;
+      this.environmentSprite?.destroy({ texture: true, textureSource: true });
+      this.gridSprite?.destroy({ texture: true, textureSource: true });
+      for (const prop of this.terrainPropNodes) prop.destroy();
+      this.terrainPropNodes = [];
       const envTex = bakeLayeredEnvironmentTexture(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, state.tiles, STAGE_PROJECTION);
       this.environmentSprite = new PIXI.Sprite(envTex);
       this.environmentLayer.addChild(this.environmentSprite);
@@ -729,13 +740,16 @@ export class BattleStage {
       this.gridLayer.addChild(this.gridSprite);
 
       // 将扎根大地的竹林与玄石碑放入 unitLayer 参与实时 Y 深度排序，形成真实 2.5D 遮挡！
-      const forestTex = createTerrainPropTexture('forest');
-      const rockTex = createTerrainPropTexture('rock');
       for (const tile of Object.values(state.tiles)) {
         if (tile.terrain !== 'forest' && tile.terrain !== 'rock') continue;
-        const prop = new PIXI.Sprite(tile.terrain === 'forest' ? forestTex : rockTex);
+        let texture = this.terrainPropTextures.get(tile.terrain);
+        if (!texture) {
+          texture = createTerrainPropTexture(tile.terrain);
+          this.terrainPropTextures.set(tile.terrain, texture);
+        }
+        const prop = new PIXI.Sprite(texture);
         prop.anchor.set(0.5, 29 / 34);
-        const pt = hexToPixel(tile, STAGE_PROJECTION, 1);
+        const pt = hexToPixel(tile, STAGE_PROJECTION, tile.raisedPlatform ? tile.elevation : 1);
         prop.position.set(pt.x, pt.y + 3);
         prop.zIndex = Math.round(pt.y + 3);
         this.unitLayer.addChild(prop);
@@ -1329,7 +1343,10 @@ export class BattleStage {
       this.illusionBodyBlurFilter.destroy();
       this.illusionGhostBlurFilter.destroy();
       this.fxBridge?.destroy();
+      this.environmentSprite?.destroy({ texture: true, textureSource: true });
+      this.gridSprite?.destroy({ texture: true, textureSource: true });
       this.app.destroy(true, { children: true });
+      for (const texture of this.terrainPropTextures.values()) texture.destroy(true);
       this.app = null;
     }
   }

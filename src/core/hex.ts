@@ -36,6 +36,8 @@ export interface HexTile {
   terrain: TerrainType;
   /** 地形高程：0=水面低洼，1=平地，2=高地/塔楼，3=高耸岩柱/城墙 */
   elevation: number;
+  /** 由「高台平起」抬升的地块，林地和神社石板仍保留原地表。 */
+  raisedPlatform?: true;
   /** 是否阻挡陆地移动 */
   blocksGround: boolean;
   /** 是否阻挡视线（全阻挡或半阻挡） */

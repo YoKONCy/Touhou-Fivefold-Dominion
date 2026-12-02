@@ -471,7 +471,7 @@ export type SpellTargetType =
 
 /** HoMM4 专项法术结算原语（确保 142 个法术全部走真实引擎逻辑，零空壳！） */
 export type SpellSpecialEffect =
-  | 'bell_bond' | 'corpse_lantern' | 'farewell' | 'yesterday_anchor' | 'rift_mirror' | 'buff_seal'
+  | 'bell_bond' | 'corpse_lantern' | 'farewell' | 'yesterday_anchor' | 'rift_mirror' | 'raise_platform' | 'buff_seal'
   | 'standard'
   | 'bless'
   | 'mass_bless'
@@ -483,6 +483,7 @@ export type SpellSpecialEffect =
   | 'mass_cancellation'
   | 'dispel'
   | 'mass_dispel'
+  | 'universal_silence'
   | 'steal_enchantment'
   | 'steal_all_enchantments'
   | 'holy_word'
@@ -912,6 +913,8 @@ export interface BattleState {
   balancePreset: 'classic_h4' | 'equilibris_tuned';
   /** 战场全局法术状态（魔力涌动 Mana Flare / 亡灵结界 Necromancy Ward / 流沙区 Quicksand） */
   battleSpellFlags: {
+    /** 「万法归一」解除禁法的轮次，于该轮开始时恢复施法。 */
+    silenceEndsAtRound?: number;
     resonanceLockoutUntilRound?: Partial<Record<SideId, Partial<Record<'air' | 'fire' | 'water' | 'earth', number>>>>;
     manaFlareSides?: Partial<Record<SideId, boolean>>;
     manaFlareAppliedCommand?: Partial<Record<SideId, number>>;

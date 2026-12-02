@@ -17,6 +17,11 @@ export const ORDER_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     casterFx: 'lunar_astrolabe_fx', casterPalette: 'order_lunar',
     impactFx: 'hologram', impactPalette: 'mirage_prism', sound: 'spell_buff', shake: 1.5,
   },
+  order_raise_platform: {
+    casterFx: 'lunar_astrolabe_fx', casterPalette: 'order_lunar',
+    impactFx: 'quake', impactPalette: 'earth_amber', secondaryFx: 'rune_circle', secondaryPalette: 'order_lunar',
+    sound: 'hit_impact', shake: 2.5,
+  },
   order_rift_mirror: {
     casterFx: 'abyss_gap_rift', casterPalette: 'gap_violet',
     impactFx: 'spark_arc', impactPalette: 'mirage_prism', sound: 'spell_buff', shake: 0, hitStop: 0, light: 1.1,

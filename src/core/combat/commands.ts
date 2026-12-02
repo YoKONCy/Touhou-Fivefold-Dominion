@@ -71,7 +71,7 @@ import {
 } from './terrainAndTrajectory';
 import { advanceTurn } from './turnFlow';
 import { consumeActiveUnitTurn, syncMidRoundMorale } from './turnQueue';
-import { getPeaceRestriction } from './actionRestrictions';
+import { getCastingRestriction, getPeaceRestriction } from './actionRestrictions';
 import { applyArcaneShot, moveThroughEmbers, pullWithChain, resolveOniThrow } from './creatureTactics';
 import { getThrowLandings } from './displacement';
 import type { CombatContentCatalog } from './types';
@@ -95,6 +95,10 @@ export function dispatchCombatCommand(
   }
 
   const events: CombatEvent[] = [];
+  if (command.type === 'CAST_SPELL' || command.type === 'DECLARE_SPELL_CARD') {
+    const restriction = getCastingRestriction(state, unit);
+    if (restriction) return { ok: false, error: restriction.reason, events: [] };
+  }
   if (unit.encoreNoCast && !['MOVE', 'ATTACK', 'ATTACK_HEX', 'DEFEND', 'WAIT'].includes(command.type)) {
     return { ok: false, error: '应舞期间仅可移动、普攻、防御或等待', events: [] };
   }
@@ -832,10 +836,6 @@ function executeSpellCardCommand(
   }
   if (unit.kind !== 'hero' || !unit.signatureSpellCardId) {
     return { ok: false, error: '该单位没有专属符卡', events: [] };
-  }
-  const peace = getPeaceRestriction(unit);
-  if (peace) {
-    return { ok: false, error: peace.reason, events: [] };
   }
   const card = catalog.spellCards[unit.signatureSpellCardId];
   if (!card) return { ok: false, error: '符卡数据缺失', events: [] };

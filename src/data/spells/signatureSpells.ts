@@ -174,6 +174,11 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     specialEffect: 'corpse_lantern', vfxKey: 'soul_rise', summary: DEATH_SPELL_COPY.death_corpse_lantern.summary,
     description: DEATH_SPELL_COPY.death_corpse_lantern.effect,
   },
+  death_universal_silence: {
+    id: 'death_universal_silence', name: '万法归一', spellCardPrefix: '寂符', alignment: 'death', level: 5, manaCost: 12,
+    targetType: 'self', range: 0, ignoreLos: true, debuffDuration: 2, specialEffect: 'universal_silence', vfxKey: 'death_curse',
+    summary: DEATH_SPELL_COPY.death_universal_silence.summary, description: DEATH_SPELL_COPY.death_universal_silence.effect,
+  },
   death_break_enchantment: {
     id: 'death_break_enchantment', name: '破万法', spellCardPrefix: '断符', alignment: 'death', level: 4, manaCost: 8,
     targetType: 'enemy_unit', range: 8, fixedRange: true, damageBase: 45, damageSpellPowerFactor: 0.6,
@@ -191,6 +196,11 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     targetType: 'ally_unit', range: 16, specialEffect: 'yesterday_anchor', vfxKey: 'order_slow',
     summary: ORDER_SPELL_COPY.order_yesterday_anchor.summary,
     description: ORDER_SPELL_COPY.order_yesterday_anchor.effect,
+  },
+  order_raise_platform: {
+    id: 'order_raise_platform', name: '高台平起', spellCardPrefix: '筑符', alignment: 'order', level: 2, manaCost: 3,
+    targetType: 'hex_aoe', range: 10, fixedRange: true, ignoreLos: true, aoeRadius: 1, specialEffect: 'raise_platform', vfxKey: 'quake',
+    summary: ORDER_SPELL_COPY.order_raise_platform.summary, description: ORDER_SPELL_COPY.order_raise_platform.effect,
   },
   order_absolute_zero: {
     id: 'order_absolute_zero', name: '绝对零度', spellCardPrefix: '冻符', alignment: 'order', level: 4, manaCost: 8,

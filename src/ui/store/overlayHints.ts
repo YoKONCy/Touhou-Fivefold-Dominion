@@ -3,6 +3,7 @@
  */
 
 import { hundredRendHexes } from '@core/spells/sanctuary';
+import { getPlatformLiftTiles } from '@core/spells/raisePlatform';
 import { blocksLinkedBuff } from '@core/spells/buffSeal';
 import {
   AREA_RANGED_RADIUS,
@@ -19,7 +20,7 @@ import { legalCannonAimHexes, getDirectSpellOrigin, getRiftMirrorOrigin } from '
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
 import { getStackableSummonUnits } from '@core/spells/helpers';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
-import { getPeaceRestriction } from '@core/combat/actionRestrictions';
+import { getCastingRestriction, getPeaceRestriction } from '@core/combat/actionRestrictions';
 import { getStarfallOuterRadius } from '@core/spells/starfall';
 import { getHexRange, hexKey, minHexSetDistance, reconstructHexPath, type HexCoord } from '@core/hex';
 import type { AreaRangedPreview, BattleState, BattleUnit, ProjectileTrajectoryPreview } from '@core/types';
@@ -125,7 +126,8 @@ export function buildBattleOverlayHints(params: {
   if (!act || !isHumanTurn || isAnimating || st.phase !== 'active') {
     return baseEmpty;
   }
-  if ((selectedSpellId || declaringSpellCard || areaRangedAimMode) && getPeaceRestriction(act)) {
+  if (((selectedSpellId || declaringSpellCard) && getCastingRestriction(st, act)) ||
+      (areaRangedAimMode && getPeaceRestriction(act))) {
     return baseEmpty;
   }
 
@@ -187,6 +189,8 @@ export function buildBattleOverlayHints(params: {
           validEmptyHexKeys: spell.specialEffect === 'orbital_laser' ? new Set(Object.values(st.tiles).filter(t => inBeaconRange(st, act.side, t)).map(hexKey)) : undefined,
           directionalCells: spell.specialEffect === 'hundred_rend_slash' ? (hoveredHex ? hundredRendHexes(st, act.pos, hoveredHex) : []) : undefined,
           aoeCoreRadius: coreRadius,
+          platformCells: spell.specialEffect === 'raise_platform'
+            ? (hoveredHex ? getPlatformLiftTiles(st, hoveredHex, radius) : []) : undefined,
           aoeRingOnly: spell.specialEffect === 'hell_windmill' || spell.specialEffect === 'fire_ring',
           quicksandPath: spell.specialEffect === 'quicksand' ? params.quicksandPath ?? [] : undefined,
           trajectoryPreview: spellTraj,

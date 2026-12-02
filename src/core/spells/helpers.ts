@@ -105,7 +105,7 @@ export function getBanishMultiplier(target: BattleUnit): number {
 export function isUnitOnHighlandPlatform(state: BattleState, unit: BattleUnit): boolean {
   return getFootprintHexes(unit.pos, unit.footprint).some((h) => {
     const tile = state.tiles[hexKey(h)];
-    return tile?.terrain === 'highland' || tile?.terrain === 'tower';
+    return Boolean(tile?.raisedPlatform || tile?.terrain === 'highland' || tile?.terrain === 'tower');
   });
 }
 

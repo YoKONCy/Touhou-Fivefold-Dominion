@@ -20,6 +20,7 @@ import {
   validateCorpseSpellTarget,
 } from '@core/combatEngine';
 import { previewWindmill } from '@core/spells/windmill';
+import { getPlatformLiftTiles } from '@core/spells/raisePlatform';
 import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
 import { findRearSplash, getRemountBudget, previewCorpseLantern } from '@core/spells/battlefieldSpells';
 import { computeUnitStats } from '@core/modifiers';
@@ -28,7 +29,7 @@ import { traceRedStarPush } from '@core/spells/redStarRam';
 import { inBeaconRange, minePlacementError } from '@core/spells/orderTech';
 import { getDirectSpellOrigin } from '@core/combat/terrainAndTrajectory';
 import { isImmuneToLivingHeal } from '@core/creatureTypes';
-import { getPeaceRestriction } from '@core/combat/actionRestrictions';
+import { getCastingRestriction } from '@core/combat/actionRestrictions';
 import { validateSpellUnitTarget } from '@core/h4SpellExecutor';
 import {
   getFootprintHexes,
@@ -133,12 +134,12 @@ export function computeHoverSpellContext(params: {
   let effRange = getEffectiveSpellRange(st, act, spell);
   const manaCost = getEffectiveSpellManaCost(st, act, spell);
   const casterHexes = getUnitOccupiedHexes(act);
-  const peace = getPeaceRestriction(act);
-  if (peace) {
+  const restriction = getCastingRestriction(st, act);
+  if (restriction) {
     return {
       spell, caster: act, manaCost, effRange, targetHex: hex,
       distance: minHexSetDistance(casterHexes, [hex]), targetUnit: findVisibleUnitAtHex(st, hex, false),
-      canCast: false, shortLabel: `${peace.label} · 无法施法`, reason: peace.reason, trajectory: null,
+      canCast: false, shortLabel: `${restriction.label} · 无法施法`, reason: restriction.reason, trajectory: null,
     };
   }
 
@@ -156,9 +157,15 @@ export function computeHoverSpellContext(params: {
 
   if (spell.targetType === 'hex_aoe') {
     const distance = minHexSetDistance(casterHexes, [hex]);
+    const outOfRange = effRange > 0 && distance > effRange;
+    if (spell.specialEffect === 'raise_platform') {
+      const count = getPlatformLiftTiles(st, hex, spell.aoeRadius ?? 1).length;
+      const reason = outOfRange ? '超出施法距离' : count === 0 ? '此处没有可升起的地格' : undefined;
+      return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit: null, canCast: !reason,
+        shortLabel: reason ?? '升起高台', reason, forecastDetail: reason ? undefined : `将抬升 ${count} 格`, trajectory: null };
+    }
     const targetUnit = findVisibleUnitAtHex(st, hex, false);
     const traj = buildSpellTrajectoryPreview(st, act, spell, hex, null, effRange);
-    const outOfRange = effRange > 0 && distance > effRange;
     const losBlocked = !spell.ignoreLos && !checkSpellLineOfSight(st, act, [hex]).canCast;
     if (spell.specialEffect === 'hundred_rend_slash') {
       return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit, canCast: distance === 1,
@@ -666,8 +673,8 @@ export function computeTacticalCursor(params: {
   }
 
   if (declaringSpellCard && act && isHumanTurn) {
-    const peace = getPeaceRestriction(act);
-    if (peace) return { kind: 'blocked', angleDeg: 0, label: `${peace.label} · 无法宣言` };
+    const restriction = getCastingRestriction(st, act);
+    if (restriction) return { kind: 'blocked', angleDeg: 0, label: `${restriction.label} · 无法宣言` };
     if (getUnitOccupiedHexes(act).some((h) => hexEquals(h, hex))) {
       return { kind: 'blocked', angleDeg: 0 };
     }

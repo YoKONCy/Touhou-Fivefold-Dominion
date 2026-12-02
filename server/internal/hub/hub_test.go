@@ -297,7 +297,7 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 	}
 	peerA.drain()
 
-	// 9. 双方同意再来一局 → 自动回到 deploying 阶段
+	// 9. 双方同意再来一局 → 自动回到 deploying 阶段，且在开战前允许直接切换阵营与兵营路线！
 	h.HandleMessage(peerA, mustMarshal(t, map[string]any{"type": "request_rematch"}))
 	h.HandleMessage(peerB2, mustMarshal(t, map[string]any{"type": "request_rematch"}))
 	var rematchDeploy bool
@@ -306,8 +306,49 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 			rematchDeploy = true
 		}
 	}
+	peerB2.drain()
 	if !rematchDeploy {
 		t.Fatalf("双方重赛应重新进入战术布阵阶段")
+	}
+
+	// 阵营A 先锁定后，阵营B 在布阵阶段临时更换为死亡系 B 阵，应自动解除双方锁阵并更新 deploymentDraft
+	h.HandleMessage(peerA, mustMarshal(t, protocol.ClientEnvelope{
+		Type:       "submit_deployment",
+		Placements: []protocol.DeploymentPlacement{},
+	}))
+	peerA.drain()
+	peerB2.drain()
+
+	h.HandleMessage(peerB2, mustMarshal(t, protocol.ClientEnvelope{
+		Type:    "update_setup",
+		Faction: protocol.FactionDeath,
+		Lineup:  protocol.LineupB,
+	}))
+	updAfterSwap := peerA.drain()[0].(protocol.RoomUpdatedMsg)
+	peerB2.drain()
+	if updAfterSwap.Room.Status != protocol.RoomStatusDeploying ||
+		updAfterSwap.Room.Slots.Right.Faction != protocol.FactionDeath ||
+		updAfterSwap.Room.Slots.Right.Lineup != protocol.LineupB ||
+		updAfterSwap.Room.DeploymentDraft == nil ||
+		updAfterSwap.Room.DeploymentDraft.Right.Faction != protocol.FactionDeath ||
+		updAfterSwap.Room.Slots.Left.DeploymentLocked ||
+		updAfterSwap.Room.Slots.Right.DeploymentLocked {
+		t.Fatalf("布阵期换阵后应同步更新草稿并解除双方锁阵: %#v", updAfterSwap.Room)
+	}
+
+	// 双方用新阵容锁阵开战，验证 matchConfig 正确落盘为新阵营
+	h.HandleMessage(peerA, mustMarshal(t, protocol.ClientEnvelope{Type: "submit_deployment"}))
+	h.HandleMessage(peerB2, mustMarshal(t, protocol.ClientEnvelope{Type: "submit_deployment"}))
+	var rematchStarted *protocol.MatchStartedMsg
+	for _, m := range peerA.drain() {
+		if ms, ok := m.(protocol.MatchStartedMsg); ok {
+			rematchStarted = &ms
+		}
+	}
+	peerB2.drain()
+	if rematchStarted == nil || rematchStarted.MatchConfig.Right.Faction != protocol.FactionDeath ||
+		rematchStarted.MatchConfig.Right.Lineup != protocol.LineupB {
+		t.Fatalf("布阵期换阵后正式开战应采用新阵容: %#v", rematchStarted)
 	}
 
 	// 10. 双方全部掉线超过 AllDisconnectedTTL 后，定时清理自动回收房间

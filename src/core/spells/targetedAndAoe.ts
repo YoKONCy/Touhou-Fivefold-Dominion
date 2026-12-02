@@ -16,6 +16,7 @@ import { formatSpellCardTitle } from './titles';
 import { getQuicksandLimit, validateQuicksandPath } from './quicksand';
 import { applyRearSplash, findRearSplash } from './battlefieldSpells';
 import { previewWindmill } from './windmill';
+import { getPlatformLiftTiles, raisePlatform } from './raisePlatform';
 import { inBeaconRange, minePlacementError, minePower, distanceToUnit } from './orderTech';
 import { moveThroughEmbers } from '../combat/creatureTactics';
 import { untieBells } from './bellBond';
@@ -185,7 +186,8 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   if (!center || !state.tiles[hexKey(center)]) {
     return { ok: false, error: '请选择有效目标区域', events: [] };
   }
-  if (effectiveRange > 0 && hexDistance(unit.pos, center) > effectiveRange) {
+  const distance = eff === 'raise_platform' ? distanceToUnit(unit, [center]) : hexDistance(unit.pos, center);
+  if (effectiveRange > 0 && distance > effectiveRange) {
     return { ok: false, error: '目标区域超出射程', events: [] };
   }
   if (!spell.ignoreLos && !deps.checkSpellLineOfSight(state, unit, [center]).canCast) {
@@ -193,6 +195,13 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   }
   ctx.targetHex = center;
 
+  if (eff === 'raise_platform') {
+    const tiles = getPlatformLiftTiles(state, center, spell.aoeRadius ?? 1);
+    if (!tiles.length) return { ok: false, error: '此处没有可升起的地格', events: [] };
+    raisePlatform(state, tiles);
+    ctx.noteText = '高台升起';
+    return null;
+  }
   if (eff === 'emp_mine') {
     const error = minePlacementError(state, unit.side, center);
     if (error) return { ok: false, error, events: [] };

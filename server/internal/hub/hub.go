@@ -673,11 +673,11 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 		return h.detachPlayerFromCurrentRoomLocked(sender, now)
 
 	case "update_setup":
-		if room.status != protocol.RoomStatusLobby {
+		if room.status != protocol.RoomStatusLobby && room.status != protocol.RoomStatusDeploying {
 			return []delivery{{sender: sender, msg: protocol.ErrorMsg{
 				Type:    "error",
 				Code:    "INVALID_PHASE",
-				Message: "对局进行中无法修改开局配置",
+				Message: "正式开战后无法修改阵容配置",
 			}}}
 		}
 		slot := room.slots[rec.side]
@@ -724,8 +724,38 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 			}
 			room.balancePreset = env.BalancePreset
 		}
-		// 任意配置变动后重置该方准备态，确保对手看清配置再开局
-		slot.Ready = false
+
+		if room.status == protocol.RoomStatusLobby {
+			// 大厅内任意配置变动后重置该方准备态，确保对手看清配置再进入布阵
+			slot.Ready = false
+		} else if room.status == protocol.RoomStatusDeploying {
+			// 战术布阵期开战前允许临时更换阵容：实时更新明牌草稿并解除双方锁定以防偷换阵容直接开战
+			if room.deploymentDraft != nil {
+				room.deploymentDraft.BalancePreset = room.balancePreset
+				if left := room.slots[protocol.SideLeft]; left != nil {
+					room.deploymentDraft.Left = protocol.DeploymentDraftSide{
+						Faction:  left.Faction,
+						Lineup:   left.Lineup,
+						Nickname: left.Nickname,
+					}
+				}
+				if right := room.slots[protocol.SideRight]; right != nil {
+					room.deploymentDraft.Right = protocol.DeploymentDraftSide{
+						Faction:  right.Faction,
+						Lineup:   right.Lineup,
+						Nickname: right.Nickname,
+					}
+				}
+			}
+			room.deploymentSubmissions = make(map[protocol.SideID]*deploymentSubmission, 2)
+			for _, side := range []protocol.SideID{protocol.SideLeft, protocol.SideRight} {
+				if s := room.slots[side]; s != nil {
+					s.DeploymentLocked = false
+				}
+			}
+			h.logf("房间 %s 布阵阶段玩家 %s（%s）更换阵容为 %s/%s（规则=%s），已解除双方锁阵",
+				room.roomCode, slot.Nickname, rec.side, slot.Faction, slot.Lineup, room.balancePreset)
+		}
 		room.touch(now)
 		return h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
 			Type: "room_updated",

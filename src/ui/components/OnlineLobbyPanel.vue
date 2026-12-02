@@ -116,14 +116,35 @@ async function handleReconnect(): Promise<void> {
 async function copyRoomCode(): Promise<void> {
   const code = room.value?.roomCode;
   if (!code) return;
-  try {
-    await navigator.clipboard.writeText(code);
+  let ok = false;
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(code);
+      ok = true;
+    } catch {
+      // 纯 HTTP 非安全上下文回退至传统选区复制
+    }
+  }
+  if (!ok && typeof document !== 'undefined') {
+    const ta = document.createElement('textarea');
+    ta.value = code;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+  }
+  if (ok) {
     copiedRoom.value = true;
     globalThis.setTimeout(() => {
       copiedRoom.value = false;
     }, 1800);
-  } catch {
-    // 无剪贴板权限时静默忽略
   }
 }
 </script>
@@ -504,6 +525,72 @@ async function copyRoomCode(): Promise<void> {
           </div>
         </div>
       </div>
+
+      <!-- 开战前随时更换己方阵营、兵营路线与规则集（换阵后自动刷新己方棋盘并解除双方锁阵） -->
+      <div v-if="mySlot" class="space-y-2.5">
+        <div>
+          <div class="font-display mb-1.5 flex items-center justify-between text-[10.5px] text-[#cabba2]">
+            <span>切换己方阵营</span>
+            <span class="text-[9.5px] text-[#9b8d7a]">换阵将解除双方锁阵</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button
+              v-for="f in ALL_FACTIONS"
+              :key="f"
+              type="button"
+              class="lacquer-plaque-btn font-display py-1.5 text-[10.5px]"
+              :class="mySlot.faction === f ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
+              :disabled="!isConnected"
+              @click="store.updateOnlineRoomSetup({ faction: f })"
+            >
+              {{ PLAYABLE_FACTION_META[f].short }}·{{ PLAYABLE_FACTION_META[f].heroName }}
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="font-display mb-1.5 text-[10.5px] text-[#cabba2]">切换兵营路线</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button
+              v-for="v in ALL_VARIANTS"
+              :key="v"
+              type="button"
+              class="lacquer-plaque-btn font-display py-1.5 text-[10px]"
+              :class="mySlot.lineup === v ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
+              :disabled="!isConnected"
+              @click="store.updateOnlineRoomSetup({ lineup: v })"
+            >
+              {{ v }} · {{ PLAYABLE_FACTION_META[mySlot.faction][`variant${v}Name`] }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="isHost">
+          <div class="font-display mb-1.5 text-[10.5px] text-[#cabba2]">对局规则集（房主可调）</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              class="lacquer-plaque-btn font-display py-1.5 text-[10.5px]"
+              :class="room.balancePreset === 'equilibris_tuned' ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
+              :disabled="!isConnected"
+              @click="store.updateOnlineRoomSetup({ balancePreset: 'equilibris_tuned' })"
+            >
+              Equilibris 调优
+            </button>
+            <button
+              type="button"
+              class="lacquer-plaque-btn font-display py-1.5 text-[10.5px]"
+              :class="room.balancePreset === 'classic_h4' ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
+              :disabled="!isConnected"
+              @click="store.updateOnlineRoomSetup({ balancePreset: 'classic_h4' })"
+            >
+              原版经典 H4
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <OrnamentalFrame variant="divider" />
 
       <div class="space-y-1.5">
         <button

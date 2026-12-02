@@ -134,6 +134,27 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
       '.....V......',
     ]);
   },
+  // 银蓝台面下露出层岩，顶端箭头指示地势抬升。
+  order_raise_platform: p => {
+    p.glow(11, 13, 8, '#50658d', 0.45);
+    p.stamp(3, 3, [
+      '........I........',
+      '.......CIC.......',
+      '......CCICC......',
+      '........C........',
+      '........C........',
+      '.....ccccccc.....',
+      '...ccIICCCCCcc...',
+      '.ccICCCCCCCCCCcc.',
+      'cIICCCCCCCCCCCCCc',
+      'BCCcccccccccCCBBb',
+      'bBBCCCcccCCBBBbbb',
+      '.bbBBCCCCBBBbbbb.',
+      '..bbBBBBBBbbbbb..',
+      '...bbbBBbbbbb....',
+      '.....bbbbbb......',
+    ]);
+  },
   // 两块错开的镜片在中央折出一束粉紫光。
   order_rift_mirror: (p) => {
     p.glow(11, 12, 9, '#8759b0', 0.53);

@@ -410,7 +410,7 @@ export function renderStaticOverlay(
       const tile = state.tiles[k];
       if (!tile) continue;
       zoneCoords.push(tile);
-      const isHighland = tile.terrain === 'highland';
+      const isHighland = tile.terrain === 'highland' || tile.raisedPlatform;
       drawHexOn(
         sg,
         state,
@@ -692,7 +692,12 @@ export function renderHoverOverlay(
         (hints.spellRange <= 0 || minHexSetDistance(casterHexes, [hints.hoveredHex]) <= hints.spellRange) &&
         (!hints.validEmptyHexKeys || hints.validEmptyHexKeys.has(hexKey(hints.hoveredHex)));
       const losOk = hints.spellIgnoreLos || checkSpellLineOfSight(state, activeUnit, [hints.hoveredHex]).canCast;
-      for (const h of getHexRange(hints.hoveredHex, hints.aoeRadius)) {
+      if (hints.platformCells?.length === 0) drawHexOn(g, state, hints.hoveredHex, 0x632631, 0.2, 0xff8293, 0.8, 1.3);
+      for (const h of hints.platformCells ?? getHexRange(hints.hoveredHex, hints.aoeRadius)) {
+        if (hints.platformCells) {
+          drawHexOn(g, state, h, inRange ? 0x6c9dba : 0x632631, 0.3, inRange ? 0xc6ecff : 0xff8293, 0.86, 1.4);
+          continue;
+        }
         if (hints.aoeRingOnly && hexKey(h) === hexKey(hints.hoveredHex)) continue;
         const outer = hints.aoeCoreRadius !== undefined && hexDistance(hints.hoveredHex, h) > hints.aoeCoreRadius;
         if (inRange && losOk) {

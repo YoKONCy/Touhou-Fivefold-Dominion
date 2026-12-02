@@ -35,6 +35,10 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
     effect: '以任意友军机械周围两格内的一格为中心，对一格半径内的敌军造成魔法伤害。',
     flavor: '月面传回了锁定信号。',
   },
+  order_raise_platform: {
+    summary: '让目标格及周围一圈升为高台。',
+    effect: '可隔障在敌我脚下起台，持续至战斗结束。水面可升为通路，已有高台与高耸障碍保持原高。',
+  },
   order_absolute_zero: {
     summary: '让一片战场骤然凝霜。',
     effect: '对目标格及周围 2 格内的敌军造成寒冰魔法伤害。每队各有 45% 概率冰冻 1 回合，跳过下次行动。',
@@ -104,7 +108,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_banish: {
     summary: '撕裂境界裂隙的放逐禁术。',
-    effect: '对普通敌军造成 0.35 倍伤害，对幻象造成 9.8 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
+    effect: '无视遮挡。对普通敌军造成 0.35 倍伤害，对幻象造成 9.8 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
   },
   order_forgetfulness: {
     summary: '令射手忘却弹幕技艺的遗忘术。',

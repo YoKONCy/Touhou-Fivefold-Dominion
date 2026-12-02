@@ -265,6 +265,10 @@ export function advanceTurn(
 
     // 本巡全员已行动完毕 → 进入新回合
     state.round += 1;
+    if (state.battleSpellFlags.silenceEndsAtRound !== undefined && state.round >= state.battleSpellFlags.silenceEndsAtRound) {
+      delete state.battleSpellFlags.silenceEndsAtRound;
+      state.actionLog.push('「万法归一」消散，双方恢复施法。');
+    }
     if (state.battleSpellFlags.deflectorWalls) state.battleSpellFlags.deflectorWalls = state.battleSpellFlags.deflectorWalls.filter(w => w.expiresRound > state.round);
     if (state.battleSpellFlags.ferryBoundaries) state.battleSpellFlags.ferryBoundaries = state.battleSpellFlags.ferryBoundaries.filter(line => line.expiresRound > state.round);
     if (state.battleSpellFlags.embers) {

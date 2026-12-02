@@ -6,6 +6,10 @@ import type { SpellCopyEntry } from './types';
 import { FAREWELL_DAMAGE_MULTIPLIER, FATIGUE_ROUNDS, SACRIFICE_HEALING_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 
 export const DEATH_SPELL_COPY: Record<string, SpellCopyEntry> = {
+  death_universal_silence: {
+    summary: '清除敌我全部增益与减益。',
+    effect: '从施放起至下一轮结束，全场单位无法施法或宣言符卡。',
+  },
   death_break_enchantment: {
     summary: '',
     effect: '对一名敌军造成死亡魔法伤害。本轮及下一轮，目标无法获得新的增益、接受治疗或复活。',

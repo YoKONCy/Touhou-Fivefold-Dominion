@@ -52,14 +52,15 @@ export class RiftMirrorLayer {
 
   place(state: BattleState, side: SideId, mirror: Mirror, opening = true) {
     const old = this.mirrors.get(side);
+    const p = hexToPixel(mirror.pos, STAGE_PROJECTION, state.tiles[hexKey(mirror.pos)]?.elevation ?? 1);
     if (old && hexEquals(old.pos, mirror.pos) && old.closing === undefined) {
       old.expiresRound = mirror.expiresRound;
+      old.root.position.set(p.x, p.y);
       if (opening) old.opened = this.time;
       return;
     }
     this.remove(side);
     const sprite = buildMirror(this.container, side);
-    const p = hexToPixel(mirror.pos, STAGE_PROJECTION, state.tiles[hexKey(mirror.pos)]?.elevation ?? 1);
     sprite.root.position.set(p.x, p.y);
     this.mirrors.set(side, { ...sprite, ...mirror, opened: opening ? this.time : -Infinity, fired: -Infinity });
     this.update(this.time);

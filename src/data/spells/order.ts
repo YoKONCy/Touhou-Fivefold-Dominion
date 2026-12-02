@@ -92,9 +92,9 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_banish: {
     id: 'order_banish', name: '放逐虚境', spellCardPrefix: '逐符', enName: 'Banish',
-    alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 21,
+    alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 21, ignoreLos: true,
     damageBase: 75, vfxKey: 'order_slow', specialEffect: 'banish',
-    description: '对普通敌军造成 0.35 倍伤害，对幻象造成 9.8 倍，对普通召唤物造成 3.4 倍，对死亡阵营召唤物和招魂部队造成 3.8 倍。',
+    description: ORDER_SPELL_COPY.order_banish.effect,
   },
   order_forgetfulness: {
     id: 'order_forgetfulness', name: '忘却弹幕', spellCardPrefix: '忘符', enName: 'Forgetfulness',

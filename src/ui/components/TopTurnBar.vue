@@ -112,6 +112,14 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
       <div class="flex items-center gap-1.5 border-l border-[#cfa75b]/30 pl-2">
         <button
           type="button"
+          class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#ffe0a3]"
+          title="在开战前随时更换己方阵营与 A/B/C 兵营路线"
+          @click="store.toggleDrawer('online')"
+        >
+          更换阵容
+        </button>
+        <button
+          type="button"
           class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#bfe0ff] disabled:opacity-40"
           :disabled="store.isLocalDeploymentLocked"
           title="打开己方英雄档案调整 36 技能树与 37 进阶职业"

@@ -191,6 +191,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     knownSpellIds: [
       'order_magic_fist',
       'order_yesterday_anchor',
+      'order_raise_platform',
       'order_rift_mirror',
       'life_bell_bond',
       'order_blur',
@@ -311,6 +312,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       'death_sacrifice',
       'death_farewell',
       'death_break_enchantment',
+      'death_universal_silence',
       'death_corpse_lantern',
       'chaos_magic_arrow',
       'chaos_haste',

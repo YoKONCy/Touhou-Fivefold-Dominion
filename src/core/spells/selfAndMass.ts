@@ -58,6 +58,30 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
   const enemies = Object.values(state.units).filter((u) => u.status === 'alive' && u.side !== unit.side);
   const allAlive = Object.values(state.units).filter((u) => u.status === 'alive');
 
+  if (eff === 'universal_silence') {
+    for (const target of Object.values(state.units)) {
+      cleansePositiveEffects(target, state);
+      cleanseNegativeEffects(target, true);
+      target.modifiers = target.modifiers.filter(m => m.remainingRounds === null);
+      target.isDefending = false;
+      delete target.statusEffects.rootedGuard;
+      delete target.statusEffects.duelTargetUnitId;
+      delete target.statusEffects.shieldCapacity;
+      delete target.statusEffects.entryOrder;
+      if (target.status === 'alive') ctx.affectedUnitIds.push(target.id);
+    }
+    state.activeFieldAura = null;
+    // 解除祈祷、古龙神力或领域后，队首生命不能高于新的上限。
+    for (const target of allAlive) target.currentHp = Math.min(target.currentHp, computeUnitStats(target, state, catalog).maxHp);
+    const flags = state.battleSpellFlags;
+    delete flags.manaFlareSides;
+    delete flags.manaFlareAppliedCommand;
+    flags.necromancyWardActive = false;
+    flags.silenceEndsAtRound = state.round + spell.debuffDuration!;
+    ctx.noteText = '全场禁法';
+    state.actionLog.push(`${unit.name}施放「万法归一」，清除双方增减益。第 ${flags.silenceEndsAtRound} 轮开始时恢复施法。`);
+    return null;
+  }
   if (eff === 'heavy_industry_link') {
     for (const ally of allies.filter(a => a.abilities.mechanical)) {
       ally.statusEffects.industryLinkRounds = 3;

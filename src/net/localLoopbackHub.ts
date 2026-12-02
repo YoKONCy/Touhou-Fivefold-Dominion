@@ -429,8 +429,8 @@ export class LocalLoopbackRoomHub {
     }
 
     if (msg.type === 'update_setup') {
-      if (room.status !== 'lobby') {
-        transport.deliver({ type: 'error', code: 'INVALID_PHASE', message: '对局进行中无法修改开局配置' });
+      if (room.status !== 'lobby' && room.status !== 'deploying') {
+        transport.deliver({ type: 'error', code: 'INVALID_PHASE', message: '正式开战后无法修改阵容配置' });
         return;
       }
       const slot = room.slots[player.side];
@@ -441,8 +441,32 @@ export class LocalLoopbackRoomHub {
       if (msg.balancePreset && room.hostPlayerId === player.playerId) {
         room.balancePreset = msg.balancePreset;
       }
-      // 任何配置变动后重置该方准备态，避免对手没看清配置就开局
-      slot.ready = false;
+      if (room.status === 'lobby') {
+        // 大厅配置变动后重置该方准备态，避免对手没看清配置就进入布阵
+        slot.ready = false;
+      } else if (room.status === 'deploying') {
+        // 战术布阵期开战前允许临时换阵：实时更新明牌草稿并解除双方锁定以防偷换阵容
+        if (room.deploymentDraft) {
+          room.deploymentDraft.balancePreset = room.balancePreset;
+          if (room.slots.left) {
+            room.deploymentDraft.left = {
+              faction: room.slots.left.faction,
+              lineup: room.slots.left.lineup,
+              nickname: room.slots.left.nickname,
+            };
+          }
+          if (room.slots.right) {
+            room.deploymentDraft.right = {
+              faction: room.slots.right.faction,
+              lineup: room.slots.right.lineup,
+              nickname: room.slots.right.nickname,
+            };
+          }
+        }
+        room.deploymentSubmissions = {};
+        if (room.slots.left) room.slots.left.deploymentLocked = false;
+        if (room.slots.right) room.slots.right.deploymentLocked = false;
+      }
       this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
       return;
     }

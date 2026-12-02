@@ -21,7 +21,7 @@ import {
   type AiDifficulty,
 } from '@ai/tacticalAi';
 import { soundEngine, type AudioSettings, type BgmPlaybackState } from '@audio/index';
-import { getAttackStatusRestriction, getPeaceRestriction, getRangedSealLabel, isRangedSealed } from '@core/combat/actionRestrictions';
+import { getAttackStatusRestriction, getCastingRestriction, getPeaceRestriction, getRangedSealLabel, isRangedSealed } from '@core/combat/actionRestrictions';
 import {
   AREA_RANGED_RADIUS,
   canDeployFootprintAt,
@@ -70,6 +70,7 @@ import {
   createOnlineDeploymentPreviewBattle,
   createOnlineMatchBattle,
   createReimuVsMarisaBattle,
+  PLAYABLE_FACTION_META,
   TOUHOU_CATALOG,
   type BattleLineups,
   type LineupVariant,
@@ -268,6 +269,10 @@ export const useBattleStore = defineStore('battle', () => {
   const activePeaceRestriction = computed(() => {
     void stateVersion.value;
     return activeUnit.value ? getPeaceRestriction(activeUnit.value) : null;
+  });
+  const activeCastingRestriction = computed(() => {
+    void stateVersion.value;
+    return activeUnit.value ? getCastingRestriction(battleState.value, activeUnit.value) : null;
   });
 
   /** 当前行动单位是否具备「远程 / 近战」切换前提（有远程且没有被近战禁手） */
@@ -806,10 +811,10 @@ export const useBattleStore = defineStore('battle', () => {
     const st = battleState.value;
     const act = activeUnit.value;
 
-    if (isTargeting && activePeaceRestriction.value) {
-      const peace = activePeaceRestriction.value;
+    const restriction = areaRangedAimMode.value ? activePeaceRestriction.value : activeCastingRestriction.value;
+    if (isTargeting && restriction) {
       return {
-        mode: 'blocked', title: peace.label, detail: peace.reason, badgeTone: 'danger',
+        mode: 'blocked', title: restriction.label, detail: restriction.reason, badgeTone: 'danger',
         canConfirm: false, confirmLabel: '行动受限', inspectUnitId: act?.id ?? null,
         approachCount: 0, approachIndex: 0, isTargeting: true,
       };
@@ -1750,15 +1755,73 @@ export const useBattleStore = defineStore('battle', () => {
   function bindOnlineClientCallbacks(): void {
     onlineClient.setCallbacks({
       onViewChanged: (view) => {
-        const prevStatus = onlineView.value.room?.status;
+        const prevView = onlineView.value;
+        const prevStatus = prevView.room?.status;
+        const prevDraft = prevView.room?.deploymentDraft;
+        const localSide = view.localSide;
+        const prevLocalLocked = Boolean(localSide && prevView.room?.slots[localSide]?.deploymentLocked);
+
         onlineView.value = view;
         const nextStatus = view.room?.status;
+        const nextDraft = view.room?.deploymentDraft;
+
         if (prevStatus === 'deploying' && nextStatus === 'lobby') {
           selectedDeployUnitId.value = null;
           closeUnitDetail();
           activeDrawer.value = 'online';
           refreshStageOverlay();
           showToast('对手离开了房间，已返回联机大厅等待新的对手');
+        } else if (prevStatus === 'deploying' && nextStatus === 'deploying' && nextDraft && localSide) {
+          balancePreset.value = nextDraft.balancePreset;
+          leftFaction.value = nextDraft.left.faction;
+          rightFaction.value = nextDraft.right.faction;
+          lineupVariants.value = { left: nextDraft.left.lineup, right: nextDraft.right.lineup };
+
+          const peerSide: SideId = localSide === 'left' ? 'right' : 'left';
+          const localChanged =
+            !prevDraft ||
+            prevDraft[localSide].faction !== nextDraft[localSide].faction ||
+            prevDraft[localSide].lineup !== nextDraft[localSide].lineup;
+          const peerChanged =
+            Boolean(prevDraft) &&
+            (prevDraft![peerSide].faction !== nextDraft[peerSide].faction ||
+              prevDraft![peerSide].lineup !== nextDraft[peerSide].lineup);
+          const balanceChanged = Boolean(prevDraft && prevDraft.balancePreset !== nextDraft.balancePreset);
+
+          if (localChanged) {
+            // 同阵营仅切换兵营路线时，自动保留玩家已调好的英雄技能与进阶职业；换阵营则重置为新英雄
+            const sameFaction = Boolean(prevDraft && prevDraft[localSide].faction === nextDraft[localSide].faction);
+            const keepHeroBuild = sameFaction ? extractHeroBuildFromState(battleState.value, localSide) : undefined;
+            const fresh = createOnlineDeploymentPreviewBattle(nextDraft, localSide, keepHeroBuild);
+            battleState.value = fresh.state;
+            stateVersion.value += 1;
+            selectedDeployUnitId.value = null;
+            inspectedUnitId.value = fresh.state.activeUnitId;
+            closeUnitDetail();
+            stageRef?.syncState(fresh.state);
+            refreshStageOverlay();
+            const meta = PLAYABLE_FACTION_META[nextDraft[localSide].faction];
+            const vName = meta[`variant${nextDraft[localSide].lineup}Name`];
+            showToast(`已切换己方阵容为【${meta.name} · ${nextDraft[localSide].lineup} ${vName}】`);
+          } else {
+            if (balanceChanged) {
+              battleState.value.balancePreset = nextDraft.balancePreset;
+              stateVersion.value += 1;
+            }
+            refreshStageOverlay();
+            const nextLocalLocked = Boolean(view.room?.slots[localSide]?.deploymentLocked);
+            if (peerChanged) {
+              const peerMeta = PLAYABLE_FACTION_META[nextDraft[peerSide].faction];
+              const peerVName = peerMeta[`variant${nextDraft[peerSide].lineup}Name`];
+              showToast(
+                prevLocalLocked && !nextLocalLocked
+                  ? `对手更换阵容为【${peerMeta.name}·${nextDraft[peerSide].lineup} ${peerVName}】，已自动解除锁阵，请重新确认`
+                  : `对手已更换阵容为【${peerMeta.name}·${nextDraft[peerSide].lineup} ${peerVName}】`,
+              );
+            } else if (balanceChanged && prevLocalLocked && !nextLocalLocked) {
+              showToast('房主调整了对局规则集，已自动解除锁阵，请重新确认');
+            }
+          }
         } else if (nextStatus === 'deploying') {
           refreshStageOverlay();
         }
@@ -2401,11 +2464,11 @@ export const useBattleStore = defineStore('battle', () => {
       void executeCommand({ type: 'THROW', unitId: act.id, to: hex });
       return;
     }
-    if ((selectedSpellId.value || declaringSpellCard.value || areaRangedAimMode.value) && activePeaceRestriction.value) {
-      const reason = activePeaceRestriction.value.reason;
+    const restriction = areaRangedAimMode.value ? activePeaceRestriction.value : activeCastingRestriction.value;
+    if ((selectedSpellId.value || declaringSpellCard.value || areaRangedAimMode.value) && restriction) {
       clearTargeting();
       soundEngine.play('ui_blocked');
-      showToast(reason);
+      showToast(restriction.reason);
       return;
     }
 
@@ -2640,9 +2703,9 @@ export const useBattleStore = defineStore('battle', () => {
       showToast(`「${spell.name}」为战略大地图术式，战斗棋盘中不可施放`);
       return;
     }
-    if (activePeaceRestriction.value) {
+    if (activeCastingRestriction.value) {
       soundEngine.play('ui_blocked');
-      showToast(activePeaceRestriction.value.reason);
+      showToast(activeCastingRestriction.value.reason);
       return;
     }
     const cost = getEffectiveSpellManaCost(battleState.value, act, spell);
@@ -2672,6 +2735,8 @@ export const useBattleStore = defineStore('battle', () => {
         showToast(`按住地面拖动${label}，最多 ${limit} 格，松开施放`);
       } else if (spell.targetType === 'unit_to_hex') {
         showToast(`【第1步】请点击要施放「${spell.name}」传送的己方友军`);
+      } else if (spell.specialEffect === 'raise_platform') {
+        showToast('选择高台中心，可点在部队脚下');
       } else if (spell.targetType === 'ally_to_ally') {
         showToast(
           spell.specialEffect === 'sacrifice'
@@ -2701,9 +2766,9 @@ export const useBattleStore = defineStore('battle', () => {
     }
     const card = TOUHOU_CATALOG.spellCards[act.signatureSpellCardId];
     if (!card) return;
-    if (activePeaceRestriction.value) {
+    if (activeCastingRestriction.value) {
       soundEngine.play('ui_blocked');
-      showToast(activePeaceRestriction.value.reason);
+      showToast(activeCastingRestriction.value.reason);
       return;
     }
     if ((act.mana ?? 0) < card.manaCost) {
@@ -2844,6 +2909,7 @@ export const useBattleStore = defineStore('battle', () => {
     canAreaRangedAim,
     hoverAreaRangedPreview,
     activePeaceRestriction,
+    activeCastingRestriction,
     forceMeleeMode,
     canToggleAttackMode,
     rangedBlockedReason,

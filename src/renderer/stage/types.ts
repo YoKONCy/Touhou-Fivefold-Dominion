@@ -71,6 +71,7 @@ export interface StageOverlayHints {
   lineWidth?: 1 | 2;
   validSpellUnitIds: ReadonlySet<string>;
   directionalCells?: HexCoord[];
+  platformCells?: HexCoord[];
   cannonTargetId?: string;
   validEmptyHexKeys?: ReadonlySet<string>;
   /** 掷山大力鬼「飞石轰击」悬停 2 环落点范围预览（在瞄空模式与常规悬停敌军/敌人附近空地时均生效） */

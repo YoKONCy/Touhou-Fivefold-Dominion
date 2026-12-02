@@ -381,7 +381,7 @@ export function bakeLayeredEnvironmentTexture(
     const basePts = getProjectedHexPolygon(tile, proj, 1, 1.05);
     const topPts = getProjectedHexPolygon(tile, proj, tile.elevation, 0.99);
 
-    if (tile.terrain === 'highland') {
+    if (tile.terrain === 'highland' || tile.raisedPlatform) {
       // 立体隆起的月下石苔高台：深沉落地基影 + 三面面向镜头的岩层峭壁 + 受月光翠苔石台顶
       ctx.save();
       ctx.fillStyle = 'rgba(4, 7, 16, 0.56)';
@@ -451,7 +451,8 @@ export function bakeLayeredEnvironmentTexture(
       ctx.fillStyle = '#74a8cc';
       ctx.fillRect(Math.round(center.x - 4), Math.round(center.y - 3), 6, 1);
       ctx.restore();
-    } else if (tile.terrain === 'water') {
+    }
+    if (tile.terrain === 'water') {
       // 自然凹陷的暗夜灵泉池塘（柔和土岸 + 清澈深蓝池水 + 月光波纹）
       ctx.save();
       ctx.fillStyle = '#111d2b';
@@ -496,7 +497,7 @@ export function bakeLayeredEnvironmentTexture(
       // 灵竹林底下的深幽林荫苔地（贴合平地根部）
       ctx.fillStyle = 'rgba(10, 26, 26, 0.55)';
       ctx.beginPath();
-      ctx.ellipse(groundCenter.x, groundCenter.y + 1, proj.radius * 0.92, proj.radius * proj.ySquash * 0.92, 0, 0, Math.PI * 2);
+      ctx.ellipse(center.x, center.y + 1, proj.radius * 0.92, proj.radius * proj.ySquash * 0.92, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (tile.terrain === 'rock') {
       // 玄石岩柱底下的碎石基座与深影（稳稳贴合岩柱根部大地）

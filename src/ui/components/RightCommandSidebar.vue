@@ -65,7 +65,7 @@ const canOpenSpellbook = computed(() =>
 
 const spellCardReady = computed(() => {
   const u = store.activeUnit;
-  if (store.activePeaceRestriction) return false;
+  if (store.activeCastingRestriction) return false;
   if (!u || u.isIllusion || u.kind !== 'hero' || !u.signatureSpellCardId) return false;
   const card = TOUHOU_CATALOG.spellCards[u.signatureSpellCardId];
   if (!card) return false;
@@ -96,6 +96,7 @@ const statusWord = computed(() => {
     return '敌阵演算';
   }
   if (store.activePeaceRestriction) return '镇魂中';
+  if (store.activeCastingRestriction) return '全场禁法';
   if (store.declaringSpellCard) return '符卡瞄准';
   if (store.areaRangedAimMode) return store.activeUnit?.abilities.cannonMinRange ? '破魔炮击' : '投岩瞄空';
   if (store.selectedSpell?.targetType === 'hex_path') return '拖动布界';
@@ -551,7 +552,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             'animate-makie-ready border-[#f5df9e]': spellCardReady,
           }"
           :disabled="!canOpenSpellbook || store.isAnimating"
-          :title="store.battleState.pendingPostSpellActionUnitId ? '本次行动已施法' : '展开魔导折本与专属术式'"
+          :title="store.activeCastingRestriction?.reason ?? (store.battleState.pendingPostSpellActionUnitId ? '本次行动已施法' : '展开魔导折本与专属术式')"
           @click="store.toggleDrawer('spells')"
         >
           <span
@@ -866,7 +867,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
             ✦ <RichSemanticText :text="spellCtx.forecastDetail" :show-inline-icons="false" />
           </div>
           <div :class="spellCtx.forecastDetail ? 'mt-0.5 text-[#a7ecd1]' : ''">
-            {{ isTouchMode ? '✓ 视线与射程畅通，再触或点确认施放' : '✓ 视线与射程畅通，左键立即施放' }}
+            ✓ {{ spellCtx.spell.ignoreLos ? '落点有效' : '视线与射程畅通' }}，{{ isTouchMode ? '再触或点确认施放' : '左键立即施放' }}
           </div>
         </div>
       </section>

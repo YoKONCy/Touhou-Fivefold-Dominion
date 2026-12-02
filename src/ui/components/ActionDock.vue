@@ -18,7 +18,7 @@ const activeHeroCard = computed(() => {
 const canFireSpellCard = computed(() => {
   const u = store.activeUnit;
   const card = activeHeroCard.value;
-  if (!u || u.encoreNoCast || u.isIllusion || !card || !store.isHumanTurn || store.isAnimating) return false;
+  if (!u || u.encoreNoCast || u.isIllusion || !card || !store.isHumanTurn || store.isAnimating || store.activeCastingRestriction) return false;
   return (u.mana ?? 0) >= card.manaCost && (u.spellCardCharge ?? 0) >= card.chargeCost;
 });
 
@@ -111,8 +111,8 @@ const recentLogs = computed(() => {
               ? 'border-[#ffe484] bg-gradient-to-r from-[#52182b] to-[#3b2912] text-[#fff6d6] shadow-[0_0_14px_rgba(255,212,96,0.4)] hover:brightness-115'
               : 'border-[#e4c16f]/25 bg-[#121626] text-[#8d97b3]'
           "
-          :title="[activeHeroCard.name, activeHeroCard.description].join('\n')"
-          :disabled="store.activeUnit.encoreNoCast"
+          :title="store.activeCastingRestriction?.reason ?? [activeHeroCard.name, activeHeroCard.description].join('\n')"
+          :disabled="store.activeUnit.encoreNoCast || Boolean(store.activeCastingRestriction)"
           @click="store.triggerSpellCard()"
         >
           <div class="flex items-center gap-2 text-[11px] font-bold">
@@ -143,8 +143,8 @@ const recentLogs = computed(() => {
                 ? 'border-[#6aa9ff]/35 bg-[#141c33] text-[#d6e4ff] hover:border-[#9ec5ff]'
                 : 'border-white/10 bg-[#0d111e] text-[#636e8a]',
           ]"
-          :disabled="store.activeUnit.encoreNoCast || !store.isHumanTurn || store.isAnimating || (store.activeUnit.mana ?? 0) < spell.manaCost"
-          :title="[formatSpellCardTitle(spell), getSpellCopy(spell).summary, getSpellCopy(spell).effect].filter(Boolean).join('\n')"
+          :disabled="store.activeUnit.encoreNoCast || Boolean(store.activeCastingRestriction) || !store.isHumanTurn || store.isAnimating || (store.activeUnit.mana ?? 0) < spell.manaCost"
+          :title="store.activeCastingRestriction?.reason ?? [formatSpellCardTitle(spell), getSpellCopy(spell).summary, getSpellCopy(spell).effect].filter(Boolean).join('\n')"
           @click="store.selectSpell(spell.id)"
         >
           <span class="font-semibold">{{ spell.name }}</span>

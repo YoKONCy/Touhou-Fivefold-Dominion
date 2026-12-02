@@ -5,6 +5,10 @@
 import type { SpellVfxChoreography } from './types';
 
 export const DEATH_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
+  death_universal_silence: {
+    casterFx: 'hex_sigil', casterPalette: 'bone_pale', impactFx: 'void_mana_drain_spiral', impactPalette: 'death_nether',
+    perTargetFx: 'ink_seal_nullify', perTargetPalette: 'dusk_eclipse', sound: 'spell_debuff', shake: 2.5,
+  },
   death_break_enchantment: {
     casterFx: 'hex_sigil', casterPalette: 'death_nether', travel: 'bolt', travelColor: 0xcd9ced,
     impactFx: 'ink_seal_nullify', impactPalette: 'bone_pale',

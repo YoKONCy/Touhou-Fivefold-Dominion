@@ -435,7 +435,7 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(peerB.client.getView().desync).toBeNull();
     expect(peerA.client.getView().desync).toBeNull();
 
-    // 8. 双方同意再来一局 → 重新进入战术布阵阶段 → 再次锁阵后开启全新 matchId 战局
+    // 8. 双方同意再来一局 → 重新进入战术布阵阶段 → 布阵期允许临时换阵营/路线并自动解除双方锁阵
     const firstMatchId = peerA.getMatchConfig()!.matchId;
     peerA.client.requestRematch();
     expect(peerB.client.getView().rematchRequestedBySide).toBe('left');
@@ -443,10 +443,22 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
 
     expect(peerA.client.getView().room?.status).toBe('deploying');
     expect(peerB.client.getView().room?.status).toBe('deploying');
+
+    // 阵营A 先锁定后，阵营B 临时改换为秩序系 B 阵，自动解除阵营A 锁阵并同步最新明牌草稿
     peerA.submitCurrentDeployment();
-    peerB.submitCurrentDeployment();
+    expect(peerA.client.getView().room?.slots.left?.deploymentLocked).toBe(true);
+    peerB.client.updateSetup({ faction: 'order', lineup: 'B' });
+    expect(peerA.client.getView().room?.slots.left?.deploymentLocked).toBe(false);
+    expect(peerA.client.getView().room?.deploymentDraft?.right.faction).toBe('order');
+    expect(peerA.client.getView().room?.deploymentDraft?.right.lineup).toBe('B');
+
+    // 双方按最新阵容重新提交布阵（数组置空表示默认经典阵型）并正式开战
+    peerA.client.submitDeployment([]);
+    peerB.client.submitDeployment([]);
 
     expect(peerA.getMatchConfig()!.matchId).not.toBe(firstMatchId);
+    expect(peerA.getMatchConfig()!.right.faction).toBe('order');
+    expect(peerA.getMatchConfig()!.right.lineup).toBe('B');
     expect(peerA.buffer.getAppliedSeq()).toBe(0);
     expect(peerB.buffer.getAppliedSeq()).toBe(0);
     expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));

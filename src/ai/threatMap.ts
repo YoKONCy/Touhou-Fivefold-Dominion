@@ -6,7 +6,7 @@ import { hasPhysicalShot } from '@core/spells/orderTech';
 import { unitVisibleTo } from '@core/spells/stealth';
 import { getActivePoison } from '@core/spells/poison';
 import type { Alignment } from '@core/alignment';
-import { isRangedSealed } from '@core/combat/actionRestrictions';
+import { getCastingRestriction, isRangedSealed } from '@core/combat/actionRestrictions';
 import { getStarfallDamageFactor, getStarfallOuterRadius } from '@core/spells/starfall';
 import {
   canPlaceFootprintAt,
@@ -313,7 +313,7 @@ export function buildBattlefieldIntel(
     const isFrontlineHero = isFrontlineCombatHero(u);
 
     const castableSpells =
-      u.knownSpellIds.length > 0 && (u.mana ?? 0) >= 2 && !(u.statusEffects?.songOfPeaceRounds && u.statusEffects.songOfPeaceRounds > 0)
+      u.knownSpellIds.length > 0 && !u.isIllusion && !getCastingRestriction(state, u)
         ? u.knownSpellIds
             .map((id) => catalog.spells[id])
             .filter(

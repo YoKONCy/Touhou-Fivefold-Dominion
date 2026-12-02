@@ -128,6 +128,8 @@ export function buildStatCellTooltip(
 
 /** 将法术目标类型映射为简明中文标签 */
 function spellTargetLabel(spell: SpellDef): string {
+  if (spell.specialEffect === 'universal_silence') return '全场敌我';
+  if (spell.specialEffect === 'raise_platform') return '区域抬升';
   if (spell.specialEffect === 'rift_mirror') return '空地布镜';
   if (spell.specialEffect === 'bell_bond') return '两名活体友军';
   if (spell.specialEffect === 'farewell') return '一支友军兵队';

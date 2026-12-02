@@ -172,7 +172,7 @@ const signatureCard = computed(() => {
 const canFireSpellCard = computed(() => {
   const h = hero.value;
   const card = signatureCard.value;
-  if (!h || h.encoreNoCast || !card || !store.isHumanTurn || store.isAnimating || store.activePeaceRestriction) return false;
+  if (!h || h.encoreNoCast || !card || !store.isHumanTurn || store.isAnimating || store.activeCastingRestriction) return false;
   return (h.mana ?? 0) >= card.manaCost && (h.spellCardCharge ?? 0) >= card.chargeCost;
 });
 
@@ -294,7 +294,7 @@ function getSpellCost(sp: SpellDef): number {
 }
 
 function canCastSpell(sp: SpellDef): boolean {
-  if (!hero.value || store.isAnimating || store.activePeaceRestriction) return false;
+  if (!hero.value || store.isAnimating || store.activeCastingRestriction) return false;
   if (blocksSelfBuff(hero.value, sp)) return false;
   if (sp.isAdventureOnly || sp.targetType === 'adventure') return false;
   return (hero.value.mana ?? 0) >= getSpellCost(sp);
@@ -342,7 +342,7 @@ const touchInspector = computed<{
       kind: 'card',
       payload: spellCardTooltip.value,
       canAct: canFireSpellCard.value,
-      actionLabel: store.activePeaceRestriction?.label ?? (canFireSpellCard.value ? '宣言符卡' : chargeLack ? '充能未满' : manaLack ? '灵力不足' : '暂不可用'),
+      actionLabel: store.activeCastingRestriction?.label ?? (canFireSpellCard.value ? '宣言符卡' : chargeLack ? '充能未满' : manaLack ? '灵力不足' : '暂不可用'),
     };
   }
   const sp = previewedSpell.value;
@@ -353,7 +353,7 @@ const touchInspector = computed<{
     kind: 'spell',
     payload: buildSpellTooltip(sp),
     canAct: castable,
-    actionLabel: isAdv ? '大地图专用' : store.activePeaceRestriction?.label ??
+    actionLabel: isAdv ? '大地图专用' : store.activeCastingRestriction?.label ??
       (hero.value && blocksSelfBuff(hero.value, sp) ? '破万法封印中' : castable ? '施放此术' : '灵力不足'),
     spell: sp,
   };
@@ -621,7 +621,7 @@ function confirmTouchInspector(): void {
                           ? '再触立即宣言'
                           : '印成 · 轻触预览'
                         : '印成 · 点击宣言'
-                      : store.activePeaceRestriction ? '镇魂中 · 无法宣言' : '蓄势充能中'
+                      : store.activeCastingRestriction ? store.activeCastingRestriction.label + ' · 无法宣言' : '蓄势充能中'
                   }}
                 </div>
               </button>
@@ -649,8 +649,8 @@ function confirmTouchInspector(): void {
             >
               <div class="flex min-h-0 flex-1 flex-col">
                 <!-- 书页天头版心标题 + 壱~伍阶快捷筛选 -->
-                <p v-if="store.activePeaceRestriction" class="mb-1 text-[10px] leading-snug text-[#ffb8c2]">
-                  <RichSemanticText :text="store.activePeaceRestriction.reason" :show-inline-icons="false" />
+                <p v-if="store.activeCastingRestriction" class="mb-1 text-[10px] leading-snug text-[#ffb8c2]">
+                  <RichSemanticText :text="store.activeCastingRestriction.reason" :show-inline-icons="false" />
                 </p>
                 <div
                   class="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#99763a]/45"

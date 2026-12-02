@@ -510,11 +510,11 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
       const spell = spells[id];
       return computeSummonCreaturePlan(spell, creatures[spell.summonTemplateId!], calcPower);
     };
-    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(1324.8);
-    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(1324.8);
-    expect(summon('nature_summon_venom_spawn').budgetHp).toBeCloseTo(1545.6);
+    expect(summon('nature_summon_water_elemental').budgetHp).toBeCloseTo(993.6);
+    expect(summon('nature_summon_ice_demon').budgetHp).toBeCloseTo(993.6);
+    expect(summon('nature_summon_venom_spawn').budgetHp).toBeCloseTo(1159.2);
     for (const id of ['nature_summon_faerie_dragon', 'nature_summon_mantis', 'nature_summon_phoenix', 'nature_summon_devil']) {
-      expect(summon(id).budgetHp, id).toBeCloseTo(1501.44);
+      expect(summon(id).budgetHp, id).toBeCloseTo(1126.08);
     }
     expect(summon('death_summon_ice_demon').budgetHp).toBeCloseTo(1500);
     const raise = (id: string, corpseHp: number) => {

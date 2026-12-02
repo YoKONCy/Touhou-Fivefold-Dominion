@@ -7,6 +7,7 @@
  */
 
 import type { BattleState, BattleUnit } from '@core/types';
+import { getRaisedPlatformKeys } from '@core/spells/raisePlatform';
 
 /** 规范化任意 JSON 值（对象键按字典序排序、剔除 undefined），保证双端输出逐字节一致 */
 function canonicalize(value: unknown): unknown {
@@ -79,6 +80,7 @@ function fnv1aHex(input: string): string {
 /** 计算当前战局状态的确定性校验指纹（视角无关，双端严格一致） */
 export function computeBattleStateHash(state: BattleState): string {
   const unitIds = Object.keys(state.units).sort();
+  const platforms = getRaisedPlatformKeys(state);
   const payload = {
     battleId: state.battleId,
     round: state.round,
@@ -102,6 +104,7 @@ export function computeBattleStateHash(state: BattleState): string {
         }
       : null,
     battleSpellFlags: canonicalize(state.battleSpellFlags),
+    raisedPlatforms: platforms.length ? platforms : undefined,
     capturedCount: state.capturedSpellCards.length,
     physThisRound: state.physicalDamageTakenThisRound ?? null,
     physLastRound: state.physicalDamageTakenLastRound ?? null,

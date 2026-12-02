@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { chooseTacticalAiCommand } from '@ai/tacticalAi';
-import { evaluateBestSpellAction } from '@ai/spellEvaluator';
+import { evaluateBestSpellAction, evaluateSpellCardAction } from '@ai/spellEvaluator';
 import { buildBattlefieldIntel } from '@ai/threatMap';
 import { AI_DIFFICULTY_PROFILES } from '@ai/types';
-import { createBattleState, dispatchCombatCommand, getAvailableCorpseHp, getUnitOccupiedHexes } from '@core/combatEngine';
+import { canPlaceFootprintAt, checkSpellLineOfSight, createBattleState, dispatchCombatCommand, getAvailableCorpseHp, getEffectiveSpellRange, getUnitOccupiedHexes, isUnitOnHighlandPlatform } from '@core/combatEngine';
+import { computeBattleStateHash } from '../src/net/stateHash';
 import { applyDamageToUnit, rollStrikeDamage } from '@core/combat/damage';
+import { getSilenceRounds } from '@core/combat/actionRestrictions';
+import { listActiveUnitStatusSlots } from '@core/statusCap';
 import { cleanseNegativeEffects, reviveAndHealUnit } from '@core/spells/helpers';
 import { getUnitShield } from '@core/combat/shields';
 import { getQuicksandLimit } from '@core/spells/quicksand';
 import { createSpellCastPowerContext } from '@core/spells/summonForecast';
 import { grantGrazeReward } from '@core/combat/strikeEffects';
 import { advanceTurn } from '@core/combat/turnFlow';
-import { getHexNeighbors, spellCardRay, computeReachableHexes, hexDistance, hexEquals, hexKey, offsetToAxial } from '@core/hex';
+import { getHexNeighbors, getHexRange, spellCardRay, computeReachableHexes, hexDistance, hexEquals, hexKey, hexLine, offsetToAxial } from '@core/hex';
 import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_CATALOG as catalog } from '@data/battlePresets';
@@ -47,6 +50,212 @@ function nextRound(state: BattleState) {
   advanceTurn(state, catalog, events);
   return events;
 }
+
+describe('寂符「万法归一」', () => {
+  const spell = catalog.spells.death_universal_silence;
+
+  it('一次清除敌我状态、毒疫、临时特技及领域；解除催眠，保留固有特技和阵亡记录', () => {
+    const { state, remilia, archers, dog, maiden, fur } = battle();
+    expect(remilia.knownSpellIds).toContain(spell.id);
+    expect(spell).toMatchObject({ alignment: 'death', level: 5, manaCost: 12, targetType: 'self' });
+    const aura = catalog.spellCards[remilia.signatureSpellCardId!];
+    state.activeFieldAura = { id: 'test', spellCardId: aura.id, name: aura.name, casterUnitId: remilia.id, casterSide: 'left',
+      remainingRounds: 3, themeColor: '', accentColor: '', pattern: 'scarlet_moon', allyModifiers: [], enemyModifiers: [], captured: false };
+    state.battleSpellFlags.manaFlareSides = { right: true };
+    state.battleSpellFlags.necromancyWardActive = true;
+    state.battleSpellFlags.quicksandHexKeys = [hexKey(fur.pos)];
+    for (const unit of [remilia, archers]) {
+      Object.assign(unit.statusEffects, { buffSeal: { sinceCommand: 0, rounds: 2 }, bless: true, sanctuary: true,
+        tempShieldHp: 35, plaguePower: 5, poisonPower: 4, arcanePoisons: [{ power: 12, rounds: 5, sourceId: fur.id }] });
+      unit.modifiers.push({ id: 'test', stat: 'attack', value: 5, mode: 'flat', remainingRounds: 3, sourceName: '药水' });
+    }
+    archers.abilities.magicImmune = true;
+    archers.abilities.flying = true;
+    archers.statusEffects.grantedAbilities = ['flying'];
+    archers.baseStats.magicResistance = 1;
+    const maxHp = computeUnitStats(archers, state, catalog).maxHp;
+    archers.modifiers.push({ id: 'strength', stat: 'maxHp', value: 1, mode: 'percent', remainingRounds: 3,
+      sourceName: '古龙神力', spellPolarity: 'positive' });
+    archers.currentHp = maxHp * 2;
+    dog.statusEffects.bellBond = { partnerId: maiden.id, rounds: 3, healing: 1, lastRound: 0 };
+    maiden.statusEffects.bellBond = { ...dog.statusEffects.bellBond, partnerId: dog.id };
+    fur.statusEffects.hypnotizedOriginalSide = 'right';
+    fur.statusEffects.hypnotizedRounds = 3;
+    fur.side = 'left';
+    dog.statusEffects.rebirthUsed = true;
+    dog.statusEffects.consumedCorpseHp = 87;
+    dog.isDefending = true;
+    state.turnQueue = [archers.id];
+    const cast = castSpellAsUnit(state, remilia, { spellId: spell.id }, { mana: 30 });
+    expect(cast.ok, cast.error).toBe(true);
+    expect(remilia.mana).toBe(18);
+    expect(cast.events.find(e => e.type === 'SPELL_CAST')?.affectedUnitIds.sort()).toEqual(Object.keys(state.units).sort());
+    for (const unit of Object.values(state.units)) expect(listActiveUnitStatusSlots(unit)).toHaveLength(0);
+    expect(archers.abilities).toMatchObject({ magicImmune: true, flying: false });
+    expect(archers.currentHp).toBe(maxHp);
+    expect(dog.isDefending).toBe(false);
+    expect(dog.statusEffects).toMatchObject({ rebirthUsed: true, consumedCorpseHp: 87 });
+    expect(fur.side).toBe('right');
+    expect(state.activeFieldAura).toBeNull();
+    expect(state.battleSpellFlags.manaFlareSides?.right).toBeFalsy();
+    expect(state.battleSpellFlags.necromancyWardActive).toBe(false);
+    expect(state.battleSpellFlags.quicksandHexKeys).toEqual([hexKey(fur.pos)]);
+  });
+
+  it('本轮与下一轮无论阵营都封锁主动施法与符卡，拒绝时保留行动、灵力和充能', () => {
+    const { state, remilia, eirin, archers, maiden } = battle();
+    const start = state.round;
+    state.turnQueue = [archers.id];
+    expect(castSpellAsUnit(state, remilia, { spellId: spell.id }).ok).toBe(true);
+    const checkLock = () => {
+      for (const actor of [remilia, archers, eirin]) {
+        state.activeUnitId = actor.id;
+        actor.hasActedThisRound = false;
+        actor.spellCardCharge = 100;
+        actor.mana = 50;
+        const seq = state.commandSeq;
+        const command = { type: 'CAST_SPELL', unitId: actor.id, spellId: actor.knownSpellIds[0] } as const;
+        const result = dispatchCombatCommand(state, command, catalog);
+        expect(result.ok).toBe(false);
+        expect(result.error).toContain('禁法');
+        if (actor.kind === 'hero') expect(dispatchCombatCommand(state, { type: 'DECLARE_SPELL_CARD', unitId: actor.id }, catalog).error).toContain('禁法');
+        expect([actor.mana, actor.spellCardCharge, actor.hasActedThisRound, state.commandSeq, state.activeUnitId]).toEqual([50, 100, false, seq, actor.id]);
+        const intel = buildBattlefieldIntel(state, actor, catalog, AI_DIFFICULTY_PROFILES.master);
+        expect(intel.activeProfile.isSpellcaster).toBe(false);
+        expect(evaluateBestSpellAction(state, actor, intel, catalog)).toBeNull();
+        expect(evaluateSpellCardAction(state, actor, intel, catalog)).toBeNull();
+      }
+    };
+    archers.knownSpellIds = ['order_mass_precision'];
+    expect(getSilenceRounds(state)).toBe(2);
+    checkLock();
+    state.turnQueue = [maiden.id];
+    const potion = eirin.potions.find(p => p.charges > 0)!;
+    expect(dispatchCombatCommand(state, { type: 'USE_POTION', unitId: eirin.id, potionId: potion.potionId }, catalog).ok).toBe(true);
+    expect(dispatchCombatCommand(state, { type: 'DEFEND', unitId: eirin.id }, catalog).ok).toBe(true);
+    nextRound(state);
+    expect(getSilenceRounds(state)).toBe(1);
+    checkLock();
+    nextRound(state);
+    expect(state.round).toBe(start + 2);
+    expect(getSilenceRounds(state)).toBe(0);
+    expect(castSpellAsUnit(state, eirin, { spellId: 'order_mass_precision' }).ok).toBe(true);
+  });
+
+  it('末手施放后只封锁下一整轮；期间入场的施法兵同样受限', () => {
+    const { state, remilia, maiden } = battle();
+    const start = state.round;
+    state.turnQueue = [remilia.id];
+    state.waitQueue = [];
+    expect(castSpellAsUnit(state, remilia, { spellId: spell.id }).ok).toBe(true);
+    expect(state.round).toBe(start + 1);
+    const summoned = structuredClone(maiden);
+    summoned.id = 'new_summon';
+    summoned.side = 'right';
+    summoned.isSummoned = true;
+    summoned.pos = getHexNeighbors(maiden.pos)[0];
+    state.units[summoned.id] = summoned;
+    const cast = () => castSpellAsUnit(state, summoned, { spellId: 'order_mass_precision' }, { ensureKnown: true });
+    expect(cast().error).toContain('禁法');
+    nextRound(state);
+    expect(state.round).toBe(start + 2);
+    expect(cast().ok).toBe(true);
+  });
+});
+
+describe('筑符「高台平起」', () => {
+  const spell = catalog.spells.order_raise_platform;
+
+  it('隔着石碑从十格外抬升敌我脚下七格，边缘可以越过施法距离', () => {
+    const { state, eirin, archers, maiden } = battle();
+    expect(eirin.knownSpellIds).toContain(spell.id);
+    expect(spell).toMatchObject({ alignment: 'order', level: 2, manaCost: 3, range: 10, aoeRadius: 1 });
+    const ahead = (n: number) => ({ q: eirin.pos.q + n, r: eirin.pos.r });
+    const center = ahead(10);
+    archers.pos = center;
+    archers.abilities.magicImmune = true;
+    maiden.pos = ahead(11);
+    const hp = [archers.currentHp, maiden.currentHp];
+    Object.assign(state.tiles[hexKey(ahead(5))], { terrain: 'rock', elevation: 3, blocksGround: true, losObstruction: 'full' });
+    expect(checkSpellLineOfSight(state, eirin, [center], archers).canCast).toBe(false);
+    state.turnQueue = [archers.id];
+    const cast = (n: number) => castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: ahead(n) }, { mana: 20 });
+    expect(cast(11).ok).toBe(false);
+    expect(eirin.mana).toBe(20);
+    const result = cast(10);
+    expect(result.ok, result.error).toBe(true);
+    expect(eirin.mana).toBe(17);
+    expect(Object.values(state.tiles).filter(t => t.raisedPlatform).map(hexKey).sort()).toEqual(getHexRange(center, 1).map(hexKey).sort());
+    expect([archers.pos, maiden.pos]).toEqual([center, ahead(11)]);
+    expect([archers.currentHp, maiden.currentHp]).toEqual(hp);
+    expect(isUnitOnHighlandPlatform(state, archers)).toBe(true);
+  });
+
+  it('可从自身脚下起台，跨轮保留；提升普通法术射程，重叠区域不叠高', () => {
+    const { state, eirin, archers } = battle();
+    const bolt = catalog.spells.order_ice_bolt;
+    const range = getEffectiveSpellRange(state, eirin, bolt);
+    state.turnQueue = [archers.id];
+    const cast = (center = eirin.pos) => castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: center }, { mana: 20 });
+    expect(cast().ok).toBe(true);
+    nextRound(state);
+    expect(getEffectiveSpellRange(state, eirin, bolt)).toBe(Math.round(range * 1.5));
+    expect(getEffectiveSpellRange(state, eirin, spell)).toBe(10);
+    const before = state.tiles;
+    expect(cast().ok).toBe(false);
+    expect(eirin.mana).toBe(20);
+    expect(state.tiles).toBe(before);
+    expect(cast(getHexNeighbors(eirin.pos)[0]).ok).toBe(true);
+    expect(state.tiles[hexKey(eirin.pos)].elevation).toBe(2);
+    expect(Object.values(state.tiles).filter(tile => tile.raisedPlatform)).toHaveLength(10);
+    expect(computeBattleStateHash(state)).not.toBe(computeBattleStateHash({ ...state, tiles: before }));
+  });
+
+  it('战场边缘只抬升在图内的地格，水面成路，保留林地掩护与石碑', () => {
+    const { state, eirin, archers } = battle();
+    const edge = Object.values(state.tiles).find(t => {
+      const adjacent = getHexNeighbors(t).filter(h => state.tiles[hexKey(h)]);
+      return adjacent.length >= 3 && adjacent.length < 6 &&
+        getHexRange(t, 1).every(h => !Object.values(state.units).some(u => getUnitOccupiedHexes(u).some(p => hexEquals(h, p))));
+    })!;
+    eirin.pos = { q: edge.q, r: edge.r };
+    const neighbors = getHexNeighbors(edge).filter(h => state.tiles[hexKey(h)]);
+    const [water, forest, stone] = neighbors.map(h => state.tiles[hexKey(h)]);
+    Object.assign(water, { terrain: 'water', elevation: 0, moveCost: 99, blocksGround: true });
+    Object.assign(forest, { terrain: 'forest', elevation: 1, moveCost: 2, losObstruction: 'partial' });
+    Object.assign(stone, { terrain: 'rock', elevation: 3, blocksGround: true, losObstruction: 'full' });
+    expect(canPlaceFootprintAt(state, water, '1x1')).toBe(false);
+    const tileCount = Object.keys(state.tiles).length;
+    state.turnQueue = [archers.id];
+    expect(castSpellAsUnit(state, eirin, { spellId: spell.id, targetHex: edge }).ok).toBe(true);
+    expect(Object.keys(state.tiles)).toHaveLength(tileCount);
+    expect(Object.values(state.tiles).filter(t => t.raisedPlatform)).toHaveLength(neighbors.length);
+    expect(canPlaceFootprintAt(state, water, '1x1')).toBe(true);
+    expect(state.tiles[hexKey(forest)]).toMatchObject({ terrain: 'forest', elevation: 2, moveCost: 2, losObstruction: 'partial' });
+    expect(state.tiles[hexKey(stone)]).toBe(stone);
+  });
+
+  it('AI 会为己方法师和射手起台，抬升后的部队不再吸引重复施法', () => {
+    const { state, eirin, remilia, maiden, archers } = battle();
+    eirin.knownSpellIds = [spell.id];
+    eirin.mana = 20;
+    state.activeUnitId = eirin.id;
+    remilia.pos = getHexNeighbors(eirin.pos)[0];
+    maiden.pos = getHexNeighbors(eirin.pos)[1];
+    const choose = () => evaluateBestSpellAction(state, eirin,
+      buildBattlefieldIntel(state, eirin, catalog, AI_DIFFICULTY_PROFILES.master), catalog)?.command;
+    const cmd = choose();
+    expect(cmd).toMatchObject({ type: 'CAST_SPELL', spellId: spell.id });
+    if (cmd?.type !== 'CAST_SPELL' || !cmd.targetHex) throw new Error('缺少起台落点');
+    expect(hexDistance(cmd.targetHex, archers.pos)).toBeGreaterThan(1);
+    state.turnQueue = [archers.id];
+    expect(dispatchCombatCommand(state, cmd, catalog).ok).toBe(true);
+    expect([eirin, remilia, maiden].every(u => isUnitOnHighlandPlatform(state, u))).toBe(true);
+    state.activeUnitId = eirin.id;
+    eirin.hasActedThisRound = false;
+    expect(choose()).toBeUndefined();
+  });
+});
 
 describe('冻符「绝对零度」', () => {
   function setup() {
@@ -982,6 +1191,25 @@ describe('英雄伤害法术平衡', () => {
     expect(tick()).toBeUndefined();
     archers.baseStats.magicResistance = 0;
     expect(tick()).toMatchObject({ damage: poisonPower! + plaguePower! });
+  });
+
+  it('放逐虚境可隔着石碑与部队命中第 21 格，第 22 格仍超出射程', () => {
+    const { state, eirin, archers, dog } = battle();
+    const spellId = 'order_banish';
+    const far = Object.values(state.tiles).find(t => hexDistance(eirin.pos, t) === 22)!;
+    const ray = hexLine(eirin.pos, far);
+    Object.assign(state.tiles[hexKey(ray[4])], { terrain: 'rock', elevation: 3, blocksGround: true, losObstruction: 'full' });
+    dog.pos = ray[8];
+    archers.pos = ray[22];
+    state.turnQueue = [archers.id];
+    const cast = () => castSpellAsUnit(state, eirin, { spellId, targetUnitId: archers.id }, { mana: 20 });
+    expect(cast().error).toContain('超出施法距离');
+    expect(eirin.mana).toBe(20);
+    archers.pos = ray[21];
+    expect(checkSpellLineOfSight(state, eirin, [archers.pos], archers).canCast).toBe(false);
+    const result = cast();
+    expect(result.ok, result.error).toBe(true);
+    expect(result.events.find(e => e.type === 'SPELL_CAST')?.damageMap?.[archers.id].damage).toBeGreaterThan(0);
   });
 
   it.each([

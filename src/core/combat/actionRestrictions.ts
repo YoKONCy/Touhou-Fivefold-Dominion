@@ -17,6 +17,17 @@ export function getPeaceRestriction(unit: BattleUnit): ActionRestriction | null 
   };
 }
 
+export function getSilenceRounds(state: BattleState): number {
+  return Math.max(0, (state.battleSpellFlags.silenceEndsAtRound ?? 0) - state.round);
+}
+
+export function getCastingRestriction(state: BattleState, unit: BattleUnit): ActionRestriction | null {
+  if (getSilenceRounds(state)) {
+    return { label: '万法归一', reason: `全场禁法，第 ${state.battleSpellFlags.silenceEndsAtRound} 轮开始时恢复施法与符卡宣言。` };
+  }
+  return getPeaceRestriction(unit);
+}
+
 /** 针对指定敌军的主动攻击限制，近战与远程共用。 */
 export function getAttackStatusRestriction(
   state: BattleState,

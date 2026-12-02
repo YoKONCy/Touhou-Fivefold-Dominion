@@ -4,6 +4,16 @@ import type { SpellIconDrawFn } from './spellIconCore';
 import { drawSummonPortrait } from './spellSummonPortraits';
 
 export const DEATH_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
+  // 四道咒纹向内收束在一点魂火上。
+  death_universal_silence: p => {
+    p.glow(12, 12, 8, '#70487f', 0.53);
+    p.stamp(4, 4, [
+      '.......uP.......', '..UU...uP...UU..', '..uPU..uu..UPu..', '...uPU....UPu...',
+      '....uP....Pu....', '.....u.UU.u.....', '......uPPu......', 'UPu..UPggPU..uPU',
+      'uUu..UPggPU..uUu', '......uPPu......', '.....u.UU.u.....', '....uP....Pu....',
+      '...uPU....UPu...', '..uPU..uu..UPu..', '..UU...Pu...UU..', '.......Pu.......',
+    ]);
+  },
   // 断开的法环被一束苍白魂光斜贯。
   death_break_enchantment: (p) => {
     p.glow(12, 12, 8, '#85548e', 0.5);

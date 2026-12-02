@@ -4,6 +4,7 @@
 
 import { hasResonance } from '@core/spells/forestSpirits';
 import { getActivePoison } from '@core/spells/poison';
+import { getSilenceRounds } from '@core/combat/actionRestrictions';
 import { GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
 import { FAREWELL_DAMAGE_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 import { ARCANE_HEXES } from '@core/spells/arcaneHex';
@@ -126,6 +127,9 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
+  const silenceRounds = getSilenceRounds(state);
+  if (silenceRounds && unit.status === 'alive') pushStatus('global_silence', 'death_magic', '禁法', '万法归一', '全场禁法',
+    [`第 ${state.battleSpellFlags.silenceEndsAtRound} 轮开始时恢复施法与符卡宣言。`], false, 'death_universal_silence', String(silenceRounds));
   if (se.buffSeal) pushStatus('buffSeal', 'death_magic', '禁益', '断符「破万法」', se.buffSeal.rounds + ' 轮',
     ['无法获得新的增益、接受治疗或复活。'], false, 'death_break_enchantment', String(se.buffSeal.rounds));
   if (se.empDisabled) pushStatus('empDisabled', 'spell_debuff', '失能', '电磁失能', '至下次常规行动结束', ['无法反击，先手主动性 −3。'], false, 'emp_mine');

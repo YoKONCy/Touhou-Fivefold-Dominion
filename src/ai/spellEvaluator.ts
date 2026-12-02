@@ -6,6 +6,8 @@
  */
 
 import { getSpiritElement, spiritBlastPower } from '@core/spells/forestSpirits';
+import { getCastingRestriction } from '@core/combat/actionRestrictions';
+import { getPlatformLiftTiles } from '@core/spells/raisePlatform';
 import { hundredRendHexes } from '@core/spells/sanctuary';
 import { getActivePoison } from '@core/spells/poison';
 import { getReceivedHealing, getRevivalCountLimit } from '@core/combat/stackHealth';
@@ -21,6 +23,7 @@ import {
   getUnitMinDistance,
   getUnitOccupiedHexes,
   isEngagedInMelee,
+  isUnitOnHighlandPlatform,
   validateCorpseSpellTarget,
   type CombatContentCatalog,
 } from '@core/combatEngine';
@@ -271,7 +274,7 @@ export function evaluateSpellCardAction(
 ): ScoredAiCommand | null {
   if (unit.isIllusion) return null;
   if (unit.encoreNoCast || unit.kind !== 'hero' || !unit.signatureSpellCardId) return null;
-  if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) return null;
+  if (getCastingRestriction(state, unit)) return null;
   const card = catalog.spellCards[unit.signatureSpellCardId];
   if (!card) return null;
   if ((unit.mana ?? 0) < card.manaCost || (unit.spellCardCharge ?? 0) < card.chargeCost) return null;
@@ -346,7 +349,7 @@ export function evaluateBestSpellAction(
   catalog: CombatContentCatalog,
 ): ScoredAiCommand | null {
   if (unit.isIllusion) return null;
-  if (unit.statusEffects?.songOfPeaceRounds && unit.statusEffects.songOfPeaceRounds > 0) return null;
+  if (getCastingRestriction(state, unit)) return null;
   if (unit.encoreNoCast || unit.knownSpellIds.length === 0) return null;
 
   const { profile, personality, allies, enemies } = intel;
@@ -836,6 +839,18 @@ function evaluateSelfOrMassSpell(
     return stripVal >= 55 ? stripVal * mult * personality.controlIllusionBias : 0;
   }
 
+  if (eff === 'universal_silence') {
+    let netValue = 0;
+    for (const target of [...allies, ...enemies]) {
+      const stats = intel.getProfile(target.id);
+      if (!stats) continue;
+      // 施法者已花去本次行动，只损失下一轮；尚未行动的其他施法者可能连续损失两次。
+      const actions = target.id === unit.id || target.hasActedThisRound ? 1 : 2;
+      const silenceValue = stats.isSpellcaster ? actions * (target.kind === 'hero' ? 55 : 30) : 0;
+      netValue += (unit.side === target.side ? -1 : 1) * (stats.positiveBuffScore - stats.negativeDebuffScore + silenceValue);
+    }
+    return Math.max(0, netValue) * personality.controlIllusionBias;
+  }
   if (eff === 'mass_dispel') {
     let netVal = 0;
     for (const e of enemies) {
@@ -1071,6 +1086,36 @@ function evaluateHexAoeSpell(
   const { enemies, profile, personality } = intel;
   const radius = spell.aoeRadius ?? 1;
   const sp = intel.activeProfile.stats.spellPower;
+
+  if (eff === 'raise_platform') {
+    const centers = new Map<string, HexCoord>();
+    const beneficiaries = [...intel.allies, ...enemies].filter(u => !isUnitOnHighlandPlatform(state, u));
+    const formations = beneficiaries.map(u => {
+      const caster = u.knownSpellIds.some(id => {
+        const known = catalog.spells[id];
+        return known && known.range > 0 && !known.fixedRange && (u.mana ?? 0) >= known.manaCost;
+      });
+      const shooter = u.abilities.ranged && (u.ammo > 0 || u.abilities.unlimitedShots);
+      const cells = getUnitOccupiedHexes(u);
+      if (u.side === unit.side && (caster || shooter)) {
+        for (const cell of cells) {
+          for (const center of getHexRange(cell, radius)) centers.set(hexKey(center), center);
+        }
+      }
+      const weight = (caster ? 38 : 0) + (shooter ? 18 : 0) + 8;
+      return { cells, weight: u.side === unit.side ? weight : -weight };
+    });
+    let best: { center: HexCoord; score: number } | null = null;
+    for (const center of centers.values()) {
+      if (distanceToUnit(unit, [center]) > effRange) continue;
+      const lifted = getPlatformLiftTiles(state, center, radius);
+      if (!lifted.length) continue;
+      const score = formations.reduce((sum, formation) =>
+        sum + (minHexSetDistance(formation.cells, lifted) === 0 ? formation.weight : 0), 0);
+      if (score > (best?.score ?? 0)) best = { center, score };
+    }
+    return best;
+  }
 
   // 收集候选中心格：宗师档扩大至每个敌军及其 1 格邻格（能精准瞄准空地夹心一炸三！）
   const candidateMap = new Map<string, HexCoord>();

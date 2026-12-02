@@ -10,7 +10,7 @@
  */
 
 import { executeSpiritDetonation } from './spells/spiritDetonation';
-import { getPeaceRestriction } from './combat/actionRestrictions';
+import { getCastingRestriction } from './combat/actionRestrictions';
 import { checkVictory } from './combat/turnQueue';
 import { getDirectSpellOrigin } from './combat/terrainAndTrajectory';
 import { getDemonSummonRank } from './h4Skills';
@@ -109,9 +109,9 @@ export function executeH4CastSpell(
   if (spell.isAdventureOnly || spell.targetType === 'adventure') {
     return { ok: false, error: `「${spell.name}」为大地图行军术式，战斗棋盘中不可施放`, events: [] };
   }
-  const peace = getPeaceRestriction(unit);
-  if (peace) {
-    return { ok: false, error: peace.reason, events: [] };
+  const restriction = getCastingRestriction(state, unit);
+  if (restriction) {
+    return { ok: false, error: restriction.reason, events: [] };
   }
 
   const overloaded = usesManaOverload(unit, spell);

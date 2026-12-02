@@ -188,14 +188,17 @@ export function computeSummonCreaturePlan(
   spellPower = 0,
 ) {
   if (spell.id.startsWith('caller_summon_')) {
-    const hpPool = Math.round(casterCount * 130 + spellPower * 18);
+    // 唤灵者单次召唤生命预算（已砍半平衡：2 只基础 7 法强合计 193 HP，约 2~4 只三阶灵体）
+    const hpPool = Math.round(casterCount * 65 + spellPower * 9);
     return { budgetHp: hpPool, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
   }
   if (spell.id === 'puppet_summon' || spell.id === 'puppet_summon_armed') {
     const hpPool = getPuppetSummonHp(casterCount, unitMaxHp);
     return { budgetHp: hpPool, hpPool, ...allocateHpPoolToStack(hpPool, unitMaxHp) };
   }
-  const natureFactor = 0.8832 * (template.tier === 4 ? 0.85 : 1);
+  // 自然系三阶与四阶召唤在原系数基础上再削弱 25%，抑制高阶召唤强度超标
+  const highTierFactor = template.tier >= 3 ? 0.75 : 1;
+  const natureFactor = 0.8832 * (template.tier === 4 ? 0.85 : 1) * highTierFactor;
   const schoolFactor = spell.alignment === 'nature' ? natureFactor : 1;
   const budgetHp = calcPower(45, 3) * (0.75 + spell.level * 0.25) * schoolFactor;
   const count = Math.max(1, Math.round(budgetHp / Math.max(10, template.baseStats.maxHp)));
