@@ -8,6 +8,7 @@ import { isAnchored, recordSpiritLoss } from './forestSpirits';
 
 import { isImmuneToLivingHeal, isUndeadUnit } from '../creatureTypes';
 import { getHexRange, hexDistance, hexKey } from '../hex';
+import { nextRandom } from '../rng';
 import { computeUnitStats } from '../modifiers';
 import type { SpellBranchOutcome, SpellCastContext } from './context';
 import { FERRY_BOUNDARY_ROUNDS, validateBoundary } from './ferryBoundary';
@@ -233,7 +234,7 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   );
   const areaKeys = new Set(areaHexes.map(hexKey));
   const splash = findRearSplash(state, unit, spell, center, catalog);
-  const rawPower = calcPower(spell.damageBase ?? 26, eff === 'orbital_laser' ? 1 : spell.level >= 4 ? 0.6 : 0.5);
+  const rawPower = calcPower(spell.damageBase ?? 26, spell.damageSpellPowerFactor ?? (spell.level >= 4 ? 0.6 : 0.5));
 
   for (const candidate of Object.values(state.units)) {
     if (candidate.status !== 'alive' || candidate.side === unit.side) continue;
@@ -270,12 +271,18 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
       deps,
       0.8,
     );
+    if (spell.freezeChance && candidate.status === 'alive' && ctx.damageMap[candidate.id].damage > 0 &&
+        nextRandom(state.rng) < spell.freezeChance) {
+      candidate.statusEffects.frozenRounds = Math.max(candidate.statusEffects.frozenRounds ?? 0, spell.debuffDuration ?? 1);
+      touchStatusFlag(candidate, 'frozenRounds');
+      state.actionLog.push(`❄ ${candidate.name} 被「${spell.name}」冰冻！`);
+    }
   }
   applyRearSplash(ctx, splash, rawPower, 0.8);
   state.actionLog.push(
     eff === 'cloud_of_confusion'
       ? `☁ ${unit.name} 释放「浓雾迷心」，令范围内 ${ctx.affectedUnitIds.length} 支敌军神志迷乱！`
-      : `🔥 ${unit.name} 轰出范围术式「${spell.name}」，波及 ${ctx.affectedUnitIds.length} 支敌军！`,
+      : `${spell.isColdSpell ? '❄' : '🔥'} ${unit.name} 轰出范围术式「${spell.name}」，波及 ${ctx.affectedUnitIds.length} 支敌军！`,
   );
   return null;
 }

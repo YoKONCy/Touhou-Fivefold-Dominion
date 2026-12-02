@@ -36,6 +36,21 @@ export type { SpellSummonForecast, SpellSummonMergePreview } from './h4SpellExec
 export { createBattleState } from './combat/battleSetup';
 export { dispatchCombatCommand } from './combat/commands';
 export {
+  canDeployFootprintAt,
+  canSwapDeployedUnits,
+  DEPLOYMENT_SCREEN_X_BOUNDS,
+  extractDeploymentPlacementsFromState,
+  extractHeroBuildFromState,
+  getDeploymentZoneHexKeys,
+  isTileInDeploymentZone,
+  validateAndApplyDeploymentSlots,
+} from './combat/deployment';
+export type {
+  DeploymentPlacementCheck,
+  DeploymentSlotPlacement,
+  DeploymentSwapCheck,
+} from './combat/deployment';
+export {
   AREA_RANGED_RADIUS,
   canUnitRetaliateThisRound,
   computeLightningStrikeDamage,
@@ -89,5 +104,6 @@ export type {
   ArmyPlacementSlot,
   CombatContentCatalog,
   CreateBattleOptions,
+  HeroBuildOverride,
   MoraleLuckRates,
 } from './combat/types';

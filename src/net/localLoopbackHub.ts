@@ -6,11 +6,17 @@
  * 2. 在 Vitest 自动化测试中驱动双客户端完整对局、断线重连与不同步告警验证。
  */
 
+import { validateAndApplyDeploymentSlots } from '@core/combatEngine';
 import type { SideId } from '@core/types';
+import { buildFactionArmySlots, TOUHOU_CATALOG } from '@data/battlePresets';
+import { buildShrineNightBattleMap, SHRINE_FIELD_PROJECTION } from '@data/definitions';
 import {
   ONLINE_PROTOCOL_VERSION,
   type BalancePreset,
   type ClientMessage,
+  type DeploymentPlacement,
+  type HeroBuildSnapshot,
+  type OnlineDeploymentDraft,
   type OnlineMatchConfig,
   type OnlinePlayerSlot,
   type OnlineRoomSnapshot,
@@ -27,12 +33,19 @@ interface InternalPlayer {
   transport: LoopbackTransport | null;
 }
 
+interface InternalDeploymentSubmission {
+  placements: DeploymentPlacement[];
+  heroBuild?: HeroBuildSnapshot;
+}
+
 interface InternalRoom {
   roomCode: string;
-  status: 'lobby' | 'playing' | 'finished';
+  status: 'lobby' | 'deploying' | 'playing' | 'finished';
   balancePreset: BalancePreset;
   hostPlayerId: string;
   slots: Record<SideId, OnlinePlayerSlot | null>;
+  deploymentDraft?: OnlineDeploymentDraft;
+  deploymentSubmissions: Partial<Record<SideId, InternalDeploymentSubmission>>;
   matchConfig?: OnlineMatchConfig;
   history: SequencedCommand[];
   hashesBySeq: Map<number, Partial<Record<SideId, string>>>;
@@ -105,6 +118,7 @@ export class LocalLoopbackRoomHub {
   private readonly rooms = new Map<string, InternalRoom>();
   private readonly transportToPlayer = new Map<LoopbackTransport, InternalPlayer>();
   private readonly playersById = new Map<string, InternalPlayer>();
+  private readonly validationMap = buildShrineNightBattleMap();
   private seqSeedCounter = 1000;
   private fixedSeed: number | null;
 
@@ -141,6 +155,7 @@ export class LocalLoopbackRoomHub {
       balancePreset: room.balancePreset,
       hostPlayerId: room.hostPlayerId,
       slots: room.slots,
+      deploymentDraft: room.deploymentDraft,
       matchConfig: room.matchConfig,
       lastSeq: room.history.length,
     });
@@ -155,6 +170,41 @@ export class LocalLoopbackRoomHub {
     }
   }
 
+  /** 双方在大厅准备就绪或达成再来一局共识后，进入战前暗摆位布阵阶段 */
+  private startDeployment(room: InternalRoom): void {
+    const left = room.slots.left;
+    const right = room.slots.right;
+    if (!left || !right) return;
+    left.deploymentLocked = false;
+    right.deploymentLocked = false;
+    const draft: OnlineDeploymentDraft = {
+      roomCode: room.roomCode,
+      balancePreset: room.balancePreset,
+      left: {
+        faction: left.faction,
+        lineup: left.lineup,
+        nickname: left.nickname,
+      },
+      right: {
+        faction: right.faction,
+        lineup: right.lineup,
+        nickname: right.nickname,
+      },
+    };
+    room.status = 'deploying';
+    room.deploymentDraft = draft;
+    room.deploymentSubmissions = {};
+    room.matchConfig = undefined;
+    room.history = [];
+    room.hashesBySeq.clear();
+    room.rematchVotes.clear();
+    this.broadcastToRoom(room, {
+      type: 'deployment_started',
+      room: this.toSnapshot(room),
+      draft: structuredClone(draft),
+    });
+  }
+
   private startMatch(room: InternalRoom): void {
     const left = room.slots.left;
     const right = room.slots.right;
@@ -163,15 +213,31 @@ export class LocalLoopbackRoomHub {
     if (this.fixedSeed !== null) {
       this.fixedSeed = (this.fixedSeed + 17) >>> 0;
     }
+    const leftSub = room.deploymentSubmissions.left;
+    const rightSub = room.deploymentSubmissions.right;
     const matchConfig: OnlineMatchConfig = {
       roomCode: room.roomCode,
       matchId: this.nextId('match'),
       seed,
       balancePreset: room.balancePreset,
-      left: { faction: left.faction, lineup: left.lineup, heroBuild: left.heroBuild },
-      right: { faction: right.faction, lineup: right.lineup, heroBuild: right.heroBuild },
+      left: {
+        faction: left.faction,
+        lineup: left.lineup,
+        placements: leftSub?.placements ? structuredClone(leftSub.placements) : undefined,
+        heroBuild: leftSub?.heroBuild ? structuredClone(leftSub.heroBuild) : left.heroBuild,
+      },
+      right: {
+        faction: right.faction,
+        lineup: right.lineup,
+        placements: rightSub?.placements ? structuredClone(rightSub.placements) : undefined,
+        heroBuild: rightSub?.heroBuild ? structuredClone(rightSub.heroBuild) : right.heroBuild,
+      },
     };
+    left.deploymentLocked = false;
+    right.deploymentLocked = false;
     room.status = 'playing';
+    room.deploymentDraft = undefined;
+    room.deploymentSubmissions = {};
     room.matchConfig = matchConfig;
     room.history = [];
     room.hashesBySeq.clear();
@@ -228,6 +294,7 @@ export class LocalLoopbackRoomHub {
         balancePreset: msg.balancePreset,
         hostPlayerId: playerId,
         slots: { left: slot, right: null },
+        deploymentSubmissions: {},
         history: [],
         hashesBySeq: new Map(),
         rematchVotes: new Set(),
@@ -309,7 +376,13 @@ export class LocalLoopbackRoomHub {
         resumeToken: player.resumeToken,
         room: snap,
       });
-      if (room.matchConfig) {
+      if (room.status === 'deploying' && room.deploymentDraft) {
+        transport.deliver({
+          type: 'deployment_started',
+          room: snap,
+          draft: structuredClone(room.deploymentDraft),
+        });
+      } else if (room.matchConfig) {
         transport.deliver({
           type: 'sync_snapshot',
           room: snap,
@@ -343,8 +416,12 @@ export class LocalLoopbackRoomHub {
         if (remaining && room.hostPlayerId === player.playerId) {
           room.hostPlayerId = remaining.playerId;
         }
-        if (room.status === 'lobby' && remaining) {
+        if ((room.status === 'lobby' || room.status === 'deploying') && remaining) {
+          room.status = 'lobby';
+          room.deploymentDraft = undefined;
+          room.deploymentSubmissions = {};
           remaining.ready = false;
+          remaining.deploymentLocked = false;
         }
         this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
       }
@@ -377,8 +454,58 @@ export class LocalLoopbackRoomHub {
       slot.ready = msg.ready;
       this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
       if (room.slots.left?.ready && room.slots.right?.ready) {
+        this.startDeployment(room);
+      }
+      return;
+    }
+
+    if (msg.type === 'submit_deployment') {
+      if (room.status !== 'deploying' || !room.deploymentDraft) {
+        transport.deliver({
+          type: 'error',
+          code: 'INVALID_PHASE',
+          message: '当前房间未处于战术布阵阶段',
+        });
+        return;
+      }
+      const slot = room.slots[player.side];
+      if (!slot) return;
+      const defaultSlots = buildFactionArmySlots(slot.faction, player.side, slot.lineup);
+      const checked = validateAndApplyDeploymentSlots({
+        tiles: this.validationMap.tiles,
+        defaultSlots,
+        placements: msg.placements,
+        side: player.side,
+        catalog: TOUHOU_CATALOG,
+        projection: SHRINE_FIELD_PROJECTION,
+      });
+      if (!checked.ok) {
+        transport.deliver({
+          type: 'error',
+          code: 'INVALID_DEPLOYMENT',
+          message: `布阵方案未通过校验：${checked.reason ?? '站位不合法'}`,
+        });
+        return;
+      }
+      room.deploymentSubmissions[player.side] = {
+        placements: structuredClone(msg.placements),
+        heroBuild: msg.heroBuild ? structuredClone(msg.heroBuild) : undefined,
+      };
+      slot.deploymentLocked = true;
+      this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
+      if (room.deploymentSubmissions.left && room.deploymentSubmissions.right) {
         this.startMatch(room);
       }
+      return;
+    }
+
+    if (msg.type === 'unlock_deployment') {
+      if (room.status !== 'deploying') return;
+      const slot = room.slots[player.side];
+      if (!slot) return;
+      delete room.deploymentSubmissions[player.side];
+      slot.deploymentLocked = false;
+      this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
       return;
     }
 
@@ -457,7 +584,7 @@ export class LocalLoopbackRoomHub {
       room.rematchVotes.add(player.side);
       this.broadcastToRoom(room, { type: 'rematch_requested', bySide: player.side });
       if (room.rematchVotes.has('left') && room.rematchVotes.has('right')) {
-        this.startMatch(room);
+        this.startDeployment(room);
       }
     }
   }

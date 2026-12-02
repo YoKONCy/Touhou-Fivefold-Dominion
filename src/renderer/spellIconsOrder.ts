@@ -369,6 +369,29 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
     ]);
   },
 
+  // 霜晶的六条主枝围着一枚空心冰核。
+  order_absolute_zero: p => {
+    p.glow(12, 12, 8, '#609fdb', 0.5);
+    p.stamp(4, 3, [
+      '........I........',
+      '......C.I.C......',
+      '.......CIC.......',
+      '..C.....I.....C..',
+      '..IC..C.I.C..CI..',
+      '...IC..CIC..CI...',
+      '.CccIC..C..CIccC.',
+      '.....ICCiCCI.....',
+      '......Ci.BC......',
+      '.....iCCcCCi.....',
+      '.CcciC..c..CiccC.',
+      '...ic..cic..ci...',
+      '..ic..c.i.c..ci..',
+      '..c.....i.....c..',
+      '.......cic.......',
+      '......c.i.c......',
+      '........c........',
+    ]);
+  },
   // 锥形冰瀑由三束错落的冰棱组成，最大的冰棱留出完整的明暗面。
   order_ice_bolt: (p) => {
     p.glow(12, 12, 9, '#638fce', 0.56);

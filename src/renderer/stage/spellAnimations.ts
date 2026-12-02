@@ -6,7 +6,7 @@ import { soundEngine } from '@audio/index';
 import { hundredRendHexes } from '@core/spells/sanctuary';
 import { battlefieldViewer, mineVisibleTo } from '@core/spells/orderTech';
 import { CREATURE_SPELL_NAMES, formatBattleSpellTitle } from '@core/spells/titles';
-import { getHexRange, hexDistance, hexKey, hexToPixel } from '@core/hex';
+import { getHexRange, hexDistance, hexEquals, hexKey, hexToPixel } from '@core/hex';
 import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_PALETTES } from '../pixelfxBridge';
 import type { RangedProjectileKind } from '../rangedProjectileFx';
@@ -15,7 +15,9 @@ import { TOUHOU_WEATHER_FX_SET } from '../touhouCustomFx';
 import { sleep } from './geometry';
 import { animateOniThrow } from './oniThrow';
 import { animateKnightMount } from './knightMount';
+import { MIRROR_HEIGHT } from './riftMirror';
 import { animateStarfall } from './starfallAnimation';
+import { animateDisintegration, animateMasterSpark } from './stellarSpellFx';
 import {
   STAGE_PROJECTION,
   VIRTUAL_HEIGHT,
@@ -57,17 +59,23 @@ export async function animateSpellCast(
   const sourceNode = ctx.unitNodes.get(ev.casterId);
   const casterNode = sourceNode?.container.visible ? sourceNode : undefined;
   const remounting = ev.spellId === 'raise_steeds' && casterNode !== undefined;
-  const origin = casterNode && ev.originHex && hexToPixel(ev.originHex, STAGE_PROJECTION, state.tiles[hexKey(ev.originHex)]?.elevation ?? 1);
+  const casterUnit = state.units[ev.casterId];
+  const mirror = casterUnit && state.battleSpellFlags.riftMirrors?.[casterUnit.side];
+  const viaMirror = ev.phase !== 'impact' && ev.originHex && mirror && hexEquals(mirror.pos, ev.originHex);
+  const origin = (casterNode || viaMirror) && ev.originHex
+    ? hexToPixel(ev.originHex, STAGE_PROJECTION, state.tiles[hexKey(ev.originHex)]?.elevation ?? 1) : undefined;
   const casterX = origin?.x ?? casterNode?.baseX ?? targetPx.x;
-  const casterY = (origin?.y ?? casterNode?.baseY ?? targetPx.y) - 14;
+  const casterY = (origin?.y ?? casterNode?.baseY ?? targetPx.y) - (viaMirror ? MIRROR_HEIGHT : 14);
+  const disintegrating = choreo.travel === 'disintegration';
 
   // 阶段 1：施法者转向抬手 + 专属起手阵/蓄力灵光
   if (casterNode && ev.phase !== 'impact' && !remounting) {
     if (Object.hasOwn(CREATURE_SPELL_NAMES, ev.spellId)) {
       ctx.spawnFloatingText(casterX, casterY - 25, formatBattleSpellTitle(ev.spellName), '#ffe885');
     }
-    if (Math.abs(targetPx.x - casterNode.baseX) > 2) {
-      casterNode.facing = targetPx.x >= casterNode.baseX ? 'right' : 'left';
+    const aimX = viaMirror ? casterX : targetPx.x;
+    if (Math.abs(aimX - casterNode.baseX) > 2) {
+      casterNode.facing = aimX >= casterNode.baseX ? 'right' : 'left';
     }
     setNodeAnim(casterNode, 'attack', 9, false);
     if (choreo.casterFx) {
@@ -79,6 +87,29 @@ export async function animateSpellCast(
       });
     }
     await sleep(115);
+  }
+
+  if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+  if (ev.spellId === 'order_rift_mirror' && casterUnit) {
+    const placed = finalState.battleSpellFlags.riftMirrors?.[casterUnit.side];
+    if (placed && hexEquals(placed.pos, ev.targetHex)) ctx.riftMirrors.place(state, casterUnit.side, placed);
+  }
+  if (viaMirror) {
+    // 只从可见施法者引出入射光；镜面本身和出射弹道对双方可见。
+    if (casterNode) {
+      const handY = casterNode.baseY - casterNode.visualHeadHeight * casterNode.spriteScale * 0.5 + casterNode.bodySprite.y;
+      ctx.spawnProjectile(casterNode.baseX, handY, casterX, casterY, 0xbda9ed,
+        { kind: 'light_orb', arcHeight: 0, duration: 0.15, accentColor: 0xe8f6ff });
+      await sleep(150);
+      if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+    }
+    ctx.riftMirrors.refract(casterUnit.side, { x: targetPx.x, y: targetPx.y - 12 });
+    if (!choreo.travel || choreo.travel === 'none') {
+      ctx.spawnProjectile(casterX, casterY, targetPx.x, targetPx.y - 12, 0xd2c4fb,
+        { kind: 'magic_wave', arcHeight: 0, duration: 0.14 });
+      await sleep(140);
+      if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+    }
   }
 
   if (remounting) {
@@ -103,6 +134,18 @@ export async function animateSpellCast(
     ctx.fxBridge.spawnEffect(choreo.impactFx, targetPx.x, targetPx.y, { paletteKey: choreo.impactPalette, light: 1.15, maxDuration: 0.65 });
     await sleep(ctx.inscribeBoundary(state, ev.targetPath));
     if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+  } else if (disintegrating) {
+    const targetId = ev.affectedUnitIds[0];
+    const node = ctx.unitNodes.get(targetId);
+    const height = node?.container.visible ? node.visualHeadHeight * node.spriteScale : 24;
+    const center = node?.container.visible
+      ? { x: node.baseX, y: node.baseY - height * 0.5 + node.bodySprite.y }
+      : { x: targetPx.x, y: targetPx.y - height * 0.5 };
+    const victim = finalState.units[targetId];
+    const erased = victim?.status === 'dead' && Boolean(victim.statusEffects.disintegrated && ev.damageMap?.[targetId]?.kills);
+    const completed = await animateDisintegration(ctx, state, { x: casterX, y: casterY }, center,
+      Math.max(13, Math.min(29, height * 0.68)), erased, choreo, () => showSpellDamage(ctx, ev, casterX));
+    if (!completed) return;
   } else if (choreo.travel === 'starfall') {
     const completed = await animateStarfall(ctx, state, ev.targetHex, ev.casterId, ev.phase === 'mark', choreo);
     if (!completed) return;
@@ -147,7 +190,7 @@ export async function animateSpellCast(
     ctx.spawnFloatingText(targetPx.x, targetPx.y - 38, ev.noteText, '#ffe885');
   }
 
-  showSpellDamage(ctx, ev, casterX);
+  if (!disintegrating) showSpellDamage(ctx, ev, casterX);
   if (ev.reviveMap) {
     for (const [uid, info] of Object.entries(ev.reviveMap)) {
       const node = ctx.unitNodes.get(uid);
@@ -165,7 +208,7 @@ export async function animateSpellCast(
       ctx.spawnFloatingText(node.baseX, node.baseY - 24, `+${amount} HP`, '#6effa8');
     }
   }
-  if (!remounting || ev.damageMap) await sleep(320);
+  if (!disintegrating && (!remounting || ev.damageMap)) await sleep(320);
   if (casterNode) setNodeAnim(casterNode, 'idle', 6.5, true);
   resetHitPoses(ctx, ev);
 }
@@ -412,14 +455,37 @@ export async function animateSpellCardDeclared(
     casterBlueprintId: casterUnit?.voxelBlueprintId,
   });
 
+  const isMasterSpark = ev.spellCardId === 'marisa_master_spark';
   if (casterNode) {
+    const lastHex = ev.lineHexes?.at(-1);
+    if (isMasterSpark && state && lastHex) {
+      const end = hexToPixel(lastHex, STAGE_PROJECTION, state.tiles[hexKey(lastHex)]?.elevation ?? 1);
+      if (Math.abs(end.x - casterNode.baseX) > 2) casterNode.facing = end.x > casterNode.baseX ? 'right' : 'left';
+    }
     setNodeAnim(casterNode, 'attack', 8, false);
   }
 
   await sleep(320);
+  if (!state || ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
 
   // 2. 在舞台上触发四位英雄各自独一无二的终极符卡特效与天象演出！
-  if (ev.lineHexes && ev.lineHexes.length > 0 && casterNode && state) {
+  const damageMap = ev.damageMap ?? {};
+  const hitIds = Object.keys(damageMap);
+  const showHit = (uid: string) => {
+    const node = ctx.unitNodes.get(uid);
+    if (!node?.container.visible) return;
+    const info = damageMap[uid];
+    node.flashTimer = 0.3;
+    setNodeAnim(node, 'hit', 9, false);
+    ctx.spawnFloatingText(node.baseX, node.baseY - 32 * node.spriteScale, `-${info.damage} ♥`, '#ffe45e');
+    if (!node.isHero) ctx.spawnFloatingText(node.baseX, node.baseY - 20 * node.spriteScale,
+      `-${info.kills} ☠`, info.kills > 0 ? '#ffd875' : '#9fb0d4');
+  };
+  const visibleSpark = isMasterSpark && casterNode?.container.visible;
+  if (visibleSpark) {
+    const completed = await animateMasterSpark(ctx, state, casterNode, ev.lineHexes ?? [], hitIds, showHit);
+    if (!completed) return;
+  } else if (ev.lineHexes && ev.lineHexes.length > 0 && casterNode && !isMasterSpark) {
     const endHex = ev.lineHexes[ev.lineHexes.length - 1];
     const endPx = hexToPixel(endHex, STAGE_PROJECTION, state.tiles[hexKey(endHex)]?.elevation ?? 1);
     const angle = Math.atan2(endPx.y - casterNode.baseY, endPx.x - casterNode.baseX);
@@ -455,7 +521,7 @@ export async function animateSpellCardDeclared(
         await sleep(70);
       }
     } else {
-      // 魔理沙《极限火花》：极彩魔炮 + 沿途螺旋五芒星弹幕齐鸣！
+      // 其余直线符卡沿命中路径展开星弹。
       soundEngine.playAtStageX('spellcard_master_spark', casterNode.baseX, VIRTUAL_WIDTH);
       ctx.fxBridge.spawn('spellcard_marisa', casterNode.baseX, casterNode.baseY - 14, {
         angle,
@@ -478,7 +544,7 @@ export async function animateSpellCardDeclared(
         await sleep(75);
       }
     }
-  } else if (casterNode) {
+  } else if (casterNode && !isMasterSpark) {
     const isEirinCard = ev.spellCardId === 'eirin_astronomical_entombing';
     if (isEirinCard) {
       // 八意永琳《天文密葬法》：三层浑天星轨秘仪 + 全屏苍蓝流星天幕！
@@ -527,35 +593,14 @@ export async function animateSpellCardDeclared(
     }
   }
 
-  if (ev.damageMap) {
-    for (const [uid, info] of Object.entries(ev.damageMap)) {
-      const node = ctx.unitNodes.get(uid);
-      if (!node) continue;
-      node.flashTimer = 0.3;
-      setNodeAnim(node, 'hit', 9, false);
-      ctx.spawnFloatingText(
-        node.baseX,
-        node.baseY - 32 * node.spriteScale,
-        `-${info.damage} ♥`,
-        '#ffe45e',
-      );
-      if (!node.isHero) {
-        ctx.spawnFloatingText(
-          node.baseX,
-          node.baseY - 20 * node.spriteScale,
-          `-${info.kills} ☠`,
-          info.kills > 0 ? '#ffd875' : '#9fb0d4',
-        );
-      }
-    }
+  if (!visibleSpark) {
+    hitIds.forEach(showHit);
+    await sleep(620);
   }
-
-  await sleep(620);
+  if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
   if (casterNode) setNodeAnim(casterNode, 'idle', 6.5, true);
-  if (ev.damageMap) {
-    for (const uid of Object.keys(ev.damageMap)) {
-      const n = ctx.unitNodes.get(uid);
-      if (n) setNodeAnim(n, 'idle', 6.5, true);
-    }
+  for (const uid of hitIds) {
+    const n = ctx.unitNodes.get(uid);
+    if (n) setNodeAnim(n, 'idle', 6.5, true);
   }
 }

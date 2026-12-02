@@ -10,7 +10,9 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server:dev": "go -C server run ./cmd/server",
+    "server:test": "go -C server test -v ./..."
   },
   "dependencies": {
     "pinia": "^2.3.1",

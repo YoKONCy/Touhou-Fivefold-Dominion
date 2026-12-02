@@ -625,6 +625,8 @@ export interface SpellDef {
   isLightningSpell?: boolean;
   /** 是否属于寒冰系法术（受寒冰抗性免疫） */
   isColdSpell?: boolean;
+  /** 范围伤害命中后，每支存活部队独立冰冻的概率。时长取 debuffDuration。 */
+  freezeChance?: number;
   /** 是否忽略视线阻挡（如全域群体术式、大地图术式、传送、召唤） */
   ignoreLos?: boolean;
   buffModifiers?: Omit<StatModifier, 'id' | 'remainingRounds'>[];

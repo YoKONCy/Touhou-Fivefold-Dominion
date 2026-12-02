@@ -7,6 +7,7 @@
  * - 断线重连只需拉取开局配置 matchConfig 与历史指令数组 history，客户端可在数毫秒内确定性重演恢复。
  */
 
+import type { DeploymentSlotPlacement } from '@core/combatEngine';
 import type {
   CombatCommand,
   PrimarySkillId,
@@ -22,7 +23,10 @@ export const ONLINE_PROTOCOL_VERSION = 1;
 /** 对局平衡规则集类型 */
 export type BalancePreset = 'classic_h4' | 'equilibris_tuned';
 
-/** 战前可选英雄自定义配点快照（预留给房间整备扩展） */
+/** 联机战前单个编队槽位的布阵坐标（轴坐标 q/r） */
+export type DeploymentPlacement = DeploymentSlotPlacement;
+
+/** 战前可选英雄自定义配点快照（布阵阶段可调） */
 export interface HeroBuildSnapshot {
   skills: Partial<Record<PrimarySkillId, SkillRank>>;
   subSkills: Partial<Record<SecondarySkillId, SkillRank>>;
@@ -38,10 +42,28 @@ export interface OnlinePlayerSlot {
   lineup: LineupVariant;
   ready: boolean;
   connected: boolean;
+  /** 战术布阵阶段是否已提交并锁定己方布阵 */
+  deploymentLocked?: boolean;
   heroBuild?: HeroBuildSnapshot;
 }
 
-/** 双方就绪后由服务端锁定的权威开局配置 */
+/** 进入战前暗摆位布阵阶段时，服务端下发的双侧明牌阵容信息（不含对方摆位与配点） */
+export interface OnlineDeploymentDraft {
+  roomCode: string;
+  balancePreset: BalancePreset;
+  left: {
+    faction: PlayableFactionId;
+    lineup: LineupVariant;
+    nickname: string;
+  };
+  right: {
+    faction: PlayableFactionId;
+    lineup: LineupVariant;
+    nickname: string;
+  };
+}
+
+/** 双方就绪并完成战术布阵后，由服务端锁定的权威开局配置 */
 export interface OnlineMatchConfig {
   roomCode: string;
   matchId: string;
@@ -50,11 +72,13 @@ export interface OnlineMatchConfig {
   left: {
     faction: PlayableFactionId;
     lineup: LineupVariant;
+    placements?: DeploymentPlacement[];
     heroBuild?: HeroBuildSnapshot;
   };
   right: {
     faction: PlayableFactionId;
     lineup: LineupVariant;
+    placements?: DeploymentPlacement[];
     heroBuild?: HeroBuildSnapshot;
   };
 }
@@ -62,10 +86,11 @@ export interface OnlineMatchConfig {
 /** 房间整体状态快照 */
 export interface OnlineRoomSnapshot {
   roomCode: string;
-  status: 'lobby' | 'playing' | 'finished';
+  status: 'lobby' | 'deploying' | 'playing' | 'finished';
   balancePreset: BalancePreset;
   hostPlayerId: string;
   slots: Record<SideId, OnlinePlayerSlot | null>;
+  deploymentDraft?: OnlineDeploymentDraft;
   matchConfig?: OnlineMatchConfig;
   lastSeq: number;
 }
@@ -125,6 +150,14 @@ export type ClientMessage =
       ready: boolean;
     }
   | {
+      type: 'submit_deployment';
+      placements: DeploymentPlacement[];
+      heroBuild?: HeroBuildSnapshot;
+    }
+  | {
+      type: 'unlock_deployment';
+    }
+  | {
       type: 'submit_command';
       clientReqId: string;
       expectedSeq: number;
@@ -158,6 +191,11 @@ export type ServerMessage =
   | {
       type: 'room_updated';
       room: OnlineRoomSnapshot;
+    }
+  | {
+      type: 'deployment_started';
+      room: OnlineRoomSnapshot;
+      draft: OnlineDeploymentDraft;
     }
   | {
       type: 'match_started';
@@ -214,6 +252,7 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
   return (
     t === 'room_joined' ||
     t === 'room_updated' ||
+    t === 'deployment_started' ||
     t === 'match_started' ||
     t === 'command_broadcast' ||
     t === 'sync_snapshot' ||

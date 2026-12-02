@@ -110,10 +110,18 @@ function closeModal(): void {
 
 watch(
   () => store.detailModal?.unitId,
-  () => {
+  (uid) => {
     forceHideTip();
     showClassPicker.value = false;
-    skillEditMode.value = false;
+    const u = uid ? store.battleState.units[uid] : null;
+    // 联机战术布阵期打开己方英雄档案时，直接开启 36 技能树调点模式，少点一步更顺手
+    skillEditMode.value = Boolean(
+      u &&
+        u.kind === 'hero' &&
+        store.isOnlineDeploying &&
+        !store.isLocalDeploymentLocked &&
+        u.side === store.onlineLocalSide,
+    );
   },
 );
 
@@ -223,6 +231,10 @@ const selectedAdvancedClassId = computed(() => {
 function handleToggleEditMode(): void {
   if (!unit.value || unit.value.kind !== 'hero') return;
   if (!store.canModifyHeroBuild) {
+    if (store.mode === 'online') {
+      store.returnToPreBattlePrep(unit.value.id);
+      return;
+    }
     store.returnToPreBattlePrep(unit.value.id);
     skillEditMode.value = true;
     return;

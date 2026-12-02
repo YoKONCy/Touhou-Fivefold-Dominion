@@ -10,6 +10,7 @@ export type SpellTravelStyle =
   | 'bolt'
   | 'ofuda_arc'
   | 'beam'
+  | 'disintegration'
   | 'chain_arcs'
   | 'ring_burst'
   | 'meteor_rain'

@@ -426,7 +426,7 @@ async function copyRoomCode(): Promise<void> {
           :disabled="!isConnected"
           @click="store.setOnlineReady(!mySlot.ready)"
         >
-          {{ mySlot.ready ? '取消准备' : '准备开战' }}
+          {{ mySlot.ready ? '取消准备' : '准备布阵' }}
         </button>
         <button
           type="button"
@@ -434,6 +434,120 @@ async function copyRoomCode(): Promise<void> {
           @click="store.leaveOnlineRoom(false)"
         >
           离开
+        </button>
+      </div>
+    </template>
+
+    <!-- ==================== 态 B2：联机战前战术布阵阶段 ==================== -->
+    <template v-else-if="room.status === 'deploying'">
+      <div class="urushi-plaque space-y-1.5 px-3 py-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span v-if="localSide" class="th-hanko whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">
+              {{ sideLabel(localSide) }}
+            </span>
+            <span class="font-num text-xs font-bold text-[#f5df9e]">房号 {{ room.roomCode }}</span>
+          </div>
+          <span class="font-display border border-[#cfa75b]/60 bg-[#2d2112] px-1.5 py-0.5 text-[9.5px] font-bold text-[#ffe49e]">
+            战术布阵中
+          </span>
+        </div>
+        <div class="text-[10px] leading-relaxed text-[#cabba2]">
+          双方同步暗摆位：在棋盘上点选己方部队调位或互换，右键英雄可自由调整 36 技能树与 37 进阶职业，双方锁定后同时亮阵开战！
+        </div>
+      </div>
+
+      <!-- 双席位明牌阵容与锁阵状态 -->
+      <div class="space-y-2">
+        <div
+          v-for="side in (['left', 'right'] as const)"
+          :key="side"
+          class="washi-recess border-l-2 p-2.5"
+          :class="side === 'left' ? 'border-l-[#d44252]' : 'border-l-[#5e9ae0]'"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="th-hanko whitespace-nowrap px-1.5 py-0.5 text-[9px]">{{ sideLabel(side) }}</span>
+              <span class="font-display text-xs font-bold text-[#f5edd8]">
+                {{ room.slots[side]?.nickname ?? '—' }}
+              </span>
+              <span
+                v-if="localSide === side"
+                class="border border-[#f5df9e]/50 bg-[#2d2214] px-1 text-[8.5px] text-[#f5df9e]"
+              >
+                本机
+              </span>
+            </div>
+            <span
+              v-if="room.slots[side]"
+              class="font-display border px-1.5 py-0.5 text-[9px] font-bold"
+              :class="
+                !room.slots[side]!.connected
+                  ? 'border-[#e04b5a]/65 bg-[#360e17] text-[#ffb8c2]'
+                  : room.slots[side]!.deploymentLocked
+                    ? 'border-[#54d4a8]/65 bg-[#103428] text-[#9ef5d4]'
+                    : 'border-[#cfa75b]/45 bg-[#201816] text-[#d9c8a8]'
+              "
+            >
+              {{ !room.slots[side]!.connected ? '掉线' : room.slots[side]!.deploymentLocked ? '已锁阵 ✓' : '布阵中…' }}
+            </span>
+          </div>
+          <div v-if="room.slots[side]" class="mt-1 flex items-center justify-between text-[10px] text-[#cabba2]">
+            <span>
+              {{ PLAYABLE_FACTION_META[room.slots[side]!.faction].name }} ·
+              {{ PLAYABLE_FACTION_META[room.slots[side]!.faction].heroName }}
+            </span>
+            <span class="font-num text-[#f5df9e]">
+              {{ room.slots[side]!.lineup }} ·
+              {{ PLAYABLE_FACTION_META[room.slots[side]!.faction][`variant${room.slots[side]!.lineup}Name`] }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <button
+          type="button"
+          class="brass-action-btn font-display w-full py-1.5 text-[11px] font-bold text-[#f5df9e]"
+          @click="store.closeDrawer()"
+        >
+          返回棋盘继续布阵
+        </button>
+
+        <button
+          type="button"
+          class="brass-action-btn font-display w-full py-1.5 text-[11px] text-[#bfe0ff] disabled:opacity-40"
+          :disabled="store.isLocalDeploymentLocked"
+          @click="store.closeDrawer(); store.openLocalHeroBuildModal()"
+        >
+          调整己方英雄技能与进阶职业
+        </button>
+
+        <button
+          v-if="!store.isLocalDeploymentLocked"
+          type="button"
+          class="jade-seal-btn font-display w-full py-2 text-xs font-bold text-[#eafff4] disabled:opacity-45"
+          :disabled="!isConnected"
+          @click="store.lockOnlineDeployment()"
+        >
+          锁定己方布阵并准备开战
+        </button>
+        <button
+          v-else
+          type="button"
+          class="brass-action-btn font-display w-full py-2 text-xs font-bold text-[#ffe29e]"
+          :disabled="!isConnected"
+          @click="store.unlockOnlineDeployment()"
+        >
+          取消锁定（继续调整）
+        </button>
+
+        <button
+          type="button"
+          class="brass-action-btn font-display w-full py-1.5 text-[11px] text-[#f0b4bc]"
+          @click="store.leaveOnlineRoom(true)"
+        >
+          离开联机房间并切回单机
         </button>
       </div>
     </template>

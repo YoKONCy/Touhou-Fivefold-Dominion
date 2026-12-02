@@ -222,10 +222,8 @@ export const CHAOS_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   },
   chaos_disintegrate: {
     casterFx: 'void_orb', casterPalette: 'black_void',
-    travel: 'beam', travelColor: 0xe64dff,
-    impactFx: 'arcane_beam', impactPalette: 'black_void',
-    secondaryFx: 'disintegrate', secondaryPalette: 'calamity_rose',
-    sound: 'spellcard_master_spark', shake: 7.2, hitStop: 0.09, light: 1.75,
+    travel: 'disintegration', impactFx: 'disintegrate', impactPalette: 'gap_violet',
+    sound: 'hit_crit', shake: 5.8, hitStop: 0.045, light: 1.3,
   },
   chaos_star_bolt: {
     casterFx: 'star_danmaku_spiral', casterPalette: 'marisa_starlight',

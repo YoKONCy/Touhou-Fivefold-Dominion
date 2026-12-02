@@ -48,6 +48,82 @@ function nextRound(state: BattleState) {
   return events;
 }
 
+describe('冻符「绝对零度」', () => {
+  function setup() {
+    const fixture = battle();
+    const { state, eirin, archers, fur, maiden } = fixture;
+    eirin.pos = offsetToAxial(5, 12);
+    const center = { q: eirin.pos.q + 3, r: eirin.pos.r };
+    archers.pos = center;
+    archers.footprint = '2x2';
+    fur.pos = { q: center.q, r: center.r + 2 };
+    for (const enemy of [archers, fur]) {
+      enemy.count = enemy.maxCount = 100;
+      enemy.baseStats.grazeChance = enemy.baseStats.magicResistance = 0;
+    }
+    maiden.pos = { q: center.q, r: center.r - 1 };
+    state.turnQueue = [maiden.id];
+    maiden.hasActedThisRound = false;
+    const cast = () => {
+      const result = castSpellAsUnit(state, eirin, { spellId: 'order_absolute_zero', targetHex: center });
+      expect(result.ok, result.error).toBe(true);
+      return result.events.find(e => e.type === 'SPELL_CAST')!;
+    };
+    return { ...fixture, center, cast };
+  }
+
+  it.each([[702, true], [9493, false]] as const)('每队独立判定 45%% 冰冻，大型部队只判一次（种子 %i）', (seed, firstFrozen) => {
+    const { state, archers, fur, maiden, cast } = setup();
+    // 两个种子的首抽分别约为 44.91% 和 45.003%，次抽各落在阈值另一侧。
+    state.rng.seed = seed;
+    const ev = cast();
+    expect(ev.affectedUnitIds).toEqual([archers.id, fur.id]);
+    expect(ev.damageMap?.[maiden.id]).toBeUndefined();
+    expect(ev.damageMap?.[fur.id].damage).toBeGreaterThan(0);
+    expect(archers.statusEffects.frozenRounds ?? 0).toBe(Number(firstFrozen));
+    expect(fur.statusEffects.frozenRounds ?? 0).toBe(Number(!firstFrozen));
+    const frozen = firstFrozen ? archers : fur;
+    const other = firstFrozen ? fur : archers;
+    state.turnQueue = [frozen.id, other.id];
+    const events: CombatEvent[] = [];
+    advanceTurn(state, catalog, events);
+    expect(events).toContainEqual({ type: 'UNIT_SKIPPED_TURN', unitId: frozen.id, reason: 'frozen' });
+    expect(frozen.statusEffects.frozenRounds).toBe(0);
+  });
+
+  it('沿用焦热地狱的范围和费用，等加成威力约为其 95%，已有较长冰冻保留', () => {
+    const { state, eirin, archers, fur, center, cast } = setup();
+    const ice = catalog.spells.order_absolute_zero;
+    const fire = catalog.spells.chaos_inferno;
+    expect(eirin.knownSpellIds).toContain(ice.id);
+    expect(ice).toMatchObject({ alignment: 'order', level: 4, isColdSpell: true, aoeRadius: fire.aoeRadius, range: fire.range, manaCost: fire.manaCost });
+    const { calcPower } = createSpellCastPowerContext(state, eirin, ice, catalog);
+    const reference = calcPower(fire.damageBase!, 0.6);
+    archers.statusEffects.frozenRounds = 2;
+    fur.pos = { q: center.q, r: center.r + 3 };
+    state.rng.seed = 702;
+    const ev = cast();
+    expect(ev.affectedUnitIds).toEqual([archers.id]);
+    expect(Math.abs(ev.damageMap![archers.id].damage - reference * 0.95)).toBeLessThan(1);
+    expect(archers.statusEffects.frozenRounds).toBe(2);
+  });
+
+  it.each(['寒冰抗性', '全魔免', '满魔抗', '圣域'])('%s 同时挡住冰伤与冰冻，阵亡部队也不附加冰冻', immunity => {
+    const { state, archers, fur, cast } = setup();
+    if (immunity === '寒冰抗性') archers.abilities.coldResistant = true;
+    if (immunity === '全魔免') archers.abilities.magicImmune = true;
+    if (immunity === '满魔抗') archers.baseStats.magicResistance = 1;
+    if (immunity === '圣域') archers.statusEffects.sanctuary = true;
+    fur.count = fur.currentHp = 1;
+    state.rng.seed = 702;
+    const ev = cast();
+    expect(ev.damageMap?.[archers.id].damage).toBe(0);
+    expect(archers.statusEffects.frozenRounds ?? 0).toBe(0);
+    expect(fur.status).toBe('dead');
+    expect(fur.statusEffects.frozenRounds ?? 0).toBe(0);
+  });
+});
+
 describe('断符「破万法」', () => {
   function setup() {
     const { state, remilia, eirin, archers, fur, maiden } = battle();
@@ -1475,20 +1551,32 @@ describe('幻想乡五种战斗法术', () => {
     expect(dog.statusEffects.yesterdayAnchor).toBeUndefined();
   });
 
-  it('折镜以镜面计算射程，友军直射可借用；失败不耗镜，成功只用一次', () => {
-    const { state, eirin, maiden, archers } = battle();
+  it('两轮内全队可反复借镜，成功与失败均不消耗镜面或续期', () => {
+    const { state, eirin, maiden, archers, dog } = battle();
     maiden.pos = offsetToAxial(3, 10);
     archers.pos = offsetToAxial(26, 10);
     const pos = offsetToAxial(15, 10);
-    const shoot = (targetUnitId: string) => castSpellAsUnit(state, maiden,
-      { spellId: 'order_ice_bolt', targetUnitId }, { ensureKnown: true });
+    const shoot = (targetUnitId: string, caster = maiden) => {
+      state.turnQueue = [dog.id];
+      dog.hasActedThisRound = false;
+      return castSpellAsUnit(state, caster, { spellId: 'order_ice_bolt', targetUnitId }, { ensureKnown: true });
+    };
     expect(shoot(archers.id).ok).toBe(false);
     expect(castSpellAsUnit(state, eirin, { spellId: 'order_rift_mirror', targetHex: pos }).ok).toBe(true);
     expect(shoot(eirin.id).ok).toBe(false);
     expect(state.battleSpellFlags.riftMirrors?.left?.pos).toEqual(pos);
-    const shot = shoot(archers.id);
-    expect(shot.ok).toBe(true);
-    expect(shot.events.find((e) => e.type === 'SPELL_CAST')).toMatchObject({ casterId: maiden.id, originHex: pos });
+    const expiry = state.round + 2;
+    const expectMirrorShot = (caster: typeof maiden) => {
+      const shot = shoot(archers.id, caster);
+      expect(shot.ok, shot.error).toBe(true);
+      expect(shot.events.find(e => e.type === 'SPELL_CAST')).toMatchObject({ casterId: caster.id, originHex: pos });
+      expect(state.battleSpellFlags.riftMirrors?.left).toEqual({ pos, expiresRound: expiry });
+    };
+    expectMirrorShot(maiden);
+    expectMirrorShot(eirin);
+    nextRound(state);
+    expectMirrorShot(maiden);
+    nextRound(state);
     expect(state.battleSpellFlags.riftMirrors?.left).toBeUndefined();
     expect(shoot(archers.id).ok).toBe(false);
   });
@@ -1514,21 +1602,27 @@ describe('幻想乡五种战斗法术', () => {
     const second = shoot();
     expect(second.ok).toBe(true);
     expect(second.events.find((e) => e.type === 'SPELL_CAST')?.originHex).toEqual(mirrorHex);
-    expect(state.battleSpellFlags.riftMirrors?.left).toBeUndefined();
+    expect(state.battleSpellFlags.riftMirrors?.left?.pos).toEqual(mirrorHex);
   });
 
-  it('双方折镜互不覆盖，同方重置位置，两轮后失效', () => {
-    const { state, eirin, archers } = battle();
-    const place = (unit: typeof eirin, col: number) => castSpellAsUnit(state, unit,
-      { spellId: 'order_rift_mirror', targetHex: offsetToAxial(col, 10) }, { ensureKnown: true });
+  it('双方各有一面折镜，重新布镜只刷新己方的两轮期限', () => {
+    const { state, eirin, archers, dog } = battle();
+    const place = (unit: typeof eirin, col: number) => {
+      state.turnQueue = [dog.id];
+      dog.hasActedThisRound = false;
+      return castSpellAsUnit(state, unit,
+        { spellId: 'order_rift_mirror', targetHex: offsetToAxial(col, 10) }, { ensureKnown: true });
+    };
     expect(place(eirin, 9).ok).toBe(true);
     expect(place(archers, 18).ok).toBe(true);
+    nextRound(state);
     expect(place(eirin, 11).ok).toBe(true);
     const mirrors = state.battleSpellFlags.riftMirrors!;
     expect(mirrors.left?.pos).toEqual(offsetToAxial(11, 10));
     expect(mirrors.right?.pos).toEqual(offsetToAxial(18, 10));
     nextRound(state);
     expect(mirrors.left).toBeDefined();
+    expect(mirrors.right).toBeUndefined();
     nextRound(state);
     expect(mirrors).toEqual({});
   });

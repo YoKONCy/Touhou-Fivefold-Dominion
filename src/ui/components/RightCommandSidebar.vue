@@ -85,6 +85,7 @@ const heroUsedPotionThisRound = computed(() => {
 
 const statusWord = computed(() => {
   if (store.battleState.phase === 'finished') return '战局终结';
+  if (store.isOnlineDeploying) return store.isLocalDeploymentLocked ? '已锁阵型' : '战术布阵';
   if (!store.activeUnit) return '';
   if (store.mode === 'online') {
     if (store.onlineView.transportState === 'reconnecting') return '正在重连';
@@ -152,9 +153,16 @@ const activeTargetingBanner = computed(() => {
   return null;
 });
 
-/** 下方信息区展示的主单位：鼠标悬停任意单位时即时切过去，移出后平滑回到当前行动单位 */
+/** 下方信息区展示的主单位：鼠标悬停任意单位时即时切过去，布阵期优先跟随选中调位部队，否则回到当前行动单位 */
 const displayUnit = computed(() => {
   void store.stateVersion;
+  if (store.isOnlineDeploying) {
+    if (store.hoveredUnit) return store.hoveredUnit;
+    if (store.selectedDeployUnitId && store.battleState.units[store.selectedDeployUnitId]) {
+      return store.battleState.units[store.selectedDeployUnitId];
+    }
+    return store.inspectedUnit ?? store.activeUnit;
+  }
   return store.hoveredUnit ?? store.activeUnit;
 });
 
@@ -163,6 +171,18 @@ const isShowingHoveredUnit = computed(() => Boolean(store.hoveredUnit));
 const displayUnitRelation = computed(() => {
   const u = displayUnit.value;
   if (!u) return { label: '', cls: '' };
+  if (store.isOnlineDeploying) {
+    if (u.id === store.selectedDeployUnitId) {
+      return {
+        label: '已选 · 准备调位',
+        cls: 'border-[#e6be6a]/70 bg-[#382914] text-[#ffe9a6]',
+      };
+    }
+    return {
+      label: u.kind === 'hero' ? '己方主将 · 右键配点' : '己方布阵部队',
+      cls: 'border-[#54c49c]/60 bg-[#103026] text-[#9ff5d4]',
+    };
+  }
   const prefix = isTouchMode.value ? '已选' : '悬停';
   if (u.id === store.activeUnit?.id) {
     return {

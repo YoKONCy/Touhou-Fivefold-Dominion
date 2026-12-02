@@ -9,6 +9,7 @@ import { SHRINE_FIELD_PROJECTION } from '@data/definitions';
 import type { PixelFxStageBridge } from '../pixelfxBridge';
 import type { RangedProjectileKind, resolveRangedShotSound } from '../rangedProjectileFx';
 import type { SpriteAnimState } from '../voxelSprites';
+import type { RiftMirrorLayer } from './riftMirror';
 
 export const VIRTUAL_WIDTH = 880;
 export const VIRTUAL_HEIGHT = 495;
@@ -42,7 +43,22 @@ export interface StageOverlayHints {
   /** 当前鼠标方位锁定的近战落脚格与目标格 */
   meleeApproachHex: HexCoord | null;
   meleeTargetHex: HexCoord | null;
-  targetingMode: 'normal' | 'spell_unit' | 'spell_aoe' | 'spell_path' | 'spell_empty_hex' | 'spell_card_line';
+  targetingMode: 'normal' | 'deploy' | 'spell_unit' | 'spell_aoe' | 'spell_path' | 'spell_empty_hex' | 'spell_card_line';
+  /** 联机战术布阵阶段：己方合法布阵区六边形键集合 */
+  deploymentZoneHexKeys?: ReadonlySet<string>;
+  /** 联机战术布阵阶段：本机所属阵营侧（用于区分绯红/苍蓝布阵结界配色） */
+  deploymentSide?: 'left' | 'right';
+  /** 联机战术布阵阶段：己方是否已锁定布阵 */
+  deploymentLocked?: boolean;
+  /** 联机战术布阵阶段：当前点选准备调位的己方部队 ID */
+  deploymentSelectedUnitId?: string | null;
+  /** 联机战术布阵阶段：悬停目标格或另一友军时的多格落位/互换预览 */
+  deploymentPreview?: {
+    cells: HexCoord[];
+    swapCells?: HexCoord[];
+    valid: boolean;
+    isSwap: boolean;
+  } | null;
   deflectorStroke?: boolean;
   spellRange: number;
   mirrorRange?: { origin: BattleUnit; range: number };
@@ -198,6 +214,7 @@ export interface StageAnimationContext {
   callbacks: BattleStageCallbacks;
   getCurrentState: () => BattleState | null;
   inscribeBoundary: (state: BattleState, path: HexCoord[]) => number;
+  riftMirrors: Pick<RiftMirrorLayer, 'place' | 'refract'>;
   getUnitRangedShotSound: (node: UnitVisualNode) => ReturnType<typeof resolveRangedShotSound>;
   spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull?: boolean, closeMissile?: boolean) => number;
   spawnProjectile: (

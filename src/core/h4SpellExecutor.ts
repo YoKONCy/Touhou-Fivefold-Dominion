@@ -230,10 +230,7 @@ export function executeH4CastSpell(
 
   if (abortResult) return abortResult;
   const { castOrigin } = ctx;
-  if (castOrigin !== unit && state.battleSpellFlags.riftMirrors) {
-    delete state.battleSpellFlags.riftMirrors[unit.side];
-    state.actionLog.push(`「${spell.name}」经隙间折镜射出，镜面破碎。`);
-  }
+  if (castOrigin !== unit) state.actionLog.push(`「${spell.name}」经隙间折镜射出。`);
 
   // 统一执行单单位最多 20 个 Buff/Debuff 的 FIFO 自动顶替校验
   for (const modTarget of statusModifiedTargets) {

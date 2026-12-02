@@ -37,6 +37,7 @@ import { animateKnightMount } from './stage/knightMount';
 import { EmberTrailLayer } from './stage/emberTrail';
 import { drawOrderTechField } from './stage/orderTechField';
 import { FerryBoundaryLayer } from './stage/ferryBoundary';
+import { RiftMirrorLayer } from './stage/riftMirror';
 import {
   computeHoverOverlaySignature,
   computeStaticOverlaySignature,
@@ -130,6 +131,7 @@ export class BattleStage {
   private readonly emberTrail = new EmberTrailLayer();
   private readonly orderTechField = new PIXI.Graphics();
   private readonly ferryBoundary = new FerryBoundaryLayer();
+  private readonly riftMirrors = new RiftMirrorLayer();
 
   private currentState: BattleState | null = null;
   private currentTilesMap = new Map<string, HexTile>();
@@ -199,6 +201,7 @@ export class BattleStage {
       callbacks: this.callbacks,
       getCurrentState: () => this.currentState,
       inscribeBoundary: (state, path) => this.ferryBoundary.inscribe(state, path),
+      riftMirrors: this.riftMirrors,
       getUnitRangedShotSound: (node) => this.getUnitRangedShotSound(node),
       spawnUnitRangedShot: (fromNode, toNode, hold, missile) => this.spawnUnitRangedShot(fromNode, toNode, hold, missile),
       spawnProjectile: (fromX, fromY, toX, toY, color, opts) =>
@@ -263,6 +266,7 @@ export class BattleStage {
       this.emberTrail.container,
       this.orderTechField,
       this.ferryBoundary.graphic,
+      this.riftMirrors.container,
       this.hoverOverlayGraphics,
       this.unitLayer,
       this.lightLayer,
@@ -710,6 +714,7 @@ export class BattleStage {
     this.emberTrail.sync(state);
     drawOrderTechField(this.orderTechField, state);
     this.ferryBoundary.sync(state);
+    this.riftMirrors.sync(state);
     for (const chain of this.chains) chain.release();
 
     // 首次烘焙五层景深暗夜实景大地 + 极淡贴地六边形网格 + 可深度混排的竹林/玄石碑
@@ -850,6 +855,7 @@ export class BattleStage {
         round = ev.round;
         this.emberTrail.expire(finalState, round);
         this.ferryBoundary.expire(round);
+        this.riftMirrors.expire(round);
         if (ev.round > 1) {
           soundEngine.play('ui_round_bell');
         }
@@ -1214,6 +1220,7 @@ export class BattleStage {
     this.magicCircle.update(dt);
     this.emberTrail.update(this.globalTime);
     this.ferryBoundary.update();
+    this.riftMirrors.update(this.globalTime);
 
     // 3. 驱动全角色多状态骨骼像素帧动画、脚底旋转法阵光环、幻象虚化与头顶剑菱指针
     tickUnitVisualNodes(
@@ -1294,6 +1301,7 @@ export class BattleStage {
     this.emberTrail.destroy();
     this.orderTechField.destroy();
     this.ferryBoundary.graphic.destroy();
+    this.riftMirrors.container.destroy({ children: true, context: true });
     this.clearTouchHoldTimer();
     if (this.pendingResizeTimer !== null) {
       window.clearTimeout(this.pendingResizeTimer);

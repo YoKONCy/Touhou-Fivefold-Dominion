@@ -9,7 +9,10 @@ import type {
   CreatureDefinition,
   HeroDefinition,
   PotionDef,
+  PrimarySkillId,
+  SecondarySkillId,
   SideId,
+  SkillRank,
   SpellCardDef,
   SpellDef,
 } from '../types';
@@ -32,6 +35,13 @@ export interface ArmyPlacementSlot {
   row: number;
 }
 
+/** 战前英雄自定义技能树与进阶职业配置覆盖项 */
+export interface HeroBuildOverride {
+  skills: Partial<Record<PrimarySkillId, SkillRank>>;
+  subSkills: Partial<Record<SecondarySkillId, SkillRank>>;
+  selectedAdvancedClassId?: string | null;
+}
+
 export interface CreateBattleOptions {
   battleId?: string;
   seed?: number;
@@ -42,6 +52,8 @@ export interface CreateBattleOptions {
   rightSlots: ArmyPlacementSlot[];
   controllers: Record<SideId, ControllerType>;
   balancePreset?: 'classic_h4' | 'equilibris_tuned';
+  /** 可选：战前锁定的双侧英雄技能树与进阶职业覆盖（在首回合士气检定与队列排序前生效） */
+  heroBuilds?: Partial<Record<SideId, HeroBuildOverride>>;
 }
 
 export interface MoraleLuckRates {

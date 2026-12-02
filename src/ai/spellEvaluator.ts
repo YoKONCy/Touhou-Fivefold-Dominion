@@ -99,6 +99,7 @@ function estimateNetSpellDamage(
   if (!allowMagicImmune && target.abilities.magicImmune) return 0;
   if (target.statusEffects?.sanctuary) return 0;
   if (targetProfile.stats.magicResistance >= 1) return 0;
+  if (spell.isColdSpell && target.abilities.coldResistant) return 0;
 
   let dmg = rawPower;
   const isFire =
@@ -109,11 +110,9 @@ function estimateNetSpellDamage(
     spell.vfxKey.includes('meteor') ||
     spell.specialEffect === 'armageddon' ||
     spell.specialEffect === 'fire_ring';
-  const isCold = Boolean(spell.isColdSpell) || spell.vfxKey.includes('ice') || spell.vfxKey.includes('frost');
 
   if (isFire && target.abilities.fireResistant) dmg *= 0.5;
   else if (isFire && target.abilities.fireResist25) dmg *= 0.75;
-  if (isCold && target.abilities.coldResistant) dmg *= 0.5;
   if (spell.alignment === 'death' && target.abilities.deathWard) dmg *= 0.5;
   if (spell.alignment === 'life' && target.abilities.lifeWard) dmg *= 0.5;
   if (spell.alignment === 'chaos' && target.abilities.chaosWard) dmg *= 0.5;
@@ -1219,6 +1218,9 @@ function evaluateHexAoeSpell(
         if (netDmg <= 0) continue;
         affectedCount += 1;
         totalScore += scoreDamageOnEnemy(state, ep, netDmg, intel);
+        if (spell.freezeChance && !ep.isHardCCed && netDmg < ep.totalHp + getUnitShield(e).hp) {
+          totalScore += ep.expectedDps * spell.freezeChance;
+        }
       }
     }
 

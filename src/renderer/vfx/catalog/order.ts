@@ -19,7 +19,7 @@ export const ORDER_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   },
   order_rift_mirror: {
     casterFx: 'abyss_gap_rift', casterPalette: 'gap_violet',
-    impactFx: 'mirror_prism_shatter', impactPalette: 'mirage_prism', sound: 'spell_buff', shake: 1.5,
+    impactFx: 'spark_arc', impactPalette: 'mirage_prism', sound: 'spell_buff', shake: 0, hitStop: 0, light: 1.1,
   },
   order_blur: {
     casterFx: 'mirage_clone_split', casterPalette: 'mirage_prism',
@@ -78,6 +78,13 @@ export const ORDER_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
     impactFx: 'feather_burst', impactPalette: 'pure_white',
     secondaryFx: 'summon_elemental_wind', secondaryPalette: 'frost_cyan',
     sound: 'move_fly_whoosh', shake: 2.2, light: 1.35,
+  },
+  order_absolute_zero: {
+    casterFx: 'lunar_astrolabe_fx', casterPalette: 'frost_cyan',
+    impactFx: 'frost_nova', impactPalette: 'frost_cyan',
+    secondaryFx: 'ice_shatter', secondaryPalette: 'pure_white',
+    perTargetFx: 'snowflake_burst', perTargetPalette: 'frost_cyan',
+    sound: 'spell_ice', shake: 3.8, hitStop: 0.045, light: 1.4,
   },
   order_ice_bolt: {
     casterFx: 'snowflake_burst', casterPalette: 'frost_cyan',

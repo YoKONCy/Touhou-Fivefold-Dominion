@@ -4,8 +4,10 @@
  * - 摒弃通用毛玻璃圆胶囊，改为切角玄漆黄铜导轨 + 切角八边漆木肖像札
  * - 直接复用纯代码精雕像素立绘头像（零静态资源，画风 100% 一体化）
  */
+import { computed } from 'vue';
 import { resolveUnitSummonKind } from '@core/types';
 import { CREATURE_SPELL_NAMES, formatBattleSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
+import { PLAYABLE_FACTION_META } from '@data/battlePresets';
 import {
   getVoxelAvatarDataUrl,
   hasCustomAvatar,
@@ -18,6 +20,31 @@ import { SUMMON_KIND_HP_THEME } from '@ui/semanticFormat';
 const store = useBattleStore();
 const { isCompactLandscape, isTinyHeight, isTouchMode } = useViewportInput();
 
+const deployPeerSummary = computed(() => {
+  const draft = store.onlineDeploymentDraft;
+  const localSide = store.onlineLocalSide;
+  if (!draft || !localSide) return null;
+  const peerSide = localSide === 'left' ? 'right' : 'left';
+  const peer = draft[peerSide];
+  const meta = PLAYABLE_FACTION_META[peer.faction];
+  const variantName = meta[`variant${peer.lineup}Name`];
+  return {
+    sideLabel: peerSide === 'left' ? '阵营A' : '阵营B',
+    nickname: peer.nickname,
+    factionName: meta.name,
+    heroName: meta.heroName,
+    lineup: peer.lineup,
+    variantName,
+    locked: store.isPeerDeploymentLocked,
+  };
+});
+
+const selectedDeployUnitName = computed(() => {
+  void store.stateVersion;
+  if (!store.selectedDeployUnitId) return null;
+  return store.battleState.units[store.selectedDeployUnitId]?.name ?? null;
+});
+
 function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
   const kind = resolveUnitSummonKind(unit);
   return kind ? SUMMON_KIND_HP_THEME[kind] : null;
@@ -29,8 +56,99 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
     class="pointer-events-none absolute left-0 right-0 z-20 flex flex-col items-center select-none"
     :class="isCompactLandscape ? 'top-1 gap-1 px-2' : 'top-2 gap-1.5 px-4'"
   >
+    <!-- 联机战前战术布阵令匾（明阵容 + 暗摆位 + 英雄配点/切职入口） -->
+    <div
+      v-if="store.isOnlineDeploying"
+      class="urushi-slip pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 border-[#cfa75b] px-3 py-1.5"
+    >
+      <div class="flex items-center gap-1.5">
+        <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">
+          {{ store.onlineLocalSide === 'right' ? '阵营B' : '阵营A' }}
+        </span>
+        <span class="font-display text-xs font-black tracking-wider text-[#f5df9e]">
+          战术布阵
+        </span>
+      </div>
+
+      <!-- 对手明牌阵容与锁阵态 -->
+      <div
+        v-if="deployPeerSummary"
+        class="flex items-center gap-1.5 border-l border-[#cfa75b]/35 pl-2 text-[10.5px]"
+      >
+        <span class="text-[#b8aa96]">对手</span>
+        <span class="font-display font-bold text-[#f3ead8]">
+          {{ deployPeerSummary.factionName }}·{{ deployPeerSummary.lineup }}（{{ deployPeerSummary.variantName }}）
+        </span>
+        <span
+          class="font-display border px-1.5 py-0.5 text-[9px] font-bold"
+          :class="
+            deployPeerSummary.locked
+              ? 'border-[#54d4a8]/65 bg-[#103428] text-[#9ef5d4]'
+              : 'border-[#cfa75b]/45 bg-[#201816] text-[#d9c8a8]'
+          "
+        >
+          {{ deployPeerSummary.locked ? '对手已锁阵 ✓' : '对手布阵中…' }}
+        </span>
+      </div>
+
+      <!-- 操作引导文案 -->
+      <span
+        v-if="!isCompactLandscape"
+        class="border-l border-[#cfa75b]/30 pl-2 text-[10.5px]"
+        :class="store.isLocalDeploymentLocked ? 'text-[#9ef5d4]' : selectedDeployUnitName ? 'text-[#ffe899]' : 'text-[#cabba2]'"
+      >
+        {{
+          store.isLocalDeploymentLocked
+            ? '己方阵型已锁定 · 静候对手确认开战'
+            : selectedDeployUnitName
+              ? `已选「${selectedDeployUnitName}」· 点空地落位或点友军互换`
+              : isTouchMode
+                ? '轻触部队调位/互换 · 长按查档案'
+                : '点选部队调位/互换 · 右键英雄配点切职'
+        }}
+      </span>
+
+      <!-- 布阵操作按钮组 -->
+      <div class="flex items-center gap-1.5 border-l border-[#cfa75b]/30 pl-2">
+        <button
+          type="button"
+          class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#bfe0ff] disabled:opacity-40"
+          :disabled="store.isLocalDeploymentLocked"
+          title="打开己方英雄档案调整 36 技能树与 37 进阶职业"
+          @click="store.openLocalHeroBuildModal()"
+        >
+          英雄配点
+        </button>
+        <button
+          type="button"
+          class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#e6d6b8] disabled:opacity-40"
+          :disabled="store.isLocalDeploymentLocked"
+          title="恢复默认经典阵型（保留已调整的英雄技能与职业）"
+          @click="store.resetOnlineDeployment()"
+        >
+          恢复默认
+        </button>
+        <button
+          v-if="!store.isLocalDeploymentLocked"
+          type="button"
+          class="jade-seal-btn font-display px-2.5 py-0.5 text-[10.5px] font-bold text-[#eafff4]"
+          @click="store.lockOnlineDeployment()"
+        >
+          锁定布阵
+        </button>
+        <button
+          v-else
+          type="button"
+          class="brass-action-btn font-display px-2.5 py-0.5 text-[10.5px] font-bold text-[#ffe29e]"
+          @click="store.unlockOnlineDeployment()"
+        >
+          取消锁定
+        </button>
+      </div>
+    </div>
+
     <!-- 符札先手序列轨主体 -->
-    <div class="relative flex max-w-full items-center">
+    <div v-else class="relative flex max-w-full items-center">
       <!-- 左右两端装饰黄铜箭簇 -->
       <svg
         viewBox="0 0 14 34"
@@ -167,11 +285,15 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
               ? 'text-[#ffe19c]'
               : store.onlineView.room.status === 'lobby'
                 ? 'text-[#a6d4ff]'
-                : store.isOnlinePendingAck
-                  ? 'text-[#ffe19c]'
-                  : store.isHumanTurn
+                : store.onlineView.room.status === 'deploying'
+                  ? store.isLocalDeploymentLocked
                     ? 'text-[#9ef5d4]'
-                    : 'text-[#cabba2]'
+                    : 'text-[#ffe49e]'
+                  : store.isOnlinePendingAck
+                    ? 'text-[#ffe19c]'
+                    : store.isHumanTurn
+                      ? 'text-[#9ef5d4]'
+                      : 'text-[#cabba2]'
         "
       >
         {{
@@ -183,11 +305,15 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
                 ? '网络中断 · 点此重连'
                 : store.onlineView.room.status === 'lobby'
                   ? '房间整备中'
-                  : store.isOnlinePendingAck
-                    ? '指令同步中…'
-                    : store.isHumanTurn
-                      ? '轮到我方行动'
-                      : '对手思考中…'
+                  : store.onlineView.room.status === 'deploying'
+                    ? store.isLocalDeploymentLocked
+                      ? '已锁阵型 · 等对手'
+                      : '战术布阵中'
+                    : store.isOnlinePendingAck
+                      ? '指令同步中…'
+                      : store.isHumanTurn
+                        ? '轮到我方行动'
+                        : '对手思考中…'
         }}
       </span>
       <span

@@ -210,6 +210,7 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
       'order_forgetfulness',
       'order_banish',
       'order_blind',
+      'order_absolute_zero',
       'order_mass_slow',
       'order_phantom_image',
       'order_berserk',

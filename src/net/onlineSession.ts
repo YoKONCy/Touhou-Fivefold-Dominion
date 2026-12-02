@@ -13,8 +13,10 @@ import type { LineupVariant, PlayableFactionId } from '@data/battlePresets';
 import {
   ONLINE_PROTOCOL_VERSION,
   type BalancePreset,
+  type DeploymentPlacement,
   type DesyncReport,
   type HeroBuildSnapshot,
+  type OnlineDeploymentDraft,
   type OnlineMatchConfig,
   type OnlineRoomSnapshot,
   type SequencedCommand,
@@ -53,6 +55,7 @@ export interface OnlineSessionView {
 /** 会话层向战斗状态桥抛出的关键同步事件 */
 export interface OnlineSessionCallbacks {
   onViewChanged?: (view: OnlineSessionView) => void;
+  onDeploymentStarted?: (draft: OnlineDeploymentDraft, localSide: SideId) => void;
   onMatchStarted?: (config: OnlineMatchConfig, localSide: SideId) => void;
   onCommandBroadcast?: (entry: SequencedCommand, isLocalAck: boolean) => void;
   onSyncSnapshot?: (config: OnlineMatchConfig, localSide: SideId, history: SequencedCommand[]) => void;
@@ -333,6 +336,20 @@ export class OnlineSessionClient {
         this.emitView();
         return;
       }
+      case 'deployment_started': {
+        this.room = msg.room;
+        this.pendingReqId = null;
+        this.rematchRequestedBySide = null;
+        this.desync = null;
+        this.lastError = null;
+        this.lastAppliedSeq = 0;
+        this.persistResume();
+        this.emitView();
+        if (this.localSide) {
+          this.callbacks.onDeploymentStarted?.(msg.draft, this.localSide);
+        }
+        return;
+      }
       case 'match_started': {
         this.room = msg.room;
         this.pendingReqId = null;
@@ -520,6 +537,28 @@ export class OnlineSessionClient {
   setReady(ready: boolean): void {
     if (this.transport?.getState() !== 'connected' || !this.room) return;
     this.transport.send({ type: 'set_ready', ready });
+  }
+
+  /** 提交并锁定己方战术布阵坐标及英雄自定义配点 */
+  submitDeployment(placements: DeploymentPlacement[], heroBuild?: HeroBuildSnapshot): void {
+    if (this.transport?.getState() !== 'connected' || !this.room) {
+      this.lastError = '尚未连接服务端，无法提交布阵方案';
+      this.emitView();
+      return;
+    }
+    this.lastError = null;
+    this.emitView();
+    this.transport.send({
+      type: 'submit_deployment',
+      placements,
+      heroBuild,
+    });
+  }
+
+  /** 取消锁定己方战术布阵（在对手尚未锁定前允许继续微调站位与配点） */
+  unlockDeployment(): void {
+    if (this.transport?.getState() !== 'connected' || !this.room) return;
+    this.transport.send({ type: 'unlock_deployment' });
   }
 
   /** 提交本回合战斗指令至服务端定序广播（含在途去重保护） */

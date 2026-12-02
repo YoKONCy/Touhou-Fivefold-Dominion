@@ -15,19 +15,24 @@
 
 import {
   createBattleState,
-  syncHeroDerivedState,
+  validateAndApplyDeploymentSlots,
   type ArmyPlacementSlot,
   type CombatContentCatalog,
 } from '@core/combatEngine';
-import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, CombatEvent, ControllerType, SideId } from '@core/types';
-import type { HeroBuildSnapshot, OnlineMatchConfig } from '@net/protocol';
+import type {
+  DeploymentPlacement,
+  HeroBuildSnapshot,
+  OnlineDeploymentDraft,
+  OnlineMatchConfig,
+} from '@net/protocol';
 import {
   buildShrineNightBattleMap,
   CREATURE_DEFINITIONS,
   GAME_DATA_REGISTRY,
   HERO_DEFINITIONS,
   POTIONS,
+  SHRINE_FIELD_PROJECTION,
   SPELL_CARDS,
   SPELLS,
 } from './definitions';
@@ -173,6 +178,8 @@ export interface PresetBattleOptions {
   rightFaction?: PlayableFactionId;
   /** 联机模式下本机玩家所属阵营（left=阵营A / right=阵营B） */
   localSide?: SideId;
+  /** 可选：战前锁定的双侧自定义站位坐标（联机战术布阵阶段生成） */
+  placements?: Partial<Record<SideId, DeploymentPlacement[]>>;
   /** 可选：战前锁定的双侧英雄自定义技能与职业配置 */
   heroBuilds?: Partial<Record<SideId, HeroBuildSnapshot>>;
   seed?: number;
@@ -476,8 +483,34 @@ export function createReimuVsMarisaBattle(
   const leftFaction: PlayableFactionId = options.leftFaction ?? 'life';
   const rightFaction: PlayableFactionId = options.rightFaction ?? 'chaos';
 
-  const leftSlots = buildFactionArmySlots(leftFaction, 'left', left);
-  const rightSlots = buildFactionArmySlots(rightFaction, 'right', right);
+  const defaultLeftSlots = buildFactionArmySlots(leftFaction, 'left', left);
+  const defaultRightSlots = buildFactionArmySlots(rightFaction, 'right', right);
+
+  // 若提供联机自定义站位，则执行严格布阵区与防重叠校验后覆盖默认槽位坐标
+  const leftValidated = validateAndApplyDeploymentSlots({
+    tiles: map.tiles,
+    defaultSlots: defaultLeftSlots,
+    placements: options.placements?.left,
+    side: 'left',
+    catalog: TOUHOU_CATALOG,
+    projection: SHRINE_FIELD_PROJECTION,
+  });
+  if (!leftValidated.ok) {
+    throw new Error(`阵营A 布阵校验失败：${leftValidated.reason ?? '非法站位'}`);
+  }
+
+  const rightValidated = validateAndApplyDeploymentSlots({
+    tiles: map.tiles,
+    defaultSlots: defaultRightSlots,
+    placements: options.placements?.right,
+    side: 'right',
+    catalog: TOUHOU_CATALOG,
+    projection: SHRINE_FIELD_PROJECTION,
+  });
+  if (!rightValidated.ok) {
+    throw new Error(`阵营B 布阵校验失败：${rightValidated.reason ?? '非法站位'}`);
+  }
+
   const lineupId = (left === right ? left : `${left}_${right}`).toLowerCase();
 
   const controllers: Record<SideId, ControllerType> =
@@ -489,43 +522,54 @@ export function createReimuVsMarisaBattle(
           : { left: 'human', right: 'remote' }
         : { left: 'human', right: 'ai' };
 
-  const created = createBattleState(
+  return createBattleState(
     {
       battleId: `shrine_night_${leftFaction}_vs_${rightFaction}_${lineupId}`,
       seed: options.seed ?? 20261125,
       mapWidth: map.width,
       mapHeight: map.height,
       tiles: map.tiles,
-      leftSlots,
-      rightSlots,
+      leftSlots: leftValidated.slots,
+      rightSlots: rightValidated.slots,
       controllers,
       balancePreset: options.balancePreset ?? 'equilibris_tuned',
+      heroBuilds: options.heroBuilds,
+    },
+    TOUHOU_CATALOG,
+  );
+}
+
+/** 联机战前暗摆位预览战场：仅生成本机阵营部队（彻底隐藏对手落位），允许自由挪位与调整英雄技能树 */
+export function createOnlineDeploymentPreviewBattle(
+  draft: OnlineDeploymentDraft,
+  localSide: SideId,
+  existingHeroBuild?: HeroBuildSnapshot,
+): { state: BattleState; events: CombatEvent[] } {
+  const map = buildShrineNightBattleMap();
+  const sideConfig = draft[localSide];
+  const localSlots = buildFactionArmySlots(sideConfig.faction, localSide, sideConfig.lineup);
+  const controllers: Record<SideId, ControllerType> =
+    localSide === 'right' ? { left: 'remote', right: 'human' } : { left: 'human', right: 'remote' };
+
+  const created = createBattleState(
+    {
+      battleId: `deploy_preview_${draft.roomCode}_${localSide}`,
+      seed: 20261125,
+      mapWidth: map.width,
+      mapHeight: map.height,
+      tiles: map.tiles,
+      leftSlots: localSide === 'left' ? localSlots : [],
+      rightSlots: localSide === 'right' ? localSlots : [],
+      controllers,
+      balancePreset: draft.balancePreset,
+      heroBuilds: existingHeroBuild ? { [localSide]: existingHeroBuild } : undefined,
     },
     TOUHOU_CATALOG,
   );
 
-  // 若携带联机/预设的战前英雄自定义配点，则在首回合开打前确定性同步技能与满血满蓝
-  if (options.heroBuilds) {
-    let applied = false;
-    for (const u of Object.values(created.state.units)) {
-      if (u.kind !== 'hero') continue;
-      const build = options.heroBuilds[u.side];
-      if (!build) continue;
-      u.skills = { ...build.skills };
-      u.subSkills = { ...build.subSkills };
-      u.selectedAdvancedClassId = build.selectedAdvancedClassId ?? null;
-      syncHeroDerivedState(created.state, u, TOUHOU_CATALOG, true);
-      applied = true;
-    }
-    if (applied) {
-      for (const u of Object.values(created.state.units)) {
-        const s = computeUnitStats(u, created.state, TOUHOU_CATALOG);
-        u.currentHp = s.maxHp;
-        if (s.maxMana > 0) u.mana = s.maxMana;
-      }
-    }
-  }
-
+  created.state.actionLog = [
+    '⚔️ 联机战术布阵阶段：点击己方部队调整站位或互换位置，右键英雄可调整技能树与进阶职业。',
+  ];
   return created;
 }
 
@@ -537,6 +581,9 @@ export function createOnlineMatchBattle(
   const heroBuilds: Partial<Record<SideId, HeroBuildSnapshot>> = {};
   if (config.left.heroBuild) heroBuilds.left = config.left.heroBuild;
   if (config.right.heroBuild) heroBuilds.right = config.right.heroBuild;
+  const placements: Partial<Record<SideId, DeploymentPlacement[]>> = {};
+  if (config.left.placements?.length) placements.left = config.left.placements;
+  if (config.right.placements?.length) placements.right = config.right.placements;
   return createReimuVsMarisaBattle({
     mode: 'online',
     localSide,
@@ -544,6 +591,7 @@ export function createOnlineMatchBattle(
     leftFaction: config.left.faction,
     rightFaction: config.right.faction,
     lineupVariant: { left: config.left.lineup, right: config.right.lineup },
+    placements: Object.keys(placements).length > 0 ? placements : undefined,
     heroBuilds: Object.keys(heroBuilds).length > 0 ? heroBuilds : undefined,
     seed: config.seed,
   });

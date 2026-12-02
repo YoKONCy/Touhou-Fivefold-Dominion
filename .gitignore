@@ -3,6 +3,8 @@ node_modules/
 dist/
 dist-ssr/
 .vite/
+server/touhou-h4-server*
+server/*.exe
 
 # 日志与调试缓存
 *.log

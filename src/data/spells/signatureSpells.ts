@@ -192,6 +192,12 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     summary: ORDER_SPELL_COPY.order_yesterday_anchor.summary,
     description: ORDER_SPELL_COPY.order_yesterday_anchor.effect,
   },
+  order_absolute_zero: {
+    id: 'order_absolute_zero', name: '绝对零度', spellCardPrefix: '冻符', alignment: 'order', level: 4, manaCost: 8,
+    targetType: 'hex_aoe', range: 18, aoeRadius: 2, damageBase: 36, damageSpellPowerFactor: 0.57,
+    isColdSpell: true, freezeChance: 0.45, debuffDuration: 1, specialEffect: 'standard', vfxKey: 'frost_nova',
+    summary: ORDER_SPELL_COPY.order_absolute_zero.summary, description: ORDER_SPELL_COPY.order_absolute_zero.effect,
+  },
   order_rift_mirror: {
     id: 'order_rift_mirror', name: '隙间折镜', spellCardPrefix: '镜符', alignment: 'order', level: 3, manaCost: 5,
     targetType: 'hex_empty', range: 12, ignoreLos: true, buffDuration: 2, specialEffect: 'rift_mirror', vfxKey: 'order_slow',

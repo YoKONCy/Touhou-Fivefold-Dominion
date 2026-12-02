@@ -1,13 +1,34 @@
 /**
- * 客户端联机通信层、确定性状态指纹、定序指令队列与断线重连重演完整单测
+ * 客户端联机通信层、战前暗摆位布阵、确定性状态指纹、定序指令队列与断线重连重演完整单测
  * 通过 LocalLoopbackRoomHub 模拟 Go 服务端协议，双客户端端到端全链路验证。
  */
 
 import { describe, expect, it } from 'vitest';
-import { dispatchCombatCommand } from '@core/combatEngine';
+import {
+  canDeployFootprintAt,
+  canSwapDeployedUnits,
+  dispatchCombatCommand,
+  extractDeploymentPlacementsFromState,
+  extractHeroBuildFromState,
+  getDeploymentZoneHexKeys,
+  selectHeroAdvancedClass,
+  setHeroPrimarySkillRank,
+  setHeroSecondarySkillRank,
+  validateAndApplyDeploymentSlots,
+} from '@core/combatEngine';
+import { hexKey, offsetToAxial } from '@core/hex';
+import { resolveEligibleAdvancedClasses } from '@core/modifiers';
 import { battlefieldViewer } from '@core/spells/orderTech';
 import type { BattleState, CombatCommand, SideId } from '@core/types';
-import { createOnlineMatchBattle, TOUHOU_CATALOG } from '@data/battlePresets';
+import {
+  buildFactionArmySlots,
+  createOnlineDeploymentPreviewBattle,
+  createOnlineMatchBattle,
+  TOUHOU_CATALOG,
+  type LineupVariant,
+  type PlayableFactionId,
+} from '@data/battlePresets';
+import { buildShrineNightBattleMap, SHRINE_FIELD_PROJECTION } from '@data/definitions';
 import {
   computeBattleStateHash,
   LocalLoopbackRoomHub,
@@ -16,11 +37,12 @@ import {
   OrderedCommandBuffer,
   replayOnlineHistory,
   type DesyncReport,
+  type OnlineDeploymentDraft,
   type OnlineMatchConfig,
   type SequencedCommand,
 } from '@net/index';
 
-/** 辅助：创建一个带完整本地战局状态与指令队列的轻量联机客户端节点 */
+/** 辅助：创建一个带完整本地战局状态、布阵预览状态与指令队列的轻量联机客户端节点 */
 function createTestPeer(hub: LocalLoopbackRoomHub) {
   let latestTransport = hub.createTransport();
   const client = new OnlineSessionClient({
@@ -34,6 +56,8 @@ function createTestPeer(hub: LocalLoopbackRoomHub) {
   });
 
   const buffer = new OrderedCommandBuffer();
+  let deployState: BattleState | null = null;
+  let deployDraft: OnlineDeploymentDraft | null = null;
   let state: BattleState | null = null;
   let matchConfig: OnlineMatchConfig | null = null;
   let localSide: SideId | null = null;
@@ -54,9 +78,18 @@ function createTestPeer(hub: LocalLoopbackRoomHub) {
   }
 
   client.setCallbacks({
+    onDeploymentStarted: (draft, side) => {
+      deployDraft = draft;
+      localSide = side;
+      state = null;
+      buffer.reset(0);
+      deployState = createOnlineDeploymentPreviewBattle(draft, side).state;
+    },
     onMatchStarted: (cfg, side) => {
       matchConfig = cfg;
       localSide = side;
+      deployDraft = null;
+      deployState = null;
       buffer.reset(0);
       state = createOnlineMatchBattle(cfg, side).state;
       client.setLastAppliedSeq(0);
@@ -86,19 +119,100 @@ function createTestPeer(hub: LocalLoopbackRoomHub) {
     },
   });
 
+  function submitCurrentDeployment(): void {
+    if (!deployState || !localSide) {
+      throw new Error('当前不处于布阵状态');
+    }
+    const placements = extractDeploymentPlacementsFromState(deployState, localSide);
+    const heroBuild = extractHeroBuildFromState(deployState, localSide);
+    client.submitDeployment(placements, heroBuild);
+  }
+
   return {
     client,
     buffer,
+    getDeployState: () => deployState,
+    getDeployDraft: () => deployDraft,
     getState: () => state,
     getMatchConfig: () => matchConfig,
     getLocalSide: () => localSide,
     getTransport: () => latestTransport,
+    submitCurrentDeployment,
     desyncEvents,
     errors,
   };
 }
 
-describe('客户端联机协议、双端同步与断线重连重演', () => {
+describe('客户端联机协议、战前战术布阵、双端同步与断线重连重演', () => {
+  it('全部 6 阵营 × A/B/C × 左右双侧（36 套预设阵型）均 100% 落在对称布阵区内且无重叠', () => {
+    const map = buildShrineNightBattleMap();
+    const factions: PlayableFactionId[] = ['life', 'order', 'chaos', 'death', 'might', 'nature'];
+    const variants: LineupVariant[] = ['A', 'B', 'C'];
+    const sides: SideId[] = ['left', 'right'];
+
+    for (const faction of factions) {
+      for (const variant of variants) {
+        for (const side of sides) {
+          const defaultSlots = buildFactionArmySlots(faction, side, variant);
+          const placements = defaultSlots.map((slot, slotIndex) => {
+            const axial = offsetToAxial(slot.col, slot.row);
+            return { slotIndex, q: axial.q, r: axial.r };
+          });
+          const checked = validateAndApplyDeploymentSlots({
+            tiles: map.tiles,
+            defaultSlots,
+            placements,
+            side,
+            catalog: TOUHOU_CATALOG,
+            projection: SHRINE_FIELD_PROJECTION,
+          });
+          expect(
+            checked.ok,
+            `${faction}-${variant}-${side} 默认阵型应全部合法：${checked.reason ?? ''}`,
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('单单位落位校验应拦截敌方半场/障碍地形/重叠，并支持双友军原子互换', () => {
+    const draft: OnlineDeploymentDraft = {
+      roomCode: '123456',
+      balancePreset: 'equilibris_tuned',
+      left: { faction: 'life', lineup: 'A', nickname: '灵梦' },
+      right: { faction: 'chaos', lineup: 'A', nickname: '魔理沙' },
+    };
+    const preview = createOnlineDeploymentPreviewBattle(draft, 'left').state;
+    const zoneKeys = getDeploymentZoneHexKeys(preview.tiles, 'left', SHRINE_FIELD_PROJECTION);
+    const units = Object.values(preview.units);
+
+    // 暗摆位预览战场只存在己方 7 支部队，绝不暴露对手
+    expect(units).toHaveLength(7);
+    expect(units.every((u) => u.side === 'left')).toBe(true);
+
+    const hero = units.find((u) => u.kind === 'hero')!;
+    const archer = units.find((u) => u.defId === 'ofuda_archer')!;
+    const komainu = units.find((u) => u.footprint === '2x2')!;
+
+    // 1. 合法互换：英雄 (1x1) 与御札弓手 (1x1)
+    const swapOk = canSwapDeployedUnits(preview, hero, archer, zoneKeys);
+    expect(swapOk.ok).toBe(true);
+
+    // 2. 拒绝部署到敌方半场（如 col=22, row=13）
+    const enemyHex = offsetToAxial(22, 13);
+    const outOfZone = canDeployFootprintAt(preview, enemyHex, hero.footprint, zoneKeys, new Set([hero.id]));
+    expect(outOfZone.ok).toBe(false);
+
+    // 3. 拒绝部署到被友军占据的地格
+    const occupied = canDeployFootprintAt(preview, archer.pos, hero.footprint, zoneKeys, new Set([hero.id]));
+    expect(occupied.ok).toBe(false);
+
+    // 4. 校验 2x2 单位在合法空地可部署，且在岩石/水域（blocksGround=true）不可部署
+    const blockedTile = Object.values(preview.tiles).find((t) => t.blocksGround)!;
+    const onRock = canDeployFootprintAt(preview, blockedTile, komainu.footprint, zoneKeys, new Set([komainu.id]));
+    expect(onRock.ok).toBe(false);
+  });
+
   it('双端视角隔离但确定性战局指纹严格一致', () => {
     const config: OnlineMatchConfig = {
       roomCode: '482910',
@@ -149,7 +263,7 @@ describe('客户端联机协议、双端同步与断线重连重演', () => {
     expect(buf.getAppliedSeq()).toBe(2);
   });
 
-  it('双客户端完整建房、整备、交替执行多回合指令、断线重连重演与重赛流程', async () => {
+  it('双客户端完整建房、暗摆位战术布阵（含调位/英雄改点/切职/非法驳回/解锁）、同步开战、断线重连重演与重赛流程', async () => {
     const hub = new LocalLoopbackRoomHub(20261202);
     const peerA = createTestPeer(hub);
     const peerB = createTestPeer(hub);
@@ -174,19 +288,105 @@ describe('客户端联机协议、双端同步与断线重连重演', () => {
     expect(peerB.client.getView().localSide).toBe('right');
     expect(peerA.client.getView().room?.slots.right?.nickname).toBe('魔理沙指挥官');
 
-    // 2. 房内切换阵营与路线，并双方准备开局
+    // 2. 房内切换阵营与路线，双方准备 → 进入「战术布阵」阶段（暗摆位）
     peerB.client.updateSetup({ faction: 'nature', lineup: 'C' });
     expect(peerA.client.getView().room?.slots.right?.faction).toBe('nature');
 
     peerA.client.setReady(true);
-    expect(peerA.getState()).toBeNull();
+    expect(peerA.getDeployState()).toBeNull();
     peerB.client.setReady(true);
 
+    // 验证双方均已进入 deploying，且各自预览棋盘仅包含己方 7 支部队（对手站位完全隐藏）
+    expect(peerA.client.getView().room?.status).toBe('deploying');
+    expect(peerB.client.getView().room?.status).toBe('deploying');
+    expect(peerA.getState()).toBeNull();
+    expect(peerB.getState()).toBeNull();
+
+    const deployA = peerA.getDeployState()!;
+    const deployB = peerB.getDeployState()!;
+    expect(Object.values(deployA.units)).toHaveLength(7);
+    expect(Object.values(deployA.units).every((u) => u.side === 'left')).toBe(true);
+    expect(Object.values(deployB.units)).toHaveLength(7);
+    expect(Object.values(deployB.units).every((u) => u.side === 'right')).toBe(true);
+
+    // 3. 阵营A 在布阵期调整部队站位（互换两支 1x1 部队 + 移动英雄至另一合法空地）并调整英雄技能与进阶职业
+    const zoneA = getDeploymentZoneHexKeys(deployA.tiles, 'left', SHRINE_FIELD_PROJECTION);
+    const heroA = Object.values(deployA.units).find((u) => u.kind === 'hero')!;
+    const leftUnit1 = Object.values(deployA.units).find((u) => u.id.startsWith('left_1_'))!;
+    const leftUnit2 = Object.values(deployA.units).find((u) => u.id.startsWith('left_2_'))!;
+
+    // 互换 left_1 与 left_2
+    const origPos1 = { ...leftUnit1.pos };
+    const origPos2 = { ...leftUnit2.pos };
+    expect(canSwapDeployedUnits(deployA, leftUnit1, leftUnit2, zoneA).ok).toBe(true);
+    leftUnit1.pos = origPos2;
+    leftUnit2.pos = origPos1;
+
+    // 寻找一个非占用的合法布阵格移动英雄A
+    const occupiedA = new Set(Object.values(deployA.units).map((u) => hexKey(u.pos)));
+    const newHeroPosKey = Array.from(zoneA).find((k) => !occupiedA.has(k))!;
+    const newHeroTile = deployA.tiles[newHeroPosKey];
+    expect(canDeployFootprintAt(deployA, newHeroTile, heroA.footprint, zoneA, new Set([heroA.id])).ok).toBe(true);
+    heroA.pos = { q: newHeroTile.q, r: newHeroTile.r };
+
+    // 在布阵期按正统 H4 阶梯前置给英雄A 加点（战术术 2 → 进攻/防御子技 1 → 战术术 3）并切换至已解锁的新进阶职业
+    expect(setHeroPrimarySkillRank(deployA, heroA.id, 'tactics', 2, TOUHOU_CATALOG).ok).toBe(true);
+    expect(setHeroSecondarySkillRank(deployA, heroA.id, 'offense', 1, TOUHOU_CATALOG).ok).toBe(true);
+    expect(setHeroSecondarySkillRank(deployA, heroA.id, 'defense', 1, TOUHOU_CATALOG).ok).toBe(true);
+    expect(setHeroPrimarySkillRank(deployA, heroA.id, 'tactics', 3, TOUHOU_CATALOG).ok).toBe(true);
+    const eligibleA = resolveEligibleAdvancedClasses(heroA.skills, heroA.subSkills, TOUHOU_CATALOG.advancedClasses);
+    expect(eligibleA.length).toBeGreaterThan(0);
+    const chosenClassA = eligibleA[eligibleA.length - 1].id;
+    expect(selectHeroAdvancedClass(deployA, heroA.id, chosenClassA, TOUHOU_CATALOG).ok).toBe(true);
+
+    // 阵营A 锁定后演示一次取消锁定再重新锁定
+    peerA.submitCurrentDeployment();
+    expect(peerA.client.getView().room?.slots.left?.deploymentLocked).toBe(true);
+    expect(peerB.client.getView().room?.slots.left?.deploymentLocked).toBe(true);
+    expect(peerA.getState()).toBeNull();
+
+    peerA.client.unlockDeployment();
+    expect(peerA.client.getView().room?.slots.left?.deploymentLocked).toBe(false);
+    peerA.submitCurrentDeployment();
+    expect(peerA.client.getView().room?.slots.left?.deploymentLocked).toBe(true);
+
+    // 4. 阵营B 先尝试提交一份故意越界到左半场的非法布阵，应被服务端驳回
+    const badPlacementsB = extractDeploymentPlacementsFromState(deployB, 'right');
+    badPlacementsB[0] = { slotIndex: 0, q: newHeroTile.q, r: newHeroTile.r };
+    peerB.client.submitDeployment(badPlacementsB);
+    expect(peerB.errors.some((e) => e.code === 'INVALID_DEPLOYMENT')).toBe(true);
+    expect(peerB.client.getView().room?.slots.right?.deploymentLocked).toBe(false);
+
+    // 阵营B 合法挪动英雄并提交锁定 → 双方同时亮阵正式开战！
+    const zoneB = getDeploymentZoneHexKeys(deployB.tiles, 'right', SHRINE_FIELD_PROJECTION);
+    const heroB = Object.values(deployB.units).find((u) => u.kind === 'hero')!;
+    const occupiedB = new Set(Object.values(deployB.units).map((u) => hexKey(u.pos)));
+    const newHeroBKey = Array.from(zoneB).find((k) => !occupiedB.has(k))!;
+    const newHeroBTile = deployB.tiles[newHeroBKey];
+    heroB.pos = { q: newHeroBTile.q, r: newHeroBTile.r };
+
+    peerB.submitCurrentDeployment();
+
+    expect(peerA.client.getView().room?.status).toBe('playing');
     expect(peerA.getState()).not.toBeNull();
     expect(peerB.getState()).not.toBeNull();
-    expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));
 
-    // 3. 交替执行 6 步真实行动（含防御与等待），每步两端状态指纹完全一致
+    // 验证双方正式战局中：双方自定义站位、英雄技能与进阶职业全部精准生效，且指纹严格一致！
+    const liveA = peerA.getState()!;
+    const liveB = peerB.getState()!;
+    expect(liveA.units[heroA.id].pos).toEqual({ q: newHeroTile.q, r: newHeroTile.r });
+    expect(liveB.units[heroA.id].pos).toEqual({ q: newHeroTile.q, r: newHeroTile.r });
+    expect(liveA.units[heroB.id].pos).toEqual({ q: newHeroBTile.q, r: newHeroBTile.r });
+    expect(liveB.units[heroB.id].pos).toEqual({ q: newHeroBTile.q, r: newHeroBTile.r });
+    expect(liveA.units[leftUnit1.id].pos).toEqual(origPos2);
+    expect(liveA.units[leftUnit2.id].pos).toEqual(origPos1);
+    expect(liveA.units[heroA.id].skills.tactics).toBe(3);
+    expect(liveB.units[heroA.id].skills.tactics).toBe(3);
+    expect(liveA.units[heroA.id].selectedAdvancedClassId).toBe(chosenClassA);
+    expect(liveB.units[heroA.id].selectedAdvancedClassId).toBe(chosenClassA);
+    expect(computeBattleStateHash(liveA)).toBe(computeBattleStateHash(liveB));
+
+    // 5. 交替执行 6 步真实行动（含防御与等待），每步两端状态指纹完全一致
     for (let step = 1; step <= 6; step += 1) {
       const st = peerA.getState()!;
       const active = st.units[st.activeUnitId!]!;
@@ -203,11 +403,10 @@ describe('客户端联机协议、双端同步与断线重连重演', () => {
     expect(peerA.desyncEvents).toHaveLength(0);
     expect(peerB.desyncEvents).toHaveLength(0);
 
-    // 4. 模拟阵营B 突然掉线，期间阵营A 推进 2 步
+    // 6. 模拟阵营B 突然掉线，期间阵营A 推进若干步
     peerB.getTransport().simulateNetworkDrop();
     expect(peerA.client.getView().room?.slots.right?.connected).toBe(false);
 
-    // 推进直到轮到阵营A 或直接用在线的阵营A 行动（先找当前行动者，若为 right 则先重连再测，否则直接推进）
     let currentSeq = peerA.buffer.getAppliedSeq();
     while (true) {
       const st = peerA.getState()!;
@@ -217,13 +416,15 @@ describe('客户端联机协议、双端同步与断线重连重演', () => {
       peerA.client.submitCommand(currentSeq, { type: 'DEFEND', unitId: active.id });
     }
 
-    // 阵营B 凭 resumeToken 断线重连并快进重演全部历史指令
+    // 阵营B 凭 resumeToken 断线重连并快进重演（必须精确还原自定义布阵与英雄配点！）
     await peerB.client.reconnect();
     expect(peerB.client.getView().room?.slots.right?.connected).toBe(true);
     expect(peerB.buffer.getAppliedSeq()).toBe(currentSeq);
+    expect(peerB.getState()!.units[heroA.id].skills.tactics).toBe(3);
+    expect(peerB.getState()!.units[heroA.id].selectedAdvancedClassId).toBe(chosenClassA);
     expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));
 
-    // 5. 模拟阵营B 上报异常指纹触发双端不同步告警，随后阵营B 与阵营A 分别重同步恢复一致
+    // 7. 模拟阵营B 上报异常指纹触发双端不同步告警，随后双端重同步恢复一致
     peerB.client.reportStateHash(currentSeq, 'deadbeef');
     expect(peerA.desyncEvents.length).toBeGreaterThan(0);
     expect(peerB.desyncEvents.length).toBeGreaterThan(0);
@@ -234,11 +435,16 @@ describe('客户端联机协议、双端同步与断线重连重演', () => {
     expect(peerB.client.getView().desync).toBeNull();
     expect(peerA.client.getView().desync).toBeNull();
 
-    // 6. 双方同意再来一局，开启新 seed 的全新战局并重置 seq
+    // 8. 双方同意再来一局 → 重新进入战术布阵阶段 → 再次锁阵后开启全新 matchId 战局
     const firstMatchId = peerA.getMatchConfig()!.matchId;
     peerA.client.requestRematch();
     expect(peerB.client.getView().rematchRequestedBySide).toBe('left');
     peerB.client.requestRematch();
+
+    expect(peerA.client.getView().room?.status).toBe('deploying');
+    expect(peerB.client.getView().room?.status).toBe('deploying');
+    peerA.submitCurrentDeployment();
+    peerB.submitCurrentDeployment();
 
     expect(peerA.getMatchConfig()!.matchId).not.toBe(firstMatchId);
     expect(peerA.buffer.getAppliedSeq()).toBe(0);

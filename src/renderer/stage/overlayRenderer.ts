@@ -298,11 +298,23 @@ export function drawTrajectoryOverlay(
 
 /** 计算静态战术层签名（用于判重，鼠标移动时零重绘） */
 export function computeStaticOverlaySignature(state: BattleState, hints: StageOverlayHints): string {
+  const deployUnitsSig =
+    hints.targetingMode === 'deploy'
+      ? Object.values(state.units)
+          .filter((u) => u.status === 'alive')
+          .map((u) => `${u.id}:${u.pos.q},${u.pos.r}`)
+          .join(';')
+      : '';
   return [
     state.commandSeq,
     state.round,
     hints.activeUnitId ?? '',
     hints.targetingMode,
+    hints.deploymentSide ?? '',
+    hints.deploymentLocked ? '1' : '0',
+    hints.deploymentZoneHexKeys?.size ?? 0,
+    hints.deploymentSelectedUnitId ?? '',
+    deployUnitsSig,
     hints.spellRange,
     hints.mirrorRange ? hexKey(hints.mirrorRange.origin.pos) : '',
     hints.spellIgnoreLos ? '1' : '0',
@@ -317,6 +329,7 @@ export function computeStaticOverlaySignature(state: BattleState, hints: StageOv
 /** 计算轻量悬停动态层签名 */
 export function computeHoverOverlaySignature(staticSig: string, hints: StageOverlayHints): string {
   const traj = hints.trajectoryPreview;
+  const dep = hints.deploymentPreview;
   return [
     staticSig,
     hints.hoveredHex ? hexKey(hints.hoveredHex) : '',
@@ -330,6 +343,9 @@ export function computeHoverOverlaySignature(staticSig: string, hints: StageOver
     hints.aoeRingOnly,
     hints.deflectorStroke,
     hints.quicksandPath?.map(hexKey).join(';'),
+    dep
+      ? `${dep.valid ? 1 : 0}:${dep.isSwap ? 1 : 0}:${dep.cells.map(hexKey).join(',')}:${dep.swapCells?.map(hexKey).join(',') ?? ''}`
+      : '',
     hints.areaRangedPreview
       ? `${hexKey(hints.areaRangedPreview.centerHex)}:${hints.areaRangedPreview.radius}:${hints.areaRangedPreview.valid ? 1 : 0}`
       : '',
@@ -365,15 +381,6 @@ export function renderStaticOverlay(
     return;
   }
 
-  for (const side of ['left', 'right'] as const) {
-    const mirror = state.battleSpellFlags.riftMirrors?.[side];
-    if (mirror) {
-      const color = side === 'left' ? 0xffb1dc : 0x9cdaff;
-      drawHexOn(sg, state, mirror.pos, 0x7769cf, 0.32, color, 0.95, 2);
-      const p = hexToPixel(mirror.pos, STAGE_PROJECTION, state.tiles[hexKey(mirror.pos)]?.elevation ?? 1);
-      sg.poly([p.x, p.y - 9, p.x + 5, p.y, p.x, p.y + 9, p.x - 5, p.y], true).stroke({ color, width: 2 });
-    }
-  }
   // 绘制自然系「流沙陷阱 (Quicksand)」地面警示区
   for (const qk of state.battleSpellFlags?.quicksandHexKeys ?? []) {
     const qTile = state.tiles[qk];
@@ -389,6 +396,49 @@ export function renderStaticOverlay(
     for (const h of getUnitOccupiedHexes(u)) {
       drawHexOn(sg, state, h, col, 0.08, col, 0.34, 1);
     }
+  }
+
+  // 联机战前战术布阵阶段：渲染己方专属布阵高亮结界、高地提示与当前选中调位单位金框
+  if (hints.targetingMode === 'deploy' && hints.deploymentZoneHexKeys && hints.deploymentZoneHexKeys.size > 0) {
+    const isLeft = hints.deploymentSide !== 'right';
+    const locked = Boolean(hints.deploymentLocked);
+    const fillCol = locked ? 0xcfa75b : isLeft ? 0xe85a6f : 0x4ea8ff;
+    const borderCol = locked ? 0xf5df9e : isLeft ? 0xffb38a : 0x8ee6ff;
+    const zoneCoords: HexCoord[] = [];
+
+    for (const k of hints.deploymentZoneHexKeys) {
+      const tile = state.tiles[k];
+      if (!tile) continue;
+      zoneCoords.push(tile);
+      const isHighland = tile.terrain === 'highland';
+      drawHexOn(
+        sg,
+        state,
+        tile,
+        isHighland ? 0xf6c95e : fillCol,
+        locked ? (isHighland ? 0.08 : 0.045) : isHighland ? 0.14 : 0.08,
+        isHighland ? 0xffe48f : borderCol,
+        locked ? 0.16 : isHighland ? 0.42 : 0.24,
+        isHighland ? 1.1 : 0.85,
+      );
+    }
+
+    // 外围双层发光结界边界，一眼清晰界定本方布阵疆界
+    drawHexSetBoundary(sg, zoneCoords, hints.deploymentZoneHexKeys, state, fillCol, locked ? 0.35 : 0.55, 4.0);
+    drawHexSetBoundary(sg, zoneCoords, hints.deploymentZoneHexKeys, state, borderCol, locked ? 0.72 : 0.96, 1.8);
+
+    // 绘制己方全体单位的脚底布阵光圈与已选单位高亮金框
+    for (const u of alive) {
+      const isSelected = u.id === hints.deploymentSelectedUnitId;
+      for (const h of getUnitOccupiedHexes(u)) {
+        if (isSelected) {
+          drawHexOn(sg, state, h, 0xffe46b, 0.34, 0xfff6bd, 1, 2.3);
+        } else {
+          drawHexOn(sg, state, h, fillCol, 0.14, borderCol, 0.62, 1.25);
+        }
+      }
+    }
+    return;
   }
 
   if (hints.targetingMode === 'normal') {
@@ -524,6 +574,81 @@ export function renderHoverOverlay(
   const activeUnit = hints.activeUnitId ? state.units[hints.activeUnitId] : null;
   g.clear();
   fg.clear();
+
+  // 联机战前战术布阵阶段：悬停落位 / 双友军互换 / 越界拦截实时预览
+  if (hints.targetingMode === 'deploy') {
+    const dep = hints.deploymentPreview;
+    if (dep) {
+      if (dep.valid && dep.isSwap) {
+        for (const h of dep.cells) {
+          drawHexOn(g, state, h, 0x52e59f, 0.34, 0xc4ffe2, 0.98, 1.8);
+        }
+        for (const h of dep.swapCells ?? []) {
+          drawHexOn(g, state, h, 0xffcf56, 0.28, 0xfff2b0, 0.94, 1.6);
+        }
+        if (dep.cells.length > 0 && dep.swapCells && dep.swapCells.length > 0) {
+          const avgPt = (cells: HexCoord[]) => {
+            let sx = 0;
+            let sy = 0;
+            for (const c of cells) {
+              const p = hexToPixel(c, STAGE_PROJECTION, state.tiles[hexKey(c)]?.elevation ?? 1);
+              sx += p.x;
+              sy += p.y;
+            }
+            return { x: sx / cells.length, y: sy / cells.length - 8 };
+          };
+          const pa = avgPt(dep.cells);
+          const pb = avgPt(dep.swapCells);
+          drawDashedLine(fg, pa.x, pa.y, pb.x, pb.y, 5, 3.5, 0xffe88c, 2.0, 0.92);
+          fg.circle(pa.x, pa.y, 3.6).fill({ color: 0x7effc2, alpha: 0.95 });
+          fg.circle(pb.x, pb.y, 3.6).fill({ color: 0xffe478, alpha: 0.95 });
+        }
+      } else if (dep.valid) {
+        for (const h of dep.cells) {
+          drawHexOn(g, state, h, 0x52e59f, 0.3, 0xc4ffe2, 0.96, 1.75);
+        }
+      } else {
+        for (const h of dep.cells) {
+          if (state.tiles[hexKey(h)]) {
+            drawHexOn(g, state, h, 0xff3855, 0.28, 0xff8598, 0.92, 1.5);
+          }
+        }
+        if (hints.hoveredHex && state.tiles[hexKey(hints.hoveredHex)]) {
+          const p = hexToPixel(
+            hints.hoveredHex,
+            STAGE_PROJECTION,
+            state.tiles[hexKey(hints.hoveredHex)]?.elevation ?? 1,
+          );
+          drawBlockedCrossMarker(fg, p.x, p.y - 6, 5.6);
+        }
+      }
+      return;
+    }
+
+    if (hints.hoveredUnitId) {
+      const hovered = state.units[hints.hoveredUnitId];
+      if (hovered && hovered.status === 'alive') {
+        for (const h of getUnitOccupiedHexes(hovered)) {
+          drawHexOn(g, state, h, 0xfff0a8, 0.22, 0xffffff, 0.92, 1.6);
+        }
+        return;
+      }
+    }
+    if (hints.hoveredHex && state.tiles[hexKey(hints.hoveredHex)]) {
+      const inZone = hints.deploymentZoneHexKeys?.has(hexKey(hints.hoveredHex));
+      drawHexOn(
+        g,
+        state,
+        hints.hoveredHex,
+        inZone ? 0xffffff : 0xff6b81,
+        inZone ? 0.14 : 0.08,
+        inZone ? 0xffffff : 0xff8fa0,
+        inZone ? 0.72 : 0.35,
+        1.2,
+      );
+    }
+    return;
+  }
 
   if (state.pendingOniThrow && activeUnit) {
     const target = state.units[state.pendingOniThrow.targetId];

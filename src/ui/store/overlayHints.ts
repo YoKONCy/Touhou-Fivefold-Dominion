@@ -36,6 +36,17 @@ export function buildBattleOverlayHints(params: {
   hoveredUnitId: string | null;
   isHumanTurn: boolean;
   isAnimating: boolean;
+  isOnlineDeploying?: boolean;
+  deploymentSide?: 'left' | 'right' | null;
+  deploymentLocked?: boolean;
+  deploymentZoneHexKeys?: ReadonlySet<string>;
+  deploymentSelectedUnitId?: string | null;
+  deploymentPreview?: {
+    cells: HexCoord[];
+    swapCells?: HexCoord[];
+    valid: boolean;
+    isSwap: boolean;
+  } | null;
   declaringSpellCard: boolean;
   cannonTargetId?: string;
   areaRangedAimMode?: boolean;
@@ -57,6 +68,12 @@ export function buildBattleOverlayHints(params: {
     hoveredUnitId,
     isHumanTurn,
     isAnimating,
+    isOnlineDeploying,
+    deploymentSide,
+    deploymentLocked,
+    deploymentZoneHexKeys,
+    deploymentSelectedUnitId,
+    deploymentPreview,
     declaringSpellCard,
     areaRangedAimMode,
     hoverAreaRangedPreview,
@@ -90,6 +107,20 @@ export function buildBattleOverlayHints(params: {
     lineLength: 0,
     validSpellUnitIds: emptySet,
   };
+
+  // 联机战前战术布阵阶段：专用高亮覆盖层（仅高亮己方布阵区、当前选中单位与悬停多格落位/互换预览）
+  if (isOnlineDeploying && deploymentSide && deploymentZoneHexKeys) {
+    return {
+      ...baseEmpty,
+      activeUnitId: null,
+      targetingMode: 'deploy',
+      deploymentZoneHexKeys,
+      deploymentSide,
+      deploymentLocked: Boolean(deploymentLocked),
+      deploymentSelectedUnitId: deploymentSelectedUnitId ?? null,
+      deploymentPreview: deploymentPreview ?? null,
+    };
+  }
 
   if (!act || !isHumanTurn || isAnimating || st.phase !== 'active') {
     return baseEmpty;
