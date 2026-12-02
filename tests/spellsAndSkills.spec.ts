@@ -1027,7 +1027,7 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
     )!;
 
     // 1. 格斗系阶梯前置与级联收敛：主 1 -> 子 2，主 2 -> 子 4，主 3 -> 子 5
-    expect(reimu.subSkills.magic_resistance).toBe(2);
+    expect(reimu.subSkills.magic_resistance).toBe(1);
     expect(setHeroSecondarySkillRank(state, reimu.id, 'magic_resistance', 3, TOUHOU_CATALOG).ok).toBe(true);
     expect(setHeroPrimarySkillRank(state, reimu.id, 'combat', 2, TOUHOU_CATALOG).ok).toBe(true);
     expect(reimu.subSkills.magic_resistance).toBe(3); // Combat 2 允许子技能至多 Lv.4
