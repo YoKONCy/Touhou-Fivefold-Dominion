@@ -86,6 +86,31 @@ export function dispatchCombatCommand(
   if (state.phase !== 'active') {
     return { ok: false, error: '战斗已结束', events: [] };
   }
+
+  // 主动申请投降：任意时刻（无需等待己方行动回合）均可触发，严格校验指令归属阵营并确定性终结战局
+  if (command.type === 'SURRENDER') {
+    const repUnit = state.units[command.unitId];
+    if (!repUnit || repUnit.side !== command.side) {
+      return { ok: false, error: '投降指令阵营归属不合法', events: [] };
+    }
+    const winner: 'left' | 'right' = command.side === 'left' ? 'right' : 'left';
+    const loserLabel = command.side === 'left' ? '阵营A' : '阵营B';
+    const winnerLabel = winner === 'left' ? '阵营A' : '阵营B';
+    state.commandSeq += 1;
+    state.hasCombatStarted = true;
+    state.phase = 'finished';
+    state.winner = winner;
+    state.surrenderedSide = command.side;
+    state.activeUnitId = null;
+    state.turnQueue = [];
+    state.waitQueue = [];
+    state.pendingOniThrow = undefined;
+    state.pendingPostSpellActionUnitId = undefined;
+    state.controlledPuppetId = undefined;
+    state.actionLog.push(`🏳️ ${loserLabel} 主动申请投降认输，${winnerLabel} 赢得本局胜利！`);
+    return { ok: true, events: [{ type: 'BATTLE_ENDED', winner }] };
+  }
+
   if (state.activeUnitId !== command.unitId) {
     return { ok: false, error: '尚未轮到该单位行动', events: [] };
   }
@@ -344,6 +369,8 @@ export function performAttackResolution(
   const shotMultiplier = (rangedCheck?.rangePenalty ?? 1) * (missile ? 1.2 : 1);
   const defRangedCheck =
     useRanged && preview.willRetaliate ? evaluateRangedRetaliation(state, target, unit, catalog) : null;
+  const counterMissile = Boolean(defRangedCheck && usesCloseMissile(target, defRangedCheck.distance));
+  const counterMultiplier = (defRangedCheck?.rangePenalty ?? 1) * (counterMissile ? 1.2 : 1);
   const retaliationInterceptor = defRangedCheck?.interceptedBy ?? null;
   const retaliationTarget = retaliationInterceptor ?? unit;
 
@@ -356,7 +383,7 @@ export function performAttackResolution(
     strike: StrikeReport,
     strikerCountOverride?: number,
   ) => {
-    if (missile && !strike.isRetaliation) strike.closeMissile = true;
+    if (strike.isRetaliation ? counterMissile : missile) strike.closeMissile = true;
     if (strike.blocked) return;
 
     strike.kills = applyPhysicalStrike(state, striker, victim, strike, catalog, events, undefined, strikerCountOverride);
@@ -515,7 +542,7 @@ export function performAttackResolution(
     defenderStrike = rollStrikeDamage(
       state, target, retaliationTarget, useRanged, true, 1,
       defRangedCheck ? defRangedCheck.los.status : 'clear',
-      defRangedCheck ? defRangedCheck.rangePenalty : 1,
+      counterMultiplier,
       catalog, 0, 1, defRangedCheck?.ray,
     );
     if (retaliationInterceptor) {
@@ -538,7 +565,7 @@ export function performAttackResolution(
       defenderStrike = rollStrikeDamage(
         state, target, retaliationTarget, useRanged, true, 1,
         defRangedCheck ? defRangedCheck.los.status : 'clear',
-        defRangedCheck ? defRangedCheck.rangePenalty : 1,
+        counterMultiplier,
         catalog, 0, 1, defRangedCheck?.ray,
       );
       if (retaliationInterceptor) {
@@ -550,7 +577,7 @@ export function performAttackResolution(
     defenderStrike = rollStrikeDamage(
       state, target, retaliationTarget, useRanged, true, 1,
       defRangedCheck ? defRangedCheck.los.status : 'clear',
-      defRangedCheck ? defRangedCheck.rangePenalty : 1,
+      counterMultiplier,
       catalog, 0, 1, defRangedCheck?.ray,
     );
     if (retaliationInterceptor) {

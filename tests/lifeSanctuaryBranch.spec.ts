@@ -36,7 +36,7 @@ describe('生命破魔神阵', () => {
     const occupied = new Set<string>();
     for (const side of ['left', 'right']) {
       const troops = Object.values(state.units).filter(unit => unit.side === side);
-      expect(troops.find(u => u.defId === 'exorcist_blade')?.count).toBe(5);
+      expect(troops.find(u => u.defId === 'exorcist_blade')?.count).toBe(6);
       expect(troops.some(u => u.defId === 'shrine_komainu')).toBe(false);
     }
     for (const unit of Object.values(state.units)) for (const h of getFootprintHexes(unit.pos, unit.footprint)) {

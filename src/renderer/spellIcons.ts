@@ -13,7 +13,7 @@ import { DEATH_SPELL_ICON_DRAWERS } from './spellIconsDeath';
 import { LIFE_SPELL_ICON_DRAWERS } from './spellIconsLife';
 import { MIGHT_SPELL_ICON_DRAWERS } from './spellIconsMight';
 import { NATURE_SPELL_ICON_DRAWERS } from './spellIconsNature';
-import { ORDER_SPELL_ICON_DRAWERS } from './spellIconsOrder';
+import { drawEmpMineIcon, ORDER_SPELL_ICON_DRAWERS } from './spellIconsOrder';
 
 export const SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
   ...LIFE_SPELL_ICON_DRAWERS,
@@ -75,12 +75,15 @@ export function computeSpellIconPixelHash(spellId: string): string | null {
 }
 
 /** 获取指定法术的 24×24 精雕像素 PNG DataURL（自动缓存，供 Vue 组件直接 `<img :src>` 使用） */
-export function getSpellIconDataUrl(spellId: string): string {
-  const cached = dataUrlCache.get(spellId);
+export function getSpellIconDataUrl(spellId: string, frame = 0): string {
+  const phase = spellId === 'emp_mine' ? frame % 6 : 0;
+  const key = phase ? `${spellId}:${phase}` : spellId;
+  const cached = dataUrlCache.get(key);
   if (cached) return cached;
-  const pixels = getSpellIconPixels(spellId);
+  const recipe = phase ? buildSpellIconRecipe(spellId) : null;
+  const pixels = recipe ? rasterizeSpellIconPixels({ ...recipe, draw: p => drawEmpMineIcon(p, phase) }) : getSpellIconPixels(spellId);
   if (!pixels) return '';
   const url = pixelsToDataUrl(pixels);
-  if (url) dataUrlCache.set(spellId, url);
+  if (url) dataUrlCache.set(key, url);
   return url;
 }

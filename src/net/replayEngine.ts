@@ -91,7 +91,11 @@ export function replayOnlineHistory(
       };
     }
     const unit = state.units[item.command.unitId];
-    if (!unit || unit.side !== item.side) {
+    if (
+      !unit ||
+      unit.side !== item.side ||
+      (item.command.type === 'SURRENDER' && item.command.side !== item.side)
+    ) {
       return {
         ok: false,
         state,

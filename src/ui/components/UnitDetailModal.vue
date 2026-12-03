@@ -114,13 +114,13 @@ watch(
     forceHideTip();
     showClassPicker.value = false;
     const u = uid ? store.battleState.units[uid] : null;
-    // 联机战术布阵期打开己方英雄档案时，直接开启 36 技能树调点模式，少点一步更顺手
+    // 布阵时打开当前阵营的英雄档案，直接进入配点模式。
     skillEditMode.value = Boolean(
       u &&
         u.kind === 'hero' &&
-        store.isOnlineDeploying &&
+        store.isDeploying &&
         !store.isLocalDeploymentLocked &&
-        u.side === store.onlineLocalSide,
+        u.side === store.deploymentSide,
     );
   },
 );

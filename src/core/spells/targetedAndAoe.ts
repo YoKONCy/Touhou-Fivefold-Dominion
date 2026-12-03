@@ -186,7 +186,7 @@ export function executeHexAoeSpell(ctx: SpellCastContext): SpellBranchOutcome {
   if (!center || !state.tiles[hexKey(center)]) {
     return { ok: false, error: '请选择有效目标区域', events: [] };
   }
-  const distance = eff === 'raise_platform' ? distanceToUnit(unit, [center]) : hexDistance(unit.pos, center);
+  const distance = eff === 'raise_platform' || spell.targetType === 'hex_trap' ? distanceToUnit(unit, [center]) : hexDistance(unit.pos, center);
   if (effectiveRange > 0 && distance > effectiveRange) {
     return { ok: false, error: '目标区域超出射程', events: [] };
   }

@@ -176,7 +176,7 @@ export function previewAttack(
         trajectory: rangedTrajectory,
         isRanged: hypotheticalRanged,
         rangedPenaltyTier: hypotheticalRanged ? rangedCheck.penaltyTier : 'full',
-        rangedMultiplier: hypotheticalRanged ? Math.max(0.125, rangedCheck.rangePenalty || 1) : 1,
+        rangedMultiplier: hypotheticalRanged ? rangedCheck.rangePenalty || 1 : 1,
         exchangeMode: hypMode,
         expectedMinDamage: hypAtk.minDamage,
         expectedMaxDamage: hypAtk.maxDamage,
@@ -208,6 +208,7 @@ export function previewAttack(
   }
   const chargeSteps = !useRanged && movePath && movePath.length > 1 ? movePath.length - 1 : 0;
 
+  const shotMultiplier = useRanged ? rangedCheck.rangePenalty * (usesCloseMissile(attacker, rangedCheck.distance) ? 1.2 : 1) : 1;
   const atkRange = calculateDamageRange(
     state,
     attacker,
@@ -215,7 +216,7 @@ export function previewAttack(
     finalAtkPos,
     useRanged,
     1,
-    useRanged ? rangedCheck.rangePenalty * (usesCloseMissile(attacker, rangedCheck.distance) ? 1.2 : 1) : 1,
+    shotMultiplier,
     catalog,
     chargeSteps, true, useRanged ? rangedCheck : undefined,
   );
@@ -242,6 +243,7 @@ export function previewAttack(
   let willRetaliate = false;
   let retaliationTarget: BattleUnit = attacker;
   let retaliationInterceptedBy: BattleUnit | null = null;
+  let counterMissile = false;
   let retRange = { minDamage: 0, maxDamage: 0, highGroundBonus: false, notes: [] as string[] };
   const suppressReply = isReplySuppressed(attacker, defender, useRanged, state, ambush);
   if (!suppressReply && !fearSuppressRetaliation && defenderRetaliationReady && !(useRanged && attacker.abilities.areaRanged)) {
@@ -256,6 +258,7 @@ export function previewAttack(
         willRetaliate = true;
         retaliationTarget = defRet.actualTarget;
         retaliationInterceptedBy = defRet.interceptedBy;
+        counterMissile = usesCloseMissile(defender, defRet.distance);
         retRange = calculateDamageRange(
           state,
           defender,
@@ -263,7 +266,7 @@ export function previewAttack(
           defender.pos,
           true,
           1,
-          defRet.rangePenalty,
+          defRet.rangePenalty * (counterMissile ? 1.2 : 1),
           catalog, 0, true, defRet.ray,
         );
       }
@@ -281,7 +284,7 @@ export function previewAttack(
   const fearInterruptsFollowUp = retaliationFearKnockback && hasDoubleStrike &&
     getFearKnockbackPath(state, defender, { ...attacker, pos: finalAtkPos }).length > 1;
   const followUp = hasDoubleStrike && getDamageRecipient(state, defender).statusEffects.shideWardRounds
-    ? calculateDamageRange(state, attacker, defender, finalAtkPos, useRanged, 1, useRanged ? rangedCheck.rangePenalty : 1,
+    ? calculateDamageRange(state, attacker, defender, finalAtkPos, useRanged, 1, shotMultiplier,
         catalog, chargeSteps, true, useRanged ? rangedCheck : undefined, { wardConsumed: true })
     : atkRange;
   const totalMinDmg = atkRange.minDamage + (hasDoubleStrike && !fearInterruptsFollowUp ? followUp.minDamage : 0);
@@ -296,6 +299,7 @@ export function previewAttack(
   if (!useRanged && defender.abilities.exorcismBonusMagic) notes.push('破魔巨炮无法近战反击');
   if (movePath && crossesKnownMine(state, attacker, movePath)) notes.push('路径经过已显形的绊雷，触雷将中断移动和攻击。');
   if (useRanged && usesCloseMissile(attacker, rangedCheck.distance)) notes.push('近防导弹（主目标120%，一格内其他敌军受到50%溅射）');
+  if (counterMissile) notes.push('敌方以导弹回击，主目标受到 120% 伤害，相邻友军受到一半溅射伤害。');
   if (suppressReply && (useRanged ? attacker.abilities.preventReturnFire : state.controlledPuppetId === attacker.id)) notes.push(useRanged ? '远程禁手（敌方无法回击）' : '操纵近战禁手（敌方无法反击）');
   if (useRanged && attacker.abilities.arcaneShot) {
     notes.push('秘法咒弹（追加 25% 魔法伤害，九种效果等概率触发，星尘迸裂可波及目标周围 2 格内的敌军）');
@@ -321,7 +325,6 @@ export function previewAttack(
   if (retaliationInterceptedBy) notes.push(`前卫替伤(${retaliationInterceptedBy.name})`);
   if (useRanged && rangedCheck.penaltyTier === 'half') notes.push('远程衰减 1/2');
   if (useRanged && rangedCheck.penaltyTier === 'quarter') notes.push('远程衰减 1/4');
-  if (useRanged && rangedCheck.penaltyTier === 'eighth') notes.push('远程衰减 1/8');
   if (useRanged && attacker.abilities.longRange) notes.push('精准无衰减');
   if (useRanged && attacker.abilities.noObstaclePenalty) notes.push('无视普通障碍');
   if (isLongWeaponPoke) notes.push('长手隔格(免反击)');
@@ -512,7 +515,6 @@ export function previewAreaRangedAttack(
   const notes: string[] = [attacker.abilities.cannonMinRange ? '破魔炮击（内圈全伤、外圈六成，波及敌我）' : `${BOULDER_THROW_TITLE}（${AREA_RANGED_RADIUS}环全员100%物伤·敌我不分）`];
   if (areaCheck.penaltyTier === 'half') notes.push('远程衰减 1/2');
   if (areaCheck.penaltyTier === 'quarter') notes.push('远程衰减 1/4');
-  if (areaCheck.penaltyTier === 'eighth') notes.push('远程衰减 1/8');
   const friendlyCount = targets.filter((t) => t.isFriendly).length;
   if (friendlyCount > 0) {
     notes.push(`⚠ 将误伤 ${friendlyCount} 支友军！`);

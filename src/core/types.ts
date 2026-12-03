@@ -157,6 +157,7 @@ export interface UnitAbilities {
   multipleAttack?: boolean;       // 周身全扫（主动近战同时横扫周围全部相邻敌军）
   breathAttack?: boolean;         // 贯穿吐息（主动近战沿攻势方向贯穿灼烧目标身后一格）
   mechanical?: boolean;           // 机械 / 器灵构造体（原版生物类型：免疫士气、心智、活体生理效果与活体治疗）
+  autoRepair?: number;            // 自动修补每轮回复的单兵最大生命百分比，可补回减员
   undead?: boolean;               // 不死 / 亡灵（原版生物类型：免疫士气、心智与活体治疗，给非死亡友军 -2 士气，吃圣言/招魂复生）
   elemental?: boolean;            // 元素 / 纯灵（原版生物类型：免疫毒/瘟疫/吸血/死亡之手与活体治疗，保留士气感召）
   stealth?: boolean;              // 影遁潜行（常驻 +16% 擦弹与远程减伤 15%；周围 6 格内无敌军时效果翻倍）
@@ -465,6 +466,7 @@ export type SpellTargetType =
   | 'hex_path'
   | 'hex_aoe'
   | 'hex_empty'
+  | 'hex_trap'
   | 'unit_to_hex'
   | 'ally_to_ally'
   | 'corpse_unit'
@@ -755,6 +757,7 @@ export interface CreatureDefinition {
 
 /** 战场运行时单位实体（英雄与兵种统一置于 7 格编队） */
 export interface BattleUnit {
+  /** 最近一次结算行动开始被动的轮次，等待和额外行动共用此标记。 */
   lastForestTurnRound?: number;
   lastPuppetControlRound?: number;
   id: string;
@@ -908,6 +911,8 @@ export interface BattleState {
   round: number;
   phase: 'active' | 'finished';
   winner: SideId | null;
+  /** 若本局以某方主动申请投降告终，记录认输方阵营 */
+  surrenderedSide?: SideId | null;
   controllers: Record<SideId, ControllerType>;
   activeFieldAura: ActiveFieldAura | null;
   /** 战斗平衡模式开关（原版公式 / 调优平衡） */
@@ -965,7 +970,8 @@ export type CombatCommand =
   | { type: 'DECLARE_SPELL_CARD'; unitId: string; targetHex?: HexCoord }
   | { type: 'USE_POTION'; unitId: string; potionId: string }
   | { type: 'WAIT'; unitId: string }
-  | { type: 'DEFEND'; unitId: string };
+  | { type: 'DEFEND'; unitId: string }
+  | { type: 'SURRENDER'; unitId: string; side: SideId };
 
 /** 额外次级打击记录（周身全扫 Multiple Attack / 龙息贯穿 Breath Attack / 烈焰护盾反伤 / 赤雷天罚落雷） */
 export interface SecondaryHitReport {
@@ -1034,7 +1040,7 @@ export interface StrikeReport {
 /** 引擎执行后吐出的结构化演出事件流 */
 export type CombatEvent =
   | { type: 'UNIT_REVEALED'; unitId: string; pos: HexCoord }
-  | { type: 'EMP_REVEALED'; hex: HexCoord }
+  | { type: 'EMP_REVEALED'; hex: HexCoord; casterId: string }
   | { type: 'ROUND_STARTED'; round: number }
   | {
       type: 'STATUS_DOT_TICK';
@@ -1130,8 +1136,8 @@ export type CombatEvent =
   | { type: 'UNIT_REBORN'; unitId: string; rebornCount: number }
   | { type: 'BATTLE_ENDED'; winner: SideId };
 
-/** HoMM4 原版远程距离与普通障碍物综合衰减档位（默认全伤 1x / 1/2 / 1/4 / 叠加普通障碍最低 1/8） */
-export type RangedPenaltyTier = 'full' | 'half' | 'quarter' | 'eighth';
+/** 远程距离与普通障碍物综合衰减档位（全伤、半伤、四分之一伤害）。 */
+export type RangedPenaltyTier = 'full' | 'half' | 'quarter';
 
 /** 射线阻挡体明细（用于明确告知玩家被何种障碍或哪支单位阻挡） */
 export interface TrajectoryBlockerDetail {
@@ -1181,7 +1187,7 @@ export interface AttackPreview {
   isLongWeaponPoke?: boolean;
   /** 远程距离与普通障碍物综合衰减档位（近战恒为 full） */
   rangedPenaltyTier: RangedPenaltyTier;
-  /** 远程衰减倍率（1 / 0.5 / 0.25 / 0.125） */
+  /** 远程衰减倍率（1 / 0.5 / 0.25） */
   rangedMultiplier: number;
   moveTo?: HexCoord;
   /** 从实际近战落脚点出手时，三翼裂袭覆盖的战场格。 */

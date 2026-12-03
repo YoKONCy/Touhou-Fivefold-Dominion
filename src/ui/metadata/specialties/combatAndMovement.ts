@@ -8,7 +8,7 @@ import { SUMMON_WARD_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_CONVERSION_PERCENT } from '@core/spells/puppets';
 import { creatureSpellTitle, ONI_THROW_TITLE } from '@core/spells/titles';
 import { ARCANE_SHOT_DESCRIPTION } from '@core/spells/arcaneHex';
-import { CLOSE_DEFENSE_RANGE, CLOSE_DEFENSE_REDUCTION_PERCENT, FIRE_CONTROL_LINK_PERCENT } from '@core/spells/orderTech';
+import { CLOSE_DEFENSE_RANGE, CLOSE_DEFENSE_REDUCTION_PERCENT, FIRE_CONTROL_LINK_PERCENT, POINT_DEFENSE_REDUCTION_PERCENT } from '@core/spells/orderTech';
 import { CHAIN_HOOK_PULL_DISTANCE, ONI_THROW_DAMAGE_PERCENT } from '@core/combat/displacement';
 import type { BattleUnit } from '@core/types';
 import { RED_CHAIN_WARRIOR_RANGE } from '@data/factions/might/creatures';
@@ -17,6 +17,7 @@ import type { HudIconBadge } from '../types';
 import {
   SPEC_BADGE_CONTROL,
   SPEC_BADGE_DEFENSE,
+  SPEC_BADGE_HEAL,
   SPEC_BADGE_LIMIT,
   SPEC_BADGE_OFFENSE,
   SPEC_BADGE_UTILITY,
@@ -27,11 +28,12 @@ type UnitAbilities = BattleUnit['abilities'];
 /** 构造飞行与空间瞬移类机动特技徽章 */
 export function appendMovementSpecialtyBadges(ab: UnitAbilities, list: HudIconBadge[]): void {
   for (const [ability, shortLabel, title, badge, summary, detail] of [
+    ['autoRepair', '修补', '自动修补', SPEC_BADGE_HEAL, '每轮首次常规行动开始时，自行修复受损机体。', `回复单兵最大生命的 ${ab.autoRepair}%，溢出的修补量可补回减员。`],
     ['closeDefenseShot', '近防炮', '近防射击', SPEC_BADGE_OFFENSE, '专为近距截击打造的穿障快射火网。', `${CLOSE_DEFENSE_RANGE} 格内可穿障全威力射击或回击，贴身也可开火，每发消耗一枚弹药。自身受到的远程物理伤害降低 ${CLOSE_DEFENSE_REDUCTION_PERCENT}%。`],
     ['radarReveal', '反隐', '雷达反隐', SPEC_BADGE_UTILITY, '扫描战场的广域反潜行雷达阵列。', '十二格内潜行敌军显形，且敌军擦弹率降低 5 个百分点；同侧雷达不叠加。'],
-    ['closeDefenseMissile', '制导', '近防导弹', SPEC_BADGE_OFFENSE, '中近距离自动锁定爆裂的制导火力。', '七格内主动射击造成 120% 伤害，周围一格其他敌军承受一半溅射；远程回击改用动能弹。'],
+    ['closeDefenseMissile', '制导', '近防导弹', SPEC_BADGE_OFFENSE, '中近距离自动锁定爆裂的制导火力。', '七格内射击或远程回击时发射导弹，造成 120% 伤害。目标周围一格的其他敌军受到一半溅射伤害。'],
     ['fireControlLink', '协射', '火控连携', SPEC_BADGE_OFFENSE, '与友军同步锁敌的协同补射系统。', `友军主动攻击后，以自身射击伤害的 ${FIRE_CONTROL_LINK_PERCENT}% 追射七格内仍存活的目标。每轮最多两次，不耗弹药。`],
-    ['pointDefense', '点防御', '点防御', SPEC_BADGE_DEFENSE, '替邻近友军拦截来袭弹幕的近防屏障。', '两格内其他友军承受的远程物理伤害降低 15%；多个点防御不叠加。'],
+    ['pointDefense', '点防御', '点防御', SPEC_BADGE_DEFENSE, '替邻近友军拦截来袭弹幕的近防屏障。', `两格内其他友军承受的远程物理伤害降低 ${POINT_DEFENSE_REDUCTION_PERCENT}%。多个点防御不叠加。`],
   ] as const) {
     if (ab[ability]) list.push({ id: ability, icon: ability, polarity: 'positive', shortLabel, accent: '#a2e4ee', bg: '#172d3c', border: '#587e9c',
       tooltip: { title, tag: '天工机阵', accent: '#a2e4ee', badges: [badge], summary, lines: [detail] } });

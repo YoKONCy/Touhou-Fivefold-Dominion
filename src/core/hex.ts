@@ -246,7 +246,7 @@ export interface LineOfSightResult {
  * - 高耸障碍物（losObstruction === 'full'，如高耸玄石碑/城墙）与【所有存活单位】均视为高耸障碍物，
  *   会彻底阻挡远程射击与定向施法（status = 'blocked'）
  * - 普通障碍物（losObstruction === 'partial'，如灵竹林/低矮掩体）绝不完全阻挡远程或施法，
- *   仅使远程攻击衰减降级一档（1× → 1/2 → 1/4 → 1/8），且完全不影响施法！
+ *   仅使远程攻击衰减降级一档（1× → 1/2 → 1/4），且完全不影响施法！
  */
 export function evaluateLineOfSight(
   from: HexCoord,

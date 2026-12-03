@@ -101,7 +101,7 @@ const cursorStyle = computed(() => {
       </svg>
     </div>
 
-    <!-- 3. 远程射击：拉弓蓄力像素弓箭（HoMM4 默认全伤 / 1/2 琥珀折箭 / 1/4 赤橙碎箭 / 1/8 绛红极衰箭） -->
+    <!-- 3. 远程射击：全伤为金弓，半伤为琥珀折箭，四分之一伤害为赤橙碎箭。 -->
     <div
       v-else-if="store.tacticalCursor.kind === 'ranged' || store.tacticalCursor.kind === 'ranged_penalty'"
       class="relative h-8 w-8"
@@ -112,53 +112,13 @@ const cursorStyle = computed(() => {
         class="h-8 w-8 animate-aim"
       >
         <!-- 弓臂与弓弦 -->
-        <rect
-          x="5"
-          y="2"
-          width="3"
-          height="2"
-          :fill="
-            store.tacticalCursor.kind === 'ranged'
-              ? '#e8c068'
-              : store.tacticalCursor.rangedPenaltyTier === 'eighth'
-                ? '#b83564'
-                : store.tacticalCursor.rangedPenaltyTier === 'quarter'
-                  ? '#c74c3b'
-                  : '#d98a36'
-          "
-        />
-        <rect
-          x="3"
-          y="4"
-          width="2"
-          height="8"
-          :fill="
-            store.tacticalCursor.kind === 'ranged'
-              ? '#e8c068'
-              : store.tacticalCursor.rangedPenaltyTier === 'eighth'
-                ? '#b83564'
-                : store.tacticalCursor.rangedPenaltyTier === 'quarter'
-                  ? '#c74c3b'
-                  : '#d98a36'
-          "
-        />
-        <rect
-          x="5"
-          y="12"
-          width="3"
-          height="2"
-          :fill="
-            store.tacticalCursor.kind === 'ranged'
-              ? '#e8c068'
-              : store.tacticalCursor.rangedPenaltyTier === 'eighth'
-                ? '#b83564'
-                : store.tacticalCursor.rangedPenaltyTier === 'quarter'
-                  ? '#c74c3b'
-                  : '#d98a36'
-          "
-        />
+        <g :fill="store.tacticalCursor.kind === 'ranged' ? '#e8c068' : store.tacticalCursor.rangedPenaltyTier === 'quarter' ? '#c74c3b' : '#d98a36'">
+          <rect x="5" y="2" width="3" height="2" />
+          <rect x="3" y="4" width="2" height="8" />
+          <rect x="5" y="12" width="3" height="2" />
+        </g>
         <rect x="7" y="4" width="1" height="8" fill="#cbd8f0" />
-        <!-- 蓄力光箭（1/2 折箭，1/4 & 1/8 碎箭） -->
+        <!-- 蓄力光箭（1/2 折箭，1/4 碎箭） -->
         <rect
           x="4"
           y="7"
@@ -167,11 +127,9 @@ const cursorStyle = computed(() => {
           :fill="
             store.tacticalCursor.kind === 'ranged'
               ? '#7fffe0'
-              : store.tacticalCursor.rangedPenaltyTier === 'eighth'
-                ? '#ff6b9d'
-                : store.tacticalCursor.rangedPenaltyTier === 'quarter'
-                  ? '#ff7a66'
-                  : '#ffb84d'
+              : store.tacticalCursor.rangedPenaltyTier === 'quarter'
+                ? '#ff7a66'
+                : '#ffb84d'
           "
         />
         <rect
@@ -183,12 +141,12 @@ const cursorStyle = computed(() => {
           fill="#d9fff5"
         />
         <rect
-          v-else-if="store.tacticalCursor.rangedPenaltyTier === 'eighth' || store.tacticalCursor.rangedPenaltyTier === 'quarter'"
+          v-else-if="store.tacticalCursor.rangedPenaltyTier === 'quarter'"
           x="10"
           y="9"
           width="3"
           height="2"
-          :fill="store.tacticalCursor.rangedPenaltyTier === 'eighth' ? '#ff4d88' : '#ff5c47'"
+          fill="#ff5c47"
         />
         <rect
           v-else
@@ -207,29 +165,17 @@ const cursorStyle = computed(() => {
         />
       </svg>
 
-      <!-- HoMM4 远程衰减角标（默认全伤不显示，1/2 / 1/4 / 1/8 紧贴光标右下角） -->
+      <!-- 半伤和四分之一伤害的角标贴在光标右下角。 -->
       <span
-        v-if="
-          store.tacticalCursor.rangedPenaltyTier === 'half' ||
-          store.tacticalCursor.rangedPenaltyTier === 'quarter' ||
-          store.tacticalCursor.rangedPenaltyTier === 'eighth'
-        "
+        v-if="store.tacticalCursor.rangedPenaltyTier === 'half' || store.tacticalCursor.rangedPenaltyTier === 'quarter'"
         class="font-num absolute -bottom-1 -right-2 border px-1 py-px text-[9px] font-black leading-none shadow"
         :class="
-          store.tacticalCursor.rangedPenaltyTier === 'eighth'
-            ? 'border-[#ff6b9d] bg-[#3b0e22] text-[#ffc4da]'
-            : store.tacticalCursor.rangedPenaltyTier === 'quarter'
-              ? 'border-[#ff7b6b] bg-[#3d1112] text-[#ffc4ba]'
-              : 'border-[#f5cf72] bg-[#36230c] text-[#ffe8a6]'
+          store.tacticalCursor.rangedPenaltyTier === 'quarter'
+            ? 'border-[#ff7b6b] bg-[#3d1112] text-[#ffc4ba]'
+            : 'border-[#f5cf72] bg-[#36230c] text-[#ffe8a6]'
         "
       >
-        {{
-          store.tacticalCursor.rangedPenaltyTier === 'eighth'
-            ? '1/8'
-            : store.tacticalCursor.rangedPenaltyTier === 'quarter'
-              ? '1/4'
-              : '1/2'
-        }}
+        {{ store.tacticalCursor.rangedPenaltyTier === 'quarter' ? '1/4' : '1/2' }}
       </span>
     </div>
 

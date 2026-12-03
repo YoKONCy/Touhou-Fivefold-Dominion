@@ -178,7 +178,7 @@ export interface PresetBattleOptions {
   rightFaction?: PlayableFactionId;
   /** 联机模式下本机玩家所属阵营（left=阵营A / right=阵营B） */
   localSide?: SideId;
-  /** 可选：战前锁定的双侧自定义站位坐标（联机战术布阵阶段生成） */
+  /** 战前确认的双侧自定义站位坐标 */
   placements?: Partial<Record<SideId, DeploymentPlacement[]>>;
   /** 可选：战前锁定的双侧英雄自定义技能与职业配置 */
   heroBuilds?: Partial<Record<SideId, HeroBuildSnapshot>>;
@@ -197,7 +197,7 @@ export function buildFactionArmySlots(
     const newTroops: Record<string, string> = { kedama: 'shide_child', yinyang_turret: 'omamori_samurai',
       prayer_maiden: 'kagura_dancer', hakurei_seraph: 'exorcism_cannon' };
     return buildFactionArmySlots(faction, side, 'B').map(slot => slot.defId === 'shrine_komainu'
-      ? { ...slot, defId: 'exorcist_blade', count: 5 }
+      ? { ...slot, defId: 'exorcist_blade', count: 6 }
       : { ...slot, defId: newTroops[slot.defId] ?? slot.defId });
   }
   if (variant === 'C' && (faction === 'chaos' || faction === 'might' || faction === 'death' || faction === 'order')) {
@@ -209,7 +209,7 @@ export function buildFactionArmySlots(
       : { might_berserker: 'taiko_drummer', might_roaming_hound: 'mountain_spider', might_mountain_thrower: 'red_chain_warrior', might_crimson_thunderbird: 'four_arm_oni' };
     return buildFactionArmySlots(faction, side, 'A').map(slot => {
       const defId = replacements[slot.defId] ?? slot.defId;
-      if (defId === 'combat_mk2') return { ...slot, defId, count: 4 };
+      if (defId === 'combat_mk2') return { ...slot, defId, count: 5 };
       // 左阵无人机停在匠师侧翼，相隔两格，开局即可提供点防御。
       const row = side === 'left' && defId === 'autonomous_drone' ? 10 : slot.row;
       return { ...slot, defId, row, ...(defId === 'four_arm_oni' && { count: 2 }) };
@@ -220,40 +220,40 @@ export function buildFactionArmySlots(
       return variant === 'A'
         ? [
             { kind: 'hero', defId: 'hero_reimu', col: -2, row: 7 },
-            { kind: 'creature', defId: 'kedama', count: 20, col: 1, row: 14 },
-            { kind: 'creature', defId: 'ofuda_archer', count: 16, col: -1, row: 3 },
-            { kind: 'creature', defId: 'shrine_komainu', count: 8, col: 2, row: 6 },
-            { kind: 'creature', defId: 'exorcist_blade', count: 5, col: 2, row: 2 },
-            { kind: 'creature', defId: 'prayer_maiden', count: 5, col: -2, row: 11 },
+            { kind: 'creature', defId: 'kedama', count: 35, col: 1, row: 14 },
+            { kind: 'creature', defId: 'ofuda_archer', count: 28, col: -1, row: 3 },
+            { kind: 'creature', defId: 'shrine_komainu', count: 13, col: 2, row: 6 },
+            { kind: 'creature', defId: 'exorcist_blade', count: 6, col: 2, row: 2 },
+            { kind: 'creature', defId: 'prayer_maiden', count: 6, col: -2, row: 11 },
             { kind: 'creature', defId: 'onbashira_steed', count: 4, col: 0, row: 11 },
           ]
         : [
             { kind: 'hero', defId: 'hero_reimu', col: -2, row: 7 },
-            { kind: 'creature', defId: 'kedama', count: 20, col: 1, row: 14 },
-            { kind: 'creature', defId: 'ofuda_archer', count: 16, col: -1, row: 3 },
-            { kind: 'creature', defId: 'yinyang_turret', count: 8, col: 2, row: 2 },
-            { kind: 'creature', defId: 'shrine_komainu', count: 7, col: 2, row: 6 },
-            { kind: 'creature', defId: 'prayer_maiden', count: 5, col: -2, row: 11 },
+            { kind: 'creature', defId: 'kedama', count: 35, col: 1, row: 14 },
+            { kind: 'creature', defId: 'ofuda_archer', count: 28, col: -1, row: 3 },
+            { kind: 'creature', defId: 'yinyang_turret', count: 13, col: 2, row: 2 },
+            { kind: 'creature', defId: 'shrine_komainu', count: 12, col: 2, row: 6 },
+            { kind: 'creature', defId: 'prayer_maiden', count: 6, col: -2, row: 11 },
             { kind: 'creature', defId: 'hakurei_seraph', count: 2, col: 0, row: 10 },
           ];
     }
     return variant === 'A'
       ? [
           { kind: 'hero', defId: 'hero_reimu', col: 22, row: 13 },
-          { kind: 'creature', defId: 'kedama', count: 20, col: 18, row: 19 },
-          { kind: 'creature', defId: 'ofuda_archer', count: 16, col: 21, row: 8 },
-          { kind: 'creature', defId: 'shrine_komainu', count: 8, col: 18, row: 13 },
-          { kind: 'creature', defId: 'exorcist_blade', count: 5, col: 19, row: 5 },
-          { kind: 'creature', defId: 'prayer_maiden', count: 5, col: 21, row: 16 },
+          { kind: 'creature', defId: 'kedama', count: 35, col: 18, row: 19 },
+          { kind: 'creature', defId: 'ofuda_archer', count: 28, col: 21, row: 8 },
+          { kind: 'creature', defId: 'shrine_komainu', count: 13, col: 18, row: 13 },
+          { kind: 'creature', defId: 'exorcist_blade', count: 6, col: 19, row: 5 },
+          { kind: 'creature', defId: 'prayer_maiden', count: 6, col: 21, row: 16 },
           { kind: 'creature', defId: 'onbashira_steed', count: 4, col: 18, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_reimu', col: 22, row: 13 },
-          { kind: 'creature', defId: 'kedama', count: 20, col: 18, row: 19 },
-          { kind: 'creature', defId: 'ofuda_archer', count: 16, col: 21, row: 8 },
-          { kind: 'creature', defId: 'yinyang_turret', count: 8, col: 19, row: 5 },
-          { kind: 'creature', defId: 'shrine_komainu', count: 7, col: 18, row: 13 },
-          { kind: 'creature', defId: 'prayer_maiden', count: 5, col: 21, row: 16 },
+          { kind: 'creature', defId: 'kedama', count: 35, col: 18, row: 19 },
+          { kind: 'creature', defId: 'ofuda_archer', count: 28, col: 21, row: 8 },
+          { kind: 'creature', defId: 'yinyang_turret', count: 13, col: 19, row: 5 },
+          { kind: 'creature', defId: 'shrine_komainu', count: 12, col: 18, row: 13 },
+          { kind: 'creature', defId: 'prayer_maiden', count: 6, col: 21, row: 16 },
           { kind: 'creature', defId: 'hakurei_seraph', count: 2, col: 19, row: 10 },
         ];
   }
@@ -263,40 +263,40 @@ export function buildFactionArmySlots(
       return variant === 'A'
         ? [
             { kind: 'hero', defId: 'hero_marisa', col: 22, row: 13 },
-            { kind: 'creature', defId: 'forest_shadow_imp', count: 22, col: 18, row: 19 },
-            { kind: 'creature', defId: 'broom_caster', count: 16, col: 21, row: 8 },
-            { kind: 'creature', defId: 'hourai_doll', count: 8, col: 18, row: 14 },
-            { kind: 'creature', defId: 'grimoire_familiar', count: 8, col: 20, row: 16 },
-            { kind: 'creature', defId: 'miasma_nightmare', count: 4, col: 18, row: 5 },
+            { kind: 'creature', defId: 'forest_shadow_imp', count: 38, col: 18, row: 19 },
+            { kind: 'creature', defId: 'broom_caster', count: 28, col: 21, row: 8 },
+            { kind: 'creature', defId: 'hourai_doll', count: 13, col: 18, row: 14 },
+            { kind: 'creature', defId: 'grimoire_familiar', count: 13, col: 20, row: 16 },
+            { kind: 'creature', defId: 'miasma_nightmare', count: 5, col: 18, row: 5 },
             { kind: 'creature', defId: 'arcane_colossus', count: 2, col: 18, row: 10 },
           ]
         : [
             { kind: 'hero', defId: 'hero_marisa', col: 22, row: 13 },
-            { kind: 'creature', defId: 'forest_shadow_imp', count: 22, col: 18, row: 19 },
-            { kind: 'creature', defId: 'broom_caster', count: 16, col: 21, row: 8 },
-            { kind: 'creature', defId: 'grimoire_familiar', count: 7, col: 20, row: 16 },
-            { kind: 'creature', defId: 'hourai_doll', count: 7, col: 18, row: 14 },
-            { kind: 'creature', defId: 'starfire_efreet', count: 4, col: 19, row: 4 },
+            { kind: 'creature', defId: 'forest_shadow_imp', count: 38, col: 18, row: 19 },
+            { kind: 'creature', defId: 'broom_caster', count: 28, col: 21, row: 8 },
+            { kind: 'creature', defId: 'grimoire_familiar', count: 12, col: 20, row: 16 },
+            { kind: 'creature', defId: 'hourai_doll', count: 12, col: 18, row: 14 },
+            { kind: 'creature', defId: 'starfire_efreet', count: 5, col: 19, row: 4 },
             { kind: 'creature', defId: 'crimson_star_dragon', count: 1, col: 18, row: 10 },
           ];
     }
     return variant === 'A'
       ? [
           { kind: 'hero', defId: 'hero_marisa', col: -2, row: 7 },
-          { kind: 'creature', defId: 'forest_shadow_imp', count: 22, col: 1, row: 14 },
-          { kind: 'creature', defId: 'broom_caster', count: 16, col: -1, row: 3 },
-          { kind: 'creature', defId: 'hourai_doll', count: 8, col: 3, row: 6 },
-          { kind: 'creature', defId: 'grimoire_familiar', count: 8, col: -2, row: 11 },
-          { kind: 'creature', defId: 'miasma_nightmare', count: 4, col: 2, row: 2 },
+          { kind: 'creature', defId: 'forest_shadow_imp', count: 38, col: 1, row: 14 },
+          { kind: 'creature', defId: 'broom_caster', count: 28, col: -1, row: 3 },
+          { kind: 'creature', defId: 'hourai_doll', count: 13, col: 3, row: 6 },
+          { kind: 'creature', defId: 'grimoire_familiar', count: 13, col: -2, row: 11 },
+          { kind: 'creature', defId: 'miasma_nightmare', count: 5, col: 2, row: 2 },
           { kind: 'creature', defId: 'arcane_colossus', count: 2, col: 1, row: 9 },
         ]
       : [
           { kind: 'hero', defId: 'hero_marisa', col: -2, row: 7 },
-          { kind: 'creature', defId: 'forest_shadow_imp', count: 22, col: 1, row: 14 },
-          { kind: 'creature', defId: 'broom_caster', count: 16, col: -1, row: 3 },
-          { kind: 'creature', defId: 'grimoire_familiar', count: 7, col: -2, row: 11 },
-          { kind: 'creature', defId: 'hourai_doll', count: 7, col: 3, row: 6 },
-          { kind: 'creature', defId: 'starfire_efreet', count: 4, col: 2, row: 2 },
+          { kind: 'creature', defId: 'forest_shadow_imp', count: 38, col: 1, row: 14 },
+          { kind: 'creature', defId: 'broom_caster', count: 28, col: -1, row: 3 },
+          { kind: 'creature', defId: 'grimoire_familiar', count: 12, col: -2, row: 11 },
+          { kind: 'creature', defId: 'hourai_doll', count: 12, col: 3, row: 6 },
+          { kind: 'creature', defId: 'starfire_efreet', count: 5, col: 2, row: 2 },
           { kind: 'creature', defId: 'crimson_star_dragon', count: 1, col: 1, row: 10 },
         ];
   }
@@ -307,40 +307,40 @@ export function buildFactionArmySlots(
     return variant === 'A'
       ? [
           { kind: 'hero', defId: 'hero_eirin', col: -2, row: 7 },
-          { kind: 'creature', defId: 'youkai_rabbit', count: 19, col: 1, row: 14 },
-          { kind: 'creature', defId: 'lunar_slinger', count: 19, col: -1, row: 3 },
-          { kind: 'creature', defId: 'armored_lunar_guard', count: 8, col: 2, row: 6 },
-          { kind: 'creature', defId: 'tanuki_illusionist', count: 8, col: -2, row: 11 },
-          { kind: 'creature', defId: 'lunar_genie', count: 5, col: 2, row: 2 },
+          { kind: 'creature', defId: 'youkai_rabbit', count: 33, col: 1, row: 14 },
+          { kind: 'creature', defId: 'lunar_slinger', count: 33, col: -1, row: 3 },
+          { kind: 'creature', defId: 'armored_lunar_guard', count: 13, col: 2, row: 6 },
+          { kind: 'creature', defId: 'tanuki_illusionist', count: 13, col: -2, row: 11 },
+          { kind: 'creature', defId: 'lunar_genie', count: 6, col: 2, row: 2 },
           { kind: 'creature', defId: 'purity_titan', count: 2, col: 0, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_eirin', col: -2, row: 7 },
-          { kind: 'creature', defId: 'youkai_rabbit', count: 19, col: 1, row: 14 },
-          { kind: 'creature', defId: 'lunar_slinger', count: 19, col: -1, row: 3 },
-          { kind: 'creature', defId: 'armored_lunar_guard', count: 8, col: 3, row: 6 },
-          { kind: 'creature', defId: 'tanuki_illusionist', count: 7, col: -2, row: 11 },
-          { kind: 'creature', defId: 'combat_mk2', count: 4, col: 2, row: 2 },
+          { kind: 'creature', defId: 'youkai_rabbit', count: 33, col: 1, row: 14 },
+          { kind: 'creature', defId: 'lunar_slinger', count: 33, col: -1, row: 3 },
+          { kind: 'creature', defId: 'armored_lunar_guard', count: 13, col: 3, row: 6 },
+          { kind: 'creature', defId: 'tanuki_illusionist', count: 12, col: -2, row: 11 },
+          { kind: 'creature', defId: 'combat_mk2', count: 5, col: 2, row: 2 },
           { kind: 'creature', defId: 'hisoutensoku', count: 2, col: 0, row: 10 },
         ];
   }
   return variant === 'A'
     ? [
         { kind: 'hero', defId: 'hero_eirin', col: 22, row: 13 },
-        { kind: 'creature', defId: 'youkai_rabbit', count: 19, col: 18, row: 19 },
-        { kind: 'creature', defId: 'lunar_slinger', count: 19, col: 21, row: 8 },
-        { kind: 'creature', defId: 'armored_lunar_guard', count: 8, col: 18, row: 14 },
-        { kind: 'creature', defId: 'tanuki_illusionist', count: 8, col: 21, row: 16 },
-        { kind: 'creature', defId: 'lunar_genie', count: 5, col: 19, row: 5 },
+        { kind: 'creature', defId: 'youkai_rabbit', count: 33, col: 18, row: 19 },
+        { kind: 'creature', defId: 'lunar_slinger', count: 33, col: 21, row: 8 },
+        { kind: 'creature', defId: 'armored_lunar_guard', count: 13, col: 18, row: 14 },
+        { kind: 'creature', defId: 'tanuki_illusionist', count: 13, col: 21, row: 16 },
+        { kind: 'creature', defId: 'lunar_genie', count: 6, col: 19, row: 5 },
         { kind: 'creature', defId: 'purity_titan', count: 2, col: 19, row: 10 },
       ]
     : [
         { kind: 'hero', defId: 'hero_eirin', col: 22, row: 13 },
-        { kind: 'creature', defId: 'youkai_rabbit', count: 19, col: 18, row: 19 },
-        { kind: 'creature', defId: 'lunar_slinger', count: 19, col: 21, row: 8 },
-        { kind: 'creature', defId: 'armored_lunar_guard', count: 8, col: 18, row: 14 },
-        { kind: 'creature', defId: 'tanuki_illusionist', count: 7, col: 21, row: 16 },
-        { kind: 'creature', defId: 'combat_mk2', count: 4, col: 18, row: 5 },
+        { kind: 'creature', defId: 'youkai_rabbit', count: 33, col: 18, row: 19 },
+        { kind: 'creature', defId: 'lunar_slinger', count: 33, col: 21, row: 8 },
+        { kind: 'creature', defId: 'armored_lunar_guard', count: 13, col: 18, row: 14 },
+        { kind: 'creature', defId: 'tanuki_illusionist', count: 12, col: 21, row: 16 },
+        { kind: 'creature', defId: 'combat_mk2', count: 5, col: 18, row: 5 },
         { kind: 'creature', defId: 'hisoutensoku', count: 2, col: 17, row: 10 },
       ];
   }
@@ -351,40 +351,40 @@ export function buildFactionArmySlots(
       return variant === 'A'
         ? [
             { kind: 'hero', defId: 'hero_yuugi', col: -2, row: 7 },
-            { kind: 'creature', defId: 'might_berserker', count: 16, col: 1, row: 14 },
-            { kind: 'creature', defId: 'might_javelineer', count: 16, col: -1, row: 3 },
-            { kind: 'creature', defId: 'might_oni_vanguard', count: 8, col: 2, row: 2 },
-            { kind: 'creature', defId: 'might_roaming_hound', count: 8, col: -2, row: 11 },
-            { kind: 'creature', defId: 'might_mountain_thrower', count: 4, col: 2, row: 6 },
+            { kind: 'creature', defId: 'might_berserker', count: 28, col: 1, row: 14 },
+            { kind: 'creature', defId: 'might_javelineer', count: 28, col: -1, row: 3 },
+            { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 2, row: 2 },
+            { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: -2, row: 11 },
+            { kind: 'creature', defId: 'might_mountain_thrower', count: 5, col: 2, row: 6 },
             { kind: 'creature', defId: 'might_crimson_thunderbird', count: 3, col: 0, row: 10 },
           ]
         : [
             { kind: 'hero', defId: 'hero_yuugi', col: -2, row: 7 },
-            { kind: 'creature', defId: 'might_berserker', count: 16, col: 1, row: 14 },
-            { kind: 'creature', defId: 'might_javelineer', count: 16, col: -1, row: 3 },
-            { kind: 'creature', defId: 'might_roaming_hound', count: 8, col: 2, row: 2 },
-            { kind: 'creature', defId: 'might_oni_vanguard', count: 8, col: 2, row: 6 },
-            { kind: 'creature', defId: 'might_red_priest', count: 4, col: -2, row: 11 },
+            { kind: 'creature', defId: 'might_berserker', count: 28, col: 1, row: 14 },
+            { kind: 'creature', defId: 'might_javelineer', count: 28, col: -1, row: 3 },
+            { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: 2, row: 2 },
+            { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 2, row: 6 },
+            { kind: 'creature', defId: 'might_red_priest', count: 5, col: -2, row: 11 },
             { kind: 'creature', defId: 'might_lava_behemoth', count: 2, col: 0, row: 10 },
           ];
     }
     return variant === 'A'
       ? [
           { kind: 'hero', defId: 'hero_yuugi', col: 22, row: 13 },
-          { kind: 'creature', defId: 'might_berserker', count: 16, col: 18, row: 19 },
-          { kind: 'creature', defId: 'might_javelineer', count: 16, col: 21, row: 8 },
-          { kind: 'creature', defId: 'might_oni_vanguard', count: 8, col: 19, row: 5 },
-          { kind: 'creature', defId: 'might_roaming_hound', count: 8, col: 21, row: 16 },
-          { kind: 'creature', defId: 'might_mountain_thrower', count: 4, col: 18, row: 13 },
+          { kind: 'creature', defId: 'might_berserker', count: 28, col: 18, row: 19 },
+          { kind: 'creature', defId: 'might_javelineer', count: 28, col: 21, row: 8 },
+          { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 19, row: 5 },
+          { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: 21, row: 16 },
+          { kind: 'creature', defId: 'might_mountain_thrower', count: 5, col: 18, row: 13 },
           { kind: 'creature', defId: 'might_crimson_thunderbird', count: 3, col: 17, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_yuugi', col: 22, row: 13 },
-          { kind: 'creature', defId: 'might_berserker', count: 16, col: 18, row: 19 },
-          { kind: 'creature', defId: 'might_javelineer', count: 16, col: 21, row: 8 },
-          { kind: 'creature', defId: 'might_roaming_hound', count: 8, col: 19, row: 5 },
-          { kind: 'creature', defId: 'might_oni_vanguard', count: 8, col: 18, row: 14 },
-          { kind: 'creature', defId: 'might_red_priest', count: 4, col: 21, row: 16 },
+          { kind: 'creature', defId: 'might_berserker', count: 28, col: 18, row: 19 },
+          { kind: 'creature', defId: 'might_javelineer', count: 28, col: 21, row: 8 },
+          { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: 19, row: 5 },
+          { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 18, row: 14 },
+          { kind: 'creature', defId: 'might_red_priest', count: 5, col: 21, row: 16 },
           { kind: 'creature', defId: 'might_lava_behemoth', count: 2, col: 17, row: 10 },
         ];
   }
@@ -395,40 +395,40 @@ export function buildFactionArmySlots(
       return variant === 'A'
         ? [
             { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
-            { kind: 'creature', defId: 'nature_sprite', count: 26, col: 1, row: 14 },
-            { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: -1, row: 3 },
-            { kind: 'creature', defId: 'nature_tiger_spirit', count: 8, col: 2, row: 2 },
-            { kind: 'creature', defId: 'nature_wind_ranger', count: 10, col: -2, row: 11 },
-            { kind: 'creature', defId: 'nature_sky_eagle', count: 4, col: 2, row: 6 },
+            { kind: 'creature', defId: 'nature_sprite', count: 45, col: 1, row: 14 },
+            { kind: 'creature', defId: 'nature_white_wolf', count: 31, col: -1, row: 3 },
+            { kind: 'creature', defId: 'nature_tiger_spirit', count: 13, col: 2, row: 2 },
+            { kind: 'creature', defId: 'nature_wind_ranger', count: 16, col: -2, row: 11 },
+            { kind: 'creature', defId: 'nature_sky_eagle', count: 5, col: 2, row: 6 },
             { kind: 'creature', defId: 'nature_phoenix', count: 2, col: 0, row: 10 },
           ]
         : [
             { kind: 'hero', defId: 'hero_kasen', col: -2, row: 7 },
-            { kind: 'creature', defId: variant === 'C' ? 'kamaitachi' : 'nature_sprite', count: 26, col: 1, row: 14 },
-            { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: -1, row: 3 },
-            { kind: 'creature', defId: 'nature_wind_ranger', count: 12, col: -2, row: 11 },
-            { kind: 'creature', defId: variant === 'C' ? 'kudzu_treant' : 'nature_tiger_spirit', count: 7, col: 2, row: 2 },
-            { kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 2, row: 6 },
+            { kind: 'creature', defId: variant === 'C' ? 'kamaitachi' : 'nature_sprite', count: 45, col: 1, row: 14 },
+            { kind: 'creature', defId: 'nature_white_wolf', count: 31, col: -1, row: 3 },
+            { kind: 'creature', defId: 'nature_wind_ranger', count: 20, col: -2, row: 11 },
+            { kind: 'creature', defId: variant === 'C' ? 'kudzu_treant' : 'nature_tiger_spirit', count: 12, col: 2, row: 2 },
+            { kind: 'creature', defId: 'nature_bai_ze', count: 5, col: 2, row: 6 },
             { kind: 'creature', defId: variant === 'C' ? 'spirit_caller' : 'nature_faerie_spirit', count: 2, col: 0, row: 10 },
           ];
     }
     return variant === 'A'
       ? [
           { kind: 'hero', defId: 'hero_kasen', col: 22, row: 13 },
-          { kind: 'creature', defId: 'nature_sprite', count: 26, col: 18, row: 19 },
-          { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: 21, row: 8 },
-          { kind: 'creature', defId: 'nature_tiger_spirit', count: 8, col: 18, row: 5 },
-          { kind: 'creature', defId: 'nature_wind_ranger', count: 10, col: 21, row: 16 },
-          { kind: 'creature', defId: 'nature_sky_eagle', count: 4, col: 18, row: 13 },
+          { kind: 'creature', defId: 'nature_sprite', count: 45, col: 18, row: 19 },
+          { kind: 'creature', defId: 'nature_white_wolf', count: 31, col: 21, row: 8 },
+          { kind: 'creature', defId: 'nature_tiger_spirit', count: 13, col: 18, row: 5 },
+          { kind: 'creature', defId: 'nature_wind_ranger', count: 16, col: 21, row: 16 },
+          { kind: 'creature', defId: 'nature_sky_eagle', count: 5, col: 18, row: 13 },
           { kind: 'creature', defId: 'nature_phoenix', count: 2, col: 17, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_kasen', col: 22, row: 13 },
-          { kind: 'creature', defId: variant === 'C' ? 'kamaitachi' : 'nature_sprite', count: 26, col: 18, row: 19 },
-          { kind: 'creature', defId: 'nature_white_wolf', count: 18, col: 21, row: 8 },
-          { kind: 'creature', defId: 'nature_wind_ranger', count: 12, col: 21, row: 16 },
-          { kind: 'creature', defId: variant === 'C' ? 'kudzu_treant' : 'nature_tiger_spirit', count: 7, col: 18, row: 5 },
-          { kind: 'creature', defId: 'nature_bai_ze', count: 4, col: 18, row: 13 },
+          { kind: 'creature', defId: variant === 'C' ? 'kamaitachi' : 'nature_sprite', count: 45, col: 18, row: 19 },
+          { kind: 'creature', defId: 'nature_white_wolf', count: 31, col: 21, row: 8 },
+          { kind: 'creature', defId: 'nature_wind_ranger', count: 20, col: 21, row: 16 },
+          { kind: 'creature', defId: variant === 'C' ? 'kudzu_treant' : 'nature_tiger_spirit', count: 12, col: 18, row: 5 },
+          { kind: 'creature', defId: 'nature_bai_ze', count: 5, col: 18, row: 13 },
           { kind: 'creature', defId: variant === 'C' ? 'spirit_caller' : 'nature_faerie_spirit', count: 2, col: 19, row: 10 },
         ];
   }
@@ -438,40 +438,40 @@ export function buildFactionArmySlots(
     return variant === 'A'
       ? [
           { kind: 'hero', defId: 'hero_remilia', col: -2, row: 7 },
-          { kind: 'creature', defId: 'corpse_husk', count: 21, col: 1, row: 14 },
-          { kind: 'creature', defId: 'koakuma_imp', count: 20, col: -1, row: 3 },
-          { kind: 'creature', defId: 'wraith_spirit', count: 8, col: 2, row: 6 },
-          { kind: 'creature', defId: 'hell_raven', count: 7, col: 2, row: 2 },
-          { kind: 'creature', defId: 'crimson_vampire', count: 4, col: -2, row: 11 },
+          { kind: 'creature', defId: 'corpse_husk', count: 37, col: 1, row: 14 },
+          { kind: 'creature', defId: 'koakuma_imp', count: 35, col: -1, row: 3 },
+          { kind: 'creature', defId: 'wraith_spirit', count: 13, col: 2, row: 6 },
+          { kind: 'creature', defId: 'hell_raven', count: 12, col: 2, row: 2 },
+          { kind: 'creature', defId: 'crimson_vampire', count: 5, col: -2, row: 11 },
           { kind: 'creature', defId: 'bone_dragon', count: 2, col: 1, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_remilia', col: -2, row: 7 },
-          { kind: 'creature', defId: 'corpse_husk', count: 21, col: 1, row: 14 },
-          { kind: 'creature', defId: 'koakuma_imp', count: 20, col: -1, row: 3 },
-          { kind: 'creature', defId: 'hell_raven', count: 8, col: 2, row: 2 },
-          { kind: 'creature', defId: 'wraith_spirit', count: 7, col: 2, row: 6 },
-          { kind: 'creature', defId: 'miasma_venom_youkai', count: 4, col: -2, row: 11 },
+          { kind: 'creature', defId: 'corpse_husk', count: 37, col: 1, row: 14 },
+          { kind: 'creature', defId: 'koakuma_imp', count: 35, col: -1, row: 3 },
+          { kind: 'creature', defId: 'hell_raven', count: 13, col: 2, row: 2 },
+          { kind: 'creature', defId: 'wraith_spirit', count: 12, col: 2, row: 6 },
+          { kind: 'creature', defId: 'miasma_venom_youkai', count: 5, col: -2, row: 11 },
           { kind: 'creature', defId: 'abyss_gap_devil', count: 2, col: 0, row: 10 },
         ];
   }
   return variant === 'A'
     ? [
         { kind: 'hero', defId: 'hero_remilia', col: 22, row: 13 },
-        { kind: 'creature', defId: 'corpse_husk', count: 21, col: 18, row: 19 },
-        { kind: 'creature', defId: 'koakuma_imp', count: 20, col: 21, row: 8 },
-        { kind: 'creature', defId: 'wraith_spirit', count: 8, col: 18, row: 13 },
-        { kind: 'creature', defId: 'hell_raven', count: 7, col: 18, row: 5 },
-        { kind: 'creature', defId: 'crimson_vampire', count: 4, col: 21, row: 16 },
+        { kind: 'creature', defId: 'corpse_husk', count: 37, col: 18, row: 19 },
+        { kind: 'creature', defId: 'koakuma_imp', count: 35, col: 21, row: 8 },
+        { kind: 'creature', defId: 'wraith_spirit', count: 13, col: 18, row: 13 },
+        { kind: 'creature', defId: 'hell_raven', count: 12, col: 18, row: 5 },
+        { kind: 'creature', defId: 'crimson_vampire', count: 5, col: 21, row: 16 },
         { kind: 'creature', defId: 'bone_dragon', count: 2, col: 18, row: 10 },
       ]
     : [
         { kind: 'hero', defId: 'hero_remilia', col: 22, row: 13 },
-        { kind: 'creature', defId: 'corpse_husk', count: 21, col: 18, row: 19 },
-        { kind: 'creature', defId: 'koakuma_imp', count: 20, col: 21, row: 8 },
-        { kind: 'creature', defId: 'hell_raven', count: 8, col: 18, row: 5 },
-        { kind: 'creature', defId: 'wraith_spirit', count: 7, col: 18, row: 13 },
-        { kind: 'creature', defId: 'miasma_venom_youkai', count: 4, col: 21, row: 16 },
+        { kind: 'creature', defId: 'corpse_husk', count: 37, col: 18, row: 19 },
+        { kind: 'creature', defId: 'koakuma_imp', count: 35, col: 21, row: 8 },
+        { kind: 'creature', defId: 'hell_raven', count: 13, col: 18, row: 5 },
+        { kind: 'creature', defId: 'wraith_spirit', count: 12, col: 18, row: 13 },
+        { kind: 'creature', defId: 'miasma_venom_youkai', count: 5, col: 21, row: 16 },
         { kind: 'creature', defId: 'abyss_gap_devil', count: 2, col: 19, row: 10 },
       ];
 }
@@ -541,21 +541,31 @@ export function createReimuVsMarisaBattle(
   );
 }
 
-/** 联机战前暗摆位预览战场：仅生成本机阵营部队（彻底隐藏对手落位），允许自由挪位与调整英雄技能树 */
+/** 联机布阵沿用房间中已选定的阵容和规则。 */
 export function createOnlineDeploymentPreviewBattle(
   draft: OnlineDeploymentDraft,
   localSide: SideId,
   existingHeroBuild?: HeroBuildSnapshot,
 ): { state: BattleState; events: CombatEvent[] } {
+  return createDeploymentPreviewBattle(localSide, draft[localSide], draft.balancePreset, existingHeroBuild, draft.roomCode);
+}
+
+/** 只生成正在布阵的一方，双方确认后再按最终站位初始化先手与战斗状态。 */
+export function createDeploymentPreviewBattle(
+  localSide: SideId,
+  army: { faction: PlayableFactionId; lineup: LineupVariant },
+  balancePreset: BattleState['balancePreset'],
+  existingHeroBuild?: HeroBuildSnapshot,
+  roomCode = 'local',
+): { state: BattleState; events: CombatEvent[] } {
   const map = buildShrineNightBattleMap();
-  const sideConfig = draft[localSide];
-  const localSlots = buildFactionArmySlots(sideConfig.faction, localSide, sideConfig.lineup);
+  const localSlots = buildFactionArmySlots(army.faction, localSide, army.lineup);
   const controllers: Record<SideId, ControllerType> =
     localSide === 'right' ? { left: 'remote', right: 'human' } : { left: 'human', right: 'remote' };
 
   const created = createBattleState(
     {
-      battleId: `deploy_preview_${draft.roomCode}_${localSide}`,
+      battleId: `deploy_preview_${roomCode}_${localSide}`,
       seed: 20261125,
       mapWidth: map.width,
       mapHeight: map.height,
@@ -563,14 +573,14 @@ export function createOnlineDeploymentPreviewBattle(
       leftSlots: localSide === 'left' ? localSlots : [],
       rightSlots: localSide === 'right' ? localSlots : [],
       controllers,
-      balancePreset: draft.balancePreset,
+      balancePreset,
       heroBuilds: existingHeroBuild ? { [localSide]: existingHeroBuild } : undefined,
     },
     TOUHOU_CATALOG,
   );
 
   created.state.actionLog = [
-    '⚔️ 联机战术布阵阶段：点击己方部队调整站位或互换位置，右键英雄可调整技能树与进阶职业。',
+    '战术布阵：点选己方部队调整站位或互换位置。',
   ];
   return created;
 }

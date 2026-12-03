@@ -543,6 +543,15 @@ export class LocalLoopbackRoomHub {
         });
         return;
       }
+      if (msg.command.type === 'SURRENDER' && msg.command.side !== player.side) {
+        transport.deliver({
+          type: 'error',
+          code: 'INVALID_COMMAND',
+          message: '投降指令阵营归属不合法',
+          clientReqId: msg.clientReqId,
+        });
+        return;
+      }
       const nextSeq = room.history.length + 1;
       if (msg.expectedSeq !== nextSeq) {
         transport.deliver({

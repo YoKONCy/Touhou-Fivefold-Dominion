@@ -3,37 +3,38 @@
  * 主题：隙间时空 · 月都幻瞳 · 红魔时律
  */
 
+import { LONG_SPELL_RANGE, STANDARD_SPELL_RANGE } from './ranges';
 import type { SpellDef } from '@core/types';
 import { ORDER_SPELL_COPY } from '../spellCopy/order';
 
 export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   order_blur: {
     id: 'order_blur', name: '蜃气残影', spellCardPrefix: '幻符', enName: 'Blur',
-    alignment: 'order', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'order', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'blur',
     description: '秩序 1 级：令友军轮廓如蜃气般虚实难辨，远程减伤 -35% 且擦弹闪避率大幅跃升。',
   },
   order_dispel: {
     id: 'order_dispel', name: '星律解咒', spellCardPrefix: '解符', enName: 'Dispel',
-    alignment: 'order', level: 1, manaCost: 2, targetType: 'any_unit', range: 17,
+    alignment: 'order', level: 1, manaCost: 2, targetType: 'any_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'dispel',
     description: '秩序 1 级：拨动星律清除任意单个敌我目标身上的全部正负面法术效果（不解除剧毒/瘴疫）。',
   },
   order_displacement: {
     id: 'order_displacement', name: '隙间斥退', spellCardPrefix: '境符', enName: 'Displacement',
-    alignment: 'order', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
+    alignment: 'order', level: 1, manaCost: 2, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'displacement',
     description: '秩序 1 级：扭曲空间边界将敌方目标沿远离施法者的方向强行震退 2 格！',
   },
   order_magic_fist: {
     id: 'order_magic_fist', name: '念力重拳', spellCardPrefix: '念符', enName: 'Magic Fist',
-    alignment: 'order', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
+    alignment: 'order', level: 1, manaCost: 2, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     damageBase: 20, vfxKey: 'order_slow', specialEffect: 'standard',
     description: '秩序 1 级：隔空凝结无形念动力铁拳，轰击视线内一名敌军造成高额魔法冲击伤害。',
   },
   order_precision: {
     id: 'order_precision', name: '天眼狙定', spellCardPrefix: '瞳符', enName: 'Precision',
-    alignment: 'order', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'order', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'precision',
     description: '秩序 1 级：开启天眼锁定敌踪，友军远程攻击 +25% 且获得「精准射击」与「穿障」特技！',
   },
@@ -45,37 +46,37 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_cowardice: {
     id: 'order_cowardice', name: '畏惧之瞳', spellCardPrefix: '怯符', enName: 'Cowardice',
-    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'cowardice',
     description: '秩序 2 级：令非心智免疫敌军心生胆怯 3 回合，不敢主动攻击总生命值高于自身的强敌。',
   },
   order_create_illusion: {
     id: 'order_create_illusion', name: '蜃楼幻影', spellCardPrefix: '镜符', enName: 'Create Illusion',
-    alignment: 'order', level: 2, manaCost: 3, targetType: 'any_unit', range: 16,
+    alignment: 'order', level: 2, manaCost: 3, targetType: 'any_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'soul_rise', specialEffect: 'create_illusion',
     description: ORDER_SPELL_COPY.order_create_illusion.effect,
   },
   order_flight: {
     id: 'order_flight', name: '御空浮游', spellCardPrefix: '空符', enName: 'Flight',
-    alignment: 'order', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'order', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'flight',
     description: '秩序 2 级：赐予一名友军幻想乡御空浮游之力（永久获得「飞行」特技直至战斗结束）！',
   },
   order_ice_bolt: {
     id: 'order_ice_bolt', name: '极寒冰瀑', spellCardPrefix: '冰符', enName: 'Ice Bolt',
-    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     damageBase: 30, isColdSpell: true, vfxKey: 'order_slow', specialEffect: 'standard',
     description: '秩序 2 级：凝聚凌冽霜华射出极寒冰枪，贯穿视线内一名敌军造成高额寒冰伤害。',
   },
   order_power_drain: {
     id: 'order_power_drain', name: '灵脉枯竭', spellCardPrefix: '涸符', enName: 'Power Drain',
-    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'power_drain',
     description: '秩序 2 级：截断敌方施法者的灵力回流，使其此后施放任意法术的灵力消耗翻倍！',
   },
   order_slow: {
     id: 'order_slow', name: '时计缓流', spellCardPrefix: '时符', enName: 'Slow',
-    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     debuffDuration: 4,
     debuffModifiers: [
       { stat: 'speed', mode: 'percent', value: -0.5, sourceName: '时符·时计缓流', spellPolarity: 'negative' },
@@ -86,19 +87,19 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_steal_enchantment: {
     id: 'order_steal_enchantment', name: '窃法魔手', spellCardPrefix: '盗符', enName: 'Steal Enchantment',
-    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'order', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'steal_enchantment',
     description: '秩序 2 级：「借走」一名敌军身上的有益法术增益，顺手转移施加给己方随机友军！',
   },
   order_banish: {
     id: 'order_banish', name: '放逐虚境', spellCardPrefix: '逐符', enName: 'Banish',
-    alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 21, ignoreLos: true,
+    alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: LONG_SPELL_RANGE, ignoreLos: true,
     damageBase: 75, vfxKey: 'order_slow', specialEffect: 'banish',
     description: ORDER_SPELL_COPY.order_banish.effect,
   },
   order_forgetfulness: {
     id: 'order_forgetfulness', name: '忘却弹幕', spellCardPrefix: '忘符', enName: 'Forgetfulness',
-    alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 17,
+    alignment: 'order', level: 3, manaCost: 5, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'forgetfulness',
     description: '秩序 3 级：抹除一名敌方非心智免疫射手的弹幕技艺，封印其本场战斗的远程射击与回击。',
   },
@@ -122,7 +123,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_teleport: {
     id: 'order_teleport', name: '隙间瞬移', spellCardPrefix: '境符', enName: 'Teleport',
-    alignment: 'order', level: 3, manaCost: 5, targetType: 'unit_to_hex', range: 21, ignoreLos: true,
+    alignment: 'order', level: 3, manaCost: 5, targetType: 'unit_to_hex', range: LONG_SPELL_RANGE, ignoreLos: true,
     vfxKey: 'order_slow', specialEffect: 'teleport',
     description: '秩序 3 级（两步点选）：撕开空间隙间——先点选一名己方友军，再点击任意空地瞬间传送到位！',
   },
@@ -140,7 +141,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_blind: {
     id: 'order_blind', name: '宵暗蔽目', spellCardPrefix: '闇符', enName: 'Blind',
-    alignment: 'order', level: 4, manaCost: 8, targetType: 'enemy_unit', range: 18,
+    alignment: 'order', level: 4, manaCost: 8, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'blind',
     description: '秩序 4 级控场：以深沉宵暗吞没敌军视野（对机械/不死/幻象无效），使其 3 回合无法行动（一旦受伤害立即惊醒）！',
   },
@@ -157,7 +158,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_phantom_image: {
     id: 'order_phantom_image', name: '月镜分身', spellCardPrefix: '月镜', enName: 'Phantom Image',
-    alignment: 'order', level: 4, manaCost: 8, targetType: 'any_unit', range: 18,
+    alignment: 'order', level: 4, manaCost: 8, targetType: 'any_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'soul_rise', specialEffect: 'phantom_image',
     description: ORDER_SPELL_COPY.order_phantom_image.effect,
   },
@@ -169,7 +170,7 @@ export const ORDER_H4_SPELLS: Record<string, SpellDef> = {
   },
   order_pain_mirror: {
     id: 'order_pain_mirror', name: '因果水镜', spellCardPrefix: '痛镜', enName: 'Pain Mirror',
-    alignment: 'order', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
+    alignment: 'order', level: 5, manaCost: 12, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'order_slow', specialEffect: 'pain_mirror',
     description: '秩序 5 级终极护佑：为友军立起因果水镜，承受的一切近战与远程伤害 50% 反弹给攻击者！',
   },

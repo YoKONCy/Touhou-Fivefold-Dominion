@@ -91,9 +91,6 @@ const penaltyTag = computed(() => {
   if (p.rangedPenaltyTier === 'quarter') {
     return { text: '1/4', cls: 'border-[#e05a4c] bg-[#451714] text-[#ffb8ae]' };
   }
-  if (p.rangedPenaltyTier === 'eighth') {
-    return { text: '1/8', cls: 'border-[#d94873] bg-[#3d1024] text-[#ffb3cb]' };
-  }
   return null;
 });
 
@@ -148,13 +145,11 @@ const blockedLabel = computed(() => {
         :style="{
           backgroundColor: !ctx?.preview.valid
             ? '#a83c48'
-            : ctx.preview.rangedPenaltyTier === 'eighth'
-              ? '#d94873'
-              : ctx.preview.rangedPenaltyTier === 'quarter'
-                ? '#e05a4c'
-                : ctx.preview.rangedPenaltyTier === 'half'
-                  ? '#e0a84c'
-                  : '#cfa75b',
+            : ctx.preview.rangedPenaltyTier === 'quarter'
+              ? '#e05a4c'
+              : ctx.preview.rangedPenaltyTier === 'half'
+                ? '#e0a84c'
+                : '#cfa75b',
         }"
       />
 

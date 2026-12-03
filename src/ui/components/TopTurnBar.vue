@@ -56,14 +56,14 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
     class="pointer-events-none absolute left-0 right-0 z-20 flex flex-col items-center select-none"
     :class="isCompactLandscape ? 'top-1 gap-1 px-2' : 'top-2 gap-1.5 px-4'"
   >
-    <!-- 联机战前战术布阵令匾（明阵容 + 暗摆位 + 英雄配点/切职入口） -->
+    <!-- 当前布阵方与布阵操作 -->
     <div
-      v-if="store.isOnlineDeploying"
+      v-if="store.isDeploying"
       class="urushi-slip pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 border-[#cfa75b] px-3 py-1.5"
     >
       <div class="flex items-center gap-1.5">
         <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">
-          {{ store.onlineLocalSide === 'right' ? '阵营B' : '阵营A' }}
+          {{ store.deploymentSide === 'right' ? '右方' : '左方' }}
         </span>
         <span class="font-display text-xs font-black tracking-wider text-[#f5df9e]">
           战术布阵
@@ -114,7 +114,7 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
           type="button"
           class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#ffe0a3]"
           title="在开战前随时更换己方阵营与 A/B/C 兵营路线"
-          @click="store.toggleDrawer('online')"
+          @click="store.toggleDrawer(store.isOnlineDeploying ? 'online' : 'settings')"
         >
           更换阵容
         </button>
@@ -132,7 +132,7 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
           class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#e6d6b8] disabled:opacity-40"
           :disabled="store.isLocalDeploymentLocked"
           title="恢复默认经典阵型（保留已调整的英雄技能与职业）"
-          @click="store.resetOnlineDeployment()"
+          @click="store.resetDeployment()"
         >
           恢复默认
         </button>
@@ -140,9 +140,9 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
           v-if="!store.isLocalDeploymentLocked"
           type="button"
           class="jade-seal-btn font-display px-2.5 py-0.5 text-[10.5px] font-bold text-[#eafff4]"
-          @click="store.lockOnlineDeployment()"
+          @click="store.confirmDeployment()"
         >
-          锁定布阵
+          {{ store.isOnlineDeploying ? '锁定布阵' : store.mode === 'hotseat' && store.deploymentSide === 'left' ? '确认并交给右方' : '开始战斗' }}
         </button>
         <button
           v-else

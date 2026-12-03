@@ -1,6 +1,6 @@
 import { isAnchored } from '../spells/forestSpirits';
 import type { BattleState, BattleUnit, CombatEvent, SpellDef, StrikeReport } from '../types';
-import { getFootprintHexes, hexDistance, hexEquals, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
+import { getFootprintHexes, hexDistance, hexEquals, hexKey, minHexSetDistance, type HexCoord } from '../hex';
 import { ARCANE_HEX_DURATION_ROUNDS, ARCANE_POISON_ROUNDS, ARCANE_SHOT_DAMAGE_MULTIPLIER, ARCANE_SHOT_EFFECTS, ARCANE_SHOT_POOL } from '../spells/arcaneHex';
 import { addTimedPoison } from '../spells/poison';
 import { resolveSparks } from '../spells/sparks';
@@ -16,6 +16,7 @@ import { EMBER_LIFETIME_ROUNDS, recordEmber } from './emberTrail';
 import type { CombatContentCatalog } from './types';
 
 import { crossEmpMines } from './empMines';
+import { mineMovementPath } from '../spells/orderTech';
 import { markBoundaryCrossing } from '../spells/ferryBoundary';
 import { ONI_THROW_TITLE } from '../spells/titles';
 
@@ -33,11 +34,11 @@ export function moveThroughEmbers(
   options: { teleport?: boolean; forced?: boolean; spellMovement?: boolean; chainPullSourceId?: string } = {},
 ) {
   if (options.forced && isAnchored(unit)) return;
+  if (path.length < 2) return;
+  const teleport = Boolean(options.teleport || (!options.forced && (unit.abilities.teleport || unit.abilities.globalTeleport)));
+  if (state.battleSpellFlags.empMines?.length) path = mineMovementPath(path, Boolean(unit.abilities.flying), teleport);
+  else if (teleport) path = [path[0], path[path.length - 1]];
   if (path.length < 2 || (path.length === 2 && hexEquals(path[0], path[1]))) return;
-  if (options.teleport || (!options.forced && (unit.abilities.teleport || unit.abilities.globalTeleport))) path = [path[0], path[path.length - 1]];
-  if (options.forced && !options.teleport && state.battleSpellFlags.empMines?.length && path.length === 2 && !unit.abilities.flying) {
-    path = hexLine(path[0], path[1]);
-  }
   const hit = new Set<string>();
   let walked = [path[0]];
   let lastFree = path[0];
@@ -57,7 +58,6 @@ export function moveThroughEmbers(
   for (let step = 1; step < path.length; step++) {
     const pos = path[step];
     const previous = path[step - 1];
-    const teleport = options.teleport || (!options.forced && (unit.abilities.teleport || unit.abilities.globalTeleport));
     const flying = !options.forced && unit.abilities.flying;
     const crossings = !teleport && (!flying || step === path.length - 1)
       ? markBoundaryCrossing(state, unit, flying ? path[0] : previous, pos) : [];
@@ -81,7 +81,7 @@ export function moveThroughEmbers(
     if (flags.empMines?.length) {
       if (options.forced && canPlaceFootprintAt(state, pos, unit.footprint, unit.id, unit.abilities.flying)) lastFree = pos;
       const mineEvents: CombatEvent[] = [];
-      stoppedByMine = crossEmpMines(state, unit, previous, pos, Boolean(teleport), Boolean(unit.abilities.flying), step === path.length - 1, catalog, mineEvents);
+      stoppedByMine = crossEmpMines(state, unit, previous, pos, teleport, Boolean(unit.abilities.flying), step === path.length - 1, catalog, mineEvents);
       // 被钩起或投出的地面部队可能经过其他单位头顶，截停后必须有合法的整队落点。
       if (stoppedByMine && options.forced && !hexEquals(lastFree, pos)) {
         unit.pos = { ...lastFree };

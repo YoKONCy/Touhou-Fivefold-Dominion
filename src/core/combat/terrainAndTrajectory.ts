@@ -1,5 +1,5 @@
 /**
- * 地形战术情报、视线阻挡诊断、远程四阶衰减评估、弹道预览与前卫替伤远程反击判定子模块
+ * 地形战术情报、视线阻挡诊断、远程衰减评估、弹道预览与前卫替伤远程反击判定子模块
  */
 
 import {
@@ -297,7 +297,7 @@ export function checkSpellLineOfSight(
   return { canCast: false, los: bestBlockedLos, fromHex: bestBlockedFrom, toHex: bestBlockedTo };
 }
 
-/** 统一计算 HoMM4 远程四阶衰减（距离档位 + 普通障碍降档） */
+/** 距离和普通障碍合并计算，远程伤害最低为四分之一。 */
 function computeRangedPenalty(
   shooter: BattleUnit,
   effectiveRange: number,
@@ -313,15 +313,13 @@ function computeRangedPenalty(
     distSteps = distance <= effectiveRange ? 0 : distance <= effectiveRange * 2 ? 1 : 2;
   }
   const obstacleSteps = losStatus === 'partial' && !shooter.abilities.noObstaclePenalty ? 1 : 0;
-  const totalSteps = Math.min(3, distSteps + obstacleSteps);
-  const penaltyTier: RangedPenaltyTier =
-    totalSteps === 0 ? 'full' : totalSteps === 1 ? 'half' : totalSteps === 2 ? 'quarter' : 'eighth';
-  const rangePenalty =
-    totalSteps === 0 ? 1 : totalSteps === 1 ? 0.5 : totalSteps === 2 ? 0.25 : 0.125;
-  return { penaltyTier, rangePenalty };
+  const totalSteps = distSteps + obstacleSteps;
+  if (totalSteps === 0) return { penaltyTier: 'full', rangePenalty: 1 };
+  if (totalSteps === 1) return { penaltyTier: 'half', rangePenalty: 0.5 };
+  return { penaltyTier: 'quarter', rangePenalty: 0.25 };
 }
 
-/** 判断攻击者是否能对目标发起远程射击（HoMM4 四阶衰减 + 紧邻友军越肩射击） */
+/** 判断攻击者是否能对目标发起远程射击（含射程衰减与紧邻友军越肩射击） */
 export function checkRangedCapability(
   state: BattleState,
   attacker: BattleUnit,

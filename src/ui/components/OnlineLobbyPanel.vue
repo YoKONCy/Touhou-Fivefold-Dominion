@@ -698,6 +698,16 @@ async function copyRoomCode(): Promise<void> {
         </button>
 
         <button
+          v-if="isConnected && store.battleState.phase === 'active'"
+          type="button"
+          class="brass-action-btn font-display w-full border-[#d45263]/70 py-1.5 text-[11px] font-bold text-[#ffb8c2] disabled:opacity-40"
+          :disabled="!store.canSurrender || store.isAnimating"
+          @click="store.openSurrenderConfirm()"
+        >
+          申请投降（本局认输）
+        </button>
+
+        <button
           v-if="isConnected && (store.battleState.phase === 'finished' || store.onlineView.rematchRequestedBySide)"
           type="button"
           class="jade-seal-btn font-display w-full py-2 text-xs font-bold text-[#eafff4]"

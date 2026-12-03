@@ -29,13 +29,12 @@ function explodeMine(state: BattleState, mine: EmpMineTrap, catalog: CombatConte
   state.actionLog.push('磁暴绊雷引爆，电磁脉冲扫过附近的敌军。');
 }
 
-/** 飞越会显形，只有降落或地面跨入才引爆。瞬移只检查落点。 */
+/** 地面每一步按整队占地触雷，飞行和瞬移只在落地时引爆。 */
 export function crossEmpMines(state: BattleState, unit: BattleUnit, from: HexCoord, to: HexCoord, teleport: boolean, airborne: boolean,
   landing: boolean, catalog: CombatContentCatalog, events: CombatEvent[]) {
   const mines = state.battleSpellFlags.empMines;
   if (!mines?.length) return false;
   const route = teleport ? [to] : hexLine(from, to).slice(1);
-  const before = getFootprintHexes(from, unit.footprint);
   const triggered: EmpMineTrap[] = [];
   for (const mine of mines) {
     if (mine.side === unit.side) continue;
@@ -43,10 +42,9 @@ export function crossEmpMines(state: BattleState, unit: BattleUnit, from: HexCoo
     if (!mine.revealedToEnemy && route.some(pos => distance(pos) <= 2)) {
       mine.revealedToEnemy = true;
       state.actionLog.push(unit.name + '发现了一枚磁暴绊雷。');
-      events.push({ type: 'EMP_REVEALED', hex: mine.center });
+      events.push({ type: 'EMP_REVEALED', hex: mine.center, casterId: mine.casterId });
     }
-    const entering = airborne || teleport ? landing : minHexSetDistance(before, [mine.center]) > 1;
-    if (entering && distance(to) <= 1) triggered.push(mine);
+    if ((!airborne || landing) && distance(to) <= 1) triggered.push(mine);
   }
   if (!triggered.length) return false;
   state.battleSpellFlags.empMines = mines.filter(m => !triggered.includes(m));

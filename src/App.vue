@@ -30,7 +30,8 @@ function handleContextMenu(e: MouseEvent): void {
 
 function handleKeyDown(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
-    if (store.detailModal) store.backFromUnitDetail();
+    if (store.surrenderConfirmOpen) store.cancelSurrenderConfirm();
+    else if (store.detailModal) store.backFromUnitDetail();
     else if (store.selectedSpellId || store.declaringSpellCard || store.selectedDeployUnitId) store.clearTargeting();
     else if (store.activeDrawer !== 'none') store.closeDrawer();
     return;
@@ -117,6 +118,57 @@ onBeforeUnmount(() => {
     <TacticalCursor />
     <OrientationGuard />
 
+    <!-- 申请投降二次确认御览窗（防误触） -->
+    <div
+      v-if="store.surrenderConfirmOpen && store.battleState.phase === 'active'"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-3"
+      :style="!isCompactLandscape ? { paddingRight: `${sidebarWidthPx}px` } : undefined"
+      @click.self="store.cancelSurrenderConfirm()"
+    >
+      <div class="urushi-frame relative w-full max-w-sm px-5 py-4 text-center sm:px-6 sm:py-5">
+        <OrnamentalFrame variant="corners" compact />
+
+        <div class="relative z-10 flex flex-col items-center">
+          <span class="th-hanko px-2.5 py-0.5 text-[11px]">
+            {{ store.surrenderSide === 'left' ? '阵营A' : '阵营B' }}
+          </span>
+          <h2 class="font-display mt-2 text-lg font-black tracking-wider text-[#f5edd8]">
+            确认申请投降？
+          </h2>
+          <div class="my-2.5 w-full">
+            <OrnamentalFrame variant="divider" />
+          </div>
+          <p class="text-xs leading-relaxed text-[#d4c4a8]">
+            确定代表
+            <span class="font-display font-bold text-[#f5df9e]">
+              {{
+                store.surrenderSide === 'left'
+                  ? `阵营A · ${PLAYABLE_FACTION_META[store.leftFaction].name}`
+                  : `阵营B · ${PLAYABLE_FACTION_META[store.rightFaction].name}`
+              }}
+            </span>
+            主动投降认输吗？确认后本局将立即判负，对手直接获胜。
+          </p>
+          <div class="mt-4 flex w-full justify-center gap-3">
+            <button
+              type="button"
+              class="brass-action-btn font-display flex-1 border-[#e05264] bg-[#4a141e]/85 py-2 text-xs font-bold text-[#ffd2d8] hover:border-[#ff8090]"
+              @click="store.confirmSurrender()"
+            >
+              确认投降
+            </button>
+            <button
+              type="button"
+              class="brass-action-btn font-display flex-1 py-2 text-xs text-[#e0d2ba]"
+              @click="store.cancelSurrenderConfirm()"
+            >
+              继续再战
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 终局胜负裁决御览窗 -->
     <div
       v-if="store.battleState.phase === 'finished'"
@@ -145,6 +197,18 @@ onBeforeUnmount(() => {
                 : `阵营B · ${PLAYABLE_FACTION_META[store.rightFaction].name} 获胜`
             }}
           </h1>
+          <div
+            v-if="store.battleState.surrenderedSide"
+            class="mt-1.5 border border-[#cfa75b]/45 bg-[#22171b] px-2.5 py-0.5 text-[11px] text-[#e8c6aa]"
+          >
+            🏳️
+            {{
+              store.battleState.surrenderedSide === 'left'
+                ? `阵营A · ${PLAYABLE_FACTION_META[store.leftFaction].name}`
+                : `阵营B · ${PLAYABLE_FACTION_META[store.rightFaction].name}`
+            }}
+            已主动申请投降
+          </div>
 
           <div class="my-3 w-full">
             <OrnamentalFrame variant="divider" />

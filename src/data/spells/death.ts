@@ -3,6 +3,7 @@
  * 主题：白玉楼幽冥 · 彼岸黄泉 · 绯红夜
  */
 
+import { LONG_SPELL_RANGE, STANDARD_SPELL_RANGE } from './ranges';
 import type { SpellDef } from '@core/types';
 import { FATIGUE_ROUNDS } from '@core/spells/deathMagic';
 import { DEATH_SPELL_COPY } from '../spellCopy/death';
@@ -10,19 +11,19 @@ import { DEATH_SPELL_COPY } from '../spellCopy/death';
 export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   death_cancellation: {
     id: 'death_cancellation', name: '蚀灵消咒', spellCardPrefix: '蚀符', enName: 'Cancellation',
-    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
+    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'death_curse', specialEffect: 'cancellation',
     description: '死亡 1 级：以冥界蚀灵雾气剥除一名敌军身上的全部有益增益法术。',
   },
   death_curse: {
     id: 'death_curse', name: '厄祟缠身', spellCardPrefix: '祟符', enName: 'Curse',
-    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
+    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'death_curse', specialEffect: 'curse',
     description: '死亡 1 级：降下不祥厄祟诅咒，令一名敌军每次攻击恒定只能打出最小伤害！',
   },
   death_disrupting_ray: {
     id: 'death_disrupting_ray', name: '腐骨阴线', spellCardPrefix: '骨符', enName: 'Disrupting Ray',
-    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
+    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     debuffDuration: 6,
     debuffModifiers: [{ stat: 'defense', mode: 'percent', value: -0.2, sourceName: '骨符·腐骨阴线', spellPolarity: 'negative' }],
     vfxKey: 'death_curse', specialEffect: 'standard',
@@ -30,25 +31,25 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_poison: {
     id: 'death_poison', name: '铃兰剧毒', spellCardPrefix: '毒符', enName: 'Poison',
-    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
+    alignment: 'death', level: 1, manaCost: 2, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     damageBase: 15, livingOnly: true, vfxKey: 'death_curse', specialEffect: 'poison',
     description: '死亡 1 级：释放无名之丘的铃兰猛毒，立即毒伤活体敌军且每回合按当前魔抗结算持续毒伤直至治愈！',
   },
   death_raise_skeletons: {
     id: 'death_raise_skeletons', name: '招魂·尸壳', spellCardPrefix: '骨符', enName: 'Raise Skeletons',
-    alignment: 'death', level: 1, manaCost: 2, targetType: 'corpse_unit', range: 18, ignoreLos: true,
+    alignment: 'death', level: 1, manaCost: 2, targetType: 'corpse_unit', range: STANDARD_SPELL_RANGE, ignoreLos: true,
     summonTemplateId: 'corpse_husk', vfxKey: 'soul_rise', specialEffect: 'raise_undead',
     description: DEATH_SPELL_COPY.death_raise_skeletons.effect,
   },
   death_animate_dead: {
     id: 'death_animate_dead', name: '反魂起尸', spellCardPrefix: '返魂', enName: 'Animate Dead',
-    alignment: 'death', level: 2, manaCost: 3, targetType: 'corpse_unit', range: 18, ignoreLos: true,
+    alignment: 'death', level: 2, manaCost: 3, targetType: 'corpse_unit', range: STANDARD_SPELL_RANGE, ignoreLos: true,
     reviveBase: 72, vfxKey: 'soul_rise', specialEffect: 'animate_dead',
     description: DEATH_SPELL_COPY.death_animate_dead.effect,
   },
   death_fatigue: {
     id: 'death_fatigue', name: '冥雾倦怠', spellCardPrefix: '倦符', enName: 'Fatigue',
-    alignment: 'death', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'death', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     livingOnly: true, debuffDuration: FATIGUE_ROUNDS,
     debuffModifiers: [
       { stat: 'speed', mode: 'percent', value: -0.5, sourceName: '倦符·冥雾倦怠', spellPolarity: 'negative' },
@@ -71,7 +72,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_sorrow: {
     id: 'death_sorrow', name: '彼岸悲歌', spellCardPrefix: '哀符', enName: 'Sorrow',
-    alignment: 'death', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'death', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     debuffDuration: 5,
     debuffModifiers: [{ stat: 'morale', mode: 'flat', value: -10, sourceName: '哀符·彼岸悲歌', spellPolarity: 'negative' }],
     vfxKey: 'death_curse', specialEffect: 'standard',
@@ -85,7 +86,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_weakness: {
     id: 'death_weakness', name: '幽冥蚀力', spellCardPrefix: '衰符', enName: 'Weakness',
-    alignment: 'death', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'death', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     debuffDuration: 5,
     debuffModifiers: [
       { stat: 'minDamage', mode: 'percent', value: -0.25, sourceName: '衰符·幽冥蚀力', spellPolarity: 'negative' },
@@ -96,13 +97,13 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_aura_of_fear: {
     id: 'death_aura_of_fear', name: '幽冥威慑', spellCardPrefix: '怖符', enName: 'Aura of Fear',
-    alignment: 'death', level: 3, manaCost: 5, targetType: 'ally_unit', range: 17,
+    alignment: 'death', level: 3, manaCost: 5, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'death_curse', specialEffect: 'aura_of_fear',
     description: DEATH_SPELL_COPY.death_aura_of_fear.effect,
   },
   death_magic_leech: {
     id: 'death_magic_leech', name: '噬灵魔蛭', spellCardPrefix: '噬符', enName: 'Magic Leech',
-    alignment: 'death', level: 3, manaCost: 5, targetType: 'enemy_unit', range: 17,
+    alignment: 'death', level: 3, manaCost: 5, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'death_curse', specialEffect: 'magic_leech',
     description: '死亡 3 级：寄生敌方施法者灵脉，使其每次施法耗蓝翻倍并将耗费灵力全数虹吸给己方！',
   },
@@ -126,13 +127,13 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_raise_ghost: {
     id: 'death_raise_ghost', name: '招魂·怨灵', spellCardPrefix: '亡灵', enName: 'Raise Ghost',
-    alignment: 'death', level: 3, manaCost: 5, targetType: 'corpse_unit', range: 18, ignoreLos: true,
+    alignment: 'death', level: 3, manaCost: 5, targetType: 'corpse_unit', range: STANDARD_SPELL_RANGE, ignoreLos: true,
     summonTemplateId: 'wraith_spirit', vfxKey: 'soul_rise', specialEffect: 'raise_undead',
     description: DEATH_SPELL_COPY.death_raise_ghost.effect,
   },
   death_death_call: {
     id: 'death_death_call', name: '黄泉呼唤', spellCardPrefix: '冥唤', enName: 'Death Call',
-    alignment: 'death', level: 4, manaCost: 8, targetType: 'corpse_unit', range: 21, ignoreLos: true,
+    alignment: 'death', level: 4, manaCost: 8, targetType: 'corpse_unit', range: LONG_SPELL_RANGE, ignoreLos: true,
     reviveBase: 95, vfxKey: 'soul_rise', specialEffect: 'death_call',
     description: DEATH_SPELL_COPY.death_death_call.effect,
   },
@@ -157,19 +158,19 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   },
   death_vampiric_touch: {
     id: 'death_vampiric_touch', name: '绯红吸血', spellCardPrefix: '红符', enName: 'Vampiric Touch',
-    alignment: 'death', level: 4, manaCost: 8, targetType: 'ally_unit', range: 18,
+    alignment: 'death', level: 4, manaCost: 8, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'death_curse', specialEffect: 'vampiric_touch',
     description: DEATH_SPELL_COPY.death_vampiric_touch.effect,
   },
   death_hand_of_death: {
     id: 'death_hand_of_death', name: '冥府勾魂', spellCardPrefix: '死符', enName: 'Hand of Death',
-    alignment: 'death', level: 5, manaCost: 12, targetType: 'enemy_unit', range: 21,
+    alignment: 'death', level: 5, manaCost: 12, targetType: 'enemy_unit', range: LONG_SPELL_RANGE,
     damageBase: 82, vfxKey: 'death_curse', specialEffect: 'hand_of_death',
     description: '直接抹杀多名敌兵。被抹杀的士兵本场无法复活，留下的残骸仍可用于招魂。对英雄造成巨额幽冥伤害。',
   },
   death_raise_vampires: {
     id: 'death_raise_vampires', name: '招魂·血族', spellCardPrefix: '红夜', enName: 'Raise Vampires',
-    alignment: 'death', level: 5, manaCost: 12, targetType: 'corpse_unit', range: 21, ignoreLos: true,
+    alignment: 'death', level: 5, manaCost: 12, targetType: 'corpse_unit', range: LONG_SPELL_RANGE, ignoreLos: true,
     summonTemplateId: 'crimson_vampire', vfxKey: 'soul_rise', specialEffect: 'raise_undead',
     description: DEATH_SPELL_COPY.death_raise_vampires.effect,
   },

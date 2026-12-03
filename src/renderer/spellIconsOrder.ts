@@ -1,6 +1,33 @@
 /** 秩序系法术图标。以星盘、镜片、机芯和冰晶区分法术。 */
 
-import type { SpellIconDrawFn } from './spellIconCore';
+import type { SpellIconDrawFn, SpellIconPainter } from './spellIconCore';
+
+/** 铜绕组之间的电弧依次接通，机芯和外框保持固定。 */
+export function drawEmpMineIcon(p: SpellIconPainter, frame = 0) {
+  p.glow(12, 10, 9, '#65c9ed', 0.32);
+  p.stamp(3, 6, [
+    '...Si........iS...',
+    '...GG........GG...',
+    '...sG...CC...Gs...',
+    '....G..cIIc..G....',
+    '....SsBCttCBsS....',
+    '...sSiicCCciiSs...',
+    '..sSBbbGGGGbbBSs..',
+    '.sSiSSGyyyyGSSiSs.',
+    '.SssBBsGGGGsBBssS.',
+    '..bBBSSsssssSBBb..',
+    '...bsBBBccBBBsb...',
+    '..sSSbbssssbbSSs..',
+    '..SS..........SS..',
+  ]);
+  const peak = frame % 3;
+  const x = frame < 3 ? 7 : 16;
+  const bend = frame < 3 ? 1 : -1;
+  p.line(x, 7, x + bend * 2, 5 - peak, '#71c5f1');
+  p.line(x + bend * 2, 5 - peak, 11 + bend, 7, '#dbffff');
+  p.line(11 + bend, 7, 12, 9, '#71c5f1');
+  p.px(12, 11, peak === 2 ? '#fff8c6' : '#a3f6f1');
+}
 
 export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
   field_repair: p => {
@@ -21,23 +48,7 @@ export const ORDER_SPELL_ICON_DRAWERS: Record<string, SpellIconDrawFn> = {
       '..cIC....gg...',
     ]);
   },
-  emp_mine: p => {
-    p.glow(12, 12, 9, '#66c6d9', 0.45);
-    p.stamp(5, 5, [
-      '......G.......',
-      '.....gYg......',
-      '..c..gYg..c...',
-      '...c.CIC.c....',
-      '....CCICC.....',
-      '..cCIBBBCc....',
-      '.cIBBcCcBICc..',
-      'cCBBCcIiCBBIC.',
-      '..CCCcCcCCCC..',
-      '..UggCCggUU...',
-      '..gYgUUgYYg...',
-      '..Gg....gG....',
-    ]);
-  },
+  emp_mine: drawEmpMineIcon,
   deflector_wall: p => {
     p.glow(12, 12, 9, '#66c6d9', 0.45);
     p.stamp(5, 5, [

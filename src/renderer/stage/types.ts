@@ -10,6 +10,7 @@ import type { PixelFxStageBridge } from '../pixelfxBridge';
 import type { RangedProjectileKind, resolveRangedShotSound } from '../rangedProjectileFx';
 import type { SpriteAnimState } from '../voxelSprites';
 import type { RiftMirrorLayer } from './riftMirror';
+import type { EmpMineLayer } from './empMineFx';
 
 export const VIRTUAL_WIDTH = 880;
 export const VIRTUAL_HEIGHT = 495;
@@ -207,6 +208,7 @@ export interface UnitNodeRenderContext {
 
 /** 战斗事件演出动画子系统共享上下文 */
 export interface StageAnimationContext {
+  empMines: Pick<EmpMineLayer, 'show' | 'remove'>;
   unitNodes: Map<string, UnitVisualNode>;
   unitLayer: PIXI.Container;
   projectileLayer: PIXI.Container;
@@ -217,7 +219,7 @@ export interface StageAnimationContext {
   inscribeBoundary: (state: BattleState, path: HexCoord[]) => number;
   deployDeflectorWall: (state: BattleState, path: HexCoord[]) => Promise<void>;
   riftMirrors: Pick<RiftMirrorLayer, 'place' | 'refract'>;
-  getUnitRangedShotSound: (node: UnitVisualNode) => ReturnType<typeof resolveRangedShotSound>;
+  getUnitRangedShotSound: (node: UnitVisualNode, closeMissile?: boolean) => ReturnType<typeof resolveRangedShotSound>;
   spawnUnitRangedShot: (fromNode: UnitVisualNode, toNode: UnitVisualNode, holdForPull?: boolean, closeMissile?: boolean) => number;
   spawnProjectile: (
     fromX: number,

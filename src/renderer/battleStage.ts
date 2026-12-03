@@ -37,6 +37,7 @@ import { ChainHookShot } from './stage/chainHookShot';
 import { animateKnightMount } from './stage/knightMount';
 import { EmberTrailLayer } from './stage/emberTrail';
 import { deployDeflectorWall, drawOrderTechField } from './stage/orderTechField';
+import { EmpMineLayer } from './stage/empMineFx';
 import { FerryBoundaryLayer } from './stage/ferryBoundary';
 import { RiftMirrorLayer } from './stage/riftMirror';
 import {
@@ -133,6 +134,7 @@ export class BattleStage {
   private readonly chains = new Set<ChainHookShot>();
   private readonly emberTrail = new EmberTrailLayer();
   private readonly orderTechField = new PIXI.Graphics();
+  private readonly empMines = new EmpMineLayer();
   private readonly ferryBoundary = new FerryBoundaryLayer();
   private readonly riftMirrors = new RiftMirrorLayer();
 
@@ -205,8 +207,9 @@ export class BattleStage {
       getCurrentState: () => this.currentState,
       inscribeBoundary: (state, path) => this.ferryBoundary.inscribe(state, path),
       deployDeflectorWall: (state, path) => deployDeflectorWall(this.orderTechField, state, path, () => this.currentState === state && !this.destroyed),
+      empMines: this.empMines,
       riftMirrors: this.riftMirrors,
-      getUnitRangedShotSound: (node) => this.getUnitRangedShotSound(node),
+      getUnitRangedShotSound: (node, closeMissile) => this.getUnitRangedShotSound(node, closeMissile),
       spawnUnitRangedShot: (fromNode, toNode, hold, missile) => this.spawnUnitRangedShot(fromNode, toNode, hold, missile),
       spawnProjectile: (fromX, fromY, toX, toY, color, opts) =>
         this.spawnProjectile(fromX, fromY, toX, toY, color, opts),
@@ -269,6 +272,7 @@ export class BattleStage {
       this.staticOverlayGraphics,
       this.emberTrail.container,
       this.orderTechField,
+      this.empMines.graphic,
       this.ferryBoundary.graphic,
       this.riftMirrors.container,
       this.hoverOverlayGraphics,
@@ -719,6 +723,7 @@ export class BattleStage {
     this.currentTilesMap = new Map(Object.entries(state.tiles));
     this.emberTrail.sync(state);
     drawOrderTechField(this.orderTechField, state);
+    this.empMines.sync(state);
     this.ferryBoundary.sync(state);
     this.riftMirrors.sync(state);
     for (const chain of this.chains) chain.release();
@@ -1018,7 +1023,9 @@ export class BattleStage {
           const leave = ev.leavesEmbers ? (hex: HexCoord) => this.emberTrail.leave(finalState, ev.unitId, hex, round) : undefined;
           await animateUnitMove(animCtx, ev.unitId, ev.path, leave, ev.forcedMovement);
         }
-      } else if (ev.type === 'EMP_REVEALED') {
+      } else if (ev.type === 'EMP_REVEALED' && state) {
+        const mine = state.battleSpellFlags.empMines?.find(m => m.casterId === ev.casterId && hexKey(m.center) === hexKey(ev.hex));
+        if (mine) this.empMines.show(state, mine);
         const p = hexToPixel(ev.hex, STAGE_PROJECTION, finalState.tiles[hexKey(ev.hex)]?.elevation ?? 1);
         this.fxBridge.spawnEffect('lunar_sight_reticle', p.x, p.y, { paletteKey: 'frost_cyan', maxDuration: 0.6 });
         this.spawnFloatingText(p.x, p.y - 16, '发现绊雷', '#96efed');
@@ -1114,9 +1121,9 @@ export class BattleStage {
   }
 
   /** 按攻击者远程弹道原型解析对应的物理建模发射音效 ID */
-  private getUnitRangedShotSound(node: UnitVisualNode) {
+  private getUnitRangedShotSound(node: UnitVisualNode, closeMissile = false) {
     const unit = this.currentState?.units[node.unitId];
-    const proj = resolveUnitRangedProjectile(unit?.defId, node.blueprintId);
+    const proj = resolveUnitRangedProjectile(unit?.defId, node.blueprintId, closeMissile);
     return resolveRangedShotSound(proj.kind);
   }
 
@@ -1234,6 +1241,7 @@ export class BattleStage {
     // 2. 更新盘面符卡结界旋转大阵
     this.magicCircle.update(dt);
     this.emberTrail.update(this.globalTime);
+    this.empMines.update(this.globalTime);
     this.ferryBoundary.update();
     this.riftMirrors.update(this.globalTime);
 
@@ -1315,6 +1323,7 @@ export class BattleStage {
     this.chains.clear();
     this.emberTrail.destroy();
     this.orderTechField.destroy();
+    this.empMines.graphic.destroy({ context: true });
     this.ferryBoundary.graphic.destroy();
     this.riftMirrors.container.destroy({ children: true, context: true });
     this.clearTouchHoldTimer();

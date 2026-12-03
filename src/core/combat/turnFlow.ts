@@ -69,6 +69,15 @@ export function advanceTurn(
           reviveAndHealUnit(state, nextUnit, amount, catalog);
           delete se.rootedGuard;
         }
+        if (nextUnit.abilities.autoRepair) {
+          const maxHp = computeUnitStats(nextUnit, state, catalog).maxHp;
+          const amount = Math.round(maxHp * nextUnit.abilities.autoRepair / 100);
+          const { healedHp, revivedCount } = reviveAndHealUnit(state, nextUnit, amount, catalog);
+          if (healedHp > 0) {
+            const reinforcements = revivedCount > 0 ? `，补回 ${revivedCount} 台` : '';
+            state.actionLog.push(`${nextUnit.name}「自动修补」恢复 ${healedHp} 点生命${reinforcements}。`);
+          }
+        }
         if (hasResonance(state, nextUnit, 'water')) {
           const maxHp = computeUnitStats(nextUnit, state, catalog).maxHp;
           healFrontUnit(nextUnit, maxHp, maxHp * 0.15);

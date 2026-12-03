@@ -238,7 +238,7 @@ export const ORDER_CREATURES: Record<string, CreatureDefinition> = {
       defense: 21,
       minDamage: 15,
       maxDamage: 22,
-      maxHp: 95,
+      maxHp: 85,
       speed: 8,
       initiative: 11,
       range: 1,
@@ -251,6 +251,7 @@ export const ORDER_CREATURES: Record<string, CreatureDefinition> = {
     abilities: {
       mechanical: true,
       noRetaliation: true,
+      autoRepair: 35,
     },
     voxelBlueprintId: 'creature_combat_mk2',
     themeColor: '#5cb8d6',

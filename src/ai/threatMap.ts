@@ -330,6 +330,7 @@ export function buildBattlefieldIntel(
         Boolean(sp.healBase || sp.reviveBase || sp.buffModifiers || sp.massScope === 'all_allies') ||
         sp.targetType === 'corpse_unit' ||
         sp.targetType === 'hex_empty' ||
+        sp.targetType === 'hex_trap' ||
         sp.specialEffect === 'blind' ||
         sp.specialEffect === 'hypnotize' ||
         sp.specialEffect === 'berserk' ||

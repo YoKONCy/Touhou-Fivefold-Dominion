@@ -2,6 +2,7 @@
  * 东方专属兵种术式、招牌兼容法术与英雄专属符卡宣言数据表
  */
 
+import { LONG_SPELL_RANGE, STANDARD_SPELL_RANGE } from './ranges';
 import { PUPPET_SWAP_ARMOR_PIERCE_PERCENT, PUPPET_SWAP_REDUCTION_PERCENT } from '@core/modifiers';
 import { PUPPET_RECYCLE_PERCENT } from '@core/spells/puppets';
 import { FERRY_LINE_LIMIT, FERRY_LINE_MIN } from '@core/spells/ferryBoundary';
@@ -78,7 +79,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   emp_mine: {
     id: 'emp_mine', ...CREATURE_SPELL_NAMES.emp_mine, alignment: 'order', level: 3, manaCost: 5,
-    range: 8, fixedRange: true, targetType: 'hex_empty', specialEffect: 'emp_mine', isCreatureOnly: true, ignoreLos: true,
+    range: 8, fixedRange: true, targetType: 'hex_trap', specialEffect: 'emp_mine', isCreatureOnly: true, ignoreLos: true,
     isLightningSpell: true, vfxKey: 'emp_mine', description: ORDER_SPELL_COPY.emp_mine.effect,
   },
   deflector_wall: {
@@ -159,18 +160,18 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   chaos_red_star_ram: {
     id: 'chaos_red_star_ram', name: '赤星叩关', spellCardPrefix: '炮符', alignment: 'chaos', level: 3, manaCost: 5,
-    targetType: 'enemy_unit', range: 17, damageBase: FIRE_BOLT_BASE, isFireSpell: true, specialEffect: 'red_star_ram', vfxKey: 'marisa_bolt',
+    targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE, damageBase: FIRE_BOLT_BASE, isFireSpell: true, specialEffect: 'red_star_ram', vfxKey: 'marisa_bolt',
     summary: CHAOS_SPELL_COPY.chaos_red_star_ram.summary, description: CHAOS_SPELL_COPY.chaos_red_star_ram.effect,
   },
   life_bell_bond: {
     id: 'life_bell_bond', name: '缘结双铃', spellCardPrefix: '缘符', alignment: 'life', level: 2, manaCost: 3,
-    targetType: 'ally_to_ally', range: 16, ignoreLos: true, specialEffect: 'bell_bond', vfxKey: 'holy_heal',
+    targetType: 'ally_to_ally', range: STANDARD_SPELL_RANGE, ignoreLos: true, specialEffect: 'bell_bond', vfxKey: 'holy_heal',
     buffDuration: 4, healBase: 18, summary: LIFE_SPELL_COPY.life_bell_bond.summary,
     description: LIFE_SPELL_COPY.life_bell_bond.effect,
   },
   death_corpse_lantern: {
     id: 'death_corpse_lantern', name: '尸灯·蝶葬', spellCardPrefix: '蝶符', alignment: 'death', level: 3, manaCost: 5,
-    targetType: 'corpse_unit', range: 16, ignoreLos: true, aoeRadius: 2, ...DISINTEGRATE_POWER,
+    targetType: 'corpse_unit', range: STANDARD_SPELL_RANGE, ignoreLos: true, aoeRadius: 2, ...DISINTEGRATE_POWER,
     specialEffect: 'corpse_lantern', vfxKey: 'soul_rise', summary: DEATH_SPELL_COPY.death_corpse_lantern.summary,
     description: DEATH_SPELL_COPY.death_corpse_lantern.effect,
   },
@@ -187,13 +188,13 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   death_farewell: {
     id: 'death_farewell', name: '亡者谢幕', spellCardPrefix: '丧符', alignment: 'death', level: 3, manaCost: 5,
-    targetType: 'ally_unit', range: 16, buffDuration: 5, specialEffect: 'farewell', vfxKey: 'soul_rise',
+    targetType: 'ally_unit', range: STANDARD_SPELL_RANGE, buffDuration: 5, specialEffect: 'farewell', vfxKey: 'soul_rise',
     summary: DEATH_SPELL_COPY.death_farewell.summary,
     description: DEATH_SPELL_COPY.death_farewell.effect,
   },
   order_yesterday_anchor: {
     id: 'order_yesterday_anchor', name: '昨日坐标', spellCardPrefix: '刻符', alignment: 'order', level: 3, manaCost: 5,
-    targetType: 'ally_unit', range: 16, specialEffect: 'yesterday_anchor', vfxKey: 'order_slow',
+    targetType: 'ally_unit', range: STANDARD_SPELL_RANGE, specialEffect: 'yesterday_anchor', vfxKey: 'order_slow',
     summary: ORDER_SPELL_COPY.order_yesterday_anchor.summary,
     description: ORDER_SPELL_COPY.order_yesterday_anchor.effect,
   },
@@ -204,7 +205,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   order_absolute_zero: {
     id: 'order_absolute_zero', name: '绝对零度', spellCardPrefix: '冻符', alignment: 'order', level: 4, manaCost: 8,
-    targetType: 'hex_aoe', range: 18, aoeRadius: 2, damageBase: 36, damageSpellPowerFactor: 0.57,
+    targetType: 'hex_aoe', range: STANDARD_SPELL_RANGE, aoeRadius: 2, damageBase: 36, damageSpellPowerFactor: 0.57,
     isColdSpell: true, freezeChance: 0.45, debuffDuration: 1, specialEffect: 'standard', vfxKey: 'frost_nova',
     summary: ORDER_SPELL_COPY.order_absolute_zero.summary, description: ORDER_SPELL_COPY.order_absolute_zero.effect,
   },
@@ -222,7 +223,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     level: 2,
     manaCost: 8,
     targetType: 'ally_unit',
-    range: 16,
+    range: STANDARD_SPELL_RANGE,
     buffDuration: 3,
     buffModifiers: [
       { stat: 'defense', mode: 'percent', value: 0.3, sourceName: '结界·博丽护身结界', spellPolarity: 'positive' },
@@ -239,7 +240,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     level: 2,
     manaCost: 7,
     targetType: 'enemy_unit',
-    range: 16,
+    range: STANDARD_SPELL_RANGE,
     damageBase: 26,
     vfxKey: 'reimu_orb',
     description: '生命系 2 级术式：发射追踪封魔灵弹，对暗系、不死、死亡系与混沌系目标伤害额外 +35%。',
@@ -252,7 +253,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     level: 4,
     manaCost: 10,
     targetType: 'ally_unit',
-    range: 21,
+    range: LONG_SPELL_RANGE,
     reviveBase: 90,
     vfxKey: 'holy_heal',
     description: '生命系 4 级神术：令已减员的活体友军重新苏生阵亡兵力（上限为初始满编人数），满员时转为强力治疗。',
@@ -265,7 +266,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     level: 1,
     manaCost: 6,
     targetType: 'enemy_unit',
-    range: 15,
+    range: STANDARD_SPELL_RANGE,
     damageBase: 28,
     vfxKey: 'marisa_bolt',
     description: '混沌系 1 级术式：轰出高爆发星光射线，精准打击单个目标。',
@@ -282,12 +283,12 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
   },
   chaos_mana_overload: {
     id: 'chaos_mana_overload', name: '魔力过载', spellCardPrefix: '炉符', alignment: 'chaos', level: 3, manaCost: 5,
-    targetType: 'ally_unit', range: 16, ignoreLos: true, buffDuration: 3, specialEffect: 'mana_overload', vfxKey: 'star_burst',
+    targetType: 'ally_unit', range: STANDARD_SPELL_RANGE, ignoreLos: true, buffDuration: 3, specialEffect: 'mana_overload', vfxKey: 'star_burst',
     summary: CHAOS_SPELL_COPY.chaos_mana_overload.summary, description: CHAOS_SPELL_COPY.chaos_mana_overload.effect,
   },
   chaos_graze_ember: {
     id: 'chaos_graze_ember', name: '擦火还礼', spellCardPrefix: '火鼠', alignment: 'chaos', level: 2, manaCost: 3,
-    targetType: 'ally_unit', range: 16, ignoreLos: true, buffDuration: 3, specialEffect: 'graze_ember', vfxKey: 'marisa_bolt',
+    targetType: 'ally_unit', range: STANDARD_SPELL_RANGE, ignoreLos: true, buffDuration: 3, specialEffect: 'graze_ember', vfxKey: 'marisa_bolt',
     summary: CHAOS_SPELL_COPY.chaos_graze_ember.summary, description: CHAOS_SPELL_COPY.chaos_graze_ember.effect,
   },
   chaos_starfall: {
@@ -304,7 +305,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     level: 3,
     manaCost: 11,
     targetType: 'hex_aoe',
-    range: 17,
+    range: STANDARD_SPELL_RANGE,
     aoeRadius: 1,
     damageBase: 26,
     rearSplashFactor: 0.5,
@@ -320,7 +321,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     level: 1,
     manaCost: 5,
     targetType: 'ally_unit',
-    range: 15,
+    range: STANDARD_SPELL_RANGE,
     buffDuration: 2,
     buffModifiers: [
       { stat: 'speed', mode: 'flat', value: 2, sourceName: '风符·妖怪山疾风', spellPolarity: 'positive' },

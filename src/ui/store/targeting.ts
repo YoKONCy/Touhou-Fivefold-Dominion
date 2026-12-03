@@ -204,6 +204,13 @@ export function computeHoverSpellContext(params: {
     };
   }
 
+  if (spell.targetType === 'hex_trap') {
+    const distance = minHexSetDistance(casterHexes, [hex]);
+    const reason = effRange > 0 && distance > effRange ? '超出施法距离' : minePlacementError(st, act.side, hex);
+    return { spell, caster: act, manaCost, effRange, distance, targetHex: hex, targetUnit: null, canCast: !reason,
+      shortLabel: reason ?? '布设绊雷', reason, trajectory: buildSpellTrajectoryPreview(st, act, spell, hex, null, effRange, reason) };
+  }
+
   if (spell.targetType === 'hex_empty') {
     const tmpl = spell.summonTemplateId ? TOUHOU_CATALOG.creatures[spell.summonTemplateId] : undefined;
     const existingSummon = tmpl ? findStackableSummonUnit(st, act.side, tmpl.id, 'summoned', hex) : null;
@@ -217,16 +224,15 @@ export function computeHoverSpellContext(params: {
     const canDrop = existingSummon
       ? true
       : canPlaceFootprintAt(st, hex, tmpl?.footprint ?? '1x1', undefined, Boolean(tmpl?.abilities.flying));
-    const mineError = spell.specialEffect === 'emp_mine' ? minePlacementError(st, act.side, hex) : undefined;
-    const canCast = !outOfRange && canDrop && !mineError;
+    const canCast = !outOfRange && canDrop;
     const forecast = canCast
       ? previewSpellSummonForecast(st, act, spell, TOUHOU_CATALOG, existingSummon ?? undefined)
       : null;
     const reason = outOfRange
       ? `超出施法射程（当前距离 ${distance} 格 / 上限 ${effRange} 格）`
-      : mineError ?? (!canDrop
+      : !canDrop
         ? '该格存在障碍或已被占用'
-        : undefined);
+        : undefined;
     const traj = buildSpellTrajectoryPreview(
       st,
       act,
@@ -248,7 +254,7 @@ export function computeHoverSpellContext(params: {
       reason,
       shortLabel: canCast
         ? (forecast?.shortLabel ??
-          (spell.specialEffect === 'emp_mine' ? '布设绊雷' : spell.specialEffect === 'rift_mirror' ? '放置折镜' : existingSummon ? `叠加召唤·${existingSummon.name}` : `召唤·${tmpl?.name ?? spell.name}`))
+          (spell.specialEffect === 'rift_mirror' ? '放置折镜' : existingSummon ? `叠加召唤·${existingSummon.name}` : `召唤·${tmpl?.name ?? spell.name}`))
         : outOfRange
           ? '超出射程'
           : '落点受阻',
@@ -687,7 +693,7 @@ export function computeTacticalCursor(params: {
       return { kind: 'blocked', angleDeg: 0, label: getBlockedAttackLabel(hoverAreaRangedPreview) };
     }
     const tier = hoverAreaRangedPreview.rangedPenaltyTier;
-    const tierTag = tier === 'full' ? '' : tier === 'half' ? '1/2·' : tier === 'quarter' ? '1/4·' : '1/8·';
+    const tierTag = tier === 'full' ? '' : tier === 'half' ? '1/2·' : '1/4·';
     const hitLabel =
       hoverAreaRangedPreview.targets.length > 0
         ? `${act.abilities.cannonMinRange ? '炮击' : '投岩'} ${tierTag}${hoverAreaRangedPreview.targets.length}队`
@@ -725,9 +731,7 @@ export function computeTacticalCursor(params: {
             ? '远程射击'
             : tier === 'half'
               ? '远程 1/2'
-              : tier === 'quarter'
-                ? '远程 1/4'
-                : '远程 1/8';
+              : '远程 1/4';
         return {
           kind: tier === 'full' ? 'ranged' : 'ranged_penalty',
           angleDeg: 0,

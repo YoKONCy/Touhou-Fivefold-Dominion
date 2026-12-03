@@ -3,6 +3,7 @@
  * 主题：博丽 / 守矢神道 · 御札清祓 · 神社结界
  */
 
+import { STANDARD_SPELL_RANGE } from './ranges';
 import type { SpellDef } from '@core/types';
 import { SANCTUARY_ROUNDS } from '@core/spells/sanctuary';
 import { LIFE_SPELL_COPY } from '../spellCopy/life';
@@ -10,31 +11,31 @@ import { LIFE_SPELL_COPY } from '../spellCopy/life';
 export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   life_bind_wound: {
     id: 'life_bind_wound', name: '灵札止痛', spellCardPrefix: '愈符', enName: 'Bind Wound',
-    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     healBase: 20, vfxKey: 'holy_heal', specialEffect: 'standard',
     description: '生命 1 级：贴附灵札为一名活体友军止伤回血，效果随施法者等级、法强与治愈专精提升。',
   },
   life_bless: {
     id: 'life_bless', name: '神祝满盈', spellCardPrefix: '祝符', enName: 'Bless',
-    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'holy_ward', specialEffect: 'bless',
     description: '生命 1 级：向一名友军降下神社神祝，使其在本次战斗中每次攻击恒定打出最大伤害！',
   },
   life_exorcism: {
     id: 'life_exorcism', name: '御币清祓', spellCardPrefix: '祓符', enName: 'Exorcism',
-    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'holy_heal', specialEffect: 'exorcism',
     description: '生命 1 级：挥动御币清祓邪祟，净化一名友军身上的全部负面诅咒、控制与减益法术。',
   },
   life_holy_word: {
     id: 'life_holy_word', name: '破邪真言', spellCardPrefix: '言符', enName: 'Holy Word',
-    alignment: 'life', level: 1, manaCost: 2, targetType: 'enemy_unit', range: 15,
+    alignment: 'life', level: 1, manaCost: 2, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     damageBase: 24, vfxKey: 'reimu_orb', specialEffect: 'holy_word',
     description: '生命 1 级：吟唱退魔真言，对单个死亡/暗黑/混沌异变敌军降下惩戒（对普通生命/自然目标减半）。',
   },
   life_spiritual_armor: {
     id: 'life_spiritual_armor', name: '灵札护身', spellCardPrefix: '护符', enName: 'Spiritual Armor',
-    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'life', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     buffDuration: 5,
     buffModifiers: [{ stat: 'defense', mode: 'percent', value: 0.25, sourceName: '护符·灵札护身', spellPolarity: 'positive' }],
     vfxKey: 'holy_ward', specialEffect: 'standard',
@@ -48,13 +49,13 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   },
   life_chaos_ward: {
     id: 'life_chaos_ward', name: '御混结界', spellCardPrefix: '结界', enName: 'Chaos Ward',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     wardSchool: 'chaos', vfxKey: 'holy_ward', specialEffect: 'ward_single',
     description: '生命 2 级：为友军展开御混结界，获得混沌法术 35% 抗性且迎击混沌生物时防御 +35%。',
   },
   life_death_ward: {
     id: 'life_death_ward', name: '御冥结界', spellCardPrefix: '结界', enName: 'Death Ward',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     wardSchool: 'death', vfxKey: 'holy_ward', specialEffect: 'ward_single',
     description: '生命 2 级：为友军展开御冥结界，获得死亡法术 35% 抗性且迎击死亡/暗系生物时防御 +35%。',
   },
@@ -66,7 +67,7 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   },
   life_heal: {
     id: 'life_heal', name: '甘露回春', spellCardPrefix: '愈符', enName: 'Heal',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     healBase: 38, vfxKey: 'holy_heal', specialEffect: 'standard',
     description: '生命 2 级：倾注清泉甘露为一名活体友军回复大量生命，并同时根治铃兰剧毒与黄泉瘴疫。',
   },
@@ -78,13 +79,13 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   },
   life_martyr: {
     id: 'life_martyr', name: '替身雏偶', spellCardPrefix: '偶符', enName: 'Martyr',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_to_ally', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_to_ally', range: STANDARD_SPELL_RANGE,
     vfxKey: 'holy_ward', specialEffect: 'martyr',
     description: '生命 2 级（双选友军）：先选「代受厄伤的替身友军」，再选「受护友军」，后者所受一切伤害均由前者代承！',
   },
   life_mirth: {
     id: 'life_mirth', name: '神乐欢欣', spellCardPrefix: '乐符', enName: 'Mirth',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     buffDuration: 5,
     buffModifiers: [{ stat: 'morale', mode: 'flat', value: 10, sourceName: '乐符·神乐欢欣', spellPolarity: 'positive' }],
     vfxKey: 'holy_ward', specialEffect: 'standard',
@@ -92,25 +93,25 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   },
   life_nature_ward: {
     id: 'life_nature_ward', name: '御森结界', spellCardPrefix: '结界', enName: 'Nature Ward',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     wardSchool: 'nature', vfxKey: 'holy_ward', specialEffect: 'ward_single',
     description: '生命 2 级：为友军展开御森结界，获得自然法术 35% 抗性且迎击自然生物时防御 +35%。',
   },
   life_order_ward: {
     id: 'life_order_ward', name: '御律结界', spellCardPrefix: '结界', enName: 'Order Ward',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     wardSchool: 'order', vfxKey: 'holy_ward', specialEffect: 'ward_single',
     description: '生命 2 级：为友军展开御律结界，获得秩序法术 35% 抗性且迎击秩序生物时防御 +35%。',
   },
   life_retribution: {
     id: 'life_retribution', name: '因果报应', spellCardPrefix: '罚符', enName: 'Retribution',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'holy_ward', specialEffect: 'retribution',
     description: '生命 2 级：为友军结下因果报应之印，任何近战进犯者都将承受 35% 伤害反噬！',
   },
   life_song_of_peace: {
     id: 'life_song_of_peace', name: '镇魂神乐', spellCardPrefix: '镇符', enName: 'Song of Peace',
-    alignment: 'life', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'life', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'holy_ward', specialEffect: 'song_of_peace',
     description: '生命 2 级：以平和神乐安抚一名非心智免疫敌军，使其 1 回合内无法攻击或施法（受伤即破除）。',
   },
@@ -142,7 +143,7 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   },
   life_regeneration: {
     id: 'life_regeneration', name: '生生不息', spellCardPrefix: '生符', enName: 'Regeneration',
-    alignment: 'life', level: 3, manaCost: 5, targetType: 'ally_unit', range: 17,
+    alignment: 'life', level: 3, manaCost: 5, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     healBase: 20, vfxKey: 'holy_heal', specialEffect: 'regeneration',
     description: '生命 3 级：注入常青灵脉之力，令一名友军每回合开始时自动回复大量生命值！',
   },
@@ -198,13 +199,13 @@ export const LIFE_H4_SPELLS: Record<string, SpellDef> = {
   },
   life_guardian_angel: {
     id: 'life_guardian_angel', name: '御神护命', spellCardPrefix: '神使', enName: 'Guardian Angel',
-    alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
+    alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     livingOnly: true, vfxKey: 'holy_ward', specialEffect: 'guardian_angel',
     description: LIFE_SPELL_COPY.life_guardian_angel.effect,
   },
   life_sanctuary: {
     id: 'life_sanctuary', name: '常世净域', spellCardPrefix: '净域', enName: 'Sanctuary',
-    alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
+    alignment: 'life', level: 5, manaCost: 12, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'holy_ward', specialEffect: 'sanctuary', buffDuration: SANCTUARY_ROUNDS,
     description: LIFE_SPELL_COPY.life_sanctuary.effect,
   },

@@ -23,6 +23,11 @@ const ink = '#292038';
 
 const specialtyGlyphs = {
   // 秩序
+  autoRepair: [ // 开口扳手与修补十字
+    rect(7, 2, 2, 4, steel), rect(11, 2, 2, 4, ice), rect(7, 5, 6, 3, steel),
+    rect(5, 7, 4, 3, steel), rect(3, 9, 4, 3, steel), rect(1, 11, 4, 3, ice),
+    rect(11, 9, 2, 6, mint), rect(9, 11, 6, 2, mint),
+  ],
   closeDefenseShot: [ // 双管近防炮
     rect(2, 6, 7, 5, steel), rect(5, 3, 8, 2, ice), rect(7, 6, 7, 2, ice),
     rect(4, 11, 3, 2, steel), rect(2, 13, 7, 2, steel),

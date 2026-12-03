@@ -7,7 +7,7 @@ import type { SpellVfxChoreography } from './types';
 export const ORDER_SPELL_VFX_CATALOG: Record<string, SpellVfxChoreography> = {
   field_repair: { casterFx: 'lunar_astrolabe_fx', impactFx: 'hologram', impactPalette: 'celestial_jade', sound: 'spell_buff', shake: 1 },
   emp_mine: { casterFx: 'lunar_sight_reticle', impactFx: 'lunar_sight_reticle', impactPalette: 'frost_cyan', sound: 'spell_buff', shake: 1 },
-  emp_detonation: { impactFx: 'plasma_explosion', impactPalette: 'frost_cyan', secondaryFx: 'chain_lightning', secondaryPalette: 'thunder_violet', sound: 'spell_aoe', shake: 3 },
+  emp_detonation: { impactFx: 'plasma_explosion', impactPalette: 'frost_cyan', sound: 'spell_lightning', shake: 3 },
   deflector_wall: { casterFx: 'lunar_astrolabe_fx', impactFx: 'pain_mirror_hexwall', impactPalette: 'order_lunar', sound: 'spell_buff', shake: 1 },
   heavy_industry_link: { casterFx: 'lunar_astrolabe_fx', travel: 'chain_arcs', impactFx: 'hologram', impactPalette: 'celestial_jade', sound: 'spell_buff', shake: 1 },
   module_overclock: { casterFx: 'spell_charge', impactFx: 'pain_mirror_hexwall', impactPalette: 'shrine_gold', secondaryFx: 'spark_arc', secondaryPalette: 'frost_cyan', sound: 'spell_buff', shake: 1 },

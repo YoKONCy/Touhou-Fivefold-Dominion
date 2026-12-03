@@ -270,6 +270,24 @@ const canShowDrawer = computed(() => {
             </div>
           </div>
 
+          <fieldset v-if="store.mode !== 'online'">
+            <legend class="font-display mb-1.5 text-[11px] text-[#cabba2]">开局站位</legend>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                v-for="manual in [false, true]"
+                :key="String(manual)"
+                type="button"
+                class="lacquer-plaque-btn font-display py-2 text-[10.5px]"
+                :class="store.manualLocalDeployment === manual ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
+                :aria-pressed="store.manualLocalDeployment === manual"
+                :title="manual ? '重新开局，在己方布阵区调整站位' : '重新开局，使用预设站位'"
+                @click="store.setManualLocalDeployment(manual)"
+              >
+                {{ manual ? '手动布阵' : '直接开战' }}
+              </button>
+            </div>
+          </fieldset>
+
           <div v-if="store.mode === 'vs_ai'">
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">敌方 AI 战术强度</div>
             <div class="grid grid-cols-3 gap-1.5">

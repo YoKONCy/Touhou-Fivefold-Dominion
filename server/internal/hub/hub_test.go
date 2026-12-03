@@ -351,6 +351,31 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 		t.Fatalf("布阵期换阵后正式开战应采用新阵容: %#v", rematchStarted)
 	}
 
+	// 9.5 校验投降指令防伪造（阵营B 不得伪造阵营A 投降）与合法投降定序广播
+	h.HandleMessage(peerB2, mustMarshal(t, map[string]any{
+		"type":        "submit_command",
+		"clientReqId": "req_fake_surrender",
+		"expectedSeq": 1,
+		"command":     map[string]any{"type": "SURRENDER", "unitId": "left_0_hero_reimu", "side": "left"},
+	}))
+	fakeSurrenderErr := peerB2.drain()[0].(protocol.ErrorMsg)
+	if fakeSurrenderErr.Code != "INVALID_COMMAND" || fakeSurrenderErr.ClientReqID != "req_fake_surrender" {
+		t.Fatalf("伪造对手投降应被驳回 INVALID_COMMAND，实际: %#v", fakeSurrenderErr)
+	}
+
+	h.HandleMessage(peerB2, mustMarshal(t, map[string]any{
+		"type":        "submit_command",
+		"clientReqId": "req_real_surrender",
+		"expectedSeq": 1,
+		"command":     map[string]any{"type": "SURRENDER", "unitId": "right_0_hero_remilia", "side": "right"},
+	}))
+	surrenderBcastA := peerA.drain()[0].(protocol.CommandBroadcastMsg)
+	surrenderBcastB := peerB2.drain()[0].(protocol.CommandBroadcastMsg)
+	if surrenderBcastA.Entry.Seq != 1 || surrenderBcastA.Entry.Side != protocol.SideRight ||
+		surrenderBcastB.ClientReqID != "req_real_surrender" {
+		t.Fatalf("合法投降指令定序广播异常: A=%#v B=%#v", surrenderBcastA, surrenderBcastB)
+	}
+
 	// 10. 双方全部掉线超过 AllDisconnectedTTL 后，定时清理自动回收房间
 	h.HandleDisconnect(peerA)
 	h.HandleDisconnect(peerB2)

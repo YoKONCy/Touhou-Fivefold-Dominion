@@ -315,25 +315,6 @@ describe('英雄固有特质、双修进阶职业、组合神器套装、药水�
       blade.statusEffects.schoolWards = undefined;
     }
 
-    // 校验全法术射程梯度：催眠近距固定 2 格，召请类 12，其余单体指向性 15~18 或长手 21
-    for (const sp of Object.values(TOUHOU_CATALOG.spells)) {
-      if (sp.id === 'order_hypnotize') {
-        expect(sp.range, '催眠法术射程应严格为 2 格').toBe(2);
-      } else if (sp.id === 'order_berserk') {
-        expect(sp.range).toBe(12);
-      } else if (sp.targetType === 'hex_empty') {
-        expect(sp.range, `召唤法术 ${sp.id} 射程应为 12`).toBe(12);
-      } else if (sp.range > 0) {
-        expect(
-          (sp.range >= 15 && sp.range <= 18) || sp.range === 21,
-          `法术 ${sp.id} 射程 ${sp.range} 不在 15~18 或长手 21 梯度内`,
-        ).toBe(true);
-      }
-    }
-    expect(TOUHOU_CATALOG.spells.chaos_lightning.range).toBe(21);
-    expect(TOUHOU_CATALOG.spells.order_teleport.range).toBe(21);
-    expect(TOUHOU_CATALOG.spells.death_hand_of_death.range).toBe(21);
-
     // 校验 H4 五系对称回蓝规则：施法兵种 0 自动回蓝；英雄仅灵性/巫术/神秘/魔咒/冥想（各 +1 MP/阶）与魔导妖术师生效
     const broomUnit = Object.values(state.units).find((u) => u.defId === 'broom_caster');
     if (broomUnit) {
@@ -377,6 +358,27 @@ describe('英雄固有特质、双修进阶职业、组合神器套装、药水�
 });
 
 describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
+  it('普通法术基础射程为 15 格，长手为 18 格，保留逐项指定的射程', () => {
+    const longRange = new Set([
+      'chaos_lightning', 'chaos_implosion', 'chaos_chain_lightning', 'chaos_disintegrate',
+      'order_banish', 'order_teleport', 'death_hand_of_death', 'death_death_call', 'death_raise_vampires', 'life_resurrection',
+    ]);
+    const specialRanges: Record<string, number> = {
+      order_hypnotize: 2, death_break_enchantment: 8, order_raise_platform: 10, order_berserk: 12,
+      chaos_shadow_veil: 17, chaos_starfall: 22, death_sacrifice: 0, chaos_hell_windmill: 0,
+    };
+    for (const spell of Object.values(TOUHOU_CATALOG.spells)) {
+      if (spell.isAdventureOnly || spell.isCreatureOnly) continue;
+      if (Object.hasOwn(specialRanges, spell.id)) {
+        expect(spell.range, spell.name).toBe(specialRanges[spell.id]);
+      } else if (longRange.has(spell.id)) {
+        expect(spell.range, spell.name).toBe(18);
+      } else if (spell.range > 0) {
+        expect(spell.range, spell.name).toBe(spell.targetType === 'hex_empty' ? 12 : 15);
+      }
+    }
+  });
+
   it.each([
     ['tanuki_illusionist', 'order_magic_fist', 92, 'order_ice_bolt', 126],
     ['lunar_genie', 'order_ice_bolt', 195, 'order_magic_fist', 118],

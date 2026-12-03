@@ -16,6 +16,7 @@ import {
 } from '@core/alignment';
 import {
   buildSpellTrajectoryPreview,
+  checkAreaRangedCapability,
   checkRangedCapability,
   checkSpellLineOfSight,
   createBattleState,
@@ -402,7 +403,7 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
     }
   });
 
-  it('HoMM4 远程四阶衰减（1x / 1/2 / 1/4 / 1/8）：普通障碍降级而不阻挡，高耸障碍与任意单位同时阻挡远程与施法', () => {
+  it('远程距离与普通障碍叠加最低降至 1/4，高耸障碍与单位可阻挡远程与施法', () => {
     const map = buildShrineNightBattleMap();
     // 沿第 12 行测试向日葵妖精的 9 格射程，并验证单位与地形对射击和施法的遮挡。
     const { state } = createBattleState(
@@ -452,16 +453,24 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
     expect(pQuarter.rangedPenaltyTier).toBe('quarter');
     expect(pQuarter.rangedMultiplier).toBe(0.25);
 
-    // 4. 在连线上 (6, 12) 放入普通障碍物（竹林 partial）：
-    //    - 远程绝不被完全阻挡，而是从 1/4 进一步降级至 1/8！
+    // 4. 极远距离的弹道再穿过竹林时，射击和反击均保留四分之一伤害。
     const midTile = state.tiles[hexKey(offsetToAxial(6, 12))];
     midTile.terrain = 'forest';
     midTile.losObstruction = 'partial';
-    const pEighth = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
-    expect(pEighth.valid).toBe(true);
-    expect(pEighth.rangedPenaltyTier).toBe('eighth');
-    expect(pEighth.rangedMultiplier).toBe(0.125);
-    expect(pEighth.expectedMaxDamage).toBeLessThan(pQuarter.expectedMaxDamage);
+    const throughForest = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
+    expect(throughForest).toMatchObject({ valid: true, losStatus: 'partial', rangedPenaltyTier: 'quarter', rangedMultiplier: 0.25,
+      expectedMinDamage: pQuarter.expectedMinDamage, expectedMaxDamage: pQuarter.expectedMaxDamage });
+    expect(evaluateRangedRetaliation(state, fairy, target, TOUHOU_CATALOG)).toMatchObject({
+      canRetaliate: true, penaltyTier: 'quarter', rangePenalty: 0.25,
+    });
+    const areaShooter = { ...fairy, abilities: { ...fairy.abilities, areaRanged: true } };
+    expect(checkAreaRangedCapability(state, areaShooter, target.pos, TOUHOU_CATALOG)).toMatchObject({
+      canRanged: true, penaltyTier: 'quarter', rangePenalty: 0.25,
+    });
+    target.pos = offsetToAxial(14, 12);
+    expect(checkRangedCapability(state, fairy, target, TOUHOU_CATALOG).rangePenalty).toBe(0.25);
+    target.pos = offsetToAxial(8, 12);
+    expect(checkRangedCapability(state, fairy, target, TOUHOU_CATALOG).rangePenalty).toBe(0.5);
 
     // 5. 施法不受普通障碍物（(6, 14) 竹林）阻挡！灵梦 (3,14) 隔着 (6,14) 竹林向 (9,14) 敌军施法应完全畅通
     target.pos = offsetToAxial(9, 14);

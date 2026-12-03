@@ -86,6 +86,7 @@ export function computeBattleStateHash(state: BattleState): string {
     round: state.round,
     phase: state.phase,
     winner: state.winner,
+    surrenderedSide: state.surrenderedSide ?? null,
     commandSeq: state.commandSeq,
     rngSeed: state.rng.seed >>> 0,
     activeUnitId: state.activeUnitId,

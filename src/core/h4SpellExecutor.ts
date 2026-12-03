@@ -227,7 +227,7 @@ export function executeH4CastSpell(
     abortResult = executeAllyToAllySpell(ctx);
   } else if (eff === 'create_illusion' || eff === 'phantom_image') {
     abortResult = executeIllusionSpell(ctx);
-  } else if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_path' || eff === 'emp_mine') {
+  } else if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_path' || spell.targetType === 'hex_trap') {
     abortResult = executeHexAoeSpell(ctx);
   } else if (spell.targetType === 'self') {
     abortResult = executeSelfAndMassSpell(ctx);

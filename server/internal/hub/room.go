@@ -164,17 +164,24 @@ func (r *roomState) touch(now time.Time) {
 	}
 }
 
-// validateCommandPayload 校验客户端上报的战斗指令基础结构（非空 JSON 对象且含 type 与 unitId）
-func validateCommandPayload(raw json.RawMessage) bool {
+// validateCommandPayload 校验客户端上报的战斗指令基础结构（非空 JSON 对象且含 type 与 unitId；投降指令必须与发包者阵营一致）
+func validateCommandPayload(raw json.RawMessage, senderSide protocol.SideID) bool {
 	if len(raw) == 0 {
 		return false
 	}
 	var head struct {
-		Type   string `json:"type"`
-		UnitID string `json:"unitId"`
+		Type   string          `json:"type"`
+		UnitID string          `json:"unitId"`
+		Side   protocol.SideID `json:"side"`
 	}
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return false
 	}
-	return head.Type != "" && head.UnitID != ""
+	if head.Type == "" || head.UnitID == "" {
+		return false
+	}
+	if head.Type == "SURRENDER" && head.Side != senderSide {
+		return false
+	}
+	return true
 }

@@ -146,6 +146,8 @@ function spellTargetLabel(spell: SpellDef): string {
       return '连续画线';
     case 'hex_empty':
       return '空地召唤';
+    case 'hex_trap':
+      return '地面布雷';
     case 'unit_to_hex':
       return '目标至空地';
     case 'ally_to_ally':

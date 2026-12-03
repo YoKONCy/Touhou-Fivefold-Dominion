@@ -26,7 +26,7 @@ import { HERO_TRAIT_REGISTRY, type AttackHookContext } from '../traits';
 import type { BattleState, BattleUnit, CombatEvent, ComputedUnitStats, SideId } from '../types';
 import { getUnitMinDistance, getUnitOccupiedHexes } from './spatial';
 import type { CombatContentCatalog } from './types';
-import { CLOSE_DEFENSE_REDUCTION_PERCENT, hasActiveStealth, inRadarCoverage, physicalShotProtection, type ShotRay } from '../spells/orderTech';
+import { CLOSE_DEFENSE_REDUCTION_PERCENT, POINT_DEFENSE_REDUCTION_PERCENT, hasActiveStealth, inRadarCoverage, physicalShotProtection, type ShotRay } from '../spells/orderTech';
 import { applyPhysicalStrike, rollStrikeDamage, grantGrazeReward } from './strikeEffects';
 import { convertDefeatedUnitToPuppets } from '../spells/puppets';
 import { resolveUnitSummonKind } from '../types';
@@ -299,7 +299,10 @@ export function calculateDamageRange(
   }
   if (isRanged && attacker.side !== defender.side) {
     const protection = physicalShotProtection(state, attacker, attackerPos, defender, shotRay);
-    if (protection.pointDefense) { hookCtx.damageMultiplier *= 0.85; hookCtx.notes.push('点防御（减伤 15%）'); }
+    if (protection.pointDefense) {
+      hookCtx.damageMultiplier *= 1 - POINT_DEFENSE_REDUCTION_PERCENT / 100;
+      hookCtx.notes.push(`点防御（减伤 ${POINT_DEFENSE_REDUCTION_PERCENT}%）`);
+    }
     if (protection.deflected) { hookCtx.damageMultiplier *= 0.5; hookCtx.notes.push('偏置力场（减伤50%）'); }
   }
   if (attacker.abilities.puppeteer && defender.abilities.mechanical) hookCtx.damageMultiplier *= 1.25;

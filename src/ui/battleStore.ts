@@ -67,6 +67,7 @@ import type {
   SpellDef,
 } from '@core/types';
 import {
+  createDeploymentPreviewBattle,
   createOnlineDeploymentPreviewBattle,
   createOnlineMatchBattle,
   createReimuVsMarisaBattle,
@@ -75,6 +76,7 @@ import {
   type BattleLineups,
   type LineupVariant,
   type PlayableFactionId,
+  type PresetBattleOptions,
 } from '@data/battlePresets';
 import { SHRINE_FIELD_PROJECTION } from '@data/definitions';
 import {
@@ -150,6 +152,14 @@ export const useBattleStore = defineStore('battle', () => {
   const isOnlineDeploying = computed(() =>
     mode.value === 'online' && onlineView.value.room?.status === 'deploying',
   );
+  const manualLocalDeployment = ref(false);
+  const localDeploySide = ref<SideId | null>(null);
+  const deploymentSide = computed(() => mode.value === 'online'
+    ? (isOnlineDeploying.value ? onlineLocalSide.value : null)
+    : localDeploySide.value);
+  const isDeploying = computed(() => deploymentSide.value !== null);
+  type LocalArmySetup = Pick<PresetBattleOptions, 'placements' | 'heroBuilds'>;
+  let localArmySetup: LocalArmySetup = {};
   const onlineDeploymentDraft = computed<OnlineDeploymentDraft | null>(() =>
     isOnlineDeploying.value ? (onlineView.value.room?.deploymentDraft ?? null) : null,
   );
@@ -165,7 +175,7 @@ export const useBattleStore = defineStore('battle', () => {
   /** 布阵阶段当前点选准备挪位/互换的己方部队 ID */
   const selectedDeployUnitId = ref<string | null>(null);
 
-  function createConfiguredBattle(seed?: number) {
+  function createConfiguredBattle(seed?: number, setup?: LocalArmySetup) {
     return createReimuVsMarisaBattle({
       mode: mode.value,
       localSide: onlineLocalSide.value ?? 'left',
@@ -174,6 +184,7 @@ export const useBattleStore = defineStore('battle', () => {
       leftFaction: leftFaction.value,
       rightFaction: rightFaction.value,
       seed,
+      ...setup,
     });
   }
   const battleState = shallowRef<BattleState>(createConfiguredBattle().state);
@@ -203,6 +214,8 @@ export const useBattleStore = defineStore('battle', () => {
   const activeDrawer = ref<SecondaryDrawerType>('none');
   /** 原版 HoMM4 右键任意单位弹出的详情浮窗 */
   const detailModal = ref<UnitDetailModalState | null>(null);
+  /** 申请投降二次确认弹窗开关（全模式防误触） */
+  const surrenderConfirmOpen = ref(false);
   /** 战前整备暂停 AI 开关（打开英雄整备期间允许自由切换已解锁进阶职业与调点，关窗后恢复开战） */
   const isPreBattlePrep = ref(false);
   const toastMessage = ref<string | null>(null);
@@ -257,13 +270,40 @@ export const useBattleStore = defineStore('battle', () => {
   const isHumanTurn = computed(() => {
     void stateVersion.value;
     const u = activeUnit.value;
-    if (!u || battleState.value.phase !== 'active') return false;
+    if (!u || battleState.value.phase !== 'active' || isDeploying.value) return false;
     if (mode.value === 'online') {
       if (onlineView.value.transportState !== 'connected') return false;
       if (onlineView.value.pendingReqId) return false;
       if (onlineView.value.room?.status !== 'playing') return false;
     }
     return battleState.value.controllers[u.side] === 'human';
+  });
+
+  /** 当前申请投降所代表的阵营（联机=本机阵营，热座=当前行动方，单机=阵营A） */
+  const surrenderSide = computed<SideId>(() => {
+    void stateVersion.value;
+    if (mode.value === 'online') {
+      return onlineLocalSide.value ?? 'left';
+    }
+    if (mode.value === 'hotseat') {
+      return activeUnit.value?.side ?? 'left';
+    }
+    return 'left';
+  });
+
+  /** 当前是否允许申请投降（对局进行中即可随时发起，联机模式下无需等待己方回合） */
+  const canSurrender = computed(() => {
+    void stateVersion.value;
+    if (battleState.value.phase !== 'active' || isDeploying.value) return false;
+    if (mode.value === 'online') {
+      return (
+        onlineView.value.room?.status === 'playing' &&
+        onlineView.value.transportState === 'connected' &&
+        !onlineView.value.pendingReqId &&
+        Boolean(onlineLocalSide.value)
+      );
+    }
+    return true;
   });
 
   const activePeaceRestriction = computed(() => {
@@ -498,27 +538,27 @@ export const useBattleStore = defineStore('battle', () => {
   /** 当前是否处于战斗场景外（战前整备、联机布阵未锁定己方英雄或战后），允许自由切换进阶职业与调整 36 技能树 */
   const canModifyHeroBuild = computed(() => {
     void stateVersion.value;
-    if (mode.value === 'online') {
+    if (mode.value === 'online' || isDeploying.value) {
       const u = detailModalUnit.value;
       return Boolean(
-        isOnlineDeploying.value &&
+        isDeploying.value &&
           !isLocalDeploymentLocked.value &&
           u &&
           u.kind === 'hero' &&
-          u.side === onlineLocalSide.value,
+          u.side === deploymentSide.value,
       );
     }
     return isPreBattlePrep.value || canModifyHeroClassOrBuild(battleState.value);
   });
 
-  /** 联机战术布阵阶段：己方合法布阵区六边形键集合 */
+  /** 当前布阵方可以使用的格子 */
   const deploymentZoneHexKeys = computed<ReadonlySet<string>>(() => {
     void stateVersion.value;
-    if (!isOnlineDeploying.value || !onlineLocalSide.value) return new Set<string>();
-    return getDeploymentZoneHexKeys(battleState.value.tiles, onlineLocalSide.value, SHRINE_FIELD_PROJECTION);
+    if (!deploymentSide.value) return new Set<string>();
+    return getDeploymentZoneHexKeys(battleState.value.tiles, deploymentSide.value, SHRINE_FIELD_PROJECTION);
   });
 
-  /** 联机战术布阵阶段：已选部队悬停目标格或友军时的多格落位/互换实时校验 */
+  /** 布阵时实时校验整支部队的落位或互换 */
   const deploymentHoverPreview = computed<{
     cells: HexCoord[];
     swapCells?: HexCoord[];
@@ -528,7 +568,7 @@ export const useBattleStore = defineStore('battle', () => {
   } | null>(() => {
     void stateVersion.value;
     if (
-      !isOnlineDeploying.value ||
+      !isDeploying.value ||
       isLocalDeploymentLocked.value ||
       !selectedDeployUnitId.value ||
       !hoveredHex.value ||
@@ -745,7 +785,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (isTouchMode.value) {
       return { kind: 'default', angleDeg: 0 };
     }
-    if (isOnlineDeploying.value && !detailModal.value) {
+    if (isDeploying.value && !detailModal.value) {
       if (isLocalDeploymentLocked.value) {
         return { kind: 'default', angleDeg: 0 };
       }
@@ -762,7 +802,7 @@ export const useBattleStore = defineStore('battle', () => {
               label: deploymentHoverPreview.value.reason ?? '不可部署',
             };
       }
-      if (hoveredUnit.value && hoveredUnit.value.side === onlineLocalSide.value) {
+      if (hoveredUnit.value && hoveredUnit.value.side === deploymentSide.value) {
         return {
           kind: 'inspect',
           angleDeg: 0,
@@ -836,9 +876,7 @@ export const useBattleStore = defineStore('battle', () => {
             ? '投岩'
             : areaPrev.rangedPenaltyTier === 'half'
               ? '投岩 1/2'
-              : areaPrev.rangedPenaltyTier === 'quarter'
-                ? '投岩 1/4'
-                : '投岩 1/8';
+              : '投岩 1/4';
         return {
           mode: areaPrev.valid ? 'attack' : 'blocked',
           title: `${formatBattleSpellTitle(BOULDER_THROW_TITLE)} · 2 环全伤`,
@@ -974,9 +1012,7 @@ export const useBattleStore = defineStore('battle', () => {
             ? '全伤'
             : p.rangedPenaltyTier === 'half'
               ? '1/2伤'
-              : p.rangedPenaltyTier === 'quarter'
-                ? '1/4伤'
-                : '1/8伤';
+              : '1/4伤';
         const killStr =
           atk.defender.kind === 'creature' ? ` · 折损 ${p.expectedMinKills}–${p.expectedMaxKills}` : '';
         const retStr = p.willRetaliate
@@ -1178,7 +1214,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function toggleDrawer(drawer: SecondaryDrawerType): void {
-    if (isOnlineDeploying.value && (drawer === 'spells' || drawer === 'potions')) {
+    if (isDeploying.value && (drawer === 'spells' || drawer === 'potions')) {
       soundEngine.play('ui_blocked');
       showToast('战术布阵阶段暂不可施法或服药，点击「英雄配点」可提前调整技能与职业');
       return;
@@ -1323,6 +1359,7 @@ export const useBattleStore = defineStore('battle', () => {
 
   /** 战斗中一键退回「战前整备」并完整保留当前双英雄的技能配点与职业选择，方便立即切职调点再开战！ */
   function returnToPreBattlePrep(keepHeroId?: string): void {
+    if (isDeploying.value) return;
     if (mode.value === 'online') {
       soundEngine.play('ui_blocked');
       showToast('联机对局进行中不可退回战前整备');
@@ -1395,8 +1432,7 @@ export const useBattleStore = defineStore('battle', () => {
       hoveredUnitId: hoveredUnit.value?.id ?? null,
       isHumanTurn: isHumanTurn.value,
       isAnimating: isAnimating.value,
-      isOnlineDeploying: isOnlineDeploying.value,
-      deploymentSide: onlineLocalSide.value,
+      deploymentSide: deploymentSide.value,
       deploymentLocked: isLocalDeploymentLocked.value,
       deploymentZoneHexKeys: deploymentZoneHexKeys.value,
       deploymentSelectedUnitId: selectedDeployUnitId.value,
@@ -1514,7 +1550,7 @@ export const useBattleStore = defineStore('battle', () => {
 
   function canAiActNow(): boolean {
     const st = battleState.value;
-    if (st.phase !== 'active' || isAnimating.value || isPreBattlePrep.value) return false;
+    if (st.phase !== 'active' || isAnimating.value || isPreBattlePrep.value || isDeploying.value) return false;
     const act = st.activeUnitId ? st.units[st.activeUnitId] : undefined;
     if (!act || act.status !== 'alive') return false;
     return st.controllers[act.side] === 'ai';
@@ -1540,6 +1576,7 @@ export const useBattleStore = defineStore('battle', () => {
     clearTargeting();
     hoveredHex.value = null;
     pointerPos.value = null;
+    surrenderConfirmOpen.value = false;
     closeUnitDetail();
     if (cmd.type !== 'USE_POTION') {
       forceMeleeMode.value = false;
@@ -1577,7 +1614,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   async function executeCommand(cmd: CombatCommand, fromAiLoop = false): Promise<void> {
-    if (isAnimating.value) return;
+    if (isAnimating.value || isDeploying.value) return;
 
     // 联机模式下，本地操作先进行本地确定性预校验，通过后发送服务端定序，待广播回传统一执行
     if (mode.value === 'online' && !fromAiLoop) {
@@ -1624,7 +1661,11 @@ export const useBattleStore = defineStore('battle', () => {
           break;
         }
         const unit = battleState.value.units[next.command.unitId];
-        if (!unit || unit.side !== next.side) {
+        if (
+          !unit ||
+          unit.side !== next.side ||
+          (next.command.type === 'SURRENDER' && next.command.side !== next.side)
+        ) {
           showToast(`第 #${next.seq} 步联机指令阵营异常，正在请求重同步…`);
           onlineClient.requestResync();
           break;
@@ -1671,6 +1712,7 @@ export const useBattleStore = defineStore('battle', () => {
     isPreBattlePrep.value = false;
     forceMeleeMode.value = false;
     closeUnitDetail();
+    surrenderConfirmOpen.value = false;
     closeDrawer();
     clearTargeting();
     stageRef?.syncState(fresh.state);
@@ -1920,11 +1962,11 @@ export const useBattleStore = defineStore('battle', () => {
     onlineClient.setReady(ready);
   }
 
-  /** 联机布阵阶段：一键打开本机英雄详情卡（调整 36 技能树与 37 进阶职业） */
+  /** 打开当前布阵方的英雄配点 */
   function openLocalHeroBuildModal(): void {
-    if (!isOnlineDeploying.value || !onlineLocalSide.value) return;
+    if (!deploymentSide.value) return;
     const hero = Object.values(battleState.value.units).find(
-      (u) => u.side === onlineLocalSide.value && u.kind === 'hero' && u.status === 'alive',
+      (u) => u.side === deploymentSide.value && u.kind === 'hero' && u.status === 'alive',
     );
     if (!hero) return;
     selectedDeployUnitId.value = null;
@@ -1935,20 +1977,24 @@ export const useBattleStore = defineStore('battle', () => {
     refreshStageOverlay();
   }
 
-  /** 联机布阵阶段：恢复己方默认经典阵型（保留已调整的英雄技能与进阶职业） */
-  function resetOnlineDeployment(): void {
-    if (!isOnlineDeploying.value || !onlineDeploymentDraft.value || !onlineLocalSide.value) return;
+  function createLocalDeploymentPreview(side: SideId, heroBuild?: ReturnType<typeof extractHeroBuildFromState>) {
+    const faction = side === 'left' ? leftFaction.value : rightFaction.value;
+    return createDeploymentPreviewBattle(side, { faction, lineup: lineupVariants.value[side] }, balancePreset.value, heroBuild);
+  }
+
+  /** 恢复当前布阵方的默认站位，保留英雄配点与职业 */
+  function resetDeployment(): void {
+    const side = deploymentSide.value;
+    if (!side || (mode.value === 'online' && !onlineDeploymentDraft.value)) return;
     if (isLocalDeploymentLocked.value) {
       soundEngine.play('ui_blocked');
       showToast('阵型已锁定，请先取消锁定后再恢复默认站位');
       return;
     }
-    const existingHeroBuild = extractHeroBuildFromState(battleState.value, onlineLocalSide.value);
-    const fresh = createOnlineDeploymentPreviewBattle(
-      onlineDeploymentDraft.value,
-      onlineLocalSide.value,
-      existingHeroBuild,
-    );
+    const existingHeroBuild = extractHeroBuildFromState(battleState.value, side);
+    const fresh = onlineDeploymentDraft.value
+      ? createOnlineDeploymentPreviewBattle(onlineDeploymentDraft.value, side, existingHeroBuild)
+      : createLocalDeploymentPreview(side, existingHeroBuild);
     battleState.value = fresh.state;
     stateVersion.value += 1;
     selectedDeployUnitId.value = null;
@@ -1982,11 +2028,11 @@ export const useBattleStore = defineStore('battle', () => {
     showToast('已取消锁定，可继续调整部队站位与英雄配点');
   }
 
-  /** 联机布阵阶段：处理棋盘六边形点击（点选部队 / 落位移动 / 双友军原子互换） */
+  /** 布阵时点选、移动或互换己方部队 */
   function handleDeploymentClickHex(hex: HexCoord): void {
-    if (!isOnlineDeploying.value || !onlineLocalSide.value) return;
+    const localSide = deploymentSide.value;
+    if (!localSide) return;
     const st = battleState.value;
-    const localSide = onlineLocalSide.value;
     const clickedUnit = findVisibleUnitAtHex(st, hex, false);
 
     if (isLocalDeploymentLocked.value) {
@@ -2160,7 +2206,7 @@ export const useBattleStore = defineStore('battle', () => {
       manualApproachHex.value = null;
       // 鼠标移入新的可达或可攻击六边形时，轻敲一声极柔和的漆木子微响（带 55ms 冷却）
       if (hex && !isAnimating.value && !detailModal.value) {
-        if (isOnlineDeploying.value && !isLocalDeploymentLocked.value) {
+        if (isDeploying.value && !isLocalDeploymentLocked.value) {
           if (deploymentZoneHexKeys.value.has(hexKey(hex)) && virtualPos) {
             soundEngine.playAtStageX('ui_hover_hex', virtualPos.x, 880);
           }
@@ -2199,7 +2245,7 @@ export const useBattleStore = defineStore('battle', () => {
     const target = findVisibleUnitAtHex(battleState.value, hex, true);
     if (target) {
       openUnitDetail(target.id, clientPos);
-    } else if (isOnlineDeploying.value && selectedDeployUnitId.value) {
+    } else if (isDeploying.value && selectedDeployUnitId.value) {
       selectedDeployUnitId.value = null;
       soundEngine.play('ui_click');
       refreshStageOverlay();
@@ -2319,7 +2365,7 @@ export const useBattleStore = defineStore('battle', () => {
       return;
     }
 
-    if (isOnlineDeploying.value) {
+    if (isDeploying.value) {
       handleDeploymentClickHex(hex);
       return;
     }
@@ -2366,7 +2412,7 @@ export const useBattleStore = defineStore('battle', () => {
     if (prevHex) {
       if (hexEquals(prevHex, hex)) {
         isSameTarget = true;
-      } else {
+      } else if (selectedSpell.value?.targetType !== 'hex_trap') {
         const prevUnit = findVisibleUnitAtHex(st, prevHex, true);
         const curUnit = findVisibleUnitAtHex(st, hex, true);
         if (prevUnit && curUnit && prevUnit.id === curUnit.id) {
@@ -2445,7 +2491,7 @@ export const useBattleStore = defineStore('battle', () => {
       return;
     }
     if (isAnimating.value) return;
-    if (isOnlineDeploying.value) {
+    if (isDeploying.value) {
       handleDeploymentClickHex(hex);
       return;
     }
@@ -2524,7 +2570,7 @@ export const useBattleStore = defineStore('battle', () => {
         return;
       }
       if (spell.targetType === 'hex_path') return;
-      if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_empty') {
+      if (spell.targetType === 'hex_aoe' || spell.targetType === 'hex_empty' || spell.targetType === 'hex_trap') {
         void executeCommand({
           type: 'CAST_SPELL',
           unitId: act.id,
@@ -2743,8 +2789,10 @@ export const useBattleStore = defineStore('battle', () => {
             ? '【第1步】请先选择要献祭的己方兵种'
             : spell.specialEffect === 'bell_bond' ? '请选择第一名系铃的活体友军' : '【第1步】请先选择代为承伤的替身友军',
         );
+      } else if (spell.targetType === 'hex_trap') {
+        showToast('选择布雷地格，可放在敌军脚下');
       } else if (spell.targetType === 'hex_empty') {
-        showToast(spell.specialEffect === 'emp_mine' ? '请选择布设绊雷的空地' : spell.specialEffect === 'rift_mirror' ? '请选择放置折镜的空地' : `请在战场空地选择「${spell.name}」的召唤落点`);
+        showToast(spell.specialEffect === 'rift_mirror' ? '请选择放置折镜的空地' : `请在战场空地选择「${spell.name}」的召唤落点`);
       } else if (spell.targetType === 'corpse_unit') {
         const hintSuffix =
           spell.specialEffect === 'animate_dead' || spell.specialEffect === 'death_call'
@@ -2817,6 +2865,85 @@ export const useBattleStore = defineStore('battle', () => {
     void executeCommand({ type, unitId: act.id });
   }
 
+  /** 弹出申请投降二次确认窗（防误触） */
+  function openSurrenderConfirm(): void {
+    if (!canSurrender.value) {
+      soundEngine.play('ui_blocked');
+      showToast(
+        mode.value === 'online'
+          ? '当前未处于可同步的联机对局中，暂无法申请投降'
+          : '当前未在对局进行中，无法投降',
+      );
+      return;
+    }
+    closeUnitDetail();
+    clearTargeting();
+    surrenderConfirmOpen.value = true;
+    soundEngine.play('ui_panel_open');
+  }
+
+  /** 取消申请投降 */
+  function cancelSurrenderConfirm(): void {
+    if (!surrenderConfirmOpen.value) return;
+    surrenderConfirmOpen.value = false;
+    soundEngine.play('ui_panel_close');
+  }
+
+  /** 确认投降：立即派发确定性 SURRENDER 指令（联机走服务端定序广播，单机/热座即时终局） */
+  function confirmSurrender(): void {
+    surrenderConfirmOpen.value = false;
+    if (!canSurrender.value) return;
+    if (isAnimating.value) {
+      soundEngine.play('ui_blocked');
+      showToast('当前演出尚未结束，请稍候片刻再申请投降');
+      return;
+    }
+    const side = surrenderSide.value;
+    const sideUnits = Object.values(battleState.value.units).filter((u) => u.side === side);
+    const repUnit = sideUnits.find((u) => u.kind === 'hero') ?? sideUnits[0];
+    if (!repUnit) return;
+    if (mode.value !== 'online') {
+      stopAiLoop();
+    }
+    if (activeDrawer.value === 'online') {
+      closeDrawer();
+    }
+    void executeCommand({ type: 'SURRENDER', unitId: repUnit.id, side });
+  }
+
+  function setManualLocalDeployment(enabled: boolean): void {
+    if (mode.value === 'online' || manualLocalDeployment.value === enabled) return;
+    manualLocalDeployment.value = enabled;
+    restartBattle();
+  }
+
+  function confirmDeployment(): void {
+    if (mode.value === 'online') {
+      lockOnlineDeployment();
+      return;
+    }
+    const side = localDeploySide.value;
+    if (!side) return;
+    const setup: LocalArmySetup = {
+      placements: { ...localArmySetup.placements, [side]: extractDeploymentPlacementsFromState(battleState.value, side) },
+      heroBuilds: { ...localArmySetup.heroBuilds, [side]: extractHeroBuildFromState(battleState.value, side) },
+    };
+    soundEngine.play('ui_round_bell');
+    if (mode.value === 'hotseat' && side === 'left') {
+      localArmySetup = setup;
+      localDeploySide.value = 'right';
+      setLocalBattleBoard(createLocalDeploymentPreview('right').state);
+      showToast('左方布阵完毕，请右方玩家接手布阵');
+      return;
+    }
+    const fresh = createConfiguredBattle(Date.now() & 0xffffff, setup);
+    localDeploySide.value = null;
+    localArmySetup = {};
+    setLocalBattleBoard(fresh.state);
+    showToast('布阵完毕，战斗开始');
+    void driveAiLoop();
+  }
+
   function restartBattle(
     newMode?: 'vs_ai' | 'hotseat',
     newBalance?: 'classic_h4' | 'equilibris_tuned',
@@ -2835,31 +2962,47 @@ export const useBattleStore = defineStore('battle', () => {
       onlineCommandBuffer.reset(0);
       onlineAppliedSeq.value = 0;
     }
+    // 热座交接后，右方单独更换阵容时保留左方已确认的布阵。
+    const nextLineups = typeof newLineup === 'string' ? { left: newLineup, right: newLineup } : newLineup;
+    const editingRightArmy = localDeploySide.value === 'right' && !newMode && !newBalance && !newLeftFaction
+      && (!nextLineups || nextLineups.left === lineupVariants.value.left)
+      && Boolean(newRightFaction || nextLineups);
     soundEngine.play('ui_round_bell');
     if (newMode) mode.value = newMode;
     if (newBalance) balancePreset.value = newBalance;
-    if (newLineup) {
-      lineupVariants.value = typeof newLineup === 'string' ? { left: newLineup, right: newLineup } : newLineup;
-    }
+    if (nextLineups) lineupVariants.value = nextLineups;
     if (newLeftFaction) leftFaction.value = newLeftFaction;
     if (newRightFaction) rightFaction.value = newRightFaction;
 
     stopAiLoop();
-    const fresh = createConfiguredBattle(Date.now() & 0xffffff);
-    battleState.value = fresh.state;
+    if (!editingRightArmy) {
+      localArmySetup = {};
+      localDeploySide.value = manualLocalDeployment.value ? 'left' : null;
+    }
+    const fresh = localDeploySide.value
+      ? createLocalDeploymentPreview(localDeploySide.value)
+      : createConfiguredBattle(Date.now() & 0xffffff);
+    const editingArmies = activeDrawer.value === 'settings' && Boolean(newLineup || newLeftFaction || newRightFaction);
+    setLocalBattleBoard(fresh.state, editingArmies);
+    if (!localDeploySide.value) void driveAiLoop();
+  }
+
+  function setLocalBattleBoard(state: BattleState, keepSettingsOpen = false): void {
+    battleState.value = state;
     stateVersion.value += 1;
-    selectedDeployUnitId.value = null;
-    inspectedUnitId.value = fresh.state.activeUnitId;
+    inspectedUnitId.value = state.activeUnitId;
+    hoveredHex.value = null;
+    pointerPos.value = null;
+    hoverVirtualPos.value = null;
     isAnimating.value = false;
     isPreBattlePrep.value = false;
     forceMeleeMode.value = false;
     closeUnitDetail();
-    const editingArmies = activeDrawer.value === 'settings' && (newLineup || newLeftFaction || newRightFaction);
-    if (!editingArmies) closeDrawer();
+    surrenderConfirmOpen.value = false;
+    if (!keepSettingsOpen) closeDrawer();
     clearTargeting();
-    stageRef?.syncState(fresh.state);
+    stageRef?.syncState(state);
     refreshStageOverlay();
-    void driveAiLoop();
   }
 
   function switchLineupVariant(side: SideId, variant: LineupVariant): void {
@@ -2916,6 +3059,9 @@ export const useBattleStore = defineStore('battle', () => {
     effectiveAttackMode,
     activeDrawer,
     detailModal,
+    surrenderConfirmOpen,
+    surrenderSide,
+    canSurrender,
     toastMessage,
     spellCardBanner,
     activeUnit,
@@ -2971,6 +3117,9 @@ export const useBattleStore = defineStore('battle', () => {
     usePotion,
     waitTurn,
     defendTurn,
+    openSurrenderConfirm,
+    cancelSurrenderConfirm,
+    confirmSurrender,
     toggleAttackMode,
     toggleAreaRangedAimMode,
     clearTargeting,
@@ -2989,6 +3138,11 @@ export const useBattleStore = defineStore('battle', () => {
     onlineLocalSide,
     isOnlinePendingAck,
     isOnlineDeploying,
+    isDeploying,
+    deploymentSide,
+    manualLocalDeployment,
+    setManualLocalDeployment,
+    confirmDeployment,
     onlineDeploymentDraft,
     isLocalDeploymentLocked,
     isPeerDeploymentLocked,
@@ -3003,7 +3157,7 @@ export const useBattleStore = defineStore('battle', () => {
     updateOnlineRoomSetup,
     setOnlineReady,
     openLocalHeroBuildModal,
-    resetOnlineDeployment,
+    resetDeployment,
     lockOnlineDeployment,
     unlockOnlineDeployment,
     requestOnlineResync,

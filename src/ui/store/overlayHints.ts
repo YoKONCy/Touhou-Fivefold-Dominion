@@ -37,7 +37,6 @@ export function buildBattleOverlayHints(params: {
   hoveredUnitId: string | null;
   isHumanTurn: boolean;
   isAnimating: boolean;
-  isOnlineDeploying?: boolean;
   deploymentSide?: 'left' | 'right' | null;
   deploymentLocked?: boolean;
   deploymentZoneHexKeys?: ReadonlySet<string>;
@@ -69,7 +68,6 @@ export function buildBattleOverlayHints(params: {
     hoveredUnitId,
     isHumanTurn,
     isAnimating,
-    isOnlineDeploying,
     deploymentSide,
     deploymentLocked,
     deploymentZoneHexKeys,
@@ -109,8 +107,8 @@ export function buildBattleOverlayHints(params: {
     validSpellUnitIds: emptySet,
   };
 
-  // 联机战前战术布阵阶段：专用高亮覆盖层（仅高亮己方布阵区、当前选中单位与悬停多格落位/互换预览）
-  if (isOnlineDeploying && deploymentSide && deploymentZoneHexKeys) {
+  // 布阵时高亮当前阵营的部署区和所选部队的落位。
+  if (deploymentSide && deploymentZoneHexKeys) {
     return {
       ...baseEmpty,
       activeUnitId: null,
@@ -196,6 +194,13 @@ export function buildBattleOverlayHints(params: {
           trajectoryPreview: spellTraj,
         };
       }
+      if (spell.targetType === 'hex_trap') {
+        const casterHexes = getUnitOccupiedHexes(act);
+        const tiles = Object.values(st.tiles).filter(tile =>
+          (effRange <= 0 || minHexSetDistance(casterHexes, [tile]) <= effRange) && !minePlacementError(st, act.side, tile));
+        return { ...baseEmpty, targetingMode: 'spell_empty_hex', spellRange: effRange, spellIgnoreLos: true,
+          validEmptyHexKeys: new Set(tiles.map(hexKey)), trajectoryPreview: spellTraj };
+      }
       if (spell.targetType === 'hex_empty') {
         const tmpl = spell.summonTemplateId ? TOUHOU_CATALOG.creatures[spell.summonTemplateId] : undefined;
         const casterHexes = getUnitOccupiedHexes(act);
@@ -212,7 +217,6 @@ export function buildBattleOverlayHints(params: {
         for (const tile of Object.values(st.tiles)) {
           if (
             (effRange <= 0 || minHexSetDistance(casterHexes, [tile]) <= effRange) &&
-            (spell.specialEffect !== 'emp_mine' || !minePlacementError(st, act.side, tile)) &&
             (stacks.length > 0 ||
               canPlaceFootprintAt(st, tile, tmpl?.footprint ?? '1x1', undefined, Boolean(tmpl?.abilities.flying)))
           ) {

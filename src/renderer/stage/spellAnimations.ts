@@ -15,6 +15,7 @@ import { TOUHOU_WEATHER_FX_SET } from '../touhouCustomFx';
 import { sleep } from './geometry';
 import { animateOniThrow } from './oniThrow';
 import { animateKnightMount } from './knightMount';
+import { animateEmpDischarge } from './empMineFx';
 import { MIRROR_HEIGHT } from './riftMirror';
 import { animateStarfall } from './starfallAnimation';
 import { animateDisintegration, animateMasterSpark } from './stellarSpellFx';
@@ -47,10 +48,9 @@ export async function animateSpellCast(
     if (ctx.getCurrentState() === state && !ctx.projectileLayer.destroyed) resetHitPoses(ctx, ev);
     return;
   }
-  if (ev.spellId === 'emp_mine' && ev.phase !== 'impact') {
-    const mine = finalState.battleSpellFlags.empMines?.find(m => m.casterId === ev.casterId && hexKey(m.center) === hexKey(ev.targetHex));
-    if (mine && !mineVisibleTo(mine, battlefieldViewer(state))) return;
-  }
+  const layingMine = ev.spellId === 'emp_mine' && ev.phase !== 'impact';
+  const placedMine = layingMine && finalState.battleSpellFlags.empMines?.find(m => m.casterId === ev.casterId && hexKey(m.center) === hexKey(ev.targetHex));
+  if (layingMine && (!placedMine || !mineVisibleTo(placedMine, battlefieldViewer(state)))) return;
   const tile = state.tiles[hexKey(ev.targetHex)];
   const targetPx = hexToPixel(ev.targetHex, STAGE_PROJECTION, tile?.elevation ?? 1);
   const choreo = getSpellVfxChoreography(
@@ -112,7 +112,28 @@ export async function animateSpellCast(
     }
   }
 
-  if (remounting) {
+  if (placedMine) {
+    if (casterNode || viaMirror) {
+      ctx.spawnProjectile(casterX, casterY, targetPx.x, targetPx.y - 2, 0x9bb8cb,
+        { kind: 'explosive_shell', accentColor: 0x80eee4, arcHeight: 16, duration: 0.2 });
+      await sleep(200);
+      if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+    }
+    ctx.empMines.show(state, placedMine);
+    soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
+    ctx.fxBridge.spawnEffect('spark_arc', targetPx.x, targetPx.y - 4, { paletteKey: 'frost_cyan', light: 0.9, maxDuration: 0.36 });
+  } else if (ev.spellId === 'emp_mine' && ev.phase === 'impact') {
+    ctx.empMines.remove(ev.casterId, ev.targetHex);
+    soundEngine.playAtStageX(choreo.sound, targetPx.x, VIRTUAL_WIDTH);
+    ctx.triggerImpactJuice(choreo.shake, 0.05);
+    ctx.fxBridge.spawnEffect(choreo.impactFx, targetPx.x, targetPx.y - 4, { paletteKey: choreo.impactPalette, light: 1.4, maxDuration: 0.65 });
+    const targets = ev.affectedUnitIds.flatMap(id => {
+      const node = ctx.unitNodes.get(id);
+      return node?.container.visible ? [{ x: node.baseX, y: node.baseY - 11 }] : [];
+    });
+    await animateEmpDischarge(ctx, state, targetPx, targets);
+    if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+  } else if (remounting) {
     ctx.spawnFloatingText(casterX, casterY - 25, formatBattleSpellTitle(ev.spellName), '#9de1da');
     await animateKnightMount(ctx, state, casterNode, ev.targetHex);
     if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;

@@ -85,7 +85,7 @@ const heroUsedPotionThisRound = computed(() => {
 
 const statusWord = computed(() => {
   if (store.battleState.phase === 'finished') return '战局终结';
-  if (store.isOnlineDeploying) return store.isLocalDeploymentLocked ? '已锁阵型' : '战术布阵';
+  if (store.isDeploying) return store.isLocalDeploymentLocked ? '已锁阵型' : '战术布阵';
   if (!store.activeUnit) return '';
   if (store.mode === 'online') {
     if (store.onlineView.transportState === 'reconnecting') return '正在重连';
@@ -157,7 +157,7 @@ const activeTargetingBanner = computed(() => {
 /** 下方信息区展示的主单位：鼠标悬停任意单位时即时切过去，布阵期优先跟随选中调位部队，否则回到当前行动单位 */
 const displayUnit = computed(() => {
   void store.stateVersion;
-  if (store.isOnlineDeploying) {
+  if (store.isDeploying) {
     if (store.hoveredUnit) return store.hoveredUnit;
     if (store.selectedDeployUnitId && store.battleState.units[store.selectedDeployUnitId]) {
       return store.battleState.units[store.selectedDeployUnitId];
@@ -172,7 +172,7 @@ const isShowingHoveredUnit = computed(() => Boolean(store.hoveredUnit));
 const displayUnitRelation = computed(() => {
   const u = displayUnit.value;
   if (!u) return { label: '', cls: '' };
-  if (store.isOnlineDeploying) {
+  if (store.isDeploying) {
     if (u.id === store.selectedDeployUnitId) {
       return {
         label: '已选 · 准备调位',
@@ -314,8 +314,7 @@ const atkPenaltyBadge = computed(() => {
   if (!p.isRanged) return { text: '近战突击', cls: 'border-[#cfa75b] bg-[#2e2214] text-[#f5df9e]' };
   if (p.rangedPenaltyTier === 'full') return { text: '全伤 1×', cls: 'border-[#54d4a8] bg-[#10382e] text-[#a6ffdf]' };
   if (p.rangedPenaltyTier === 'half') return { text: '衰减 1/2', cls: 'border-[#e0a84c] bg-[#3d2910] text-[#ffe19c]' };
-  if (p.rangedPenaltyTier === 'quarter') return { text: '衰减 1/4', cls: 'border-[#e05a4c] bg-[#451714] text-[#ffb8ae]' };
-  return { text: '衰减 1/8', cls: 'border-[#d94873] bg-[#3d1024] text-[#ffb3cb]' };
+  return { text: '衰减 1/4', cls: 'border-[#e05a4c] bg-[#451714] text-[#ffb8ae]' };
 });
 
 const exchangeModeLabel = computed(() => {
@@ -674,44 +673,63 @@ function inspectDisplayUnit(e: MouseEvent): void {
           <span class="font-display text-[10.5px] text-[#bca98c] group-hover:text-[#f5df9e]">战录</span>
         </button>
 
-        <!-- 战局规仪 -->
-        <button
-          class="lacquer-plaque-btn group flex h-7.5 items-center justify-center gap-1.5 px-2"
-          :class="{ 'lacquer-plaque-btn-active': store.activeDrawer === 'settings' }"
-          title="战局规则、网格与音律播放器"
-          @click="store.toggleDrawer('settings')"
-        >
-          <span
-            v-if="store.activeDrawer === 'settings'"
-            class="absolute inset-y-1.5 left-0.5 w-[2.5px] bg-[#cfa75b]"
-          />
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
-            <rect x="6" y="2" width="4" height="2" fill="#cfa75b" />
-            <rect x="6" y="12" width="4" height="2" fill="#cfa75b" />
-            <rect x="2" y="6" width="2" height="4" fill="#cfa75b" />
-            <rect x="12" y="6" width="2" height="4" fill="#cfa75b" />
-            <rect x="4" y="4" width="8" height="8" fill="#8f6e3a" />
-            <rect x="6" y="6" width="4" height="4" fill="#141016" />
-          </svg>
-          <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">规仪</span>
-        </button>
+        <!-- 底层快捷条：战局规仪 / 申请投降 / 重开（联机态改为快捷打开联机面板） -->
+        <div class="col-span-2 grid grid-cols-3 gap-1">
+          <!-- 战局规仪 -->
+          <button
+            class="lacquer-plaque-btn group flex h-7.5 items-center justify-center gap-1 px-1"
+            :class="{ 'lacquer-plaque-btn-active': store.activeDrawer === 'settings' }"
+            title="战局规则、网格与音律播放器"
+            @click="store.toggleDrawer('settings')"
+          >
+            <span
+              v-if="store.activeDrawer === 'settings'"
+              class="absolute inset-y-1.5 left-0.5 w-[2.5px] bg-[#cfa75b]"
+            />
+            <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
+              <rect x="6" y="2" width="4" height="2" fill="#cfa75b" />
+              <rect x="6" y="12" width="4" height="2" fill="#cfa75b" />
+              <rect x="2" y="6" width="2" height="4" fill="#cfa75b" />
+              <rect x="12" y="6" width="2" height="4" fill="#cfa75b" />
+              <rect x="4" y="4" width="8" height="8" fill="#8f6e3a" />
+              <rect x="6" y="6" width="4" height="4" fill="#141016" />
+            </svg>
+            <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">规仪</span>
+          </button>
 
-        <!-- 重开战局（联机态改为快捷打开联机面板） -->
-        <button
-          class="lacquer-plaque-btn group flex h-7.5 items-center justify-center gap-1.5 px-2"
-          :class="{ 'lacquer-plaque-btn-active': store.mode === 'online' && store.activeDrawer === 'online' }"
-          :title="store.mode === 'online' ? '打开联机对弈间（重同步 / 再来一局 / 离房）' : '重开本场战局'"
-          @click="store.mode === 'online' ? store.toggleDrawer('online') : store.restartBattle()"
-        >
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
-            <rect x="3" y="2" width="2" height="12" fill="#cfa75b" />
-            <rect x="5" y="3" width="8" height="5" fill="#b92c3b" />
-            <rect x="7" y="4" width="5" height="3" fill="#e86472" />
-          </svg>
-          <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">
-            {{ store.mode === 'online' ? '联机' : '重战' }}
-          </span>
-        </button>
+          <!-- 申请投降（单机/热座/联机全模式通用，点击弹出防误触二次确认） -->
+          <button
+            class="lacquer-plaque-btn group flex h-7.5 items-center justify-center gap-1 px-1 disabled:opacity-32"
+            :disabled="!store.canSurrender || store.isAnimating"
+            title="申请投降认输（需二次确认；联机模式下非己方回合亦可随时申请）"
+            @click="store.openSurrenderConfirm()"
+          >
+            <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
+              <rect x="3" y="2" width="2" height="12" fill="#cfa75b" />
+              <rect x="5" y="3" width="8" height="6" fill="#ebe4d5" />
+              <rect x="6" y="4" width="6" height="4" fill="#ffffff" />
+              <rect x="11" y="7" width="2" height="2" fill="#c7bead" />
+            </svg>
+            <span class="font-display text-[10px] text-[#e6b8bc] group-hover:text-[#ffd6da]">投降</span>
+          </button>
+
+          <!-- 重开战局（联机态改为快捷打开联机面板） -->
+          <button
+            class="lacquer-plaque-btn group flex h-7.5 items-center justify-center gap-1 px-1"
+            :class="{ 'lacquer-plaque-btn-active': store.mode === 'online' && store.activeDrawer === 'online' }"
+            :title="store.mode === 'online' ? '打开联机对弈间（重同步 / 再来一局 / 离房）' : '重开本场战局'"
+            @click="store.mode === 'online' ? store.toggleDrawer('online') : store.restartBattle()"
+          >
+            <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
+              <rect x="3" y="2" width="2" height="12" fill="#cfa75b" />
+              <rect x="5" y="3" width="8" height="5" fill="#b92c3b" />
+              <rect x="7" y="4" width="5" height="3" fill="#e86472" />
+            </svg>
+            <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">
+              {{ store.mode === 'online' ? '联机' : '重战' }}
+            </span>
+          </button>
+        </div>
       </div>
 
       <!-- 施法 / 符卡瞄准态快捷取消横条 -->
@@ -775,9 +793,7 @@ function inspectDisplayUnit(e: MouseEvent): void {
               {{
                 areaRangedCtx.rangedPenaltyTier === 'half'
                   ? '1/2伤'
-                  : areaRangedCtx.rangedPenaltyTier === 'quarter'
-                    ? '1/4伤'
-                    : '1/8伤'
+                  : '1/4伤'
               }}
             </span>
             <span

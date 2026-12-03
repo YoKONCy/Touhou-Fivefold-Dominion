@@ -3,6 +3,7 @@
  * 主题：妖怪之山 · 天狗疾风 · 迷途竹林 · 式神召请
  */
 
+import { STANDARD_SPELL_RANGE } from './ranges';
 import type { SpellDef } from '@core/types';
 
 export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
@@ -14,7 +15,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   },
   nature_speed: {
     id: 'nature_speed', name: '天狗疾风', spellCardPrefix: '风符', enName: 'Speed',
-    alignment: 'nature', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'nature', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     buffDuration: 5,
     buffModifiers: [
       { stat: 'speed', mode: 'flat', value: 3, sourceName: '风符·天狗疾风', spellPolarity: 'positive' },
@@ -25,7 +26,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   },
   nature_stoneskin: {
     id: 'nature_stoneskin', name: '磐岩灵肤', spellCardPrefix: '岩符', enName: 'Stoneskin',
-    alignment: 'nature', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'nature', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     buffDuration: 6,
     buffModifiers: [{ stat: 'defense', mode: 'percent', value: 0.25, sourceName: '岩符·磐岩灵肤', spellPolarity: 'positive' }],
     vfxKey: 'nature_haste', specialEffect: 'standard',
@@ -51,13 +52,13 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   },
   nature_terrain_walk: {
     id: 'nature_terrain_walk', name: '山林履平', spellCardPrefix: '步符', enName: 'Terrain Walk',
-    alignment: 'nature', level: 1, manaCost: 2, targetType: 'ally_unit', range: 15,
+    alignment: 'nature', level: 1, manaCost: 2, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'nature_haste', specialEffect: 'terrain_walk',
     description: '自然 1 级：赐予友军如履平地之步，在竹林、泥沼陷地等复杂地形上移动零减速！',
   },
   nature_fortune: {
     id: 'nature_fortune', name: '因幡鸿运', spellCardPrefix: '运符', enName: 'Fortune',
-    alignment: 'nature', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'nature', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     buffDuration: 5,
     buffModifiers: [{ stat: 'luck', mode: 'flat', value: 10, sourceName: '运符·因幡鸿运', spellPolarity: 'positive' }],
     vfxKey: 'nature_haste', specialEffect: 'standard',
@@ -65,19 +66,19 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   },
   nature_giant_strength: {
     id: 'nature_giant_strength', name: '鬼王巨力', spellCardPrefix: '力符', enName: 'Giant Strength',
-    alignment: 'nature', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'nature', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'nature_haste', specialEffect: 'giant_strength',
     description: '自然 2 级：灌注怪力乱神之力强化友军体魄，生命上限与伤害同时提升 +25%！',
   },
   nature_quicksand: {
     id: 'nature_quicksand', name: '泥沼陷地', spellCardPrefix: '沼符', enName: 'Quicksand',
-    alignment: 'nature', level: 2, manaCost: 3, targetType: 'hex_aoe', range: 16, aoeRadius: 0, ignoreLos: true,
+    alignment: 'nature', level: 2, manaCost: 3, targetType: 'hex_aoe', range: STANDARD_SPELL_RANGE, aoeRadius: 0, ignoreLos: true,
     vfxKey: 'nature_haste', specialEffect: 'quicksand',
     description: '自然 2 级地形术：连续绘制泥沼，基础 2 格，英雄每 3 点法强或兵队每 3 名现员加 1 格。陆行单位首次踏入即停步，在泥中可继续移动，完全离开后再次进入才会停步。',
   },
   nature_snake_strike: {
     id: 'nature_snake_strike', name: '白蛇迅击', spellCardPrefix: '蛇符', enName: 'Snake Strike',
-    alignment: 'nature', level: 2, manaCost: 3, targetType: 'ally_unit', range: 16,
+    alignment: 'nature', level: 2, manaCost: 3, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'nature_haste', specialEffect: 'first_strike',
     description: '自然 2 级：赋予友军守矢白蛇般迅疾的「先攻压制」特技。',
   },
@@ -101,13 +102,13 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   },
   nature_wasp_swarm: {
     id: 'nature_wasp_swarm', name: '妖虫乱舞', spellCardPrefix: '虫符', enName: 'Wasp Swarm',
-    alignment: 'nature', level: 2, manaCost: 3, targetType: 'enemy_unit', range: 16,
+    alignment: 'nature', level: 2, manaCost: 3, targetType: 'enemy_unit', range: STANDARD_SPELL_RANGE,
     damageBase: 14, livingOnly: true, vfxKey: 'nature_haste', specialEffect: 'wasp_swarm',
     description: '自然 2 级：驱使暗夜妖虫群袭咬视线内一名活体敌军，造成伤害并使其丧失下一次行动！',
   },
   nature_anti_magic: {
     id: 'nature_anti_magic', name: '无魔绝域', spellCardPrefix: '绝魔', enName: 'Anti-Magic',
-    alignment: 'nature', level: 3, manaCost: 5, targetType: 'ally_unit', range: 17,
+    alignment: 'nature', level: 3, manaCost: 5, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'nature_haste', specialEffect: 'anti_magic',
     description: '自然 3 级神技：赋予一名友军「全魔法免疫」直至战斗结束，彻底隔绝一切敌我法术！',
   },
@@ -186,7 +187,7 @@ export const NATURE_H4_SPELLS: Record<string, SpellDef> = {
   },
   nature_dragon_strength: {
     id: 'nature_dragon_strength', name: '古龙神力', spellCardPrefix: '龙力', enName: 'Dragon Strength',
-    alignment: 'nature', level: 5, manaCost: 12, targetType: 'ally_unit', range: 18,
+    alignment: 'nature', level: 5, manaCost: 12, targetType: 'ally_unit', range: STANDARD_SPELL_RANGE,
     vfxKey: 'nature_haste', specialEffect: 'dragon_strength',
     description: '自然 5 级终极强化：引动幻想乡古龙伟力加持友军，生命上限与伤害同时翻倍 (+100%)！',
   },

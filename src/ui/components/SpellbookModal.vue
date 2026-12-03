@@ -803,7 +803,7 @@ function confirmTouchInspector(): void {
                     </span>
 
                     <img
-                      :src="getSpellIconDataUrl(sp.id)"
+                      :src="getSpellIconDataUrl(sp.id, animFrameIdx)"
                       :alt="formatBattleSpellTitle(sp)"
                       class="pixel-art mt-1 shrink-0 transition-transform group-hover:scale-105"
                       :class="isTinyHeight ? 'h-[36px] w-[36px]' : 'h-[48px] w-[48px]'"

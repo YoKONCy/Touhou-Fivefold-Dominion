@@ -1,8 +1,9 @@
-import { findClosestHexPair, getFootprintHexes, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
+import { findClosestHexPair, getFootprintHexes, hexDistance, hexEquals, hexKey, hexLine, minHexSetDistance, type HexCoord } from '../hex';
 import type { BattleState, BattleUnit, EmpMineTrap, SideId } from '../types';
 
 export const CLOSE_DEFENSE_RANGE = 6;
-export const CLOSE_DEFENSE_REDUCTION_PERCENT = 50;
+export const CLOSE_DEFENSE_REDUCTION_PERCENT = 65;
+export const POINT_DEFENSE_REDUCTION_PERCENT = 25;
 export const FIRE_CONTROL_LINK_PERCENT = 45;
 export const DEFLECTOR_WALL_LENGTH = 4;
 
@@ -45,7 +46,8 @@ export function inBeaconRange(state: BattleState, side: SideId, pos: HexCoord) {
 
 export function minePlacementError(state: BattleState, side: SideId, pos: HexCoord) {
   const tile = state.tiles[hexKey(pos)];
-  if (!tile || tile.blocksGround || tile.terrain === 'water' || Object.values(state.units).some(u => u.status === 'alive' && distanceToUnit(u, [pos]) === 0)) return '请在可通行的空地布雷';
+  if (!tile || tile.blocksGround || tile.terrain === 'water') return '请在可通行的地格布雷';
+  if (Object.values(state.units).some(u => u.side === side && u.status === 'alive' && distanceToUnit(u, [pos]) === 0)) return '此格有友军，无法布雷';
   const own = state.battleSpellFlags.empMines?.filter(m => m.side === side) ?? [];
   if (own.length >= 6) return '本方场上已有六枚绊雷';
   if (own.some(m => hexKey(m.center) === hexKey(pos))) return '此格已有友方绊雷';
@@ -60,15 +62,30 @@ export function mineVisibleTo(mine: EmpMineTrap, viewer: SideId) {
   return mine.side === viewer || mine.revealedToEnemy;
 }
 
+/** 路线只保留实际位移。地面击退、投掷须补齐途经格，瞬移只保留起点和落点。 */
+export function mineMovementPath(route: HexCoord[], flying: boolean, teleport: boolean) {
+  if (route.length < 2) return route;
+  if (teleport) {
+    const end = route[route.length - 1];
+    return hexEquals(route[0], end) ? [route[0]] : [route[0], end];
+  }
+  if (flying) return route.filter((pos, i) => i === 0 || !hexEquals(pos, route[i - 1]));
+  if (!route.some((pos, i) => i > 0 && hexDistance(route[i - 1], pos) !== 1)) return route;
+  return route.flatMap((pos, i) => i ? hexLine(route[i - 1], pos).slice(1) : [pos]);
+}
+
 export function crossesKnownMine(state: BattleState, unit: BattleUnit, route: HexCoord[]) {
-  if (route.length < 2) return false;
-  const airborne = unit.abilities.flying || unit.abilities.teleport || unit.abilities.globalTeleport;
-  return state.battleSpellFlags.empMines?.some(m => {
+  const mines = state.battleSpellFlags.empMines;
+  if (route.length < 2 || !mines?.length) return false;
+  const teleport = Boolean(unit.abilities.teleport || unit.abilities.globalTeleport);
+  const flying = Boolean(unit.abilities.flying);
+  const path = mineMovementPath(route, flying, teleport);
+  if (path.length < 2) return false;
+  const steps = flying || teleport ? path.slice(-1) : path.slice(1);
+  return mines.some(m => {
     if (m.side === unit.side || !mineVisibleTo(m, unit.side)) return false;
-    const inside = (p: HexCoord) => minHexSetDistance(getFootprintHexes(p, unit.footprint), [m.center]) <= 1;
-    if (airborne) return inside(route[route.length - 1]);
-    return route.some((p, i) => i > 0 && !inside(route[i - 1]) && inside(p));
-  }) ?? false;
+    return steps.some(p => minHexSetDistance(getFootprintHexes(p, unit.footprint), [m.center]) <= 1);
+  });
 }
 
 export type ShotRay = { fromHex: HexCoord; toHex: HexCoord };

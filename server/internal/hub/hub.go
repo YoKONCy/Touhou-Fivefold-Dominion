@@ -859,11 +859,11 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 				ClientReqID: env.ClientReqID,
 			}}}
 		}
-		if !validateCommandPayload(env.Command) {
+		if !validateCommandPayload(env.Command, rec.side) {
 			return []delivery{{sender: sender, msg: protocol.ErrorMsg{
 				Type:        "error",
 				Code:        "INVALID_COMMAND",
-				Message:     "战斗指令载荷格式无效",
+				Message:     "战斗指令载荷格式或阵营归属无效",
 				ClientReqID: env.ClientReqID,
 			}}}
 		}

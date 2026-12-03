@@ -462,6 +462,42 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(peerA.buffer.getAppliedSeq()).toBe(0);
     expect(peerB.buffer.getAppliedSeq()).toBe(0);
     expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));
+
+    // 9. 测试「申请投降」：先拦截伪造对手投降，再由非当前行动方合法发起投降并验证双端同步与重连重演
+    const rematchState = peerA.getState()!;
+    const activeSide = rematchState.units[rematchState.activeUnitId!]!.side;
+    const offTurnSide: SideId = activeSide === 'left' ? 'right' : 'left';
+    const offTurnPeer = offTurnSide === 'left' ? peerA : peerB;
+    const offTurnHero = Object.values(rematchState.units).find((u) => u.side === offTurnSide && u.kind === 'hero')!;
+    const activeHero = Object.values(rematchState.units).find((u) => u.side === activeSide && u.kind === 'hero')!;
+
+    // 伪造对手阵营投降应被服务端驳回
+    const prevErrCount = offTurnPeer.errors.length;
+    offTurnPeer.client.submitCommand(1, { type: 'SURRENDER', unitId: activeHero.id, side: activeSide });
+    expect(offTurnPeer.errors.length).toBe(prevErrCount + 1);
+    expect(offTurnPeer.errors[offTurnPeer.errors.length - 1].code).toBe('INVALID_COMMAND');
+    expect(peerA.getState()!.phase).toBe('active');
+
+    // 非己方回合合法发起自身投降 → 双端即时同步终局、状态指纹严格一致，且断线重连可完整重演
+    const surrenderReqId = offTurnPeer.client.submitCommand(1, {
+      type: 'SURRENDER',
+      unitId: offTurnHero.id,
+      side: offTurnSide,
+    });
+    expect(surrenderReqId).not.toBeNull();
+    expect(peerA.getState()!.phase).toBe('finished');
+    expect(peerB.getState()!.phase).toBe('finished');
+    expect(peerA.getState()!.winner).toBe(activeSide);
+    expect(peerB.getState()!.winner).toBe(activeSide);
+    expect(peerA.getState()!.surrenderedSide).toBe(offTurnSide);
+    expect(peerB.getState()!.surrenderedSide).toBe(offTurnSide);
+    expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));
+
+    // 投降终局后请求重同步/重演，仍精确还原投降状态
+    peerB.client.requestResync();
+    expect(peerB.getState()!.phase).toBe('finished');
+    expect(peerB.getState()!.surrenderedSide).toBe(offTurnSide);
+    expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));
   });
 
   it('服务端地址规范化工具应兼容简写与完整 WebSocket 路径', () => {

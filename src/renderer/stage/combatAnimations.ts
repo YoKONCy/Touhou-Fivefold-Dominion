@@ -605,7 +605,7 @@ export async function animateCombatExchange(
     setNodeAnim(atkNode, 'attack', 12, false);
     await sleep(90);
     if (followRanged) {
-      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode), atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.0 });
+      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode, ev.attackerStrike?.closeMissile), atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.0 });
       const dur = ctx.spawnUnitRangedShot(atkNode, defNode, pullsTarget && !follow.blocked, ev.attackerStrike?.closeMissile);
       await sleep(shotImpactMs(atkNode, dur, 0.88));
     } else {
@@ -685,10 +685,10 @@ export async function animateCombatExchange(
     await sleep(110);
 
     if (isRanged) {
-      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode), atkNode.baseX, VIRTUAL_WIDTH);
-      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(defNode), defNode.baseX, VIRTUAL_WIDTH, { delay: 0.04 });
+      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode, ev.attackerStrike?.closeMissile), atkNode.baseX, VIRTUAL_WIDTH);
+      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(defNode, ev.defenderStrike?.closeMissile), defNode.baseX, VIRTUAL_WIDTH, { delay: 0.04 });
       const d1 = ctx.spawnUnitRangedShot(atkNode, defNode, holdFirstShot, ev.attackerStrike?.closeMissile);
-      const d2 = ctx.spawnUnitRangedShot(defNode, retTargetNode);
+      const d2 = ctx.spawnUnitRangedShot(defNode, retTargetNode, false, ev.defenderStrike?.closeMissile);
       await sleep(Math.max(shotImpactMs(atkNode, d1, 0.92), shotImpactMs(defNode, d2, 0.92)));
     } else {
       const atkHeavy = atkNode.footprint === '2x2';
@@ -758,7 +758,7 @@ export async function animateCombatExchange(
     await sleep(isKomainu ? 130 : 115);
 
     if (step.strike.isRanged) {
-      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(step.from), step.from.baseX, VIRTUAL_WIDTH);
+      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(step.from, step.strike.closeMissile), step.from.baseX, VIRTUAL_WIDTH);
       const shotDur = ctx.spawnUnitRangedShot(step.from, step.to, holdFirstShot && step.from === atkNode, step.strike.closeMissile);
       await sleep(shotImpactMs(step.from, shotDur, 0.9));
     } else {
