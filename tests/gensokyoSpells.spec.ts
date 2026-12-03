@@ -18,6 +18,7 @@ import { getHexNeighbors, getHexRange, spellCardRay, computeReachableHexes, hexD
 import { computeUnitStats } from '@core/modifiers';
 import type { BattleState, CombatEvent } from '@core/types';
 import { TOUHOU_CATALOG as catalog } from '@data/battlePresets';
+import { LONG_SPELL_RANGE } from '@data/spells/ranges';
 import { buildShrineNightBattleMap } from '@data/definitions';
 import { castSpellAsUnit, flattenAllMapTiles } from './helpers/testUtils';
 
@@ -1193,19 +1194,19 @@ describe('英雄伤害法术平衡', () => {
     expect(tick()).toMatchObject({ damage: poisonPower! + plaguePower! });
   });
 
-  it('放逐虚境可隔着石碑与部队命中第 21 格，第 22 格仍超出射程', () => {
+  it('放逐虚境在长手射程边缘可穿过石碑与部队，再远一格则拒绝施法', () => {
     const { state, eirin, archers, dog } = battle();
     const spellId = 'order_banish';
-    const far = Object.values(state.tiles).find(t => hexDistance(eirin.pos, t) === 22)!;
+    const far = Object.values(state.tiles).find(t => hexDistance(eirin.pos, t) === LONG_SPELL_RANGE + 1)!;
     const ray = hexLine(eirin.pos, far);
     Object.assign(state.tiles[hexKey(ray[4])], { terrain: 'rock', elevation: 3, blocksGround: true, losObstruction: 'full' });
     dog.pos = ray[8];
-    archers.pos = ray[22];
+    archers.pos = ray[LONG_SPELL_RANGE + 1];
     state.turnQueue = [archers.id];
     const cast = () => castSpellAsUnit(state, eirin, { spellId, targetUnitId: archers.id }, { mana: 20 });
     expect(cast().error).toContain('超出施法距离');
     expect(eirin.mana).toBe(20);
-    archers.pos = ray[21];
+    archers.pos = ray[LONG_SPELL_RANGE];
     expect(checkSpellLineOfSight(state, eirin, [archers.pos], archers).canCast).toBe(false);
     const result = cast();
     expect(result.ok, result.error).toBe(true);

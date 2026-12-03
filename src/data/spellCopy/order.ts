@@ -32,7 +32,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   orbital_laser: {
     summary: '以友军机械为信标呼叫轨道炮击。',
-    effect: '以任意友军机械周围两格内的一格为中心，对一格半径内的敌军造成魔法伤害。',
+    effect: '在任意友军机械两格内选定落点，对落点及周围两圈的敌军造成魔法伤害。',
     flavor: '月面传回了锁定信号。',
   },
   order_raise_platform: {

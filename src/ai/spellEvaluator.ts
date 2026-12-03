@@ -1120,14 +1120,15 @@ function evaluateHexAoeSpell(
     return best;
   }
 
-  // 收集候选中心格：宗师档扩大至每个敌军及其 1 格邻格（能精准瞄准空地夹心一炸三！）
+  // 轨道炮和风车按完整作用半径寻找落点，其余范围术按需检查目标邻格。
   const candidateMap = new Map<string, HexCoord>();
   const candidates = eff === 'hell_windmill' ? [...enemies, ...intel.allies] : enemies;
   for (const e of candidates) {
     for (const h of getUnitOccupiedHexes(e)) {
       candidateMap.set(hexKey(h), h);
       if (profile.enableMasterSpellCombos || eff === 'orbital_laser' || eff === 'fire_ring' || eff === 'hell_windmill') {
-        for (const nb of eff === 'hell_windmill' ? getHexRange(h, radius) : getHexNeighbors(h)) {
+        const centers = eff === 'orbital_laser' || eff === 'hell_windmill' ? getHexRange(h, radius) : getHexNeighbors(h);
+        for (const nb of centers) {
           const nk = hexKey(nb);
           if (state.tiles[nk]) candidateMap.set(nk, nb);
         }

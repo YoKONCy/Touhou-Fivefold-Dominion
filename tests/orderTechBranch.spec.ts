@@ -260,9 +260,11 @@ describe('秩序天工机阵', () => {
     expect(state.battleSpellFlags.deflectorWalls![0].expiresRound).toBe(state.round + 4);
   });
 
-  it('轨道炮只接受存活机械两格内的信标，对范围内敌军结算一次', () => {
+  it('轨道炮在机械信标两格内选点，命中中心和第二圈的敌军，第三圈安全', () => {
     const { state, sentry, drone, master, enemy, second, at, cast } = battle();
-    sentry.pos = at(0); drone.pos = at(9); enemy.pos = at(11); second.pos = at(11,9);
+    sentry.pos = at(0); drone.pos = at(9); enemy.pos = at(11); second.pos = at(11,10);
+    const outside = Object.values(state.units).find(u => u.defId === 'hero_reimu')!;
+    outside.pos = at(11,11);
     const fire = (q: number) => cast(master, { spellId: 'orbital_laser', targetHex: at(q) });
     enemy.baseStats.grazeChance = 0;
     const previousPower = createSpellCastPowerContext(state, master, catalog.spells.orbital_laser, catalog).calcPower(60, 1);
@@ -275,6 +277,20 @@ describe('秩序天工机阵', () => {
     expect(Object.keys(ev.damageMap!).sort()).toEqual([enemy.id,second.id].sort());
     expect(ev.damageMap![enemy.id].damage).toBe(expectedDamage);
     drone.status = 'dead'; expect(fire(11).ok).toBe(false);
+  });
+
+  it('敌人距信标四格时，AI 能瞄准两者之间的空地用轨道炮命中', () => {
+    const { state, drone, master, enemy, at } = battle();
+    for (const unit of Object.values(state.units)) {
+      if (unit.side === enemy.side && unit !== enemy) unit.status = 'dead';
+    }
+    drone.pos = at(8);
+    enemy.pos = at(12);
+    master.knownSpellIds = ['orbital_laser'];
+    const intel = buildBattlefieldIntel(state, master, catalog, AI_DIFFICULTY_PROFILES.master);
+    expect(evaluateBestSpellAction(state, master, intel, catalog)?.command).toMatchObject({
+      type: 'CAST_SPELL', spellId: 'orbital_laser', targetHex: at(10),
+    });
   });
 
   it('绊雷入两格永久显形，地面与强制位移在一圈边缘截停，雷伤仅波及两格敌军', () => {
