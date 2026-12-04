@@ -55,6 +55,7 @@ const STATUS_FLAG_DETECTORS: Array<{
 }> = [
   { key: 'buffSeal', label: '破万法', isActive: se => Boolean(se.buffSeal), clear: u => { delete u.statusEffects.buffSeal; } },
   { key: 'galeBleed', label: '裂风流血', isActive: se => Boolean(se.galeBleed), clear: u => { delete u.statusEffects.galeBleed; } },
+  { key: 'woundRounds', label: '重伤', isActive: se => Boolean(se.woundRounds), clear: u => { delete u.statusEffects.woundRounds; } },
   { key: 'rockBind', label: '岩缚', isActive: se => Boolean(se.rockBind), clear: u => { delete u.statusEffects.rockBind; } },
   { key: 'shideWardRounds', label: '纸垂御符', isActive: se => Boolean(se.shideWardRounds), clear: u => { delete u.statusEffects.shideWardRounds; } },
   { key: 'empDisabled', label: '电磁失能', isActive: se => Boolean(se.empDisabled), clear: u => { delete u.statusEffects.empDisabled; } },
@@ -361,7 +362,7 @@ const STATUS_FLAG_DETECTORS: Array<{
 ];
 
 const dispellableDebuffs = new Set([
-  'buffSeal',
+  'buffSeal', 'woundRounds',
   'galeBleed', 'rockBind', 'empDisabled', 'boundaryMark', 'spiderWeb', 'hookSlow', 'arcaneHex', 'fearShotSeal', 'stunnedRounds', 'terrifiedRounds',
   'frozenRounds', 'agedRounds', 'blindRounds', 'boundRounds', 'confusionRounds', 'songOfPeaceRounds', 'cowardiceRounds',
   'berserkRounds', 'hypnotizedRounds', 'poisonPower', 'plaguePower', 'curse', 'powerDrain', 'spellShacklePower',

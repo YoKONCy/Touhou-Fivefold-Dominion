@@ -253,7 +253,7 @@ function scoreAttackPreview(
   ) {
     const missingSelf = Math.max(0, getRevivalCountLimit(unit) * activeProfile.stats.maxHp - activeProfile.totalHp);
     if (missingSelf > 0) {
-      score += Math.min(missingSelf, getReceivedHealing(unit, avgDeal * drainRatio)) * activeProfile.valuePerHp * 0.72;
+      score += Math.min(missingSelf, getReceivedHealing(unit, avgDeal * drainRatio, state)) * activeProfile.valuePerHp * 0.72;
     }
   }
 

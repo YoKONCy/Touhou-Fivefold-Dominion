@@ -818,6 +818,7 @@ function applyResolvedDamage(
     sealCasualties(oldCount);
     if (canRebirth(target)) {
       target.statusEffects.rebirthUsed = true;
+      delete target.statusEffects.woundRounds;
       const rebornCount = getRebirthCount(target);
       target.count = rebornCount;
       target.currentHp = maxHp;

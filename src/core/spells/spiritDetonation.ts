@@ -29,7 +29,7 @@ export function executeSpiritDetonation(ctx: SpellCastContext): SpellBranchOutco
     const stats = computeUnitStats(target, state, catalog);
     if (target.side === unit.side) {
       if (element === 'water' && isLivingUnit(target)) {
-        const restored = healFrontUnit(target, stats.maxHp, base * 0.4);
+        const restored = healFrontUnit(target, stats.maxHp, base * 0.4, state);
         if (restored) {
           ctx.healMap[target.id] = restored;
           ctx.affectedUnitIds.push(target.id);

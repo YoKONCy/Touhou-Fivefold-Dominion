@@ -515,7 +515,7 @@ export function performAttackResolution(
       (!isImmuneToLivingHeal(striker) || isUndeadUnit(striker)) &&
       !isImmuneToLivingEffects(victim)
     ) {
-      const drain = getReceivedHealing(striker, Math.max(1, strike.damage * drainRatio));
+      const drain = getReceivedHealing(striker, Math.max(1, strike.damage * drainRatio), state);
       const sStats = computeUnitStats(striker, state, catalog);
       const maxHp = Math.max(1, sStats.maxHp);
       const curTotal = (striker.count - 1) * maxHp + striker.currentHp;
@@ -957,7 +957,7 @@ function executeSpellCardCommand(
     }
     if (card.id === 'remilia_gungnir' && unit.status === 'alive') {
       const totalLineDmg = Object.values(damageMap).reduce((sum, entry) => sum + entry.damage, 0);
-      const vampHeal = healFrontUnit(unit, casterStats.maxHp, Math.min(75, Math.round(totalLineDmg * 0.3)));
+      const vampHeal = healFrontUnit(unit, casterStats.maxHp, Math.min(75, Math.round(totalLineDmg * 0.3)), state);
       if (vampHeal > 0) {
         state.actionLog.push(`🩸 蕾米莉亚以神枪汲取绯红生机，回复 ${vampHeal} 点生命！`);
       }
@@ -968,7 +968,7 @@ function executeSpellCardCommand(
       if (ally.abilities.magicImmune) continue;
       const aStats = computeUnitStats(ally, state, catalog);
       if (!isImmuneToLivingHeal(ally)) {
-        healFrontUnit(ally, aStats.maxHp, 35);
+        healFrontUnit(ally, aStats.maxHp, 35, state);
       }
       if (card.id === 'eirin_astronomical_entombing' && aStats.maxMana > 0) {
         ally.mana = Math.min(aStats.maxMana, (ally.mana ?? 0) + 4);
@@ -1051,7 +1051,7 @@ function executePotionCommand(
   let summary = '';
 
   if (def.effectType === 'heal') {
-    summary = `回复 ${healFrontUnit(unit, stats.maxHp, scaledPower)} 生命`;
+    summary = `回复 ${healFrontUnit(unit, stats.maxHp, scaledPower, state)} 生命`;
   } else if (def.effectType === 'mana_charge') {
     unit.mana = Math.min(stats.maxMana, (unit.mana ?? 0) + scaledPower);
     unit.spellCardCharge = Math.min(100, (unit.spellCardCharge ?? 0) + 15);

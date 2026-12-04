@@ -761,7 +761,7 @@ export function cleanseNegativeEffects(target: BattleUnit, includePoisonAndPlagu
   if (se.terrifiedRounds > 0) { se.terrifiedRounds = 0; removed++; }
   if (se.fearShotSeal) { delete se.fearShotSeal; removed++; }
   delete se.arcaneHexExpiresRound;
-  for (const key of ['buffSeal', 'galeBleed', 'rockBind', 'spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark', 'empDisabled', 'agedRounds', 'frozenRounds'] as const) {
+  for (const key of ['buffSeal', 'woundRounds', 'galeBleed', 'rockBind', 'spiderWeb', 'hookSlow', 'arcaneHex', 'boundaryMark', 'empDisabled', 'agedRounds', 'frozenRounds'] as const) {
     if (se[key]) { delete se[key]; removed++; }
   }
   if (se.blindRounds) { se.blindRounds = 0; removed++; }
@@ -1151,6 +1151,7 @@ export function computeReviveAndHealProjection(
   power: number,
   unitMaxHp: number,
   allowDeadResurrect = false,
+  state?: BattleState,
 ): {
   revivedCount: number;
   healedHp: number;
@@ -1181,7 +1182,7 @@ export function computeReviveAndHealProjection(
   const oldCount = wasDead ? 0 : target.count;
   const oldTotal = wasDead ? 0 : (target.count - 1) * maxHp + target.currentHp;
   const maxTotal = getRevivalCountLimit(target) * maxHp;
-  const nextTotal = Math.min(maxTotal, oldTotal + getReceivedHealing(target, Math.max(1, power)));
+  const nextTotal = Math.min(maxTotal, oldTotal + getReceivedHealing(target, Math.max(1, power), state));
   if (nextTotal <= oldTotal) {
     return {
       revivedCount: 0,
@@ -1211,7 +1212,7 @@ export function reviveAndHealUnit(
   allowDeadResurrect = false,
 ): { revivedCount: number; healedHp: number } {
   const tStats = computeUnitStats(target, state, catalog);
-  const proj = computeReviveAndHealProjection(target, power, tStats.maxHp, allowDeadResurrect);
+  const proj = computeReviveAndHealProjection(target, power, tStats.maxHp, allowDeadResurrect, state);
   if (proj.healedHp <= 0) return { revivedCount: 0, healedHp: 0 };
 
   target.count = proj.nextCount;

@@ -133,7 +133,7 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     branchTag: 'a',
     footprint: '1x1',
     description:
-      '步履迅猛的旧都锐锋鬼兵，刀势凛冽且天生「先攻」，专克仗着不受反击四处袭扰的轻骑与游击精锐。',
+      '步履迅猛的旧都锐锋鬼兵，擅长先攻，刀刃能让敌军重伤。',
     flavor: '“鬼族的规矩很简单：谁的刀先到，谁就占理。”',
     baseStats: {
       attack: 16,
@@ -152,6 +152,7 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     },
     abilities: {
       firstStrike: true,
+      woundingStrike: true,
     },
     voxelBlueprintId: 'creature_might_oni_vanguard',
     themeColor: '#d9483b',
@@ -205,7 +206,7 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
       '力能扛鼎的搬山巨鬼，抬手即可投掷整块山岩展开两环敌我不分轰击，兼具「近战无衰减」与「攻城破墙」之威！',
     flavor: '“瞄准？山头这么大一块砸过去，总能盖住几个吧。”',
     baseStats: {
-      attack: 19,
+      attack: 21,
       defense: 19,
       minDamage: 17,
       maxDamage: 23,

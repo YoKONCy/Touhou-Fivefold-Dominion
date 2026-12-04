@@ -366,8 +366,9 @@ const CREATURE_TACTIC_BADGES = [
   ['preventReturnFire', '禁回击', '远程禁手', SPEC_BADGE_OFFENSE, '先声夺人压制敌方对射的射击威慑。', ['主动发起远程射击时，目标无法对这次攻击发动远程回击。']],
   ['arcaneShot', '咒弹', '秘法咒弹', SPEC_BADGE_CONTROL, '附着九重随机禁忌咒厄的魔导射击。', [ARCANE_SHOT_DESCRIPTION]],
   ['taiko', '战鼓', '太鼓齐鸣', SPEC_BADGE_UTILITY, '鼓声振彻战场的旧都昂扬军乐。', ['存活在场时全军士气 +1，多支太鼓手共享同一份鼓舞。']],
-  ['chainHook', '链钩', '赤链钩索', SPEC_BADGE_CONTROL, '以猩红铁索强行拖曳敌军的锁链技。', [`主动射击命中时，${RED_CHAIN_WARRIOR_RANGE} 格内将目标拽至身后，移动力减半至下次行动结束。超出射程时向武者拉近最多 ${CHAIN_HOOK_PULL_DISTANCE} 格。`]],
-  ['oniThrow', '摔投', ONI_THROW_TITLE, SPEC_BADGE_CONTROL, '以四臂怪力拎起敌军砸入阵中的霸道投技。', [`主动近战命中后可投掷存活的非 2×2 目标；落点及周围一格敌我均承受本次伤害的 ${ONI_THROW_DAMAGE_PERCENT}%，鬼王自身免疫。`]],
+  ['woundingStrike', '重伤', '重伤', SPEC_BADGE_OFFENSE, '攻击或反击命中敌人时，使其重伤两回合。', ['重伤期间受到的生命回复降低 65%。']],
+  ['chainHook', '链钩', '赤链钩索', SPEC_BADGE_CONTROL, '以猩红铁索强行拖曳敌军的锁链技。', [`${RED_CHAIN_WARRIOR_RANGE} 格内射击命中使目标重伤一回合（回复量降低 65%），并将其拽至身后，移动力减半至下次行动结束。超出射程时向武者拉近最多 ${CHAIN_HOOK_PULL_DISTANCE} 格。`]],
+  ['oniThrow', '摔投', ONI_THROW_TITLE, SPEC_BADGE_CONTROL, '主动近战命中后，可抓起存活的非 2×2 目标掼向地面。', ['被投出的目标重伤一回合，受到的生命回复降低 65%。', `落点及周围一格的敌我单位承受本次伤害的 ${ONI_THROW_DAMAGE_PERCENT}%，鬼王自身免疫。`]],
 ] as const;
 
 /** 构造连击、长手、射程修正、冲锋、抗死结界与格挡特技徽章 */

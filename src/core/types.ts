@@ -101,6 +101,7 @@ export interface UnitAbilities {
   preventReturnFire?: boolean;
   arcaneShot?: boolean;
   chainHook?: boolean;
+  woundingStrike?: boolean;
   oniThrow?: boolean;
   firstStrike?: boolean;          // 先攻（近战交锋时优先削减敌军反击兵力）
   rangedFirstStrike?: boolean;    // 远程先攻（远程互射与远程反击时优先结算，削减敌方还击兵力）
@@ -196,6 +197,7 @@ export interface UnitStatusEffects {
   rockBind?: boolean;
   spiderWeb?: boolean;
   hookSlow?: boolean;
+  woundRounds?: number;
   puppetSwapGuard?: boolean;
   arcaneHexExpiresRound?: number;
   arcaneHex?: ArcaneHex;

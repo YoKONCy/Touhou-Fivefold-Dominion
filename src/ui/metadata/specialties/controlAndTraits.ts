@@ -383,7 +383,7 @@ export function appendHeavyOffenseAndUndeadSpecialtyBadges(ab: UnitAbilities, li
         summary: '一旦近身接战便死磕到底的狂烈决斗意志。',
         lines: [
           '初始由玩家掌控；主动近战攻击或遭近战打击后即锁定首个对手进入死斗，轮到行动时自动追砍直至宿敌倒下或隐身。',
-          '死斗锁定期间，承受来自宿敌以外所有单位的伤害降低 10%。',
+          '锁定期间，宿敌受到的生命回复降低 65%，狂战士承受宿敌以外单位的伤害降低 10%。',
         ],
       },
     });

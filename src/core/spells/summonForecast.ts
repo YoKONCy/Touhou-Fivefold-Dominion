@@ -271,7 +271,7 @@ export function computeAnimateAllyPlan(
   const revBudget = Math.min(recoverableMissing, rawBudget);
   const proj =
     recoverableMissing > 0
-      ? computeReviveAndHealProjection(tUnit, revBudget, unitMaxHp, true)
+      ? computeReviveAndHealProjection(tUnit, revBudget, unitMaxHp, true, state)
       : {
           revivedCount: 0,
           healedHp: 0,
@@ -785,7 +785,7 @@ export function previewSpellSummonForecast(
     const unitMaxHp = recycle ? computeUnitStats(caster, state, catalog).maxHp : puppetMaxHp;
     const hp = eff === 'field_repair' ? fieldRepairBudget(caster.count, computeUnitStats(caster, state, catalog).spellPower)
       : recycle ? getPuppetRecycleHp(targetUnit, puppetMaxHp) : getPuppetRepairHp(caster.count, puppetMaxHp);
-    const repair = computeReviveAndHealProjection(recipient, hp, unitMaxHp);
+    const repair = computeReviveAndHealProjection(recipient, hp, unitMaxHp, false, state);
     const prefix = recycle ? `消耗${targetUnit.name} ×${targetUnit.count}，${caster.name}` : '';
     const detail = `${prefix}恢复 ${repair.healedHp} 生命 · 数量 ${recipient.count} → ${repair.nextCount} · 队首 ${repair.nextCurrentHp}/${unitMaxHp} HP`;
     return {

@@ -23,7 +23,7 @@ export function ringGrazeBells(state: BattleState, unit: BattleUnit, catalog: Co
   if (partner.side !== unit.side) return;
   bond.lastRound = other.lastRound = state.round;
   for (const recipient of [unit, partner]) {
-    const healed = healFrontUnit(recipient, computeUnitStats(recipient, state, catalog).maxHp, bond.healing);
+    const healed = healFrontUnit(recipient, computeUnitStats(recipient, state, catalog).maxHp, bond.healing, state);
     if (healed > 0) state.actionLog.push(`「缘结双铃」为${recipient.name}恢复 ${healed} 生命。`);
   }
 }

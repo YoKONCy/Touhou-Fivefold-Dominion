@@ -1,16 +1,25 @@
-import type { BattleUnit } from '../types';
+import type { BattleState, BattleUnit } from '../types';
 import { UNHOLY_SONG_HEALING_REDUCTION } from '../spells/deathMagic';
 
-/** 反魂幽曲可驱散，重复施法只刷新同一组减益。 */
-export function getReceivedHealing(unit: BattleUnit, amount: number): number {
+export const WOUND_HEALING_REDUCTION_PERCENT = 65;
+
+/** 直接读取存活狂战士的锁定关系，多队锁定同一宿敌时共享一份重伤。 */
+export function isWoundedByDuel(state: BattleState, unit: BattleUnit): boolean {
+  return Object.values(state.units).some(source => source.status === 'alive' && source.abilities.berserkDuel &&
+    source.statusEffects.duelTargetUnitId === unit.id);
+}
+
+export function getReceivedHealing(unit: BattleUnit, amount: number, state?: BattleState): number {
   if (unit.statusEffects.buffSeal) return 0;
-  const reduced = unit.modifiers.some(mod => mod.spellId === 'death_unholy_song');
-  return Math.max(0, Math.round(amount * (reduced ? 1 - UNHOLY_SONG_HEALING_REDUCTION : 1)));
+  const song = unit.modifiers.some(mod => mod.spellId === 'death_unholy_song');
+  const wounded = unit.statusEffects.woundRounds || (state && isWoundedByDuel(state, unit));
+  const healing = amount * (song ? 1 - UNHOLY_SONG_HEALING_REDUCTION : 1);
+  return Math.max(0, Math.round(wounded ? healing * (100 - WOUND_HEALING_REDUCTION_PERCENT) / 100 : healing));
 }
 
 /** 只治疗当前首兵，并返回实际恢复的生命。 */
-export function healFrontUnit(unit: BattleUnit, maxHp: number, amount: number): number {
-  const gained = Math.min(Math.max(0, maxHp - unit.currentHp), getReceivedHealing(unit, amount));
+export function healFrontUnit(unit: BattleUnit, maxHp: number, amount: number, state: BattleState): number {
+  const gained = Math.min(Math.max(0, maxHp - unit.currentHp), getReceivedHealing(unit, amount, state));
   unit.currentHp += gained;
   return gained;
 }

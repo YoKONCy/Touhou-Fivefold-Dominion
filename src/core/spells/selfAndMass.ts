@@ -438,7 +438,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
       if (spell.healBase) {
         const tStats = computeUnitStats(t, state, catalog);
         const amt = Math.round(calcPower(spell.healBase, 0.5));
-        ctx.healMap[t.id] = healFrontUnit(t, tStats.maxHp, amt);
+        ctx.healMap[t.id] = healFrontUnit(t, tStats.maxHp, amt, state);
         clearPoison(t.statusEffects);
         t.statusEffects.plaguePower = 0;
       }

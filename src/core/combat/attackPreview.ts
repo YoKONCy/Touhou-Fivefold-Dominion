@@ -296,6 +296,7 @@ export function previewAttack(
     ? Boolean(defender.abilities.rangedFirstStrike)
     : Boolean(defender.abilities.firstStrike);
   const notes = [...atkRange.notes];
+  if (attacker.abilities.woundingStrike && attacker.side !== defender.side) notes.push('命中造成重伤 2 回合，回复量降低 65%');
   if (!useRanged && defender.abilities.exorcismBonusMagic) notes.push('破魔巨炮无法近战反击');
   if (movePath && crossesKnownMine(state, attacker, movePath)) notes.push('路径经过已显形的绊雷，触雷将中断移动和攻击。');
   if (useRanged && usesCloseMissile(attacker, rangedCheck.distance)) notes.push('近防导弹（主目标120%，一格内其他敌军受到50%溅射）');
@@ -306,11 +307,12 @@ export function previewAttack(
   }
   if (useRanged && attacker.abilities.chainHook) {
     const { path, toRear } = traceChainPull(state, attacker, defender);
+    if (toRear && attacker.side !== defender.side) notes.push('链钩命中造成重伤 1 回合，回复量降低 65%');
     if (path.length < 2) notes.push('链钩落点受阻');
     else notes.push(toRear ? '赤链命中将拉至身后，移动力减半' : `赤链命中将目标拉近 ${path.length - 1} 格`);
   }
   if (!useRanged && !attacker.encoreNoCast && attacker.abilities.oniThrow && !isAnchored(defender) && defender.footprint !== '2x2') {
-    notes.push(`命中后可投掷存活目标，落点一圈敌我受到本次近战伤害的 ${ONI_THROW_DAMAGE_PERCENT}%`);
+    notes.push(`投掷使目标重伤 1 回合，落点一圈敌我受到本次近战伤害的 ${ONI_THROW_DAMAGE_PERCENT}%`);
   }
   if (!useRanged && attacker.statusEffects.soulSlashRounds && !defender.abilities.magicImmune) {
     notes.push(`封魔斩魂（物伤的${isUndeadUnit(defender) || defender.abilities.darkNature ? 30 : 15}%作为魔法附伤）`);
@@ -368,7 +370,7 @@ export function previewAttack(
     notes.push('巡回突袭(攻后折返)');
   }
   if (!useRanged && attacker.abilities.berserkDuel && !attacker.statusEffects?.duelTargetUnitId) {
-    notes.push('死斗狂暴(交手锁定宿敌)');
+    notes.push('死斗狂暴（锁定期间宿敌重伤，回复量降低 65%）');
   }
   if (attacker.abilities.stoneGaze && !isImmuneToLivingEffects(defender) && !defender.abilities.magicImmune) {
     const sgThreshold = computeStoneGazeThreshold(attacker.count);

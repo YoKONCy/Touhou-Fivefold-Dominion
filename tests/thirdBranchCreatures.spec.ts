@@ -4,7 +4,8 @@ import { createBattleState, dispatchCombatCommand, getUnitOccupiedHexes, getUnit
 import { dealDamageToUnit, rollStrikeDamage } from '@core/combat/damage';
 import { createSpellCastPowerContext, previewSpellSummonForecast } from '@core/spells/summonForecast';
 import { getActivePoison } from '@core/spells/poison';
-import { cleanseNegativeEffects } from '@core/spells/helpers';
+import { cleanseNegativeEffects, reviveAndHealUnit } from '@core/spells/helpers';
+import { getReceivedHealing, healFrontUnit } from '@core/combat/stackHealth';
 import { getThrowLandings, recallLanding, traceChainPull } from '@core/combat/displacement';
 import { checkSpellLineOfSight } from '@core/combat/terrainAndTrajectory';
 import { advanceTurn } from '@core/combat/turnFlow';
@@ -38,6 +39,71 @@ function battle(left: Slot[], right: Slot[]) {
   const stats = (u: BattleUnit) => computeUnitStats(u, state, catalog);
   return { state, get, turn, run, cast, stats };
 }
+
+describe('力量兵种的重伤', () => {
+  it.each([false, true])('鬼族先锋命中施加两轮重伤（反击 %s），治疗和补员共用减疗倍率', counter => {
+    const { state, get, turn, run, stats } = battle([['might_oni_vanguard', 6, 10, 20]], [['might_lava_behemoth', 7, 10, 2]]);
+    const oni = get('might_oni_vanguard'), target = get('might_lava_behemoth');
+    const actor = counter ? target : oni;
+    turn(actor);
+    state.turnQueue = [actor.id, counter ? oni.id : target.id];
+    expect(run({ type: 'ATTACK', unitId: actor.id, targetId: counter ? oni.id : target.id }).ok).toBe(true);
+    expect(target.statusEffects.woundRounds).toBe(2);
+    target.currentHp = 1;
+    expect(healFrontUnit(target, stats(target).maxHp, 100, state)).toBe(35);
+    target.count = 1;
+    target.currentHp = stats(target).maxHp;
+    expect(reviveAndHealUnit(state, target, 100, catalog)).toEqual({ revivedCount: 1, healedHp: 35 });
+    for (const expected of [35, 100]) {
+      const round = state.round;
+      state.turnQueue = [];
+      state.waitQueue = [];
+      advanceTurn(state, catalog, []);
+      expect(state.round).toBe(round + 1);
+      expect(getReceivedHealing(target, 100, state)).toBe(expected);
+    }
+  });
+
+  it('近钩重伤不会缩短先锋的两轮重伤，格挡则不会被致伤', () => {
+    const { state, get, turn, run } = battle([['red_chain_warrior', 6, 10, 1]], [['ofuda_archer', 12, 10, 30]]);
+    const warrior = get('red_chain_warrior'), target = get('ofuda_archer');
+    function shoot() {
+      turn(warrior);
+      state.turnQueue = [warrior.id, target.id];
+      return run({ type: 'ATTACK', unitId: warrior.id, targetId: target.id });
+    }
+    target.abilities.block = true;
+    expect(withRoll(0, shoot).events.find(event => event.type === 'COMBAT_EXCHANGE')?.attackerStrike?.blocked).toBe(true);
+    expect(target.statusEffects.woundRounds).toBeUndefined();
+    target.statusEffects.woundRounds = 2;
+    expect(withRoll(0.9, shoot).ok).toBe(true);
+    expect(target.statusEffects.woundRounds).toBe(2);
+    expect(getReceivedHealing(target, 100, state)).toBe(35);
+  });
+
+  it('同一宿敌被多队狂战士锁定只受一次重伤，最后一道锁定解除时恢复', () => {
+    const { state, get, turn, run } = battle(
+      [['might_berserker', 6, 10, 4], ['might_berserker', 7, 9, 4]], [['might_lava_behemoth', 7, 10, 10]],
+    );
+    const target = get('might_lava_behemoth');
+    const berserkers = Object.values(state.units).filter(u => u.defId === 'might_berserker');
+    for (const unit of berserkers) {
+      target.hasRetaliatedThisRound = true;
+      turn(unit);
+      state.turnQueue = [unit.id, target.id];
+      expect(run({ type: 'ATTACK', unitId: unit.id, targetId: target.id }).ok).toBe(true);
+      expect(unit.statusEffects.duelTargetUnitId).toBe(target.id);
+    }
+    target.statusEffects.woundRounds = 2;
+    expect(getReceivedHealing(target, 100, state)).toBe(35);
+    cleanseNegativeEffects(target);
+    for (const [i, unit] of berserkers.entries()) {
+      expect(getReceivedHealing(target, 100, state)).toBe(35);
+      dealDamageToUnit(state, unit, 99999, catalog, []);
+      expect(getReceivedHealing(target, 100, state)).toBe(i === 0 ? 35 : 100);
+    }
+  });
+});
 
 describe('近战交战移动力', () => {
   it('按双方占地判定，移动指令使用减速后的步数，脱离后立即恢复', () => {
@@ -587,6 +653,8 @@ describe('混沌与力量第三兵种线', () => {
     const path = withinHookRange ? [at(6 + distance, 10), at(5, 10)] : [15, 14, 13, 12, 11].map(col => at(col, 10));
     expect(pulls[0]).toMatchObject({ unitId: enemy.id, path });
     expect(enemy.pos).toEqual(path[path.length - 1]);
+    expect(enemy.statusEffects.woundRounds).toBe(withinHookRange ? 1 : undefined);
+    expect(getReceivedHealing(enemy, 100, state)).toBe(withinHookRange ? 35 : 100);
     expect(stats(enemy).speed).toBe(withinHookRange ? Math.round(speed * 0.5 * 0.6) : speed);
   });
 
@@ -614,6 +682,7 @@ describe('混沌与力量第三兵种线', () => {
     expect(target.pos).toEqual(at(11, 10));
     expect(attack.events.some(e => e.type === 'UNIT_MOVED' && e.chainPullSourceId === warrior.id)).toBe(false);
     expect(target.statusEffects.hookSlow).toBeUndefined();
+    expect(target.statusEffects.woundRounds).toBe(1);
     expect(state.units[warrior.id].pos).toEqual(at(6, 10));
   });
 
@@ -721,7 +790,7 @@ describe('混沌与力量第三兵种线', () => {
   });
 
   it('鬼王可选择落点，投掷命中中心与周围敌我一次且豁免自身', () => {
-    const { state, get, turn, run } = battle([['four_arm_oni', 6, 10, 1], ['taiko_drummer', 4, 10, 8]], [['ofuda_archer', 8, 10, 100]]);
+    const { state, get, turn, run } = battle([['four_arm_oni', 6, 10, 1], ['taiko_drummer', 4, 10, 8]], [['ofuda_archer', 8, 10, 100], ['kedama', 5, 9, 20]]);
     const oni = get('four_arm_oni'), target = get('ofuda_archer'), ally = get('taiko_drummer');
     turn(oni);
     state.turnQueue = [target.id];
@@ -729,6 +798,7 @@ describe('混沌与力量第三兵种线', () => {
     const pending = state.pendingOniThrow!;
     expect(pending.targetId).toBe(target.id);
     expect(run({ type: 'THROW', unitId: oni.id, to: oni.pos }).ok).toBe(false);
+    expect(target.statusEffects.woundRounds).toBeUndefined();
     expect(getThrowLandings(state, oni, target)).toContainEqual(at(5, 10));
     const result = run({ type: 'THROW', unitId: oni.id, to: at(5, 10) });
     expect(result.ok).toBe(true);
@@ -739,7 +809,11 @@ describe('混沌与力量第三兵种线', () => {
     expect(hit?.type === 'SPELL_CAST' && hit.damageMap).toEqual({
       [target.id]: { damage: Math.round(pending.damage * 0.45), kills: expect.any(Number), grazed: false },
       [ally.id]: { damage: Math.round(pending.damage * 0.45), kills: expect.any(Number), grazed: false },
+      [get('kedama').id]: { damage: Math.round(pending.damage * 0.45), kills: expect.any(Number), grazed: false },
     });
+    expect(target.statusEffects.woundRounds).toBe(1);
+    expect(getReceivedHealing(target, 100, state)).toBe(35);
+    for (const other of [ally, oni, get('kedama')]) expect(other.statusEffects.woundRounds).toBeUndefined();
     expect(state.pendingOniThrow).toBeUndefined();
   });
 
@@ -753,6 +827,7 @@ describe('混沌与力量第三兵种线', () => {
     expect(result.ok).toBe(true);
     const impacts = result.events.filter(event => event.type === 'SPELL_CAST' && event.spellId === 'oni_throw');
     expect(impacts).toHaveLength(1);
+    expect(target.statusEffects.woundRounds).toBe(1);
     expect(impacts[0]).toMatchObject({ originHex: target.pos, targetHex: target.pos, affectedUnitIds: [target.id],
       displacedUnits: [{ unitId: target.id, to: target.pos }] });
   });
@@ -775,6 +850,7 @@ describe('混沌与力量第三兵种线', () => {
       expect(state.pendingOniThrow).toBeUndefined();
       expect(state.activeUnitId).toBe(target.id);
       expect(target.pos).toEqual(at(8, 10));
+      expect(target.statusEffects.woundRounds).toBeUndefined();
     }
   });
 

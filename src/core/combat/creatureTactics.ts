@@ -6,6 +6,7 @@ import { addTimedPoison } from '../spells/poison';
 import { resolveSparks } from '../spells/sparks';
 import { createSpellCastPowerContext } from '../spells/summonForecast';
 import { syncMidRoundMorale } from './turnQueue';
+import { applyTimedWound } from './strikeEffects';
 import { nextRandom } from '../rng';
 import { computeUnitStats } from '../modifiers';
 import { enforceUnitStatusSlotCap, markStatusEffectOrder, upsertUnitModifier } from '../statusCap';
@@ -196,6 +197,7 @@ export function applyArcaneShot(state: BattleState, attacker: BattleUnit, target
 
 export function pullWithChain(state: BattleState, attacker: BattleUnit, target: BattleUnit, catalog: CombatContentCatalog, events: CombatEvent[]) {
   const { path, toRear } = traceChainPull(state, attacker, target);
+  if (toRear && target.side !== attacker.side) applyTimedWound(state, target, 1);
   if (path.length < 2) return;
   moveThroughEmbers(state, target, path, catalog, events, { forced: true, chainPullSourceId: attacker.id });
   if (target.status !== 'alive') return;
@@ -216,6 +218,7 @@ export function resolveOniThrow(state: BattleState, carrier: BattleUnit, to: Hex
   if (to && (!target || target.status !== 'alive' || !getThrowLandings(state, carrier, target).some(h => hexEquals(h, to)))) return false;
   delete state.pendingOniThrow;
   if (!to) return true;
+  applyTimedWound(state, target, 1);
   const originHex = { ...target.pos };
   const consequences: CombatEvent[] = [];
   moveThroughEmbers(state, target, [originHex, to], catalog, consequences, { forced: true, spellMovement: true });

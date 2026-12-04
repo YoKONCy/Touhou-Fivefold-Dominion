@@ -10,7 +10,7 @@ import { getCastingRestriction } from '@core/combat/actionRestrictions';
 import { getPlatformLiftTiles } from '@core/spells/raisePlatform';
 import { hundredRendHexes } from '@core/spells/sanctuary';
 import { getActivePoison } from '@core/spells/poison';
-import { getReceivedHealing, getRevivalCountLimit } from '@core/combat/stackHealth';
+import { getReceivedHealing, getRevivalCountLimit, isWoundedByDuel, WOUND_HEALING_REDUCTION_PERCENT } from '@core/combat/stackHealth';
 import { blocksSelfBuff, blocksUnitBuff } from '@core/spells/buffSeal';
 import { FAREWELL_DAMAGE_MULTIPLIER, SACRIFICE_HEALING_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 import {
@@ -554,7 +554,7 @@ export function evaluateBestSpellAction(
 
     if (spell.targetType === 'ally_to_ally') {
       if (!profile.enableMasterSpellCombos) continue;
-      const linkRes = evaluateAllyToAllySpell(unit, eff, effRange, intel, catalog);
+      const linkRes = evaluateAllyToAllySpell(state, unit, eff, effRange, intel, catalog);
       if (linkRes) {
         consider(
           {
@@ -699,7 +699,9 @@ function evaluateSelfOrMassSpell(
       if (!canReceiveDivineIntervention(a)) continue;
       const ap = intel.getProfile(a.id);
       const maxHp = ap?.stats.maxHp ?? computeUnitStats(a, state, catalog).maxHp;
-      const healing = getDivineInterventionHealing(state, a, maxHp, catalog);
+      // 神降先净化再治疗，此时只有死斗锁定仍会造成重伤。
+      const budget = getDivineInterventionHealing(state, a, maxHp, catalog);
+      const healing = isWoundedByDuel(state, a) ? Math.round(budget * (100 - WOUND_HEALING_REDUCTION_PERCENT) / 100) : budget;
       const heroBoost = a.kind === 'hero' ? 1.35 : 0.95;
       restoreValue += healing * (ap?.valuePerHp ?? 1) * heroBoost + (ap?.negativeDebuffScore ?? 0) * 0.95;
     }
@@ -909,7 +911,7 @@ function evaluateSelfOrMassSpell(
       val += scoreDamageOnEnemy(state, ep, net, intel);
     }
     const selfMissing = Math.max(0, getRevivalCountLimit(unit) * intel.activeProfile.stats.maxHp - intel.activeProfile.totalHp);
-    const selfHeal = Math.min(selfMissing, getReceivedHealing(unit, totalDmg * 0.5));
+    const selfHeal = Math.min(selfMissing, getReceivedHealing(unit, totalDmg * 0.5, state));
     return (val + selfHeal * 1.15) * personality.debuffNecroBias;
   }
 
@@ -996,7 +998,7 @@ function evaluateSelfOrMassSpell(
           const healAmt = calcEstimatedPower(unit, spell, spell.healBase, 0.5, sp, catalog);
           const missing = Math.max(0, ap.stats.maxHp - a.currentHp);
           const poisonBonus = getActivePoison(a.statusEffects).power > 0 || (a.statusEffects?.plaguePower ?? 0) > 0 ? 40 : 0;
-          val += Math.min(missing, getReceivedHealing(a, healAmt)) * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 0.9) + poisonBonus;
+          val += Math.min(missing, getReceivedHealing(a, healAmt, state)) * ap.valuePerHp * (a.kind === 'hero' ? 1.35 : 0.9) + poisonBonus;
         }
         if (spell.buffModifiers?.length && !hasSpellModifier(a, spell.id)) {
           val += scoreModifierListOnAlly(spell.buffModifiers, ap, state);
@@ -1544,6 +1546,7 @@ function evaluateTeleportSpell(
 
 /** 评估宗师档双选友军法术（替身雏偶 Martyr / 彼岸献祭 Sacrifice） */
 function evaluateAllyToAllySpell(
+  state: BattleState,
   unit: BattleUnit,
   eff: string,
   effRange: number,
@@ -1618,7 +1621,7 @@ function evaluateAllyToAllySpell(
     if (!fodder) return null;
 
     const fp = intel.getProfile(fodder.id)!;
-    const restored = Math.min(missingHp, getReceivedHealing(depletedCore, fp.totalHp * SACRIFICE_HEALING_MULTIPLIER));
+    const restored = Math.min(missingHp, getReceivedHealing(depletedCore, fp.totalHp * SACRIFICE_HEALING_MULTIPLIER, state));
     const netGain = restored * dp.valuePerHp - fp.totalHp * fp.valuePerHp;
     if (netGain < 90) return null;
     return {
@@ -1664,15 +1667,20 @@ function evaluateSingleUnitSpell(
   if (eff === 'shide_ward') return (target.statusEffects.shideWardRounds ? 0 : 24 + tp.expectedDps * 0.2) +
     tp.negativeDebuffScore;
   if (eff === 'kagura_encore_dance') return tp.expectedDps * (target.abilities.ranged || intel.enemies.some(e => getUnitMinDistance(target, e) <= tp.stats.speed + 1) ? 1.35 : 0.35);
-  if (eff === 'field_repair') return Math.min(target.maxCount * tp.stats.maxHp - tp.totalHp, fieldRepairBudget(unit.count, sp)) + (target.maxAmmo - target.ammo) * 3 + (target.statusEffects.empDisabled ? 35 : 0);
+  if (eff === 'field_repair') {
+    const repair = computeReviveAndHealProjection(target, fieldRepairBudget(unit.count, sp), tp.stats.maxHp, false, state);
+    return repair.healedHp + (target.maxAmmo - target.ammo) * 3 + (target.statusEffects.empDisabled ? 35 : 0);
+  }
   if (eff === 'module_overclock') return target.statusEffects.moduleOverclock ? 0 : tp.expectedDps * 0.6 + Math.min(moduleShieldCapacity(unit.count), tp.totalHp) * 0.45;
   if (eff === 'spider_web') return target.statusEffects.spiderWeb ? 0 : tp.expectedDps * (target.abilities.ranged ? 0.55 : 1) + 32;
   if (eff === 'puppet_control') return tp.expectedDps * (intel.enemies.some(e => getUnitMinDistance(target, e) <= tp.stats.speed + 1) ? 1.35 : 0.25);
-  if (eff === 'puppet_repair') return Math.min(target.maxCount * tp.stats.maxHp - tp.totalHp, getPuppetRepairHp(unit.count, tp.stats.maxHp));
+  if (eff === 'puppet_repair') {
+    return computeReviveAndHealProjection(target, getPuppetRepairHp(unit.count, tp.stats.maxHp), tp.stats.maxHp, false, state).healedHp;
+  }
   if (eff === 'puppet_recycle') {
     const master = intel.activeProfile;
     const budget = getPuppetRecycleHp(target, tp.stats.maxHp);
-    const { healedHp } = computeReviveAndHealProjection(unit, budget, master.stats.maxHp);
+    const { healedHp } = computeReviveAndHealProjection(unit, budget, master.stats.maxHp, false, state);
     return Math.max(0, healedHp * master.valuePerHp * personality.healCleanseBias - tp.totalHp * tp.valuePerHp);
   }
   if (eff === 'puppet_swap') {
@@ -1940,7 +1948,7 @@ function evaluateSingleUnitSpell(
     if ((target.statusEffects?.regenPerRound ?? 0) > 0) return 0;
     if (tp.totalHp < 110) return 0;
     const reg = calcEstimatedPower(unit, spell, spell.healBase ?? 20, 0.5, sp, catalog);
-    return (getReceivedHealing(target, reg) * 2.1 + (target.kind === 'hero' ? 30 : 0)) * personality.healCleanseBias;
+    return (getReceivedHealing(target, reg, state) * 2.1 + (target.kind === 'hero' ? 30 : 0)) * personality.healCleanseBias;
   }
   if (eff === 'cat_reflexes') {
     if (target.abilities.doubleStrike || tp.isHardCCed) return 0;
@@ -2032,7 +2040,7 @@ function evaluateSingleUnitSpell(
   if (spell.reviveBase && !isImmuneToLivingHeal(target) && target.count < getRevivalCountLimit(target)) {
     const revPow = calcEstimatedPower(unit, spell, spell.reviveBase, 1.2, sp, catalog);
     const missing = Math.max(0, getRevivalCountLimit(target) * tp.stats.maxHp - tp.totalHp);
-    const restored = Math.min(missing, getReceivedHealing(target, revPow));
+    const restored = Math.min(missing, getReceivedHealing(target, revPow, state));
     score += (restored * tp.valuePerHp * 1.15 + 35) * personality.healCleanseBias;
   } else if (spell.healBase && !isImmuneToLivingHeal(target)) {
     const healPow = calcEstimatedPower(unit, spell, spell.healBase, 0.6, sp, catalog);
@@ -2043,7 +2051,7 @@ function evaluateSingleUnitSpell(
         : 0;
     if (missing >= tp.stats.maxHp * 0.28 || poisonCleanse > 0) {
       const urgency = target.kind === 'hero' && target.currentHp < tp.stats.maxHp * 0.55 ? 1.55 : 1.05;
-      score += (Math.min(missing, getReceivedHealing(target, healPow)) * tp.valuePerHp * urgency + poisonCleanse) * personality.healCleanseBias;
+      score += (Math.min(missing, getReceivedHealing(target, healPow, state)) * tp.valuePerHp * urgency + poisonCleanse) * personality.healCleanseBias;
     }
   }
   if (spell.buffModifiers?.length && !hasSpellModifier(target, spell.id) && !tp.isHardCCed) {

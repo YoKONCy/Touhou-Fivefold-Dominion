@@ -82,6 +82,11 @@ const specialtyGlyphs = {
     rect(3, 6, 10, 7, coral), rect(2, 5, 12, 2, cream), rect(2, 12, 12, 2, gold),
     rect(5, 7, 2, 4, gold), rect(3, 1, 2, 3, cream), rect(10, 2, 4, 2, cream),
   ],
+  woundingStrike: [ // 裂开的红心
+    rect(2, 3, 4, 2, coral), rect(9, 3, 4, 2, coral), rect(1, 5, 13, 4, coral),
+    rect(3, 9, 9, 2, coral), rect(5, 11, 5, 2, coral), rect(7, 13, 2, 1, coral),
+    rect(8, 4, 2, 3, ink), rect(6, 7, 2, 2, ink), rect(7, 9, 2, 2, ink),
+  ],
   chainHook: [ // 钩首与链节
     rect(7, 1, 3, 3, steel), rect(9, 3, 3, 3, ice), rect(10, 6, 2, 5, steel),
     rect(8, 11, 4, 2, steel), rect(4, 12, 5, 2, ice), rect(3, 8, 2, 5, ice),

@@ -503,7 +503,7 @@ export function executeSingleUnitSpell(ctx: SpellCastContext): SpellBranchOutcom
       );
     } else if (spell.healBase) {
       const healAmount = Math.max(1, Math.round(calcPower(spell.healBase, 0.6)));
-      ctx.healMap[tUnit.id] = healFrontUnit(tUnit, tStats.maxHp, healAmount);
+      ctx.healMap[tUnit.id] = healFrontUnit(tUnit, tStats.maxHp, healAmount, state);
       if (spell.id === 'life_heal') {
         clearPoison(tUnit.statusEffects);
         tUnit.statusEffects.plaguePower = 0;

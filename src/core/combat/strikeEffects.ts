@@ -317,6 +317,7 @@ export function applyBonusKills(
   if (actual === target.count) {
     if (canRebirth(target)) {
       target.statusEffects.rebirthUsed = true;
+      delete target.statusEffects.woundRounds;
       const rebornCount = getRebirthCount(target);
       target.count = rebornCount;
       target.currentHp = resetTopHpToMax && resetTopHpToMax > 0 ? resetTopHpToMax : target.baseStats.maxHp;
@@ -536,6 +537,12 @@ export function handlePostKillRewards(
   }
 }
 
+export function applyTimedWound(state: BattleState, target: BattleUnit, rounds: number): void {
+  target.statusEffects.woundRounds = Math.max(rounds, target.statusEffects.woundRounds ?? 0);
+  markStatusEffectOrder(target, state, 'woundRounds');
+  enforceUnitStatusSlotCap(target, undefined, state);
+}
+
 /** 先结算物理打击，再以承伤单位实际损失的生命计算斩魂附伤。 */
 export function applyPhysicalStrike(
   state: BattleState, attacker: BattleUnit, target: BattleUnit, strike: StrikeReport,
@@ -543,6 +550,9 @@ export function applyPhysicalStrike(
 ): number {
   if (strike.blocked) return 0;
   const victim = getDamageRecipient(state, target);
+  if (attacker.abilities.woundingStrike && victim.side !== attacker.side && victim.status === 'alive') {
+    applyTimedWound(state, victim, 2);
+  }
   const soulSlash = !strike.isRanged && attacker.statusEffects.soulSlashRounds;
   const fire = hasResonance(state, attacker, 'fire');
   const maxHp = soulSlash || fire ? computeUnitStats(victim, state, catalog).maxHp : 0;

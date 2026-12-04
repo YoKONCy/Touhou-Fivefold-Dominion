@@ -5,6 +5,7 @@
 import { hasResonance } from '@core/spells/forestSpirits';
 import { getActivePoison } from '@core/spells/poison';
 import { getSilenceRounds } from '@core/combat/actionRestrictions';
+import { isWoundedByDuel, WOUND_HEALING_REDUCTION_PERCENT } from '@core/combat/stackHealth';
 import { SANCTUARY_ROUNDS } from '@core/spells/sanctuary';
 import { GUARDIAN_ANGEL_PERCENT } from '@core/spells/lifeRecovery';
 import { FAREWELL_DAMAGE_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
@@ -128,6 +129,14 @@ function appendStatusEffectBadges(unit: BattleUnit, state: BattleState, list: Hu
 
   const se = unit.statusEffects;
   const pushStatus = createStatusPusher(list);
+  const duelWound = isWoundedByDuel(state, unit);
+  if (se.woundRounds || duelWound) {
+    const durations = [];
+    if (se.woundRounds) durations.push('剩余 ' + se.woundRounds + ' 回合');
+    if (duelWound) durations.push('死斗锁定期间');
+    pushStatus('woundRounds', 'woundingStrike', '重伤', '重伤', durations.join(' · '),
+      ['受到的生命回复降低 ' + WOUND_HEALING_REDUCTION_PERCENT + '%。'], false);
+  }
   const silenceRounds = getSilenceRounds(state);
   if (silenceRounds && unit.status === 'alive') pushStatus('global_silence', 'death_magic', '禁法', '万法归一', '全场禁法',
     [`第 ${state.battleSpellFlags.silenceEndsAtRound} 轮开始时恢复施法与符卡宣言。`], false, 'death_universal_silence', String(silenceRounds));
