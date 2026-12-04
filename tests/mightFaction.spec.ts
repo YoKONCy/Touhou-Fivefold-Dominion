@@ -46,10 +46,14 @@ function createFlatTiles(width = 14, height = 10): Record<string, HexTile> {
 }
 
 describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => {
-  it('左右两侧开局均为三只赤雷巨鹏，C 阵替换为两名四臂鬼王', () => {
+  it.each([
+    ['A', { might_berserker: 31, might_javelineer: 31, might_mountain_thrower: 6, might_crimson_thunderbird: 4 }],
+    ['B', { might_berserker: 31, might_javelineer: 31, might_red_priest: 6 }],
+    ['C', { taiko_drummer: 31, might_javelineer: 31, red_chain_warrior: 6, four_arm_oni: 2 }],
+  ] as const)('力量 %s 阵在左右两侧使用相同的开局兵力', (variant, expected) => {
     for (const side of ['left', 'right'] as const) {
-      expect(buildFactionArmySlots('might', side, 'A')).toContainEqual(expect.objectContaining({ defId: 'might_crimson_thunderbird', count: 3 }));
-      expect(buildFactionArmySlots('might', side, 'C')).toContainEqual(expect.objectContaining({ defId: 'four_arm_oni', count: 2 }));
+      const slots = buildFactionArmySlots('might', side, variant);
+      expect(Object.fromEntries(slots.map(slot => [slot.defId, slot.count]))).toMatchObject(expected);
     }
   });
 

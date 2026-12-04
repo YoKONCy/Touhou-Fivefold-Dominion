@@ -351,40 +351,40 @@ export function buildFactionArmySlots(
       return variant === 'A'
         ? [
             { kind: 'hero', defId: 'hero_yuugi', col: -2, row: 7 },
-            { kind: 'creature', defId: 'might_berserker', count: 28, col: 1, row: 14 },
-            { kind: 'creature', defId: 'might_javelineer', count: 28, col: -1, row: 3 },
+            { kind: 'creature', defId: 'might_berserker', count: 31, col: 1, row: 14 },
+            { kind: 'creature', defId: 'might_javelineer', count: 31, col: -1, row: 3 },
             { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 2, row: 2 },
             { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: -2, row: 11 },
-            { kind: 'creature', defId: 'might_mountain_thrower', count: 5, col: 2, row: 6 },
-            { kind: 'creature', defId: 'might_crimson_thunderbird', count: 3, col: 0, row: 10 },
+            { kind: 'creature', defId: 'might_mountain_thrower', count: 6, col: 2, row: 6 },
+            { kind: 'creature', defId: 'might_crimson_thunderbird', count: 4, col: 0, row: 10 },
           ]
         : [
             { kind: 'hero', defId: 'hero_yuugi', col: -2, row: 7 },
-            { kind: 'creature', defId: 'might_berserker', count: 28, col: 1, row: 14 },
-            { kind: 'creature', defId: 'might_javelineer', count: 28, col: -1, row: 3 },
+            { kind: 'creature', defId: 'might_berserker', count: 31, col: 1, row: 14 },
+            { kind: 'creature', defId: 'might_javelineer', count: 31, col: -1, row: 3 },
             { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: 2, row: 2 },
             { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 2, row: 6 },
-            { kind: 'creature', defId: 'might_red_priest', count: 5, col: -2, row: 11 },
+            { kind: 'creature', defId: 'might_red_priest', count: 6, col: -2, row: 11 },
             { kind: 'creature', defId: 'might_lava_behemoth', count: 2, col: 0, row: 10 },
           ];
     }
     return variant === 'A'
       ? [
           { kind: 'hero', defId: 'hero_yuugi', col: 22, row: 13 },
-          { kind: 'creature', defId: 'might_berserker', count: 28, col: 18, row: 19 },
-          { kind: 'creature', defId: 'might_javelineer', count: 28, col: 21, row: 8 },
+          { kind: 'creature', defId: 'might_berserker', count: 31, col: 18, row: 19 },
+          { kind: 'creature', defId: 'might_javelineer', count: 31, col: 21, row: 8 },
           { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 19, row: 5 },
           { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: 21, row: 16 },
-          { kind: 'creature', defId: 'might_mountain_thrower', count: 5, col: 18, row: 13 },
-          { kind: 'creature', defId: 'might_crimson_thunderbird', count: 3, col: 17, row: 10 },
+          { kind: 'creature', defId: 'might_mountain_thrower', count: 6, col: 18, row: 13 },
+          { kind: 'creature', defId: 'might_crimson_thunderbird', count: 4, col: 17, row: 10 },
         ]
       : [
           { kind: 'hero', defId: 'hero_yuugi', col: 22, row: 13 },
-          { kind: 'creature', defId: 'might_berserker', count: 28, col: 18, row: 19 },
-          { kind: 'creature', defId: 'might_javelineer', count: 28, col: 21, row: 8 },
+          { kind: 'creature', defId: 'might_berserker', count: 31, col: 18, row: 19 },
+          { kind: 'creature', defId: 'might_javelineer', count: 31, col: 21, row: 8 },
           { kind: 'creature', defId: 'might_roaming_hound', count: 13, col: 19, row: 5 },
           { kind: 'creature', defId: 'might_oni_vanguard', count: 13, col: 18, row: 14 },
-          { kind: 'creature', defId: 'might_red_priest', count: 5, col: 21, row: 16 },
+          { kind: 'creature', defId: 'might_red_priest', count: 6, col: 21, row: 16 },
           { kind: 'creature', defId: 'might_lava_behemoth', count: 2, col: 17, row: 10 },
         ];
   }

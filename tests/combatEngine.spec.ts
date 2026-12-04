@@ -160,7 +160,8 @@ describe('骸骨巨龙的死灵恐惧', () => {
     const exchangeIndex = result.events.findIndex(e => e.type === 'COMBAT_EXCHANGE');
     expect(exchangeIndex).toBeGreaterThanOrEqual(0);
     expect(result.events.slice(exchangeIndex + 1)).toContainEqual({
-      type: 'UNIT_MOVED', unitId: target.id, path: [7, 8, 9].map(col => offsetToAxial(col, 10)),
+      type: 'UNIT_MOVED', unitId: target.id, forcedMovement: 'push',
+      path: [7, 8, 9].map(col => offsetToAxial(col, 10)),
     });
     expect(target.pos).toEqual(offsetToAxial(9, 10));
     expect(state.activeUnitId).toBe(target.id);

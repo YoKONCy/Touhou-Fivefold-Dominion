@@ -257,6 +257,8 @@ export class BattleStage {
     this.hostEl.appendChild(app.canvas);
 
     // 1. 组装五层景深暗夜灵光虚拟像素舞台（实景大地 → 极淡六边形格 → 贴地符卡阵 → 静/动分离战术高亮 → 棋子与障碍混排 → 点光源 → 独立血蓝条 → 特效）
+    // 战场输入统一在画布上按六边格和单位位置判定，无需逐个检查显示对象。
+    this.worldRoot.eventMode = 'none';
     app.stage.addChild(this.worldRoot);
 
     this.magicCircle = new SpellCardMagicCircleLayer(STAGE_PROJECTION.originX, STAGE_PROJECTION.originY);
@@ -438,10 +440,10 @@ export class BattleStage {
       const activeSide = activeUnit && activeUnit.status === 'alive' ? activeUnit.side : null;
 
       const hitTestTorso = (filter: (u: BattleUnit) => boolean): HexCoord | null => {
-        const sortedNodes = Array.from(this.unitNodes.values())
-          .filter((n) => n.container.visible)
-          .sort((a, b) => b.baseY - a.baseY);
-        for (const node of sortedNodes) {
+        let front: BattleUnit | undefined;
+        let frontY = -Infinity;
+        for (const node of this.unitNodes.values()) {
+          if (!node.container.visible || node.baseY <= frontY) continue;
           const unit = state.units[node.unitId];
           if (!unit || unit.status === 'dead') continue;
           if (!includeKnockedOut && unit.status !== 'alive') continue;
@@ -455,10 +457,11 @@ export class BattleStage {
             vy >= node.baseY - topH &&
             vy <= node.baseY + 2
           ) {
-            return { q: unit.pos.q, r: unit.pos.r };
+            front = unit;
+            frontY = node.baseY;
           }
         }
-        return null;
+        return front ? { q: front.pos.q, r: front.pos.r } : null;
       };
 
       if (!includeKnockedOut && activeSide) {
@@ -488,7 +491,6 @@ export class BattleStage {
   }
 
   private renderTouchHoldRing(): void {
-    this.touchHoldRing.clear();
     if (
       this.activeTouchPointerId === null ||
       this.touchMoved ||
@@ -505,6 +507,7 @@ export class BattleStage {
     const startAngle = -Math.PI / 2;
     const endAngle = startAngle + Math.PI * 2 * progress;
 
+    this.touchHoldRing.clear();
     this.touchHoldRing.circle(x, y, radius).stroke({ color: 0x0b0810, alpha: 0.65, width: 3.2 });
     this.touchHoldRing
       .moveTo(x + Math.cos(startAngle) * radius, y + Math.sin(startAngle) * radius)

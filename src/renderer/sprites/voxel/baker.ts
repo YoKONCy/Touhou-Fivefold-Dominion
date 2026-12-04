@@ -2,6 +2,7 @@
  * 像素骨骼立绘总表装配、多状态纹理烘焙与立绘/头像导出缓存层
  */
 
+import { CanvasSource, Rectangle, Texture } from 'pixi.js';
 import { FACTION_RIG_SPECS } from '../../factionSprites';
 import { HD_CHAOS_FACTION_RIG_SPECS } from '../../hdChaosFactionSprites';
 import { HD_DEATH_FACTION_RIG_SPECS } from '../../hdDeathFactionSprites';
@@ -14,7 +15,6 @@ import { RIG_SPECS } from './coreBlueprints';
 import { getCustomAvatarUrl } from './customAvatars';
 import {
   buildPoseSequence,
-  canvasToNearestTexture,
   drawSubtlePixelFrameBackdrop,
   measureCanvasTopOpaqueY,
   renderRigFrameToCanvas,
@@ -167,21 +167,40 @@ export function getBakedVoxelSpriteSet(blueprintId: string): BakedVoxelSpriteSet
 
   const spec = getRigSpec(blueprintId);
   const idleRightBodies = getIdleBodyCanvases(blueprintId);
+  const specW = spec.width ?? SPRITE_WIDTH;
+  const specH = spec.height ?? SPRITE_HEIGHT;
+  const states = ['idle', 'move', 'attack', 'hit'] as const;
+  const clips = states.map((state) => ({ state, poses: buildPoseSequence(state) }));
+  // 每列是一帧，每个朝向占本体、辉光、闪白三行。换帧只切换纹理区域。
+  const atlas = document.createElement('canvas');
+  atlas.width = specW * clips.reduce((count, clip) => count + clip.poses.length, 0);
+  atlas.height = specH * 6;
+  const ctx = atlas.getContext('2d')!;
+  const source = new CanvasSource({ resource: atlas, scaleMode: 'nearest' });
+  const scratch = document.createElement('canvas');
+  const storeFrame = (canvas: HTMLCanvasElement, column: number, row: number): Texture => {
+    const frame = new Rectangle(column * specW, row * specH, specW, specH);
+    ctx.drawImage(canvas, frame.x, frame.y);
+    return new Texture({ source, frame });
+  };
 
   const bakeSide = (flipX: boolean): Record<SpriteAnimState, SpriteFrameTextures[]> => {
-    const states: SpriteAnimState[] = ['idle', 'move', 'attack', 'hit'];
     const result = {} as Record<SpriteAnimState, SpriteFrameTextures[]>;
-    for (const st of states) {
-      const poses = buildPoseSequence(st);
-      result[st] = poses.map((pose, idx) => {
-        const bodyCanvas =
-          !flipX && st === 'idle' && idleRightBodies[idx]
+    const firstRow = flipX ? 3 : 0;
+    let nextColumn = 0;
+    for (const { state, poses } of clips) {
+      result[state] = poses.map((pose, idx) => {
+        const column = nextColumn++;
+        const bakeLayer = (mode: 'body' | 'glow' | 'flash', row: number) => {
+          const canvas = mode === 'body' && !flipX && state === 'idle'
             ? idleRightBodies[idx]
-            : renderRigFrameToCanvas(spec, pose, flipX, 'body');
+            : renderRigFrameToCanvas(spec, pose, flipX, mode, scratch);
+          return storeFrame(canvas, column, firstRow + row);
+        };
         return {
-          body: canvasToNearestTexture(bodyCanvas),
-          glow: canvasToNearestTexture(renderRigFrameToCanvas(spec, pose, flipX, 'glow')),
-          flash: canvasToNearestTexture(renderRigFrameToCanvas(spec, pose, flipX, 'flash')),
+          body: bakeLayer('body', 0),
+          glow: bakeLayer('glow', 1),
+          flash: bakeLayer('flash', 2),
         };
       });
     }
@@ -193,8 +212,6 @@ export function getBakedVoxelSpriteSet(blueprintId: string): BakedVoxelSpriteSet
     left: bakeSide(true),
   };
 
-  const specW = spec.width ?? SPRITE_WIDTH;
-  const specH = spec.height ?? SPRITE_HEIGHT;
   const specOx = spec.originX ?? ORIGIN_X;
   const specOy = spec.originY ?? ORIGIN_Y;
   const renderScale = spec.renderScale ?? 1;

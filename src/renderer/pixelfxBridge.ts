@@ -679,20 +679,17 @@ installPixelFxPainterSafetyGuards();
 export class PixelFxStageBridge {
   public readonly sprite: PIXI.Sprite;
   private readonly frame: PixelFxFrame;
-  private readonly scratchFrame: PixelFxFrame;
+  private scratchFrame?: PixelFxFrame;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly imageData: ImageData;
   private readonly canvasSource: PIXI.CanvasSource;
   private readonly activeList: ActiveFxSlot[] = [];
   private seedCounter = 1001;
-  private dirtyEmpty = false;
 
   constructor(width: number, height: number) {
     installPixelFxPainterSafetyGuards();
     this.frame = createFrame(width, height, 0, 0);
-    // 复用的单帧离屏净化缓冲（仅对垂直光柱与落雷激活，零每帧内存分配！）
-    this.scratchFrame = createFrame(width, height, 0, 0);
     this.canvas = document.createElement('canvas');
     this.canvas.width = width;
     this.canvas.height = height;
@@ -710,6 +707,7 @@ export class PixelFxStageBridge {
     });
     const texture = new PIXI.Texture({ source: this.canvasSource });
     this.sprite = new PIXI.Sprite(texture);
+    this.sprite.visible = false;
     this.sprite.roundPixels = true;
   }
 
@@ -805,22 +803,12 @@ export class PixelFxStageBridge {
       elapsed: 0,
       maxDuration: cfg.maxDuration,
     });
-    this.dirtyEmpty = true;
   }
 
   /** 每帧推进全部活跃 pixelfx 特效，并将双缓冲（color + light）透明合成到 PixiJS 纹理 */
   public update(dtSeconds: number): void {
+    if (this.activeList.length === 0) return;
     const clampedDt = Math.min(0.05, Math.max(0.001, dtSeconds));
-
-    if (this.activeList.length === 0) {
-      if (this.dirtyEmpty) {
-        this.ctx.clearRect(0, 0, this.frame.w, this.frame.h);
-        this.canvasSource.update();
-        this.dirtyEmpty = false;
-      }
-      return;
-    }
-
     clearFrame(this.frame);
 
     for (let i = this.activeList.length - 1; i >= 0; i--) {
@@ -841,9 +829,10 @@ export class PixelFxStageBridge {
           continue;
         }
         if (slot.postRule) {
-          clearFrame(this.scratchFrame);
-          slot.instance.draw(this.scratchFrame);
-          blendSanitizedScratchIntoFrame(this.scratchFrame, this.frame, slot.originY, slot.postRule);
+          const scratch = this.scratchFrame ??= createFrame(this.frame.w, this.frame.h, 0, 0);
+          clearFrame(scratch);
+          slot.instance.draw(scratch);
+          blendSanitizedScratchIntoFrame(scratch, this.frame, slot.originY, slot.postRule);
         } else {
           slot.instance.draw(this.frame);
         }
@@ -853,9 +842,14 @@ export class PixelFxStageBridge {
       }
     }
 
+    if (this.activeList.length === 0) {
+      this.sprite.visible = false;
+      return;
+    }
     composite(this.frame, this.imageData.data, null, 1.25);
     this.ctx.putImageData(this.imageData, 0, 0);
     this.canvasSource.update();
+    this.sprite.visible = true;
   }
 
   public destroy(): void {

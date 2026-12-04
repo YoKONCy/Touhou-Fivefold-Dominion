@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dist-ssr/
+/exports/
 .vite/
 server/touhou-h4-server*
 server/*.exe

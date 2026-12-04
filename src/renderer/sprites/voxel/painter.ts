@@ -115,12 +115,12 @@ export function renderRigFrameToCanvas(
   pose: RigPose,
   flipX: boolean,
   mode: 'body' | 'glow' | 'flash',
+  canvas = document.createElement('canvas'),
 ): HTMLCanvasElement {
   const width = spec.width ?? SPRITE_WIDTH;
   const height = spec.height ?? SPRITE_HEIGHT;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
@@ -133,6 +133,8 @@ export function renderRigFrameToCanvas(
     return canvas;
   }
 
+  // 旧绘谱逐笔叠画，复用的工作画布必须先清除上一层。
+  ctx.clearRect(0, 0, width, height);
   const mapX = (x: number) => (flipX ? width - 1 - x : x);
   const shouldDraw = (emissive?: boolean) => (mode === 'glow' ? Boolean(emissive) : true);
   const pickColor = (color: string) => (mode === 'flash' ? '#ffffff' : color);

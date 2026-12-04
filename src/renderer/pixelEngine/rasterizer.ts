@@ -11,6 +11,8 @@ export const HD_ORIGIN_Y = 66;
 /** 舞台物理尺寸对齐倍率：64×0.78 ≈ 50px，与旧版 48×54 占位完美一致，清晰度翻倍！ */
 export const HD_RENDER_SCALE = 0.78;
 
+const OUTLINE_NEIGHBORS = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
+
 /** 语义部件深度 ID（数值越大层级越靠前，用于自动计算干净的结构分离线与投影） */
 export const SPRITE_PART = {
   NONE: 0,
@@ -323,22 +325,16 @@ export function renderHdRigFrameToRgba(
         let upperIsHead = false;
         let upperIsHair = false;
 
-        const dirs = [
-          [0, -1],
-          [0, 1],
-          [-1, 0],
-          [1, 0],
-        ];
-        for (let d = 0; d < 4; d++) {
-          const nx = x + dirs[d][0];
-          const ny = y + dirs[d][1];
+        for (const [dx, dy] of OUTLINE_NEIGHBORS) {
+          const nx = x + dx;
+          const ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
           const nCell = ny * width + nx;
           if (srcRgba[nCell * 4 + 3] < 128) continue;
           const nPart = partMap[nCell];
           if (shouldSeparateParts(myPart, nPart)) {
             touchedUpper = true;
-            if (d === 0) castAbove = true;
+            if (dy === -1) castAbove = true;
             if (nPart === SPRITE_PART.NECK_HEAD) upperIsHead = true;
             if (nPart === SPRITE_PART.FRONT_HAIR) upperIsHair = true;
           }
@@ -382,13 +378,9 @@ export function renderHdRigFrameToRgba(
         let cnt = 0;
         let allEmissive = true;
 
-        const nCoords = [
-          [x - 1, y],
-          [x + 1, y],
-          [x, y - 1],
-          [x, y + 1],
-        ];
-        for (const [nx, ny] of nCoords) {
+        for (const [dx, dy] of OUTLINE_NEIGHBORS) {
+          const nx = x + dx;
+          const ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
           const nc = ny * width + nx;
           if (postSrc[nc * 4 + 3] >= 128) {

@@ -36,7 +36,7 @@ export const MIGHT_CREATURES: Record<string, CreatureDefinition> = {
     description: '甩动猩红锁链的悍勇武者，兼具「无限弹药」「近战无衰减」与「远程禁手」；射程内以「赤链钩索」一把将敌军拽至身后断其退路！',
     flavor: '“跑那么远干嘛？过来喝一杯——顺便吃我一记铁链。”',
     baseStats: {
-      attack: 21, defense: 19, minDamage: 15, maxDamage: 21, maxHp: 83,
+      attack: 21, defense: 20, minDamage: 15, maxDamage: 21, maxHp: 83,
       speed: 7, initiative: 11, range: RED_CHAIN_WARRIOR_RANGE, ammo: 0, morale: 2, luck: 1, magicResistance: 0.1, grazeChance: 0.06,
     },
     abilities: { ranged: true, unlimitedShots: true, noMeleePenalty: true, preventReturnFire: true, chainHook: true },

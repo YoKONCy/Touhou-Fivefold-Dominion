@@ -517,7 +517,8 @@ export function tickUnitVisualNodes(
       Boolean(unit && unit.status !== 'dead');
 
     // 当前待行动单位脚底多层贴地灵纹光环（100% 保持角色本体像素锐利不发糊，专注脚底法阵与头顶指针聚焦）
-    node.activeHalo.clear();
+    node.activeHalo.visible = isActiveNode || isHoveredNode;
+    if (node.activeHalo.visible) node.activeHalo.clear();
     if (isActiveNode) {
       const pulse = 0.5 + 0.5 * Math.sin(globalTime * 4.6);
       const rx = (node.isHero ? 16.5 : 13.5) * node.spriteScale;
