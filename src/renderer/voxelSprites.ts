@@ -4,7 +4,7 @@
  * 具体实现已按职责拆分至 `./sprites/voxel/` 目录：
  * - `types.ts`：核心类型定义与默认画布锚点常量
  * - `painter.ts`：动作姿态序列、少女五官画笔、离屏光栅化、外轮廓与背景烘焙辅助
- * - `heroBlueprints.ts` / `creatureBlueprints.ts` / `constructBlueprints.ts` / `coreBlueprints.ts`：内置 9 位基础角色与兵种骨骼绘谱
+ * - `heroBlueprints.ts` / `creatureBlueprints.ts` / `constructBlueprints.ts` / `coreBlueprints.ts`：内置基础角色与兵种骨骼绘谱
  * - `baker.ts`：HD/阵营蓝图装配、多状态像素纹理烘焙与立绘/头像导出缓存
  */
 

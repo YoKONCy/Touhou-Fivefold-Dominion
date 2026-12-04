@@ -211,26 +211,6 @@ const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
     impactPalette: 'celestial_jade',
     impactLight: 1.45,
   },
-  sunflower_fairy: {
-    kind: 'light_orb',
-    primaryColor: 0xffe066,
-    accentColor: 0xffffff,
-    arcHeight: 12,
-    duration: 0.21,
-    impactFx: 'sunburst',
-    impactPalette: 'shrine_gold',
-    impactLight: 1.4,
-  },
-  creature_fairy: {
-    kind: 'light_orb',
-    primaryColor: 0xffe066,
-    accentColor: 0xffffff,
-    arcHeight: 12,
-    duration: 0.21,
-    impactFx: 'sunburst',
-    impactPalette: 'shrine_gold',
-    impactLight: 1.4,
-  },
 
   // ===== 3. 暗球（dark_orb）=====
   hero_remilia: {

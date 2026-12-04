@@ -701,7 +701,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
           { kind: 'creature', defId: 'broom_caster', count: 10, col: 3, row: 10 }, // 远近双能
           { kind: 'creature', defId: 'grimoire_familiar', count: 1, col: 3, row: 12 }, // 近战禁手 + 施法兵种
           { kind: 'creature', defId: 'hourai_doll', count: 8, col: 5, row: 12 }, // 机械
-          { kind: 'creature', defId: 'vengeful_spirit', count: 8, col: 5, row: 8 }, // 不死 + 飞行
+          { kind: 'creature', defId: 'wraith_spirit', count: 8, col: 5, row: 8 }, // 不死 + 飞行
         ],
         rightSlots: [
           { kind: 'hero', defId: 'hero_marisa', col: 9, row: 10 }, // 施法英雄
@@ -709,7 +709,7 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
           { kind: 'creature', defId: 'ofuda_archer', count: 20, col: 7, row: 10 }, // 远程敌人
           { kind: 'creature', defId: 'kedama', count: 30, col: 7, row: 12 }, // 非施法活体
           { kind: 'creature', defId: 'hourai_doll', count: 10, col: 8, row: 12 }, // 敌方机械
-          { kind: 'creature', defId: 'vengeful_spirit', count: 10, col: 8, row: 8 }, // 敌方不死
+          { kind: 'creature', defId: 'wraith_spirit', count: 10, col: 8, row: 8 }, // 敌方不死
         ],
         controllers: { left: 'human', right: 'human' },
         seed: 7500,
@@ -725,14 +725,14 @@ describe('HoMM4 全 143 法术体系与博丽灵梦正统生命派系', () => {
     const allyHybrid = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'broom_caster')!;
     const allyTome = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'grimoire_familiar')!;
     const allyMech = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'hourai_doll')!;
-    const allyUndead = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'vengeful_spirit')!;
+    const allyUndead = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'wraith_spirit')!;
 
     const marisa = Object.values(state.units).find((u) => u.defId === 'hero_marisa')!;
     const enemyMelee = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'exorcist_blade')!;
     const enemyArcher = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'ofuda_archer')!;
     const enemyKedama = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'kedama')!;
     const enemyMech = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'hourai_doll')!;
-    const enemyUndead = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'vengeful_spirit')!;
+    const enemyUndead = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'wraith_spirit')!;
 
     const castAs = (
       caster: typeof reimu,
@@ -1404,7 +1404,7 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
           { kind: 'creature', defId: 'exorcist_blade', count: 40, col: 5, row: 8 },
           { kind: 'creature', defId: 'kedama', count: 20, col: 5, row: 10 },
           { kind: 'creature', defId: 'hourai_doll', count: 5, col: 3, row: 8 },
-          { kind: 'creature', defId: 'vengeful_spirit', count: 5, col: 4, row: 10 },
+          { kind: 'creature', defId: 'wraith_spirit', count: 5, col: 4, row: 10 },
         ],
         rightSlots: [{ kind: 'hero', defId: 'hero_marisa', count: 1, col: 8, row: 9 }],
         controllers: { left: 'human', right: 'human' },
@@ -1418,7 +1418,7 @@ describe('20 格 Buff/Debuff FIFO 上限、36 技能树与 48 职业战前自由
     const blade = Object.values(state.units).find((u) => u.defId === 'exorcist_blade')!;
     const kedama = Object.values(state.units).find((u) => u.defId === 'kedama')!;
     const doll = Object.values(state.units).find((u) => u.defId === 'hourai_doll')!;
-    const spirit = Object.values(state.units).find((u) => u.defId === 'vengeful_spirit')!;
+    const spirit = Object.values(state.units).find((u) => u.defId === 'wraith_spirit')!;
     const marisa = Object.values(state.units).find((u) => u.defId === 'hero_marisa')!;
 
     reimu.knownSpellIds = [...ALL_H4_SPELL_IDS];

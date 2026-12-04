@@ -1,93 +1,14 @@
 /**
- * 内置大型巨像与魔导机关造物 48×54 骨骼解构多态动画绘谱（御柱石狮子、禁忌之书、非想天则）
+ * 内置大型巨像与魔导机关造物 48×54 骨骼解构多态动画绘谱（禁忌之书、非想天则）
  */
 
 import type { SpriteRigSpec } from './types';
 
 /** 基础大型巨像与魔导机关造物骨骼绘谱表 */
 export const CONSTRUCT_RIG_SPECS: Record<
-  'creature_golem' | 'creature_grimoire' | 'creature_hisoutensoku',
+  'creature_grimoire' | 'creature_hisoutensoku',
   SpriteRigSpec
 > = {
-  /** 6. 御柱石狮子（2×2 重甲）：沉重迈步巨足 + 独立双臂高举重砸 + 怒吼张口狮首 + 飘动纸垂注连绳 */
-  creature_golem: {
-    backdropTop: '#121524',
-    backdropBottom: '#262326',
-    backdropGlow: '#ffbf3b',
-    avatarCrop: { x: 10, y: 7, size: 28 },
-    portraitCrop: { x: 4, y: 5, w: 40, h: 44 },
-    draw: (p, pose) => {
-      const bx = Math.round(24 + pose.leanX * 0.9);
-      const by = Math.round(pose.breathY * 1.2 - pose.stepLift * 0.8);
-      const legStride = Math.round(pose.stride * 3.5);
-      const sway = Math.round(pose.flutter);
-
-      // [部件 1] 沉重玄石双腿（踏地步态）
-      p.rect(bx - 11 - legStride, 39 + (pose.stride > 0.3 ? -2 : 0), 7, 9, '#524e48');
-      p.rect(bx - 10 - legStride, 39 + (pose.stride > 0.3 ? -2 : 0), 4, 8, '#7a746a');
-      p.rect(bx + 4 + legStride, 39 + (pose.stride < -0.3 ? -2 : 0), 7, 9, '#5e5a53');
-      p.rect(bx + 5 + legStride, 39 + (pose.stride < -0.3 ? -2 : 0), 4, 8, '#8a8378');
-
-      // [部件 2] 宽厚石雕胸躯 + 朱金注连绳与飘动纸垂
-      p.ellipse(bx, 31 + by, 12.5, 9.6, '#6e6961');
-      p.ellipse(bx - 1, 29 + by, 10.8, 8.0, '#968f82');
-      p.poly([[bx - 11, 28 + by], [bx + 11, 28 + by], [bx + 8, 33 + by], [bx - 8, 33 + by]], '#bf2640', true);
-      p.hline(bx - 9, 30 + by, 18, '#ffd45c', true);
-      // 飘动白纸垂
-      p.rect(bx - 7 + sway, 33 + by, 3, 5, '#fff7eb');
-      p.rect(bx - 1 + sway, 33 + by, 3, 6, '#fff7eb');
-      p.rect(bx + 5 + sway, 33 + by, 3, 5, '#fff7eb');
-
-      // [部件 3] 威严石狮头颅 + 卷鬃 + 蓄力怒吼张口 + 熔金双瞳
-      const headY = 17 + by;
-      p.ellipse(bx, headY, 9.2, 7.6, '#7a746a');
-      p.ellipse(bx, headY - 1, 7.6, 6.2, '#bfb6a3');
-      p.ellipse(bx - 9, headY - 4, 3.2, 3.2, '#968f82');
-      p.ellipse(bx + 9, headY - 4, 3.2, 3.2, '#968f82');
-      p.ellipse(bx, headY - 7, 4.8, 2.6, '#d9d0bd');
-      p.px(bx, headY - 5, '#ffd45c', true);
-
-      if (!pose.blink && pose.expr !== 'hurt') {
-        p.rect(bx - 5, headY - 1, 3, 2, '#ffbf2b', true);
-        p.rect(bx + 2, headY - 1, 3, 2, '#ffbf2b', true);
-        p.px(bx - 4, headY - 1, '#ffffff', true);
-        p.px(bx + 3, headY - 1, '#ffffff', true);
-      } else {
-        p.hline(bx - 5, headY, 3, '#3b3733');
-        p.hline(bx + 2, headY, 3, '#3b3733');
-      }
-      // 攻击时怒吼张大石口！
-      const mouthH = pose.state === 'attack' ? 4 : 2;
-      p.rect(bx - 4, headY + 3, 8, mouthH, '#2e2926');
-      p.px(bx - 3, headY + 3, '#f7f2ea');
-      p.px(bx + 2, headY + 3, '#f7f2ea');
-
-      // [部件 4] 独立重石双巨臂（蓄力高举过顶 → 雷霆双拳砸地！）
-      let armLift = Math.round(pose.breathY);
-      let armReach = Math.round(pose.stride * 2);
-      if (pose.armAction <= -0.6) {
-        armLift = -11;
-        armReach = -2;
-      } else if (pose.armAction >= 0.7) {
-        armLift = 6;
-        armReach = 7;
-      }
-      // 后臂（左侧巨拳）
-      p.ellipse(bx - 13, 25 + by + Math.round(armLift * 0.5), 4.6, 5.2, '#aba393');
-      p.rect(bx - 17, 29 + by + armLift, 6, 8, '#857e73');
-      p.rect(bx - 15, 22 + by + Math.round(armLift * 0.5), 3, 2, '#3c8058');
-      // 前臂（右侧巨拳，攻击时猛然砸向前方！）
-      p.ellipse(bx + 12 + Math.round(armReach * 0.4), 25 + by + Math.round(armLift * 0.6), 4.8, 5.4, '#b8b09e');
-      p.rect(bx + 10 + armReach, 29 + by + armLift, 7, 9, '#968f82');
-      p.px(bx + 13 + armReach, 32 + by + armLift, '#ffd45c', true);
-
-      if (pose.slashAlpha > 0.3) {
-        p.line(bx + 14, 38 + by, bx + 22, 44 + by, '#ffe066', 2, true);
-        p.line(bx + 12, 43 + by, bx + 22, 46 + by, '#ff9a3d', 2, true);
-      }
-    },
-  },
-
   /** 7. 禁忌之书（2×1 浮空魔导炮台 · 立体黑曜紫鎏金古魔典 + 翻飞发光符文散页 + 绯红丝绸书签 + 冠冕级深渊红金魔眼！） */
   creature_grimoire: {
     backdropTop: '#100a24',

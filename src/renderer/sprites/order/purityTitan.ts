@@ -7,13 +7,15 @@ import {
   type HdPixelPainter,
 } from '../../hdPixelEngine';
 import type { RigPose, SpriteRigSpec } from '../../voxelSprites';
-import { drawHollowRing64, drawWrappedHand, HD_BASE } from './helpers';
+import { drawWrappedHand, HD_BASE } from './helpers';
 
-/**
- * 9. 净秽者（秩序 T4-A · 1×2 高挑远程月都苍雷天神将）：
- *    背后真·镂空鎏金日晷星神轮 + 柔和飘逸深夜星空大披风 + 侧披铂银神发 + 雕金洁白神假面与苍蓝星瞳 +
- *    鎏金双翼新月冕 + 修长深蓝白金神铠与长胫甲 + 左掌苍雷星核 + 右手苍雷三叉天戟！
- */
+// 银甲、金饰、夜蓝珐琅沿用原色阶，面甲的明暗分界偏向持戟侧。
+const enamel = {
+  a: '#4f6494', n: '#142152', b: '#24479e', v: '#2b4a9c', m: '#7a8eb8', s: '#b8cae8',
+  i: '#dce7fc', w: '#ffffff', g: '#c28b29', y: '#ffd966', h: '#fff2ad',
+  c: '#29b6ff', l: '#b8f4ff',
+};
+
 export const purityTitanRigSpec: SpriteRigSpec = {
   ...HD_BASE,
   backdropTop: '#081029',
@@ -30,57 +32,45 @@ export const purityTitanRigSpec: SpriteRigSpec = {
     const sway = pose.flutter * 1.4;
     const headY = 17 + by;
 
-    // [1] 背后宏伟「真·镂空鎏金日晷星神轮」（纯镂空金环 + 8 道锐利星芒刻针，零黑片！）
+    // 星盘向披风侧偏置，戟尖与冠冕各留出一块天际线。
     p.setPart(SPRITE_PART.BACK_ACC);
-    const haloCY = 22 + by;
-    drawHollowRing64(p, bx, haloCY, 15.2, 15.2, 0.85, '#c28b29', '#ffe066', '#ffffff', true);
-    drawHollowRing64(p, bx, haloCY, 11.0, 11.0, 0.87, '#4fa8ff', '#a8e8ff', '#ffffff', true);
+    const haloX = bx - 5;
+    const haloY = 21 + by;
+    // 星盘上沿用背光银色衔接两侧金弧，低于冠尖的亮度。
+    const radius = 18;
+    for (let i = 0; i < 32; i++) {
+      const a = i * Math.PI / 16;
+      const b = (i + 1) * Math.PI / 16;
+      const rim = i >= 21 && i <= 27 ? enamel.m : i >= 16 ? enamel.h : enamel.g;
+      p.line(haloX + radius * Math.cos(a), haloY + radius * Math.sin(a),
+        haloX + radius * Math.cos(b), haloY + radius * Math.sin(b),
+        rim);
+    }
     for (let i = 0; i < 8; i++) {
-      const ang = (i * Math.PI) / 4 + phase * 0.1;
-      const r0 = 15.0;
-      const r1 = i % 2 === 0 ? 18.8 : 17.2;
-      p.line(
-        bx + Math.cos(ang) * r0,
-        haloCY + Math.sin(ang) * r0,
-        bx + Math.cos(ang) * r1,
-        haloCY + Math.sin(ang) * r1,
-        i % 2 === 0 ? '#ffe885' : '#8ce0ff',
-        1,
-        true,
-      );
+      if (i === 6) continue;
+      const angle = i * Math.PI / 4 + Math.sin(phase) * 0.08;
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      p.line(haloX + dx * 16, haloY + dy * 16, haloX + dx * 20, haloY + dy * 20, enamel.g);
+      p.px(haloX + dx * 20, haloY + dy * 20, enamel.h);
     }
 
-    // [2] 优雅飘扬的「深夜星空大披风」（柔和波浪斜收尾，彻底告别生硬黄横棍！）
-    p.poly(
-      [
-        [bx - 10, 26 + by],
-        [bx + 9, 26 + by],
-        [bx + 13 - sway * 0.3, 56 + by],
-        [bx + 6 - sway * 0.2, 61 + by],
-        [bx - 9 + sway * 0.6, 61 + by],
-        [bx - 17 + sway, 57 + by],
-      ],
-      '#142152',
-    );
-    p.poly(
-      [
-        [bx - 8, 27 + by],
-        [bx + 7, 27 + by],
-        [bx + 10 - sway * 0.3, 54 + by],
-        [bx - 13 + sway * 0.8, 56 + by],
-      ],
-      '#203b85',
-    );
-    p.setPart(SPRITE_PART.GLOW_FX);
-    p.px(bx - 11 + Math.round(sway * 0.5), 48 + by, '#fff4b8', true);
-    p.px(bx - 8 + Math.round(sway * 0.4), 55 + by, '#8ce8ff', true);
-    p.px(bx + 9, 50 + by, '#ffffff', true);
+    const hem = bx - 21 + Math.round(sway);
+    p.poly([[bx - 8, 25 + by], [bx + 6, 26 + by], [bx + 6, 48 + by], [bx + 10, 56 + by],
+      [bx - 1, 53 + by], [bx - 11, 61 + by], [bx - 12, 56 + by], [hem, 59 + by],
+      [hem + 3, 53 + by], [hem - 1, 54 + by], [bx - 14, 39 + by]], enamel.n);
+    p.bezierRibbon([bx - 8, 28 + by], [bx - 13, 48 + by], [hem, 57 + by], 5, 1, enamel.b);
+    p.bezierRibbon([bx - 5, 29 + by], [bx - 7, 49 + by], [bx - 11, 58 + by], 4, 1, '#203b85');
+    p.line(hem + 1, 57 + by, hem + 6, 53 + by, enamel.g);
 
-    // [3] 飘逸在肩侧后方的铂银长发缕（彻底消除下巴下方的灰白胡子围兜！）
+    // 银发从后枕向披风落下，面甲前缘露出完整的侧面。
     p.setPart(SPRITE_PART.BACK_HAIR);
-    p.bezierRibbon([bx - 6, headY + 2], [bx - 11, headY + 11], [bx - 13 + sway * 0.5, headY + 19], 3.4, 1.0, '#a8bce0');
-    p.bezierRibbon([bx - 5, headY + 2], [bx - 9, headY + 10], [bx - 11 + sway * 0.4, headY + 17], 1.6, 0.6, '#eef5ff');
-    p.bezierRibbon([bx + 6, headY + 2], [bx + 10, headY + 10], [bx + 12 - sway * 0.4, headY + 17], 3.0, 1.0, '#b8cae8');
+    p.bezierRibbon([bx - 2, headY - 2], [bx - 7, headY + 10],
+      [bx - 17 + sway, headY + 14], 3.8, 0.7, enamel.m);
+    p.bezierRibbon([bx - 2, headY - 3], [bx - 6, headY + 8],
+      [bx - 15 + sway, headY + 12], 2.2, 0.6, enamel.i);
+    p.bezierRibbon([bx - 2, headY + 1], [bx - 7, headY + 12],
+      [bx - 8 + sway, headY + 17], 2.3, 0.6, enamel.s);
 
     // [4] 修长威严 3/4 跨步深海蓝×白金神胫甲与高筒圣靴（彻底摆脱灯笼阔腿裤！）
     p.setPart(SPRITE_PART.LEGS);
@@ -107,8 +97,10 @@ export const purityTitanRigSpec: SpriteRigSpec = {
       '#c2d4f2',
     );
     p.rect(bx - 9 - stride / 2, 49 - rearLift / 2, 6, 3, '#e0af42');
-    p.poly([[bx - 11 - stride, 61 - rearLift], [bx - 3 - stride, 61 - rearLift], [bx - 3 - stride, 66 - rearLift], [bx - 12 - stride, 66 - rearLift]], '#dce7fc');
-    p.hline(bx - 10 - stride, 62 - rearLift, 7, '#ffe078');
+    p.stamp(bx - 12 - stride, 60 - rearLift, [
+      '.....mgiism', '....mhywiim', '...myiwisgm', '..miwisggsm',
+      '.msiismmsm', 'miiiiissm', '.mssmmm',
+    ], enamel);
     // 前跨右神腿
     p.poly(
       [
@@ -129,8 +121,10 @@ export const purityTitanRigSpec: SpriteRigSpec = {
       '#edf5ff',
     );
     p.rect(bx + 3 + stride / 2, 49 - foreLift / 2, 6, 3, '#ffd966');
-    p.poly([[bx + 5 + stride, 62 - foreLift], [bx + 13 + stride, 62 - foreLift], [bx + 14 + stride, 67 - foreLift], [bx + 5 + stride, 67 - foreLift]], '#ffffff');
-    p.hline(bx + 6 + stride, 63 - foreLift, 7, '#ffe680');
+    p.stamp(bx + 4 + stride, 60 - foreLift, [
+      '.gyiism', '.hwiisg', '.giwwisg', '.miswiism', 'msiwwwwiism',
+      'miiisiiwwiis', '.msssmiisssm', '......mmmm',
+    ], enamel);
 
     // [5] 修长霸气分体神将战裙甲 + 窄长中央金纹战旌 + V 字白金蓝胸铠！
     p.setPart(SPRITE_PART.SKIRT);
@@ -147,24 +141,24 @@ export const purityTitanRigSpec: SpriteRigSpec = {
     p.vline(bx, 42 + by, 14, '#ffe278');
     p.px(bx, 47 + by, '#8ce8ff', true);
 
-    // 立体 V 字白金胸铠 + 深海蓝颈甲衬领 + 胸口苍雷核心 + 双翼金肩甲
+    // 胸甲两侧包住夜蓝胸芯，金边随肋甲向侧腰收拢。
     p.setPart(SPRITE_PART.TORSO);
-    p.rect(bx - 3, 22 + by, 6, 4, '#1b3578'); // 清晰优雅的深海蓝神铠立领！
-    p.hline(bx - 4, 24 + by, 8, '#ffe078');
-    p.poly([[bx - 10, 25 + by], [bx + 10, 25 + by], [bx + 6, 41 + by], [bx - 6, 41 + by]], '#9fb4db');
-    p.poly([[bx - 9, 26 + by], [bx + 9, 26 + by], [bx + 5, 39 + by], [bx - 5, 39 + by]], '#ffffff');
-    p.poly([[bx - 7, 27 + by], [bx + 7, 27 + by], [bx + 4, 33 + by], [bx - 4, 33 + by]], '#254ba3');
-    p.hline(bx - 9, 26 + by, 18, '#ffd966');
-    p.hline(bx - 6, 40 + by, 12, '#ffd966');
-    p.setPart(SPRITE_PART.GLOW_FX);
-    p.ellipse(bx, 31 + by, 3.0, 3.4, '#369cff', true);
-    p.ellipse(bx, 31 + by, 1.6, 2.0, '#ffffff', true);
-    // 威武双翼雕金重肩甲
-    p.setPart(SPRITE_PART.TORSO);
-    p.poly([[bx - 15, 24 + by], [bx - 7, 25 + by], [bx - 7, 32 + by], [bx - 13, 31 + by]], '#e0af42');
-    p.poly([[bx - 14, 25 + by], [bx - 8, 26 + by], [bx - 8, 30 + by], [bx - 12, 29 + by]], '#fff4bf');
-    p.poly([[bx + 7, 25 + by], [bx + 15, 24 + by], [bx + 13, 31 + by], [bx + 7, 32 + by]], '#e0af42');
-    p.poly([[bx + 8, 26 + by], [bx + 14, 25 + by], [bx + 12, 29 + by], [bx + 8, 30 + by]], '#fff8d6');
+    p.stamp(bx - 11, 24 + by, [
+      '....mmssnnnngssm', '..sswwihyggggyiism', '.iwwisgybbvvbyhwiism',
+      'wwisgybbvvbbbbbgywws', 'wisgybbvvbblvbbbgyis', 'ismgibbbblwlbbvbyis',
+      '.smiiybbvlwlbbbbgis', '..miwwgybbllbbgywis', '..msiwwyggbbgywiiim',
+      '...msiiiihyyhwiism', '....mswwiigyiiism', '.....msiwwygiism',
+      '......miigygiim', '......gggghyggg', '.......nbvvbbn',
+    ], enamel);
+    p.px(bx - 1, 30 + by, enamel.l, true);
+    p.stamp(bx - 18, 24 + by, [
+      '......gyhhyg', '...gyhhwwisygg', '.gyhwiisgiiwsg',
+      'gywwiigyyiism', '.gyiisgyiism', '..gssgggism', '...gg..mss',
+    ], enamel);
+    p.stamp(bx + 7, 24 + by, [
+      '...ghygg', '.ghhwwiiyg', 'ghwiisgyhhy', 'yiisgg..gyyg',
+      'gssg.....gy', '.gm',
+    ], enamel);
 
     // [6] 左臂前掌托浮滋滋跃动的「苍雷净秽星核」！
     p.setPart(SPRITE_PART.BACK_ARM);
@@ -173,35 +167,47 @@ export const purityTitanRigSpec: SpriteRigSpec = {
     p.line(bx - 10, 29 + by, orbX + 1, orbY + 4, '#cfdcf5', 3);
     p.ellipse(orbX + 1, orbY + 4, 2.2, 2.0, '#ffffff');
     p.setPart(SPRITE_PART.GLOW_FX);
-    const orbR = isAtk ? 4.2 : 3.2;
-    p.ellipse(orbX, orbY - 1, orbR, orbR, '#3da8ff', true);
-    p.ellipse(orbX, orbY - 1, orbR * 0.55, orbR * 0.55, '#ffffff', true);
-    p.line(orbX - 4, orbY - 4, orbX - 1, orbY - 2, '#b8f4ff', 1, true);
-    p.line(orbX + 4, orbY + 2, orbX + 2, orbY, '#b8f4ff', 1, true);
+    p.stamp(orbX - 4, orbY - 5, [
+      '....l', '..bccl', '.vclwcb', '.blwwlcb', 'bclwlccb', '.bccclvb',
+      '..vbccb', '...vbb', '....b',
+    ], enamel);
+    p.px(orbX, orbY - 2, enamel.w, true);
+    p.line(orbX - 5, orbY, orbX - 3, orbY + 2, enamel.c, 1, true);
+    p.line(orbX + 3, orbY - 4, orbX + 5, orbY - 2, enamel.l, 1, true);
+    if (isAtk) p.px(orbX - 1, orbY - 6, enamel.l, true);
 
-    // [7] 流线雕金洁白神假面与苍蓝星神双瞳 + 鎏金双翼新月神冕！
+    // 冠心、鼻梁和下颌落在颈轴右侧一格，远侧眼隙略短。
+    const maskX = bx - 6;
+    const maskY = headY - 10;
     p.setPart(SPRITE_PART.NECK_HEAD);
-    p.poly([[bx - 6, headY - 5], [bx + 6, headY - 5], [bx + 5, headY + 4], [bx, headY + 6], [bx - 5, headY + 4]], '#cddbf2');
-    p.poly([[bx - 5, headY - 4], [bx + 5, headY - 4], [bx + 4, headY + 3], [bx, headY + 5], [bx - 4, headY + 3]], '#ffffff');
-    p.line(bx - 4, headY - 2, bx, headY, '#ffd966', 1);
-    p.line(bx + 4, headY - 2, bx, headY, '#ffd966', 1);
-    p.vline(bx, headY, 5, '#e8b846');
-    p.setPart(SPRITE_PART.FACE_FEATURES);
-    if (pose.expr !== 'hurt') {
-      p.rect(bx - 4, headY, 3, 2, '#29b6ff', true);
-      p.rect(bx + 1, headY, 3, 2, '#29b6ff', true);
-      p.px(bx - 3, headY, '#ffffff', true);
-      p.px(bx + 2, headY, '#ffffff', true);
-    } else {
-      p.hline(bx - 4, headY + 1, 3, '#4f6494');
-      p.hline(bx + 1, headY + 1, 3, '#4f6494');
-    }
+    p.stamp(bx - 3, 21 + by, [
+      '.maann', 'masaann', 'mssannn', '.mgannn', '..mgyyn',
+    ], enamel);
     p.setPart(SPRITE_PART.HEADWEAR);
-    p.poly([[bx - 7, headY - 4], [bx - 11, headY - 11], [bx - 4, headY - 7]], '#ffd966', true);
-    p.poly([[bx + 7, headY - 4], [bx + 11, headY - 11], [bx + 4, headY - 7]], '#ffe885', true);
-    p.ellipse(bx, headY - 7, 3.4, 3.0, '#ffe478', true);
-    p.ellipse(bx, headY - 8, 2.2, 2.0, '#142152');
-    p.px(bx, headY - 6, '#99f0ff', true);
+    p.stamp(maskX, maskY, [
+      '........y',
+      '.......gh',
+      '..g....gy...g',
+      '..yg.ssgbg.gy',
+      '...yhisiiygy',
+      '...msgyhyygs',
+      '..msiwwgywism',
+      '..miswiigiisg',
+      '.msagywygiygm',
+      '.msaannngnnns',
+      '.msasbbngnbsam',
+      'msmasiiwyismm',
+      'ammasiwwgism',
+      'a.samsiigism',
+      '..ma.msiism',
+      '......msism',
+      '.......msm',
+      '.......ma',
+    ], enamel);
+    if (pose.expr !== 'hurt') {
+      p.px(maskX + 6, maskY + 10, enamel.c);
+      p.px(maskX + 10, maskY + 10, enamel.v);
+    }
 
     // [8] 右臂高擎宏伟「苍雷三叉天戟」+ 完整零裁切净秽裁决苍雷长枪光束！
     p.setPart(SPRITE_PART.FRONT_ARM);
@@ -229,19 +235,17 @@ export const purityTitanRigSpec: SpriteRigSpec = {
       p.line(tipX + 7, tipY - 2, beamEnd - 2, tipY - 4, '#ffffff', 1, true);
       p.line(tipX + 3, tipY + 5, tipX + 8, tipY + 2, '#99f4ff', 1, true);
     } else {
-      const poleX = handX + 1;
-      p.line(poleX, 64 + by, poleX, 14 + by, '#c9942e', 2);
-      p.vline(poleX + 1, 14 + by, 49, '#fff2ad');
-      p.poly([[poleX - 6, 17 + by], [poleX - 5, 8 + by], [poleX - 2, 16 + by]], '#ffe066', true);
-      p.poly([[poleX + 6, 17 + by], [poleX + 5, 8 + by], [poleX + 2, 16 + by]], '#ffe066', true);
-      p.poly([[poleX - 3, 16 + by], [poleX, 4 + by], [poleX + 3, 16 + by]], '#8ce8ff', true);
-      p.vline(poleX, 6 + by, 10, '#ffffff', true);
-      p.hline(poleX - 6, 16 + by, 13, '#ffe478', true);
-      drawWrappedHand(p, handX, handY, '#dce7fc', '#ffffff', '#7a8eb8');
-      p.setPart(SPRITE_PART.GLOW_FX);
-      p.px(poleX - 5, 7 + by, '#b8f4ff', true);
-      p.px(poleX + 5, 7 + by, '#b8f4ff', true);
-      p.px(poleX, 4 + by, '#ffffff', true);
+      const tipX = handX + 6;
+      const tipY = 4 + by;
+      p.line(handX - 4, 64 + by, tipX, tipY + 11, enamel.g, 2);
+      p.line(handX - 3, 63 + by, tipX + 1, tipY + 11, enamel.h);
+      p.stamp(tipX - 6, tipY, [
+        '.......l', '.......c.....h', '.y....lc.....y', '.h....lc....hy',
+        '.yg...lc...hyg', '..yg..lcc..yg', '..hyg.lcc.yg', '...hygcccyg',
+        '....gywcwyg', '.....ghchg', '.....ghyg', '......yg', '.....ghyg',
+      ], enamel);
+      p.px(tipX + 1, tipY + 3, enamel.l, true);
+      drawWrappedHand(p, handX, handY, enamel.i, enamel.w, enamel.m);
     }
   },
 };

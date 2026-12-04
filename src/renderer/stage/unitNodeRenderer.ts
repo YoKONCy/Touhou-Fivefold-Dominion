@@ -104,7 +104,6 @@ export function createUnitVisualNode(
   let lightSprite: PIXI.Sprite | undefined;
   if (
     unit.kind === 'hero' ||
-    unit.defId === 'vengeful_spirit' ||
     unit.defId === 'grimoire_familiar' ||
     unit.defId === 'hisoutensoku' ||
     unit.defId === 'arcane_colossus' ||

@@ -3,8 +3,8 @@
  * 具体绘制器已按角色分类拆分至 src/renderer/portraits/*
  */
 
-import { paintFairy, paintKedama, paintRabbit } from './portraits/creaturesBasic';
-import { paintGolem, paintGrimoire, paintHisoutensoku, paintSpirit } from './portraits/creaturesHeavy';
+import { paintKedama, paintRabbit } from './portraits/creaturesBasic';
+import { paintGrimoire, paintHisoutensoku } from './portraits/creaturesHeavy';
 import { createHiResCanvas, type ProceduralPortraitSet } from './portraits/helpers';
 import { paintMarisa, paintReimu } from './portraits/heroes';
 
@@ -14,11 +14,8 @@ const PORTRAIT_PAINTERS: Record<string, (ctx: CanvasRenderingContext2D, s: numbe
   hero_reimu: paintReimu,
   hero_marisa: paintMarisa,
   creature_kedama: paintKedama,
-  creature_fairy: paintFairy,
   creature_rabbit: paintRabbit,
-  creature_golem: paintGolem,
   creature_grimoire: paintGrimoire,
-  creature_spirit: paintSpirit,
   creature_hisoutensoku: paintHisoutensoku,
 };
 
@@ -27,11 +24,8 @@ const AVATAR_CROP_RECTS: Record<string, { x: number; y: number; size: number }> 
   hero_reimu: { x: 0.14, y: 0.1, size: 0.72 },
   hero_marisa: { x: 0.12, y: 0.1, size: 0.76 },
   creature_kedama: { x: 0.06, y: 0.06, size: 0.88 },
-  creature_fairy: { x: 0.14, y: 0.1, size: 0.72 },
   creature_rabbit: { x: 0.12, y: 0.08, size: 0.74 },
-  creature_golem: { x: 0.12, y: 0.1, size: 0.76 },
   creature_grimoire: { x: 0.06, y: 0.08, size: 0.88 },
-  creature_spirit: { x: 0.12, y: 0.08, size: 0.76 },
   creature_hisoutensoku: { x: 0.14, y: 0.06, size: 0.72 },
 };
 

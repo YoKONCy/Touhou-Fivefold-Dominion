@@ -406,14 +406,14 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
 
   it('远程距离与普通障碍叠加最低降至 1/4，高耸障碍与单位可阻挡远程与施法', () => {
     const map = buildShrineNightBattleMap();
-    // 沿第 12 行测试向日葵妖精的 9 格射程，并验证单位与地形对射击和施法的遮挡。
+    // 沿第 12 行测试幻法狸妖的 9 格射程，并验证单位与地形对射击和施法的遮挡。
     const { state } = createBattleState(
       {
         mapWidth: map.width,
         mapHeight: map.height,
         tiles: map.tiles,
         leftSlots: [
-          { kind: 'creature', defId: 'sunflower_fairy', count: 20, col: 3, row: 12 },
+          { kind: 'creature', defId: 'tanuki_illusionist', count: 20, col: 3, row: 12 },
           { kind: 'hero', defId: 'hero_reimu', count: 1, col: 3, row: 14 },
           { kind: 'creature', defId: 'kedama', count: 6, col: 10, row: 16 },
         ],
@@ -423,17 +423,17 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
       TOUHOU_CATALOG,
     );
 
-    const fairy = Object.values(state.units).find((u) => u.defId === 'sunflower_fairy')!;
+    const illusionist = Object.values(state.units).find((u) => u.defId === 'tanuki_illusionist')!;
     const reimu = Object.values(state.units).find((u) => u.defId === 'hero_reimu')!;
     const blockerAlly = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'kedama')!;
     const target = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'kedama')!;
 
     // 施法系小兵应具备真实满蓝池
-    expect(fairy.baseStats.maxMana).toBeGreaterThan(0);
-    expect(fairy.mana).toBe(fairy.baseStats.maxMana);
+    expect(illusionist.baseStats.maxMana).toBeGreaterThan(0);
+    expect(illusionist.mana).toBe(illusionist.baseStats.maxMana);
 
     // 1. 距离 5 格，在 9 格射程内且无遮挡，造成全额伤害。
-    const pFull = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
+    const pFull = previewAttack(state, illusionist.id, target.id, TOUHOU_CATALOG);
     expect(pFull.valid).toBe(true);
     expect(pFull.isRanged).toBe(true);
     expect(pFull.rangedPenaltyTier).toBe('full');
@@ -441,7 +441,7 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
 
     // 2. 距离 11 格，超过基础射程但在两倍射程内，伤害减半。
     target.pos = offsetToAxial(14, 12);
-    const pHalf = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
+    const pHalf = previewAttack(state, illusionist.id, target.id, TOUHOU_CATALOG);
     expect(pHalf.valid).toBe(true);
     expect(pHalf.rangedPenaltyTier).toBe('half');
     expect(pHalf.rangedMultiplier).toBe(0.5);
@@ -449,7 +449,7 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
 
     // 3. 距离 19 格，超过两倍射程，伤害降至四分之一。
     target.pos = offsetToAxial(22, 12);
-    const pQuarter = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
+    const pQuarter = previewAttack(state, illusionist.id, target.id, TOUHOU_CATALOG);
     expect(pQuarter.valid).toBe(true);
     expect(pQuarter.rangedPenaltyTier).toBe('quarter');
     expect(pQuarter.rangedMultiplier).toBe(0.25);
@@ -458,20 +458,20 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
     const midTile = state.tiles[hexKey(offsetToAxial(6, 12))];
     midTile.terrain = 'forest';
     midTile.losObstruction = 'partial';
-    const throughForest = previewAttack(state, fairy.id, target.id, TOUHOU_CATALOG);
+    const throughForest = previewAttack(state, illusionist.id, target.id, TOUHOU_CATALOG);
     expect(throughForest).toMatchObject({ valid: true, losStatus: 'partial', rangedPenaltyTier: 'quarter', rangedMultiplier: 0.25,
       expectedMinDamage: pQuarter.expectedMinDamage, expectedMaxDamage: pQuarter.expectedMaxDamage });
-    expect(evaluateRangedRetaliation(state, fairy, target, TOUHOU_CATALOG)).toMatchObject({
+    expect(evaluateRangedRetaliation(state, illusionist, target, TOUHOU_CATALOG)).toMatchObject({
       canRetaliate: true, penaltyTier: 'quarter', rangePenalty: 0.25,
     });
-    const areaShooter = { ...fairy, abilities: { ...fairy.abilities, areaRanged: true } };
+    const areaShooter = { ...illusionist, abilities: { ...illusionist.abilities, areaRanged: true } };
     expect(checkAreaRangedCapability(state, areaShooter, target.pos, TOUHOU_CATALOG)).toMatchObject({
       canRanged: true, penaltyTier: 'quarter', rangePenalty: 0.25,
     });
     target.pos = offsetToAxial(14, 12);
-    expect(checkRangedCapability(state, fairy, target, TOUHOU_CATALOG).rangePenalty).toBe(0.25);
+    expect(checkRangedCapability(state, illusionist, target, TOUHOU_CATALOG).rangePenalty).toBe(0.25);
     target.pos = offsetToAxial(8, 12);
-    expect(checkRangedCapability(state, fairy, target, TOUHOU_CATALOG).rangePenalty).toBe(0.5);
+    expect(checkRangedCapability(state, illusionist, target, TOUHOU_CATALOG).rangePenalty).toBe(0.5);
 
     // 5. 施法不受普通障碍物（(6, 14) 竹林）阻挡！灵梦 (3,14) 隔着 (6,14) 竹林向 (9,14) 敌军施法应完全畅通
     target.pos = offsetToAxial(9, 14);
@@ -501,7 +501,7 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
 
   it('H4 飞行单位应无视城墙以外的一切地形障碍（岩柱/水域/森林）、单位阻挡与减速，且被城墙阻挡', () => {
     const map = buildShrineNightBattleMap();
-    // 在 (5, 14) 放飞行单位（向日葵妖精 speed=6），右侧紧邻 (6, 14) 森林(moveCost=2)
+    // 右方小妖精从 (5, 13) 飞往 (6, 14) 森林；地面毛玉从 (5, 14) 踏入同一格。
     // 另在 (5, 6) 放飞行单位测试飞越 (6, 6) 玄石岩柱，并把 (4, 6) 临时设为城墙测试城墙阻挡！
     map.tiles[hexKey(offsetToAxial(4, 6))].terrain = 'wall';
     map.tiles[hexKey(offsetToAxial(4, 6))].blocksGround = true;
@@ -512,16 +512,16 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
         mapHeight: map.height,
         tiles: map.tiles,
         leftSlots: [
-          { kind: 'creature', defId: 'sunflower_fairy', count: 8, col: 5, row: 6 },
+          { kind: 'creature', defId: 'nature_sprite', count: 8, col: 5, row: 6 },
           { kind: 'creature', defId: 'kedama', count: 8, col: 5, row: 14 },
         ],
-        rightSlots: [{ kind: 'creature', defId: 'sunflower_fairy', count: 8, col: 5, row: 13 }],
+        rightSlots: [{ kind: 'creature', defId: 'nature_sprite', count: 8, col: 5, row: 13 }],
         controllers: { left: 'human', right: 'human' },
       },
       TOUHOU_CATALOG,
     );
 
-    const flyer = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'sunflower_fairy')!;
+    const flyer = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'nature_sprite')!;
     const flyerReach = getUnitReachableMap(state, flyer, TOUHOU_CATALOG);
 
     // 1. 直线飞越 (6, 6) 岩柱直达 (7, 6) 仅耗 2 步（不绕路！），但不可降落在岩柱 (6, 6) 内部
@@ -532,7 +532,7 @@ describe('尖顶六边形数学与远程视线遮挡 (LoS)', () => {
     expect(flyerReach.costs.has(hexKey(offsetToAxial(4, 6)))).toBe(false);
 
     // 3. 飞行单位穿越森林 (6, 14) 仅消耗 1 点移动力（无视减速！），且可悬停于中央水面 (8, 10)
-    const flyer2 = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'sunflower_fairy')!;
+    const flyer2 = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'nature_sprite')!;
     const flyer2Reach = getUnitReachableMap(state, flyer2, TOUHOU_CATALOG);
     expect(flyer2Reach.costs.get(hexKey(offsetToAxial(6, 14)))).toBe(1);
     expect(flyer2Reach.costs.has(hexKey(offsetToAxial(8, 10)))).toBe(true);
@@ -652,7 +652,7 @@ describe('HoMM4 两阶段同时反击、先攻、不受反击与远程互射', (
         mapWidth: map.width,
         mapHeight: map.height,
         tiles: map.tiles,
-        leftSlots: [{ kind: 'creature', defId: 'shrine_guardian_golem', count: 12, col: 3, row: 4 }],
+        leftSlots: [{ kind: 'creature', defId: 'nature_sky_eagle', count: 12, col: 3, row: 4 }],
         rightSlots: [{ kind: 'creature', defId: 'kedama', count: 6, col: 4, row: 4 }],
         controllers: { left: 'human', right: 'human' },
         seed: 42,
@@ -660,25 +660,25 @@ describe('HoMM4 两阶段同时反击、先攻、不受反击与远程互射', (
       TOUHOU_CATALOG,
     );
 
-    const golemId = Object.keys(state.units).find((id) => id.includes('golem'))!;
+    const eagleId = Object.values(state.units).find((u) => u.defId === 'nature_sky_eagle')!.id;
     const kedamaId = Object.keys(state.units).find((id) => id.includes('kedama'))!;
-    // 强制让石狮子先手攻击毛玉
-    state.activeUnitId = golemId;
+    // 强制让苍岚天鹰先手攻击毛玉
+    state.activeUnitId = eagleId;
 
-    const preview = previewAttack(state, golemId, kedamaId, TOUHOU_CATALOG);
+    const preview = previewAttack(state, eagleId, kedamaId, TOUHOU_CATALOG);
     expect(preview.exchangeMode).toBe('simultaneous');
     expect(preview.willRetaliate).toBe(true);
 
     const res = dispatchCombatCommand(
       state,
-      { type: 'ATTACK', unitId: golemId, targetId: kedamaId },
+      { type: 'ATTACK', unitId: eagleId, targetId: kedamaId },
       TOUHOU_CATALOG,
     );
     expect(res.ok).toBe(true);
     const exchange = res.events.find((e) => e.type === 'COMBAT_EXCHANGE');
     expect(exchange?.type).toBe('COMBAT_EXCHANGE');
     if (exchange?.type === 'COMBAT_EXCHANGE') {
-      // 毛玉虽然被 12 只石狮子一击全灭，但因为 H4 同时反击，仍成功打出了反击伤害！
+      // 毛玉虽然被 12 只苍岚天鹰一击全灭，但因为 H4 同时反击，仍成功打出了反击伤害！
       expect(state.units[kedamaId].status).toBe('dead');
       expect(exchange.defenderStrike).not.toBeNull();
       expect(exchange.defenderStrike!.damage).toBeGreaterThan(0);
@@ -1030,26 +1030,26 @@ describe('HoMM4 两阶段同时反击、先攻、不受反击与远程互射', (
         mapHeight: map.height,
         tiles: map.tiles,
         leftSlots: [
-          // 后排射手 B：向日葵妖精
-          { kind: 'creature', defId: 'sunflower_fairy', count: 12, col: 2, row: 12 },
+          // 后排射手 B：幻法狸妖
+          { kind: 'creature', defId: 'tanuki_illusionist', count: 12, col: 2, row: 12 },
           // 紧邻前卫 C：毛玉站在 B 身前 1 格 (3, 12)
           { kind: 'creature', defId: 'kedama', count: 30, col: 3, row: 12 },
           // 备用前卫 C2：先放至远处 (2, 16) 不在弹道上
           { kind: 'creature', defId: 'exorcist_blade', count: 20, col: 2, row: 16 },
         ],
         rightSlots: [
-          // 敌方远程 A：向日葵妖精站在 (8, 12)
-          { kind: 'creature', defId: 'sunflower_fairy', count: 14, col: 8, row: 12 },
+          // 敌方远程 A：幻法狸妖站在 (8, 12)
+          { kind: 'creature', defId: 'tanuki_illusionist', count: 14, col: 8, row: 12 },
         ],
         controllers: { left: 'human', right: 'human' },
       },
       TOUHOU_CATALOG,
     );
 
-    const shooterB = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'sunflower_fairy')!;
+    const shooterB = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'tanuki_illusionist')!;
     const guardC = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'kedama')!;
     const guardC2 = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'exorcist_blade')!;
-    const enemyA = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'sunflower_fairy')!;
+    const enemyA = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'tanuki_illusionist')!;
 
     // 1. 己方后排射手 B 可越过紧邻友军前卫 C 射击敌方 A；但敌方 A 主动瞄准 B 时仍被 C 严密遮挡
     expect(checkRangedCapability(state, shooterB, enemyA, TOUHOU_CATALOG).canRanged).toBe(true);
@@ -1158,7 +1158,7 @@ describe('四种碰撞体积（1×1 / 1×2 / 2×1 / 2×2）占位、卡位与直
         mapHeight: map.height,
         tiles: map.tiles,
         leftSlots: [{ kind: 'creature', defId: 'hisoutensoku', count: 2, col: 1, row: 7 }],
-        rightSlots: [{ kind: 'creature', defId: 'shrine_guardian_golem', count: 4, col: 15, row: 7 }],
+        rightSlots: [{ kind: 'creature', defId: 'shrine_komainu', count: 4, col: 15, row: 7 }],
         controllers: { left: 'human', right: 'human' },
       },
       TOUHOU_CATALOG,

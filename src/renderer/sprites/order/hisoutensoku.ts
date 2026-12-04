@@ -10,11 +10,12 @@ import {
 import type { RigPose, SpriteRigSpec } from '../../voxelSprites';
 import { HD_BASE } from './helpers';
 
-/**
- * 10. 非想天则（秩序 T4-B · 2×2 勇者系超级蒸汽机神！）：
- *     高耸双联黄铜蒸汽大烟囱与立体白雾 + 棱角锐利武士金月高冠头雕 + 倒三角 V 字朱漆金边胸铠 +
- *     璀璨炽白太阳核心核动力反应炉 + 精悍收腰机械腹甲 + 雄迈 3/4 重装战胫 + 喷焰先攻火箭铁拳！
- */
+const metal = {
+  k: '#252e47', d: '#354263', m: '#5a6a94', s: '#8598c9', i: '#c4d4f7', w: '#eef6ff',
+  r: '#7a1529', a: '#a81e37', v: '#de3554', p: '#ff7890',
+  b: '#a66e20', g: '#d9a438', y: '#ffd466', h: '#fff3b0', e: '#59fff0',
+};
+
 export const hisoutensokuRigSpec: SpriteRigSpec = {
   ...HD_BASE,
   backdropTop: '#0b1026',
@@ -30,23 +31,20 @@ export const hisoutensokuRigSpec: SpriteRigSpec = {
     const by = Math.round(pose.breathY * 0.85 - pose.stepLift * 0.6) + 2;
     const legStride = Math.round(pose.stride * 3.8);
 
-    // [1] 背部双联黄铜重型蒸汽大烟囱 + 立体蓬松白雾蒸汽（留足顶部空间零贴顶！）
+    // 锅炉双烟囱一前一后，铸铜翻边包住黑色管口。
     p.setPart(SPRITE_PART.BACK_ACC);
-    const steamShift = (pose.frame * 2) % 4;
-    p.rect(bx - 16, 9 + by, 6, 16, '#323d59');
-    p.rect(bx - 15, 10 + by, 3, 13, '#6b7ca8');
-    p.hline(bx - 16, 9 + by, 6, '#ffe073');
-    p.hline(bx - 16, 13 + by, 6, '#b8852b');
-
-    p.rect(bx + 10, 9 + by, 6, 16, '#323d59');
-    p.rect(bx + 11, 10 + by, 3, 13, '#8496c7');
-    p.hline(bx + 10, 9 + by, 6, '#ffe885');
-    p.hline(bx + 10, 13 + by, 6, '#c79234');
-
-    p.ellipse(bx - 13, 6 + by - Math.min(2, steamShift * 0.5), 3.4, 2.2, '#b9cfe8');
-    p.ellipse(bx - 14, 5 + by - Math.min(2, steamShift * 0.5), 2.1, 1.4, '#eef6ff');
-    p.ellipse(bx + 13, 6 + by - Math.min(2, ((steamShift + 2) % 4) * 0.5), 3.2, 2.0, '#b9cfe8');
-    p.ellipse(bx + 12, 5 + by - Math.min(2, ((steamShift + 2) % 4) * 0.5), 2.0, 1.3, '#ffffff');
+    for (const [dx, top] of [[-15, 8], [10, 11]]) {
+      const stackX = bx + dx;
+      const stackY = top + by;
+      p.stamp(stackX - 3, stackY, [
+        '.gyyyg', 'bykkkyg', 'bgyhygg', '.smmbg', '.smmbg',
+        '.iyhyg', '.smmbg', '.smmbg', '.smmgg', 'bgyhygg', '.mddbg',
+      ], metal);
+      const drift = Math.round(Math.sin(pose.phase * Math.PI * 2 + dx) * 1.3);
+      p.bezierRibbon([stackX, stackY - 1], [stackX - 3, stackY - 3],
+        [stackX - 3 + drift, Math.max(3, stackY - 6)], 2.6, 1.2, '#b9cfe8');
+      p.px(stackX - 3 + drift, Math.max(2, stackY - 6), metal.w);
+    }
 
     // [2] 雄迈 3/4 跨步超级系外八重装战胫（厚重钢铁蓝胫甲 + 尖锐金护膝 + 朱漆大重靴！）
     p.setPart(SPRITE_PART.LEGS);
@@ -135,109 +133,107 @@ export const hisoutensokuRigSpec: SpriteRigSpec = {
     p.hline(bx + 6 + legStride, 62 + rLift, 13, '#ff859b');
     p.hline(bx + 6 + legStride, 66 + rLift, 15, '#6e1325');
 
-    // [3] 精悍收腰机械腹甲 + 分体红金前裙甲 + 强倒三角 3D V 字朱漆胸铠 + 炽白太阳核心反应炉！
+    // 靴尖与脚背分成两面，后脚内收，前脚压住地面。
+    p.stamp(bx - 20 - legStride, 59 + lLift, [
+      '......maaaam', '....aavvvvaa', '..ravppvvvaam', '.avvvvvaaaaar',
+      'ravvaaaaaarrr', 'raaarrrrkkk', '.rrrkkkk',
+    ], metal);
+    p.stamp(bx + 6 + legStride, 60 + rLift, [
+      '.raavvvva', '.avppvvvvva', 'ravvvvvvaaaa', 'ravvaaaaavvvva',
+      'raaaaaavvvvppva', 'rrrraaaaaavvvvaa', '.kkkkrrrrrrrrrr',
+    ], metal);
+
+    // 分瓣朱漆胸壳斜包着炉口；腹部可见压杆与黄铜带扣。
     p.setPart(SPRITE_PART.APRON_WAIST);
-    // 机械钢灰液压收腰（凸显勇者系超级机神健美倒三角轮廓，彻底告别方砖！）
-    p.rect(bx - 8, 34 + by, 16, 6, '#354263');
-    p.vline(bx - 5, 35 + by, 4, '#889bc9');
-    p.vline(bx + 5, 35 + by, 4, '#889bc9');
-    // 分体式前裙甲
-    p.poly([[bx - 13, 38 + by], [bx - 4, 38 + by], [bx - 5, 45 + by], [bx - 14, 44 + by]], '#a82039');
-    p.hline(bx - 13, 39 + by, 8, '#f25c78');
-    p.poly([[bx + 4, 38 + by], [bx + 13, 38 + by], [bx + 14, 44 + by], [bx + 5, 45 + by]], '#cf2d4b');
-    p.hline(bx + 5, 39 + by, 8, '#ff8299');
-    p.rect(bx - 4, 38 + by, 8, 8, '#d9a438');
-    p.rect(bx - 3, 39 + by, 6, 4, '#fff099');
-
-    // 宏伟强倒三角 V 字立体朱漆胸铠
+    p.stamp(bx - 12, 34 + by, [
+      '...kmmddkmsddmmmd', '...msiidkssddssmd', '...kmsddkmmddmmmd',
+      '..rraagggyyyggarra', '.avvvgbbyhhgygavvvva', 'avvpvgddghygmgaavppvva',
+      'avvvaakmbggbdkaavvvvv', 'ravvar..mbbd...ravvvva',
+      'ravar...dmm.....ravvva', '.rar.............raar',
+    ], metal);
     p.setPart(SPRITE_PART.TORSO);
-    p.poly([[bx - 16, 18 + by], [bx + 16, 18 + by], [bx + 10, 35 + by], [bx - 10, 35 + by]], '#222b42');
-    p.poly([[bx - 15, 19 + by], [bx + 15, 19 + by], [bx + 9, 34 + by], [bx - 9, 34 + by]], '#a81e37');
-    p.poly([[bx - 14, 20 + by], [bx + 14, 20 + by], [bx + 8, 31 + by], [bx - 8, 31 + by]], '#de3554');
-    p.poly([[bx - 12, 20 + by], [bx + 12, 20 + by], [bx + 7, 24 + by], [bx - 7, 24 + by]], '#ff7890');
-    // 胸口 V 型黄金护胸棱线
-    p.line(bx - 14, 20 + by, bx - 9, 33 + by, '#ffe073', 2);
-    p.line(bx + 14, 20 + by, bx + 9, 33 + by, '#ffe885', 2);
-    p.hline(bx - 14, 19 + by, 28, '#ffe073');
-    // 胸口炽烈通透太阳核心核动力反应炉（无粗十字挡芯，炽白核光芒四射！）
-    p.setPart(SPRITE_PART.GLOW_FX);
-    const corePulse = isAtk ? 1.5 : pose.flutter > 0.4 ? 0.6 : 0;
-    p.ellipse(bx, 26 + by, 6.2, 5.2, '#3d2218');
-    p.ellipse(bx, 26 + by, 5.2 + corePulse, 4.3 + corePulse * 0.6, '#ff8c1a', true);
-    p.ellipse(bx, 26 + by, 3.8 + corePulse * 0.5, 3.2 + corePulse * 0.5, '#ffe866', true);
-    p.ellipse(bx, 26 + by, 2.2 + corePulse * 0.3, 1.9 + corePulse * 0.3, '#ffffff', true);
-    // 精致外围左右玄铁卡爪（不遮核心！）
-    p.setPart(SPRITE_PART.TORSO);
-    p.rect(bx - 6, 25 + by, 2, 3, '#3b2319');
-    p.rect(bx + 5, 25 + by, 2, 3, '#3b2319');
+    p.poly([[bx - 15, 19 + by], [bx - 5, 18 + by], [bx + 13, 20 + by],
+      [bx + 14, 26 + by], [bx + 9, 35 + by], [bx + 2, 38 + by],
+      [bx - 10, 34 + by], [bx - 16, 26 + by]], metal.k);
+    p.poly([[bx - 15, 20 + by], [bx - 6, 19 + by], [bx + 2, 23 + by],
+      [bx, 34 + by], [bx - 10, 32 + by]], metal.a);
+    p.poly([[bx - 14, 20 + by], [bx - 7, 20 + by], [bx + 1, 24 + by],
+      [bx - 2, 30 + by], [bx - 11, 25 + by]], metal.v);
+    p.poly([[bx + 1, 23 + by], [bx + 13, 20 + by], [bx + 12, 27 + by],
+      [bx + 6, 34 + by], [bx, 35 + by]], metal.v);
+    p.line(bx - 14, 21 + by, bx - 1, 34 + by, metal.g, 2);
+    p.line(bx + 1, 35 + by, bx + 13, 22 + by, metal.y, 2);
+    p.stamp(bx - 11, 21 + by, ['gyyyg', '.bkmmg', '.gbddg', '..gmmmg', '...bkkg'], metal);
+    const coreX = bx + 2;
+    const coreY = 28 + by;
+    p.ellipse(coreX, coreY, 6, 6, metal.r);
+    p.ellipse(coreX, coreY, 5, 5, metal.b);
+    p.stamp(coreX - 5, coreY - 5, [
+      '...gyyyg', '..yhggbyg', '.yhbrvvbbg', 'gybrvvvbkyg', 'ygvvhyyabkg',
+      'gbvyyhyyabg', 'gbavyyyaabg', '.gbrvvaagy', '..gygbbgy', '...bggyg',
+    ], metal);
+    p.ellipse(coreX, coreY, isAtk ? 2.8 : 1.8, isAtk ? 2.4 : 1.6, '#ffe866', true);
+    p.px(coreX, coreY - 1, metal.w, true);
 
-    // [4] 威武超级系和风武士大金月高冠头雕 + 翠青发光双目镜！
+    // 朝右的武士面罩，黄铜眉冠从头盔两侧向上折起。
     p.setPart(SPRITE_PART.HEADWEAR);
-    const headY = 13 + by;
-    p.poly([[bx - 8, headY - 4], [bx + 8, headY - 4], [bx + 7, headY + 5], [bx, headY + 7], [bx - 7, headY + 5]], '#2b3552');
-    p.poly([[bx - 7, headY - 3], [bx + 7, headY - 3], [bx + 6, headY + 4], [bx, headY + 6], [bx - 6, headY + 4]], '#8295c7');
-    p.hline(bx - 5, headY - 3, 10, '#c8d6fa');
-    p.poly(
-      [
-        [bx - 12, headY - 5],
-        [bx - 7, headY - 10],
-        [bx, headY - 5],
-        [bx + 7, headY - 10],
-        [bx + 12, headY - 5],
-        [bx, headY - 2],
-      ],
-      '#e8b238',
-      true,
-    );
-    p.line(bx - 11, headY - 6, bx - 7, headY - 10, '#fff7bd', 1, true);
-    p.line(bx + 7, headY - 10, bx + 11, headY - 6, '#fff7bd', 1, true);
-    p.ellipse(bx, headY - 6, 1.8, 1.8, '#ffffff', true);
-    p.rect(bx - 5, headY, 10, 3, '#101524');
-    p.setPart(SPRITE_PART.GLOW_FX);
-    p.rect(bx - 4, headY, 3, 2, '#59fff0', true);
-    p.rect(bx + 1, headY, 3, 2, '#59fff0', true);
-    p.px(bx - 3, headY, '#ffffff', true);
-    p.px(bx + 2, headY, '#ffffff', true);
-    p.setPart(SPRITE_PART.HEADWEAR);
-    p.hline(bx - 4, headY + 4, 8, '#e3ecff');
-    p.rect(bx - 1, headY + 5, 2, 2, '#d9304f');
+    const headY = 12 + by;
+    p.stamp(bx - 9, headY - 9, [
+      '.y................y', '.hyg......ss.....yg', '..yhyg..msiis..gyg',
+      '...gyhygsiiiisgyyg', '....bghhyssmgyhyg', '.....sgyhybyhygm',
+      '....msimgyyyggmsm', '....simmddbyddmdm', '....msdkdddkmmkmm',
+      '....msmekekkeeksm', '....mddmkkmskkmsm', '.....dmsssisismm',
+      '.....mmmsisismm', '......dmsivvsd', '.......dmvavd', '.........rr',
+    ], metal);
+    p.line(bx - 2, headY, bx, headY + 1, metal.e, 1, true);
+    p.px(bx + 4, headY, metal.e, true);
 
-    // [5] 外翘斜切霸气黄金大肩甲 + 雄壮屈肘格斗架势液压双臂与先攻火箭铁拳！
+    // 厚肩分出上盖、斜侧与悬挂甲。前拳由缸杆推向目标。
+    const farX = bx - (isAtk ? 16 : 19);
+    const farY = 36 + by - Math.round(pose.stride * 2);
     p.setPart(SPRITE_PART.BACK_ARM);
-    const lShOut = isAtk && (f === 1 || f === 2) ? 21 : 24;
-    p.poly([[bx - lShOut, 15 + by], [bx - 14, 18 + by], [bx - 14, 29 + by], [bx - (lShOut - 1), 27 + by]], '#a66e20');
-    p.poly([[bx - (lShOut - 1), 16 + by], [bx - 15, 19 + by], [bx - 15, 27 + by], [bx - (lShOut - 2), 25 + by]], '#f2c154');
-    p.hline(bx - (lShOut - 1), 16 + by, lShOut - 15, '#fff5b8');
-    const lFistX = isAtk && (f === 1 || f === 2) ? bx - 17 : bx - 19;
-    const lFistY = 34 + by - Math.round(pose.stride * 2.5);
-    p.line(bx - (lShOut - 5), 27 + by, lFistX, lFistY + 2, '#465478', 6);
-    p.line(bx - (lShOut - 6), 27 + by, lFistX + 1, lFistY + 2, '#8295c4', 2);
-    p.rect(lFistX - 5, lFistY - 1, 10, 10, '#b52440');
-    p.rect(lFistX - 4, lFistY, 8, 6, '#f2c052');
-    p.hline(lFistX - 3, lFistY, 6, '#fff6c2');
-
-    p.setPart(SPRITE_PART.FRONT_ARM);
-    p.poly([[bx + 14, 18 + by], [bx + 24, 15 + by], [bx + 23, 27 + by], [bx + 14, 29 + by]], '#ba7e26');
-    p.poly([[bx + 15, 19 + by], [bx + 23, 16 + by], [bx + 22, 25 + by], [bx + 15, 27 + by]], '#ffd96b');
-    p.hline(bx + 15, 16 + by, 8, '#ffffff');
-
-    // 待机略微前抬屈肘蓄势拳架，攻击蓄力后拉 → 肘后喷焰先攻火箭重拳轰击！
-    let fistX = bx + 20;
-    let fistY = 33 + by + Math.round(pose.stride * 2.2);
+    p.line(bx - 15, 27 + by, farX, farY, metal.d, 6);
+    p.line(bx - 15, 26 + by, farX, farY - 1, metal.s, 2);
+    p.poly([[bx - 26, 21 + by], [bx - 18, 19 + by], [bx - 15, 25 + by], [bx - 19, 30 + by],
+      [bx - 24, 29 + by], [bx - 26, 26 + by]], metal.b);
+    p.line(bx - 24, 25 + by, bx - 22, 28 + by, metal.g, 2);
+    p.stamp(bx - 24, 16 + by, [
+      '.....ggyyyyyg', '...bgyhhhyyggg', '.bgyyhhyyggvvag', 'bgyyygggvvaaar',
+      'gbyygbbgaaaaa', 'gggbbgmmggbb', '.gbbgmssmgg', '..bb.dmmd',
+    ], metal);
+    p.stamp(farX - 5, farY - 4, [
+      '...bbggyyg', '.brggyyhhyg', 'ravvgyyggyg', 'avpvvgyggbg',
+      'avvvaagbbbg', 'rvavvvaaar', '.raavvaarr', '..rraaar',
+    ], metal);
+    let fistX = bx + 18;
+    let fistY = 31 + by + Math.round(pose.stride * 2);
     if (isAtk && f === 0) {
       fistX = bx + 11;
       fistY = 34 + by;
     } else if (isAtk && (f === 1 || f === 2)) {
-      fistX = f === 1 ? 55 : bx + 19;
-      fistY = (f === 1 ? 26 : 31) + by;
+      fistX = f === 1 ? 53 : bx + 20;
+      fistY = (f === 1 ? 26 : 30) + by;
     }
-    p.line(bx + 18, 27 + by, fistX, fistY + 2, '#52628c', 6);
-    p.line(bx + 18, 26 + by, fistX, fistY + 1, '#99addb', 2);
+    p.setPart(SPRITE_PART.FRONT_ARM);
+    p.line(bx + 16, 26 + by, bx + 13, 35 + by, metal.d, 6);
+    p.line(bx + 13, 35 + by, fistX, fistY, metal.m, 6);
+    p.line(bx + 13, 34 + by, fistX, fistY - 1, metal.i, 2);
+    p.poly([[bx + 14, 20 + by], [bx + 22, 18 + by], [bx + 25, 21 + by],
+      [bx + 25, 26 + by], [bx + 21, 30 + by], [bx + 15, 27 + by]], metal.b);
+    p.line(bx + 22, 22 + by, bx + 22, 27 + by, metal.g, 2);
+    p.stamp(bx + 9, 16 + by, [
+      '.....bgyyhg', '...ggyyhhhhyg', '.bgyyyyhyyhygg', 'gyyyyyyyggyyggg',
+      'ygghyyggbghyygb', 'gggygbbbg.gyygb', '.bbg..mmggbbgb', '.....dmmdggbb',
+    ], metal);
     p.setPart(SPRITE_PART.WEAPON);
-    p.rect(fistX - 4, fistY - 2, 10, 10, '#cc2b49');
-    p.rect(fistX - 3, fistY - 1, 8, 6, '#ffe073');
-    p.hline(fistX - 3, fistY - 1, 7, '#ffffff');
-    p.hline(fistX - 3, fistY + 5, 8, '#7a1529');
+    p.poly([[fistX - 7, fistY - 2], [fistX - 3, fistY - 5], [fistX + 2, fistY - 4],
+      [fistX + 2, fistY + 6], [fistX - 4, fistY + 7], [fistX - 8, fistY + 4]], metal.a);
+    p.line(fistX - 6, fistY - 1, fistX - 5, fistY + 3, metal.p, 2);
+    p.stamp(fistX - 5, fistY - 4, [
+      '...rragggg', '.raavvggyyyg', 'ravpvvyhyhyyg', 'avvpvvghgygyg',
+      'avvvvagygbgbyg', 'avvvaaggbgbgbg', 'rvvaaarbvvaabb',
+      '.raaavvvvvaaag', '..rrraaaaaaar', '....rrrrrrr',
+    ], metal);
 
     // 先攻火箭铁拳推进烈焰 + 拳锋金翠双重冲击波（左右双侧均 100% 零裁切！）
     if (isAtk && (f === 1 || f === 2)) {

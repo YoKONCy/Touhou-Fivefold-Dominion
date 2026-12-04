@@ -244,12 +244,12 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
       'miasma_nightmare',
     ]);
 
-    // 元素（法界之火 + 自然四大元素）、不死（地底怨灵 + 三阶招魂亡灵）、机械（四造物）归类准确
+    // 元素（法界之火 + 自然四大元素）、不死（怨灵 + 三阶招魂亡灵）、机械（四造物）归类准确
     expect(TOUHOU_CATALOG.creatures.starfire_efreet.abilities.elemental).toBe(true);
     expect(TOUHOU_CATALOG.creatures.summon_fire_elemental.abilities.elemental).toBe(true);
     expect(TOUHOU_CATALOG.creatures.summon_fire_elemental.abilities.mechanical).toBeFalsy();
-    expect(TOUHOU_CATALOG.creatures.vengeful_spirit.abilities.undead).toBe(true);
-    expect(TOUHOU_CATALOG.creatures.vengeful_spirit.abilities.darkNature).toBeFalsy();
+    expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.undead).toBe(true);
+    expect(TOUHOU_CATALOG.creatures.wraith_spirit.abilities.darkNature).toBeFalsy();
     expect(TOUHOU_CATALOG.creatures.corpse_husk.abilities.undead).toBe(true);
     expect(TOUHOU_CATALOG.creatures.corpse_husk.abilities.darkNature).toBeFalsy();
     expect(TOUHOU_CATALOG.creatures.hourai_doll.abilities.mechanical).toBe(true);
@@ -257,7 +257,7 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
     expect(TOUHOU_CATALOG.creatures.exorcist_blade.abilities.undead).toBeFalsy();
     expect(TOUHOU_CATALOG.creatures.exorcist_blade.abilities.elemental).toBeFalsy();
 
-    // 2. 实战构建五类单位：默认活体（退魔剑士）、机械（武装人形）、不死（地底怨灵）、元素（法界之火）+ 幻象分身
+    // 2. 实战构建五类单位：默认活体（退魔剑士）、机械（武装人形）、不死（怨灵）、元素（法界之火）+ 幻象分身
     const map = buildShrineNightBattleMap();
     const { state } = createBattleState(
       {
@@ -268,13 +268,13 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
           { kind: 'hero', defId: 'hero_reimu', col: 5, row: 10 },
           { kind: 'creature', defId: 'exorcist_blade', count: 10, col: 3, row: 8 },
           { kind: 'creature', defId: 'hourai_doll', count: 8, col: 3, row: 10 },
-          { kind: 'creature', defId: 'vengeful_spirit', count: 8, col: 3, row: 12 },
+          { kind: 'creature', defId: 'wraith_spirit', count: 8, col: 3, row: 12 },
           { kind: 'creature', defId: 'starfire_efreet', count: 6, col: 5, row: 12 },
         ],
         rightSlots: [
           { kind: 'creature', defId: 'exorcist_blade', count: 10, col: 7, row: 8 },
           { kind: 'creature', defId: 'hourai_doll', count: 8, col: 7, row: 10 },
-          { kind: 'creature', defId: 'vengeful_spirit', count: 8, col: 7, row: 12 },
+          { kind: 'creature', defId: 'wraith_spirit', count: 8, col: 7, row: 12 },
           { kind: 'creature', defId: 'starfire_efreet', count: 6, col: 5, row: 8 },
         ],
         controllers: { left: 'human', right: 'human' },
@@ -286,11 +286,11 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
     const reimu = Object.values(state.units).find((u) => u.defId === 'hero_reimu')!;
     const allyLiving = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'exorcist_blade')!;
     const allyMech = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'hourai_doll')!;
-    const allyUndead = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'vengeful_spirit')!;
+    const allyUndead = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'wraith_spirit')!;
     const allyElem = Object.values(state.units).find((u) => u.side === 'left' && u.defId === 'starfire_efreet')!;
 
     const enemyMech = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'hourai_doll')!;
-    const enemyUndead = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'vengeful_spirit')!;
+    const enemyUndead = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'wraith_spirit')!;
     const enemyElem = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'starfire_efreet')!;
 
     // 召唤一个退魔剑士幻象分身（本测试沙盒内临时赋予秩序幻象术）
@@ -401,7 +401,7 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
           { kind: 'creature', defId: 'exorcist_blade', count: 20, col: 8, row: 10 }, // 普通活体（非暗系）
           { kind: 'creature', defId: 'forest_shadow_imp', count: 20, col: 8, row: 12 }, // 暗系活体
           { kind: 'creature', defId: 'hourai_doll', count: 20, col: 8, row: 8 }, // 机械
-          { kind: 'creature', defId: 'vengeful_spirit', count: 20, col: 9, row: 10 }, // 不死
+          { kind: 'creature', defId: 'corpse_husk', count: 20, col: 9, row: 10 }, // 不死
           { kind: 'creature', defId: 'starfire_efreet', count: 20, col: 9, row: 12 }, // 元素
         ],
         controllers: { left: 'human', right: 'human' },
@@ -417,7 +417,7 @@ describe('HoMM4 五大生物类型与东方暗系规则', () => {
     const defLiving = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'exorcist_blade')!;
     const defDark = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'forest_shadow_imp')!;
     const defMech = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'hourai_doll')!;
-    const defUndead = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'vengeful_spirit')!;
+    const defUndead = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'corpse_husk')!;
     const defElem = Object.values(state.units).find((u) => u.side === 'right' && u.defId === 'starfire_efreet')!;
 
     // 统一平坦高程、清空阻挡地形与防御值，剔除高地(+25%)与抗死结界/潜行干扰，以精确检验暗系 +15% 增伤倍率
