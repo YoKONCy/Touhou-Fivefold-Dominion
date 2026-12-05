@@ -340,7 +340,13 @@ describe('新一代分层战术 AI（宗师满配 + 三档降维）', () => {
       setActivePinia(createPinia());
       const store = useBattleStore();
       store.setAiDifficulty('master');
-      store.restartBattle('vs_ai', 'equilibris_tuned', 'A', 'nature', 'nature');
+      store.startLocalBattle({
+        mode: 'vs_ai',
+        balancePreset: 'equilibris_tuned',
+        lineupVariants: { left: 'A', right: 'A' },
+        leftFaction: 'nature',
+        rightFaction: 'nature',
+      });
 
       // 构造 3 名右侧 AI 单位连续先手（在首回合宗师档下会触发 0ms 动画的 WAIT），紧接左侧玩家单位行动
       const units = Object.values(store.battleState.units).filter((u) => u.status === 'alive');
