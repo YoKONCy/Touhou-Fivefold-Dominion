@@ -1205,9 +1205,9 @@ async function copyRoomCode(): Promise<void> {
         <button
           type="button"
           class="brass-action-btn font-display w-full py-1.5 text-[11px] text-[#f0b4bc]"
-          @click="store.leaveOnlineRoom(true)"
+          @click="store.returnToHome()"
         >
-          离开联机房间并切回单机
+          离开联机房间并返回首页
         </button>
       </div>
     </template>
@@ -1298,9 +1298,9 @@ async function copyRoomCode(): Promise<void> {
         <button
           type="button"
           class="brass-action-btn font-display w-full py-1.5 text-[11px] text-[#f0b4bc]"
-          @click="store.leaveOnlineRoom(true)"
+          @click="store.returnToHome()"
         >
-          离开联机房间并切回单机
+          离开联机房间并返回首页
         </button>
       </div>
     </template>

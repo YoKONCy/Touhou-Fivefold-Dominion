@@ -574,6 +574,16 @@ const canShowDrawer = computed(() => {
               </label>
             </div>
           </div>
+
+          <OrnamentalFrame variant="divider" />
+
+          <button
+            type="button"
+            class="brass-action-btn font-display w-full py-2 text-[11px] font-bold text-[#f5df9e]"
+            @click="store.returnToHome()"
+          >
+            返回游戏首页
+          </button>
         </div>
       </div>
     </section>

@@ -6,6 +6,7 @@ import { PLAYABLE_FACTION_META } from '@data/battlePresets';
 import { BattleStage } from '@renderer/battleStage';
 import { useBattleStore } from '@ui/battleStore';
 import AttackPreviewTooltip from '@ui/components/AttackPreviewTooltip.vue';
+import HomeScreen from '@ui/components/HomeScreen.vue';
 import OrientationGuard from '@ui/components/OrientationGuard.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import RichSemanticText from '@ui/components/RichSemanticText.vue';
@@ -29,6 +30,7 @@ function handleContextMenu(e: MouseEvent): void {
 }
 
 function handleKeyDown(e: KeyboardEvent): void {
+  if (store.activeScreen !== 'battle') return;
   if (e.key === 'Escape') {
     if (store.surrenderConfirmOpen) store.cancelSurrenderConfirm();
     else if (store.detailModal) store.backFromUnitDetail();
@@ -88,39 +90,53 @@ onBeforeUnmount(() => {
       <div
         ref="stageHostRef"
         class="h-full w-full"
-        :class="!isTouchMode && store.tacticalCursor.kind !== 'default' ? 'cursor-none' : 'cursor-pointer'"
+        :class="
+          store.activeScreen === 'battle' && !isTouchMode && store.tacticalCursor.kind !== 'default'
+            ? 'cursor-none'
+            : 'cursor-pointer'
+        "
       />
 
-      <TopTurnBar />
-      <SecondaryDrawerHud />
-      <TouchActionBar />
-      <SpellCardBanner />
+      <template v-if="store.activeScreen === 'battle'">
+        <TopTurnBar />
+        <SecondaryDrawerHud />
+        <TouchActionBar />
+        <SpellCardBanner />
+      </template>
 
-      <!-- 底部漆木提示笺（触控确认栏展开时自动上移避让，防止重叠） -->
+      <!-- 底部漆木提示笺（首页与战斗态共用，触控确认栏展开时自动上移避让） -->
       <transition name="fade">
         <div
           v-if="store.toastMessage"
-          class="urushi-slip font-display pointer-events-none absolute left-1/2 z-40 max-w-[92%] -translate-x-1/2 truncate border-[#cfa75b] px-4 py-1.5 text-xs tracking-wider text-[#f5df9e]"
-          :class="store.touchActionSummary ? 'bottom-16' : 'bottom-4'"
+          class="urushi-slip font-display pointer-events-none fixed left-1/2 z-50 max-w-[92%] -translate-x-1/2 truncate border-[#cfa75b] px-4 py-1.5 text-xs tracking-wider text-[#f5df9e]"
+          :class="store.activeScreen === 'battle' && store.touchActionSummary ? 'bottom-16' : 'bottom-4'"
         >
           <RichSemanticText :text="store.toastMessage" :show-inline-icons="false" />
         </div>
       </transition>
     </div>
 
-    <!-- 右侧幽夜木刻挂轴指令与战术情报栏（桌面 256px / 移动端横屏紧凑且可折叠） -->
-    <RightCommandSidebar />
+    <!-- 右侧幽夜木刻挂轴指令与战术情报栏（仅战斗态展示，首页时释放全幅暗夜战场作底景） -->
+    <RightCommandSidebar v-if="store.activeScreen === 'battle'" />
 
     <!-- 居中双轨单位详情大窗、和风线装魔导折本、算伤令笺与动态像素指针 -->
-    <UnitDetailModal />
-    <SpellbookModal />
-    <AttackPreviewTooltip />
-    <TacticalCursor />
+    <template v-if="store.activeScreen === 'battle'">
+      <UnitDetailModal />
+      <SpellbookModal />
+      <AttackPreviewTooltip />
+      <TacticalCursor />
+    </template>
+
+    <!-- 默认启动首页（幽夜蒔絵 × 博麗木刻双栏大屏） -->
+    <transition name="fade">
+      <HomeScreen v-if="store.activeScreen === 'home'" />
+    </transition>
+
     <OrientationGuard />
 
     <!-- 申请投降二次确认御览窗（防误触） -->
     <div
-      v-if="store.surrenderConfirmOpen && store.battleState.phase === 'active'"
+      v-if="store.activeScreen === 'battle' && store.surrenderConfirmOpen && store.battleState.phase === 'active'"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-3"
       :style="!isCompactLandscape ? { paddingRight: `${sidebarWidthPx}px` } : undefined"
       @click.self="store.cancelSurrenderConfirm()"
@@ -171,7 +187,7 @@ onBeforeUnmount(() => {
 
     <!-- 终局胜负裁决御览窗 -->
     <div
-      v-if="store.battleState.phase === 'finished'"
+      v-if="store.activeScreen === 'battle' && store.battleState.phase === 'finished'"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-3"
       :style="!isCompactLandscape ? { paddingRight: `${sidebarWidthPx}px` } : undefined"
     >
@@ -229,7 +245,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="store.mode === 'online'" class="mt-5 flex justify-center gap-3">
+          <div v-if="store.mode === 'online'" class="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               class="jade-seal-btn font-display px-5 py-2 text-sm font-bold text-[#eafff4]"
               @click="store.requestOnlineRematch()"
@@ -244,14 +260,14 @@ onBeforeUnmount(() => {
             </button>
             <button
               class="brass-action-btn font-display px-4 py-2 text-sm text-[#e0d2ba]"
-              @click="store.leaveOnlineRoom(true)"
+              @click="store.returnToHome()"
             >
-              离开房间
+              返回首页
             </button>
           </div>
-          <div v-else class="mt-5 flex justify-center gap-3">
+          <div v-else class="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
-              class="jade-seal-btn font-display px-6 py-2 text-sm font-bold text-[#eafff4]"
+              class="jade-seal-btn font-display px-5 py-2 text-sm font-bold text-[#eafff4]"
               @click="store.restartBattle()"
             >
               再战一局
@@ -261,6 +277,12 @@ onBeforeUnmount(() => {
               @click="store.restartBattle(store.mode === 'vs_ai' ? 'hotseat' : 'vs_ai')"
             >
               切换{{ store.mode === 'vs_ai' ? '热座双人' : '人机对弈' }}
+            </button>
+            <button
+              class="brass-action-btn font-display px-4 py-2 text-sm text-[#cabba2]"
+              @click="store.returnToHome()"
+            >
+              返回首页
             </button>
           </div>
         </div>

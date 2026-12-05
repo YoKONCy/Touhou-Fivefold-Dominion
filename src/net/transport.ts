@@ -21,7 +21,7 @@ export interface RealtimeTransport {
   onStateChange(handler: (state: TransportState, detail?: string) => void): () => void;
 }
 
-/** 推导默认联机 WebSocket 服务地址（支持环境变量覆盖、本地开发默认 8787 端口、线上自动跟随当前域名） */
+/** 推导默认联机地址：支持环境变量覆盖，IP 网页直连，其他线上页面使用官方大厅。 */
 export function resolveDefaultOnlineServerUrl(): string {
   const envUrl = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_ONLINE_WS_URL;
   if (envUrl && envUrl.trim().length > 0) {
@@ -30,12 +30,14 @@ export function resolveDefaultOnlineServerUrl(): string {
   if (typeof window === 'undefined' || !window.location) {
     return 'ws://127.0.0.1:8787/ws';
   }
-  const { protocol, hostname, host } = window.location;
+  const { hostname } = window.location;
   if (hostname === 'localhost' || hostname === '127.0.0.1') {
     return 'ws://127.0.0.1:8787/ws';
   }
-  const wsProto = protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${wsProto}//${host}/ws`;
+  if (hostname === '103.236.87.147' && window.location.protocol === 'http:' && window.location.port === '8787') {
+    return 'ws://103.236.87.147:8787/ws';
+  }
+  return 'wss://h4.touhouisk.cn/ws';
 }
 
 /** 规范化用户输入的联机地址（支持简写 host:port，自动补全 ws:// 与 /ws） */

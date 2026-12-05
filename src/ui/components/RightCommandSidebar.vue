@@ -339,6 +339,14 @@ function inspectDisplayUnit(e: MouseEvent): void {
   if (!u) return;
   store.openUnitDetail(u.id, { x: Math.max(40, e.clientX - 420), y: Math.max(60, e.clientY - 220) });
 }
+function handleReturnHomeClick(): void {
+  // 联机对局进行中避免误触直接退房，先展开联机对弈间确认离开或申请投降
+  if (store.mode === 'online' && store.battleState.phase === 'active') {
+    store.toggleDrawer('online');
+    return;
+  }
+  store.returnToHome();
+}
 </script>
 
 <template>
@@ -389,6 +397,20 @@ function inspectDisplayUnit(e: MouseEvent): void {
         </div>
 
         <div class="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            class="font-display flex h-6 w-6 shrink-0 items-center justify-center border border-[#99763a]/55 bg-[#120d14] text-[#cbb898] transition hover:border-[#f5df9e] hover:text-[#f5df9e]"
+            :title="store.mode === 'online' && store.battleState.phase === 'active' ? '联机对局中：打开联机面板离开房间' : '返回游戏首页'"
+            @click="handleReturnHomeClick"
+          >
+            <svg viewBox="0 0 12 12" shape-rendering="crispEdges" class="h-3 w-3">
+              <rect x="5" y="1" width="2" height="1" fill="#f5df9e" />
+              <rect x="3" y="2" width="6" height="1" fill="#f5df9e" />
+              <rect x="1" y="3" width="10" height="1" fill="#cfa75b" />
+              <rect x="2" y="4" width="8" height="6" fill="#99763a" />
+              <rect x="5" y="6" width="2" height="4" fill="#120d14" />
+            </svg>
+          </button>
           <button
             type="button"
             class="font-display relative flex h-6 shrink-0 items-center gap-1 border px-1.5 text-[9px] transition"

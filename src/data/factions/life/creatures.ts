@@ -277,7 +277,7 @@ export const LIFE_CREATURES: Record<string, CreatureDefinition> = {
     flavor: '“听说山上的神明喜欢把柱子直接扔下来，天马决定用跑的更体面。”',
     baseStats: {
       attack: 22,
-      defense: 22,
+      defense: 21,
       minDamage: 25,
       maxDamage: 33,
       maxHp: 180,

@@ -122,6 +122,8 @@ export type {
 };
 
 export const useBattleStore = defineStore('battle', () => {
+  /** 当前主界面层级：默认进入游戏首页，开战或进入联机布阵/对局后切换至战场舞台 */
+  const activeScreen = ref<'home' | 'battle'>('home');
   const mode = ref<'vs_ai' | 'hotseat' | 'online'>('vs_ai');
   const aiDifficulty = ref<AiDifficulty>('master');
   const balancePreset = ref<BalancePreset>('equilibris_tuned');
@@ -1553,6 +1555,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function canAiActNow(): boolean {
+    if (activeScreen.value !== 'battle') return false;
     const st = battleState.value;
     if (st.phase !== 'active' || isAnimating.value || isPreBattlePrep.value || isDeploying.value) return false;
     const act = st.activeUnitId ? st.units[st.activeUnitId] : undefined;
@@ -1697,6 +1700,7 @@ export const useBattleStore = defineStore('battle', () => {
   /** 双方在大厅就绪后进入联机战前暗摆位布阵阶段（仅生成己方 7 支部队） */
   function startOnlineDeployment(draft: OnlineDeploymentDraft, localSide: SideId): void {
     stopAiLoop();
+    activeScreen.value = 'battle';
     onlineCommandBuffer.reset(0);
     onlineAppliedSeq.value = 0;
     onlineClient.setLastAppliedSeq(0);
@@ -1728,6 +1732,7 @@ export const useBattleStore = defineStore('battle', () => {
   /** 根据服务端锁定的权威配置正式开启一局联机对战 */
   function startOnlineMatch(config: OnlineMatchConfig, localSide: SideId): void {
     stopAiLoop();
+    activeScreen.value = 'battle';
     onlineCommandBuffer.reset(0);
     onlineAppliedSeq.value = 0;
     onlineClient.setLastAppliedSeq(0);
@@ -1763,6 +1768,7 @@ export const useBattleStore = defineStore('battle', () => {
     history: SequencedCommand[],
   ): void {
     stopAiLoop();
+    activeScreen.value = 'battle';
     const replay = replayOnlineHistory(config, localSide, history);
     onlineCommandBuffer.reset(replay.appliedSeq);
     onlineAppliedSeq.value = replay.appliedSeq;
@@ -2194,7 +2200,7 @@ export const useBattleStore = defineStore('battle', () => {
       restartBattle('vs_ai');
     } else {
       showToast('已离开联机房间，返回联机大厅');
-      if (activeDrawer.value === 'online') {
+      if (activeDrawer.value === 'online' || activeScreen.value === 'home') {
         void connectOnlineLobby(undefined, true);
       }
     }
@@ -3080,6 +3086,55 @@ export const useBattleStore = defineStore('battle', () => {
     restartBattle(undefined, undefined, undefined, undefined, faction);
   }
 
+  /** 从首页正式开始一场本地单人 AI 或双人热座对局 */
+  function startLocalBattle(options?: {
+    mode?: 'vs_ai' | 'hotseat';
+    balancePreset?: BalancePreset;
+    lineupVariants?: BattleLineups;
+    leftFaction?: PlayableFactionId;
+    rightFaction?: PlayableFactionId;
+    aiDifficulty?: AiDifficulty;
+    manualDeployment?: boolean;
+  }): void {
+    if (options?.aiDifficulty) {
+      aiDifficulty.value = options.aiDifficulty;
+    }
+    if (typeof options?.manualDeployment === 'boolean') {
+      manualLocalDeployment.value = options.manualDeployment;
+    }
+    activeScreen.value = 'battle';
+    restartBattle(
+      options?.mode ?? (mode.value === 'hotseat' ? 'hotseat' : 'vs_ai'),
+      options?.balancePreset,
+      options?.lineupVariants,
+      options?.leftFaction,
+      options?.rightFaction,
+    );
+  }
+
+  /** 返回游戏首页（若正处于联机房间中则安全离开房间；自动暂停后台 AI 推演） */
+  function returnToHome(): void {
+    stopAiLoop();
+    if (onlineView.value.room) {
+      onlineClient.leaveRoom();
+      onlineCommandBuffer.reset(0);
+      onlineAppliedSeq.value = 0;
+    }
+    if (mode.value === 'online') {
+      mode.value = 'vs_ai';
+    }
+    selectedDeployUnitId.value = null;
+    localDeploySide.value = null;
+    localArmySetup = {};
+    isPreBattlePrep.value = false;
+    surrenderConfirmOpen.value = false;
+    closeUnitDetail();
+    closeDrawer();
+    clearTargeting();
+    activeScreen.value = 'home';
+    soundEngine.play('ui_panel_close');
+  }
+
   function setAiDifficulty(level: AiDifficulty): void {
     if (aiDifficulty.value === level) return;
     aiDifficulty.value = level;
@@ -3088,6 +3143,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   return {
+    activeScreen,
     mode,
     aiDifficulty,
     balancePreset,
@@ -3188,6 +3244,8 @@ export const useBattleStore = defineStore('battle', () => {
     skipThrow,
     cycleGridMode,
     restartBattle,
+    startLocalBattle,
+    returnToHome,
     switchLineupVariant,
     switchLeftFaction,
     switchRightFaction,
