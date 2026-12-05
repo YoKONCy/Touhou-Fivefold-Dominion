@@ -16,6 +16,8 @@ import {
   type DeploymentPlacement,
   type DesyncReport,
   type HeroBuildSnapshot,
+  type LobbyChatMessage,
+  type LobbySnapshot,
   type OnlineDeploymentDraft,
   type OnlineMatchConfig,
   type OnlineRoomSnapshot,
@@ -38,6 +40,8 @@ const SESSION_RESUME_KEY = 'touhou_h4_online_resume';
 /** 供 Vue UI 订阅的只读联机会话视图快照 */
 export interface OnlineSessionView {
   serverUrl: string;
+  /** 是否正使用用户自定义的联机节点地址（非默认官方地址） */
+  isCustomServerUrl: boolean;
   nickname: string;
   transportState: TransportState;
   connectionDetail: string | null;
@@ -45,6 +49,16 @@ export interface OnlineSessionView {
   playerId: string | null;
   localSide: SideId | null;
   room: OnlineRoomSnapshot | null;
+  /** 全服联机大厅实时快照（在线人数、匹配人数、公开房列表） */
+  lobby: LobbySnapshot | null;
+  /** 大厅公屏约战聊天记录 */
+  lobbyChat: LobbyChatMessage[];
+  /** 一键快速匹配队列状态 */
+  matchmaking: {
+    queued: boolean;
+    balancePreset: BalancePreset | null;
+    queueCount: number;
+  };
   pendingReqId: string | null;
   rematchRequestedBySide: SideId | null;
   desync: DesyncReport | null;
@@ -61,6 +75,8 @@ export interface OnlineSessionCallbacks {
   onSyncSnapshot?: (config: OnlineMatchConfig, localSide: SideId, history: SequencedCommand[]) => void;
   onDesyncDetected?: (report: DesyncReport) => void;
   onRematchRequested?: (bySide: SideId) => void;
+  onLobbyChatMessage?: (message: LobbyChatMessage) => void;
+  onMatchmakingMatched?: (roomCode: string) => void;
   onServerError?: (code: string, message: string) => void;
 }
 
@@ -114,6 +130,17 @@ export class OnlineSessionClient {
   private localSide: SideId | null = null;
   private resumeToken: string | null = null;
   private room: OnlineRoomSnapshot | null = null;
+  private lobby: LobbySnapshot | null = null;
+  private lobbyChat: LobbyChatMessage[] = [];
+  private matchmaking: {
+    queued: boolean;
+    balancePreset: BalancePreset | null;
+    queueCount: number;
+  } = {
+    queued: false,
+    balancePreset: null,
+    queueCount: 0,
+  };
   private pendingReqId: string | null = null;
   private rematchRequestedBySide: SideId | null = null;
   private desync: DesyncReport | null = null;
@@ -149,8 +176,11 @@ export class OnlineSessionClient {
   }
 
   getView(): OnlineSessionView {
+    const defaultUrl = normalizeServerUrl(resolveDefaultOnlineServerUrl());
+    const currentUrl = normalizeServerUrl(this.serverUrl);
     return {
       serverUrl: this.serverUrl,
+      isCustomServerUrl: currentUrl !== defaultUrl,
       nickname: this.nickname,
       transportState: this.transportState,
       connectionDetail: this.connectionDetail,
@@ -158,6 +188,9 @@ export class OnlineSessionClient {
       playerId: this.playerId,
       localSide: this.localSide,
       room: this.room,
+      lobby: this.lobby,
+      lobbyChat: this.lobbyChat,
+      matchmaking: { ...this.matchmaking },
       pendingReqId: this.pendingReqId,
       rematchRequestedBySide: this.rematchRequestedBySide,
       desync: this.desync,
@@ -171,11 +204,29 @@ export class OnlineSessionClient {
   }
 
   setServerUrl(url: string): void {
-    this.serverUrl = normalizeServerUrl(url);
+    const nextUrl = normalizeServerUrl(url);
+    const changed = nextUrl !== this.serverUrl;
+    this.serverUrl = nextUrl;
     if (this.enablePersistence && typeof window !== 'undefined') {
-      safeStorageSet(window.localStorage, STORAGE_SERVER_URL, this.serverUrl);
+      const defaultUrl = normalizeServerUrl(resolveDefaultOnlineServerUrl());
+      safeStorageSet(window.localStorage, STORAGE_SERVER_URL, nextUrl === defaultUrl ? null : nextUrl);
+    }
+    if (changed && this.transport && !this.room) {
+      this.manualDisconnect = true;
+      this.detachTransport(true);
+      this.transportState = 'disconnected';
+      this.connectionDetail = null;
+      this.latencyMs = null;
+      this.lobby = null;
+      this.lobbyChat = [];
+      this.matchmaking = { queued: false, balancePreset: null, queueCount: 0 };
     }
     this.emitView();
+  }
+
+  /** 恢复使用默认官方联机节点地址 */
+  resetServerUrlToDefault(): void {
+    this.setServerUrl(resolveDefaultOnlineServerUrl());
   }
 
   setNickname(name: string): void {
@@ -238,7 +289,11 @@ export class OnlineSessionClient {
 
   private async ensureConnected(urlOverride?: string): Promise<RealtimeTransport> {
     if (urlOverride) {
-      this.setServerUrl(urlOverride);
+      const normalized = normalizeServerUrl(urlOverride);
+      if (normalized !== this.serverUrl && this.transport) {
+        this.detachTransport(true);
+      }
+      this.setServerUrl(normalized);
     }
     if (this.transport && this.transport.getState() === 'connected') {
       return this.transport;
@@ -282,6 +337,7 @@ export class OnlineSessionClient {
     if (state === 'disconnected') {
       this.pendingReqId = null;
       this.latencyMs = null;
+      this.matchmaking = { queued: false, balancePreset: null, queueCount: 0 };
       // 若仍处于活跃房间且非用户主动退出，则触发指数退避自动重连
       if (!this.manualDisconnect && this.room && this.playerId && this.resumeToken) {
         this.scheduleAutoReconnect();
@@ -320,11 +376,48 @@ export class OnlineSessionClient {
         this.emitView();
         return;
       }
+      case 'lobby_snapshot': {
+        this.lobby = msg.lobby;
+        if (Array.isArray(msg.lobby.recentChat)) {
+          this.lobbyChat = msg.lobby.recentChat.slice(-30);
+        }
+        this.matchmaking = {
+          ...this.matchmaking,
+          queueCount: msg.lobby.queueCount,
+        };
+        this.emitView();
+        return;
+      }
+      case 'matchmaking_status': {
+        this.matchmaking = {
+          queued: msg.queued,
+          balancePreset: msg.queued ? (msg.balancePreset ?? this.matchmaking.balancePreset) : null,
+          queueCount: msg.queueCount,
+        };
+        this.emitView();
+        if (msg.matchedRoomCode) {
+          this.callbacks.onMatchmakingMatched?.(msg.matchedRoomCode);
+        }
+        return;
+      }
+      case 'lobby_chat_message': {
+        if (this.lobbyChat.every((item) => item.id !== msg.message.id)) {
+          this.lobbyChat = [...this.lobbyChat, msg.message].slice(-30);
+        }
+        this.emitView();
+        this.callbacks.onLobbyChatMessage?.(msg.message);
+        return;
+      }
       case 'room_joined': {
         this.playerId = msg.playerId;
         this.localSide = msg.side;
         this.resumeToken = msg.resumeToken;
         this.room = msg.room;
+        this.matchmaking = {
+          queued: false,
+          balancePreset: null,
+          queueCount: this.matchmaking.queueCount,
+        };
         this.lastError = null;
         this.desync = null;
         this.persistResume();
@@ -426,6 +519,101 @@ export class OnlineSessionClient {
     }
   }
 
+  /** 连接官方/自定义节点并订阅联机大厅实时快照（公开房间列表、在线人数、公屏记录） */
+  async connectLobby(serverUrlOverride?: string): Promise<void> {
+    if (this.room) return;
+    try {
+      const t = await this.ensureConnected(serverUrlOverride);
+      t.send({
+        type: 'subscribe_lobby',
+        protocolVersion: ONLINE_PROTOCOL_VERSION,
+        nickname: this.nickname,
+      });
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : '连接联机大厅失败';
+      this.emitView();
+      throw err;
+    }
+  }
+
+  /** 退订联机大厅（可选，用于离开大厅视图时释放服务端推送） */
+  unsubscribeLobby(): void {
+    if (this.transport?.getState() === 'connected' && !this.room) {
+      try {
+        this.transport.send({ type: 'unsubscribe_lobby' });
+      } catch {
+        // 忽略断开瞬间发送异常
+      }
+    }
+    this.matchmaking = {
+      queued: false,
+      balancePreset: null,
+      queueCount: this.matchmaking.queueCount,
+    };
+    this.emitView();
+  }
+
+  /** 加入一键快速匹配队列（按平衡规则集自动匹配对手并建房） */
+  async joinMatchmaking(params: {
+    serverUrl?: string;
+    nickname?: string;
+    faction: PlayableFactionId;
+    lineup: LineupVariant;
+    balancePreset: BalancePreset;
+  }): Promise<void> {
+    if (params.nickname) this.setNickname(params.nickname);
+    try {
+      const t = await this.ensureConnected(params.serverUrl);
+      t.send({
+        type: 'join_matchmaking',
+        protocolVersion: ONLINE_PROTOCOL_VERSION,
+        nickname: this.nickname,
+        faction: params.faction,
+        lineup: params.lineup,
+        balancePreset: params.balancePreset,
+      });
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : '加入快速匹配失败';
+      this.emitView();
+      throw err;
+    }
+  }
+
+  /** 取消一键快速匹配 */
+  cancelMatchmaking(): void {
+    if (this.transport?.getState() === 'connected') {
+      try {
+        this.transport.send({ type: 'cancel_matchmaking' });
+      } catch {
+        // 忽略
+      }
+    }
+    this.matchmaking = {
+      queued: false,
+      balancePreset: null,
+      queueCount: this.matchmaking.queueCount,
+    };
+    this.emitView();
+  }
+
+  /** 在联机大厅公屏发送一条约战发言 */
+  async sendLobbyChat(text: string): Promise<void> {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    try {
+      const t = await this.ensureConnected();
+      t.send({
+        type: 'lobby_chat',
+        nickname: this.nickname,
+        text: trimmed,
+      });
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : '发送大厅发言失败';
+      this.emitView();
+      throw err;
+    }
+  }
+
   /** 创建联机房间（成为阵营A 房主） */
   async createRoom(params: {
     serverUrl?: string;
@@ -433,6 +621,8 @@ export class OnlineSessionClient {
     faction: PlayableFactionId;
     lineup: LineupVariant;
     balancePreset: BalancePreset;
+    roomName?: string;
+    isPublic?: boolean;
   }): Promise<void> {
     if (params.nickname) this.setNickname(params.nickname);
     try {
@@ -444,6 +634,8 @@ export class OnlineSessionClient {
         faction: params.faction,
         lineup: params.lineup,
         balancePreset: params.balancePreset,
+        roomName: params.roomName?.trim() || undefined,
+        isPublic: params.isPublic,
       });
     } catch (err) {
       this.lastError = err instanceof Error ? err.message : '创建房间失败';
@@ -625,6 +817,9 @@ export class OnlineSessionClient {
     this.localSide = null;
     this.resumeToken = null;
     this.room = null;
+    this.lobby = null;
+    this.lobbyChat = [];
+    this.matchmaking = { queued: false, balancePreset: null, queueCount: 0 };
     this.pendingReqId = null;
     this.rematchRequestedBySide = null;
     this.desync = null;

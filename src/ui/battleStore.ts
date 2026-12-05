@@ -1232,6 +1232,10 @@ export const useBattleStore = defineStore('battle', () => {
       soundEngine.play('ui_book_open');
     } else {
       soundEngine.play('ui_panel_open');
+      // 打开联机大厅面板且未在房间中时，自动连接默认官方节点并订阅公开房与公屏
+      if (next === 'online' && !onlineView.value.room && onlineView.value.transportState !== 'connecting') {
+        void connectOnlineLobby(undefined, true);
+      }
     }
   }
 
@@ -1892,6 +1896,10 @@ export const useBattleStore = defineStore('battle', () => {
         const isMe = bySide === onlineView.value.localSide;
         showToast(isMe ? '已向对手发送再来一局邀请…' : '对手邀请再来一局，点击「再来一局」即可立刻开战！');
       },
+      onMatchmakingMatched: (roomCode) => {
+        soundEngine.play('ui_round_bell');
+        showToast(`⚡ 快速匹配成功！已自动进入对弈间 ${roomCode}`);
+      },
       onServerError: (_code, message) => {
         soundEngine.play('ui_blocked');
         showToast(`联机提示：${message}`);
@@ -1905,8 +1913,53 @@ export const useBattleStore = defineStore('battle', () => {
     onlineClient.setServerUrl(url);
   }
 
+  function resetOnlineServerUrl(): void {
+    soundEngine.play('ui_click');
+    onlineClient.resetServerUrlToDefault();
+    if (!onlineView.value.room) {
+      void connectOnlineLobby(undefined, true);
+    }
+  }
+
   function setOnlineNickname(name: string): void {
     onlineClient.setNickname(name);
+  }
+
+  async function connectOnlineLobby(serverUrl?: string, silent = false): Promise<void> {
+    if (!silent) {
+      soundEngine.play('ui_click');
+    }
+    try {
+      await onlineClient.connectLobby(serverUrl);
+    } catch (err) {
+      if (!silent) throw err;
+    }
+  }
+
+  async function joinOnlineMatchmaking(params?: {
+    serverUrl?: string;
+    nickname?: string;
+    faction?: PlayableFactionId;
+    lineup?: LineupVariant;
+    balancePreset?: BalancePreset;
+  }): Promise<void> {
+    soundEngine.play('ui_click');
+    await onlineClient.joinMatchmaking({
+      serverUrl: params?.serverUrl,
+      nickname: params?.nickname,
+      faction: params?.faction ?? leftFaction.value,
+      lineup: params?.lineup ?? lineupVariants.value.left,
+      balancePreset: params?.balancePreset ?? balancePreset.value,
+    });
+  }
+
+  function cancelOnlineMatchmaking(): void {
+    soundEngine.play('ui_click');
+    onlineClient.cancelMatchmaking();
+  }
+
+  async function sendOnlineLobbyChat(text: string): Promise<void> {
+    await onlineClient.sendLobbyChat(text);
   }
 
   async function createOnlineRoom(params?: {
@@ -1915,6 +1968,8 @@ export const useBattleStore = defineStore('battle', () => {
     faction?: PlayableFactionId;
     lineup?: LineupVariant;
     balancePreset?: BalancePreset;
+    roomName?: string;
+    isPublic?: boolean;
   }): Promise<void> {
     soundEngine.play('ui_click');
     await onlineClient.createRoom({
@@ -1923,6 +1978,8 @@ export const useBattleStore = defineStore('battle', () => {
       faction: params?.faction ?? leftFaction.value,
       lineup: params?.lineup ?? lineupVariants.value.left,
       balancePreset: params?.balancePreset ?? balancePreset.value,
+      roomName: params?.roomName,
+      isPublic: params?.isPublic,
     });
   }
 
@@ -2136,7 +2193,10 @@ export const useBattleStore = defineStore('battle', () => {
     if (returnToLocal && wasOnline) {
       restartBattle('vs_ai');
     } else {
-      showToast('已离开联机房间');
+      showToast('已离开联机房间，返回联机大厅');
+      if (activeDrawer.value === 'online') {
+        void connectOnlineLobby(undefined, true);
+      }
     }
   }
 
@@ -3150,7 +3210,12 @@ export const useBattleStore = defineStore('battle', () => {
     deploymentZoneHexKeys,
     deploymentHoverPreview,
     setOnlineServerUrl,
+    resetOnlineServerUrl,
     setOnlineNickname,
+    connectOnlineLobby,
+    joinOnlineMatchmaking,
+    cancelOnlineMatchmaking,
+    sendOnlineLobbyChat,
     createOnlineRoom,
     joinOnlineRoom,
     reconnectOnlineRoom,

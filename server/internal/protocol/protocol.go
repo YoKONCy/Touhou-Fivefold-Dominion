@@ -177,6 +177,8 @@ type RoomSlots struct {
 // OnlineRoomSnapshot 房间整体状态快照
 type OnlineRoomSnapshot struct {
 	RoomCode        string                 `json:"roomCode"`
+	RoomName        string                 `json:"roomName,omitempty"`
+	IsPublic        bool                   `json:"isPublic"`
 	Status          RoomStatus             `json:"status"`
 	BalancePreset   BalancePreset          `json:"balancePreset"`
 	HostPlayerID    string                 `json:"hostPlayerId"`
@@ -184,6 +186,36 @@ type OnlineRoomSnapshot struct {
 	DeploymentDraft *OnlineDeploymentDraft `json:"deploymentDraft,omitempty"`
 	MatchConfig     *OnlineMatchConfig     `json:"matchConfig,omitempty"`
 	LastSeq         int                    `json:"lastSeq"`
+}
+
+// LobbyRoomSummary 联机大厅内单条公开房间摘要
+type LobbyRoomSummary struct {
+	RoomCode      string        `json:"roomCode"`
+	RoomName      string        `json:"roomName"`
+	Status        RoomStatus    `json:"status"`
+	BalancePreset BalancePreset `json:"balancePreset"`
+	HostNickname  string        `json:"hostNickname"`
+	HostFaction   FactionID     `json:"hostFaction"`
+	HostLineup    LineupVariant `json:"hostLineup"`
+	PlayerCount   int           `json:"playerCount"`
+	MaxPlayers    int           `json:"maxPlayers"`
+	CreatedAtMs   int64         `json:"createdAtMs"`
+}
+
+// LobbyChatMessage 联机大厅公屏单条约战聊天记录
+type LobbyChatMessage struct {
+	ID       string `json:"id"`
+	Nickname string `json:"nickname"`
+	Text     string `json:"text"`
+	Ts       int64  `json:"ts"`
+}
+
+// LobbySnapshot 全服联机大厅实时快照
+type LobbySnapshot struct {
+	OnlineCount int                `json:"onlineCount"`
+	QueueCount  int                `json:"queueCount"`
+	Rooms       []LobbyRoomSummary `json:"rooms"`
+	RecentChat  []LobbyChatMessage `json:"recentChat,omitempty"`
 }
 
 // SequencedCommand 经服务端定序并广播的单条确定性战斗指令
@@ -204,9 +236,14 @@ type ClientEnvelope struct {
 	Lineup          LineupVariant `json:"lineup,omitempty"`
 	BalancePreset   BalancePreset `json:"balancePreset,omitempty"`
 	RoomCode        string        `json:"roomCode,omitempty"`
+	RoomName        string        `json:"roomName,omitempty"`
+	IsPublic        *bool         `json:"isPublic,omitempty"`
 	PlayerID        string        `json:"playerId,omitempty"`
 	ResumeToken     string        `json:"resumeToken,omitempty"`
 	LastAppliedSeq  int           `json:"lastAppliedSeq,omitempty"`
+
+	// 大厅约战公屏发言
+	Text string `json:"text,omitempty"`
 
 	// 大厅整备与准备
 	Ready     *bool              `json:"ready,omitempty"`
@@ -227,6 +264,27 @@ type ClientEnvelope struct {
 }
 
 // ========================= 服务端下行消息结构 =========================
+
+// LobbySnapshotMsg 全服联机大厅实时快照广播
+type LobbySnapshotMsg struct {
+	Type  string        `json:"type"`
+	Lobby LobbySnapshot `json:"lobby"`
+}
+
+// MatchmakingStatusMsg 一键快速匹配排队状态与匹配结果回执
+type MatchmakingStatusMsg struct {
+	Type            string        `json:"type"`
+	Queued          bool          `json:"queued"`
+	BalancePreset   BalancePreset `json:"balancePreset,omitempty"`
+	QueueCount      int           `json:"queueCount"`
+	MatchedRoomCode string        `json:"matchedRoomCode,omitempty"`
+}
+
+// LobbyChatMessageMsg 大厅公屏单条新聊天消息广播
+type LobbyChatMessageMsg struct {
+	Type    string           `json:"type"`
+	Message LobbyChatMessage `json:"message"`
+}
 
 // RoomJoinedMsg 加入/创建/重连房间成功回执
 type RoomJoinedMsg struct {

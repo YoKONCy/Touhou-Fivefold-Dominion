@@ -38,6 +38,8 @@ type deploymentSubmission struct {
 // roomState 单个联机房间的完整内存权威状态
 type roomState struct {
 	roomCode              string
+	roomName              string
+	isPublic              bool
 	status                protocol.RoomStatus
 	balancePreset         protocol.BalancePreset
 	hostPlayerID          string
@@ -53,9 +55,18 @@ type roomState struct {
 	allDisconnectedSince  *time.Time
 }
 
-func newRoomState(roomCode string, balance protocol.BalancePreset, host *protocol.OnlinePlayerSlot, now time.Time) *roomState {
+func newRoomState(
+	roomCode string,
+	roomName string,
+	isPublic bool,
+	balance protocol.BalancePreset,
+	host *protocol.OnlinePlayerSlot,
+	now time.Time,
+) *roomState {
 	return &roomState{
 		roomCode:      roomCode,
+		roomName:      roomName,
+		isPublic:      isPublic,
 		status:        protocol.RoomStatusLobby,
 		balancePreset: balance,
 		hostPlayerID:  host.PlayerID,
@@ -133,6 +144,8 @@ func cloneHistory(src []protocol.SequencedCommand) []protocol.SequencedCommand {
 func (r *roomState) snapshot() protocol.OnlineRoomSnapshot {
 	return protocol.OnlineRoomSnapshot{
 		RoomCode:        r.roomCode,
+		RoomName:        r.roomName,
+		IsPublic:        r.isPublic,
 		Status:          r.status,
 		BalancePreset:   r.balancePreset,
 		HostPlayerID:    r.hostPlayerID,
@@ -140,6 +153,46 @@ func (r *roomState) snapshot() protocol.OnlineRoomSnapshot {
 		DeploymentDraft: cloneDraft(r.deploymentDraft),
 		MatchConfig:     cloneMatchConfig(r.matchConfig),
 		LastSeq:         len(r.history),
+	}
+}
+
+// toLobbySummary 生成展示在联机大厅列表中的精简公开房间摘要
+func (r *roomState) toLobbySummary() protocol.LobbyRoomSummary {
+	playerCount := 0
+	var hostSlot *protocol.OnlinePlayerSlot
+	for _, side := range []protocol.SideID{protocol.SideLeft, protocol.SideRight} {
+		slot := r.slots[side]
+		if slot == nil {
+			continue
+		}
+		playerCount++
+		if slot.PlayerID == r.hostPlayerID || hostSlot == nil {
+			hostSlot = slot
+		}
+	}
+	hostName := "未知棋手"
+	hostFaction := protocol.FactionLife
+	hostLineup := protocol.LineupA
+	if hostSlot != nil {
+		hostName = hostSlot.Nickname
+		hostFaction = hostSlot.Faction
+		hostLineup = hostSlot.Lineup
+	}
+	roomName := r.roomName
+	if roomName == "" {
+		roomName = hostName + "的对弈间"
+	}
+	return protocol.LobbyRoomSummary{
+		RoomCode:      r.roomCode,
+		RoomName:      roomName,
+		Status:        r.status,
+		BalancePreset: r.balancePreset,
+		HostNickname:  hostName,
+		HostFaction:   hostFaction,
+		HostLineup:    hostLineup,
+		PlayerCount:   playerCount,
+		MaxPlayers:    2,
+		CreatedAtMs:   r.createdAt.UnixMilli(),
 	}
 }
 

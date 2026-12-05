@@ -16,6 +16,9 @@ import {
   type ClientMessage,
   type DeploymentPlacement,
   type HeroBuildSnapshot,
+  type LobbyChatMessage,
+  type LobbyRoomSummary,
+  type LobbySnapshot,
   type OnlineDeploymentDraft,
   type OnlineMatchConfig,
   type OnlinePlayerSlot,
@@ -23,6 +26,7 @@ import {
   type SequencedCommand,
   type ServerMessage,
 } from './protocol';
+import type { LineupVariant, PlayableFactionId } from '@data/battlePresets';
 import type { RealtimeTransport, TransportState } from './transport';
 
 interface InternalPlayer {
@@ -38,8 +42,19 @@ interface InternalDeploymentSubmission {
   heroBuild?: HeroBuildSnapshot;
 }
 
+interface InternalMatchQueueEntry {
+  transport: LoopbackTransport;
+  nickname: string;
+  faction: PlayableFactionId;
+  lineup: LineupVariant;
+  balancePreset: BalancePreset;
+}
+
 interface InternalRoom {
   roomCode: string;
+  roomName: string;
+  isPublic: boolean;
+  createdAtMs: number;
   status: 'lobby' | 'deploying' | 'playing' | 'finished';
   balancePreset: BalancePreset;
   hostPlayerId: string;
@@ -118,6 +133,10 @@ export class LocalLoopbackRoomHub {
   private readonly rooms = new Map<string, InternalRoom>();
   private readonly transportToPlayer = new Map<LoopbackTransport, InternalPlayer>();
   private readonly playersById = new Map<string, InternalPlayer>();
+  private readonly activeTransports = new Set<LoopbackTransport>();
+  private readonly lobbySubscribers = new Set<LoopbackTransport>();
+  private readonly matchQueue: InternalMatchQueueEntry[] = [];
+  private readonly chatHistory: LobbyChatMessage[] = [];
   private readonly validationMap = buildShrineNightBattleMap();
   private seqSeedCounter = 1000;
   private fixedSeed: number | null;
@@ -130,8 +149,61 @@ export class LocalLoopbackRoomHub {
     return new LoopbackTransport(this);
   }
 
-  registerTransport(_transport: LoopbackTransport): void {
-    // 连接登记占位，正式入房时绑定玩家身份
+  registerTransport(transport: LoopbackTransport): void {
+    this.activeTransports.add(transport);
+    this.broadcastLobbySnapshot();
+  }
+
+  private removeFromMatchQueue(transport: LoopbackTransport): boolean {
+    const idx = this.matchQueue.findIndex((item) => item.transport === transport);
+    if (idx < 0) return false;
+    this.matchQueue.splice(idx, 1);
+    return true;
+  }
+
+  private buildLobbySnapshot(includeChat = false): LobbySnapshot {
+    const rooms: LobbyRoomSummary[] = [];
+    for (const room of this.rooms.values()) {
+      if (!room.isPublic) continue;
+      const slots = [room.slots.left, room.slots.right].filter(Boolean) as OnlinePlayerSlot[];
+      if (!slots.some((s) => s.connected)) continue;
+      const host = slots.find((s) => s.playerId === room.hostPlayerId) ?? slots[0];
+      rooms.push({
+        roomCode: room.roomCode,
+        roomName: room.roomName,
+        status: room.status,
+        balancePreset: room.balancePreset,
+        hostNickname: host.nickname,
+        hostFaction: host.faction,
+        hostLineup: host.lineup,
+        playerCount: slots.length,
+        maxPlayers: 2,
+        createdAtMs: room.createdAtMs,
+      });
+    }
+    rooms.sort((a, b) => {
+      const aOpen = a.status === 'lobby' && a.playerCount < a.maxPlayers ? 1 : 0;
+      const bOpen = b.status === 'lobby' && b.playerCount < b.maxPlayers ? 1 : 0;
+      if (aOpen !== bOpen) return bOpen - aOpen;
+      return b.createdAtMs - a.createdAtMs;
+    });
+    const snap: LobbySnapshot = {
+      onlineCount: Math.max(this.activeTransports.size, this.lobbySubscribers.size + this.transportToPlayer.size),
+      queueCount: this.matchQueue.length,
+      rooms: rooms.slice(0, 50),
+    };
+    if (includeChat && this.chatHistory.length > 0) {
+      snap.recentChat = structuredClone(this.chatHistory);
+    }
+    return snap;
+  }
+
+  private broadcastLobbySnapshot(): void {
+    if (this.lobbySubscribers.size === 0) return;
+    const lobby = this.buildLobbySnapshot(false);
+    for (const sub of this.lobbySubscribers) {
+      sub.deliver({ type: 'lobby_snapshot', lobby });
+    }
   }
 
   private nextId(prefix: string): string {
@@ -151,6 +223,8 @@ export class LocalLoopbackRoomHub {
   private toSnapshot(room: InternalRoom): OnlineRoomSnapshot {
     return structuredClone({
       roomCode: room.roomCode,
+      roomName: room.roomName,
+      isPublic: room.isPublic,
       status: room.status,
       balancePreset: room.balancePreset,
       hostPlayerId: room.hostPlayerId,
@@ -203,6 +277,7 @@ export class LocalLoopbackRoomHub {
       room: this.toSnapshot(room),
       draft: structuredClone(draft),
     });
+    if (room.isPublic) this.broadcastLobbySnapshot();
   }
 
   private startMatch(room: InternalRoom): void {
@@ -247,22 +322,29 @@ export class LocalLoopbackRoomHub {
       room: this.toSnapshot(room),
       matchConfig: structuredClone(matchConfig),
     });
+    if (room.isPublic) this.broadcastLobbySnapshot();
   }
 
   handleTransportClosed(transport: LoopbackTransport): void {
+    this.activeTransports.delete(transport);
+    this.lobbySubscribers.delete(transport);
+    this.removeFromMatchQueue(transport);
     const player = this.transportToPlayer.get(transport);
-    if (!player) return;
-    this.transportToPlayer.delete(transport);
-    if (player.transport === transport) {
-      player.transport = null;
+    if (player) {
+      this.transportToPlayer.delete(transport);
+      if (player.transport === transport) {
+        player.transport = null;
+      }
+      const room = this.rooms.get(player.roomCode);
+      if (room) {
+        const slot = room.slots[player.side];
+        if (slot && slot.playerId === player.playerId) {
+          slot.connected = false;
+          this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
+        }
+      }
     }
-    const room = this.rooms.get(player.roomCode);
-    if (!room) return;
-    const slot = room.slots[player.side];
-    if (slot && slot.playerId === player.playerId) {
-      slot.connected = false;
-      this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
-    }
+    this.broadcastLobbySnapshot();
   }
 
   handleClientMessage(transport: LoopbackTransport, msg: ClientMessage): void {
@@ -271,18 +353,185 @@ export class LocalLoopbackRoomHub {
       return;
     }
 
+    if (msg.type === 'subscribe_lobby') {
+      if (msg.protocolVersion !== ONLINE_PROTOCOL_VERSION) {
+        transport.deliver({ type: 'error', code: 'PROTOCOL_MISMATCH', message: '客户端协议版本与服务端不一致' });
+        return;
+      }
+      this.activeTransports.add(transport);
+      this.lobbySubscribers.add(transport);
+      transport.deliver({ type: 'lobby_snapshot', lobby: this.buildLobbySnapshot(true) });
+      for (const sub of this.lobbySubscribers) {
+        if (sub !== transport) {
+          sub.deliver({ type: 'lobby_snapshot', lobby: this.buildLobbySnapshot(false) });
+        }
+      }
+      return;
+    }
+
+    if (msg.type === 'unsubscribe_lobby') {
+      this.lobbySubscribers.delete(transport);
+      if (this.removeFromMatchQueue(transport)) {
+        this.broadcastLobbySnapshot();
+      }
+      return;
+    }
+
+    if (msg.type === 'join_matchmaking') {
+      if (msg.protocolVersion !== ONLINE_PROTOCOL_VERSION) {
+        transport.deliver({ type: 'error', code: 'PROTOCOL_MISMATCH', message: '客户端协议版本与服务端不一致' });
+        return;
+      }
+      if (this.transportToPlayer.has(transport)) {
+        transport.deliver({ type: 'error', code: 'ALREADY_IN_ROOM', message: '当前已在联机房间内' });
+        return;
+      }
+      this.activeTransports.add(transport);
+      this.lobbySubscribers.add(transport);
+      this.removeFromMatchQueue(transport);
+
+      const entry: InternalMatchQueueEntry = {
+        transport,
+        nickname: msg.nickname.trim().slice(0, 16) || '幻想乡棋手',
+        faction: msg.faction,
+        lineup: msg.lineup,
+        balancePreset: msg.balancePreset,
+      };
+      const peerIdx = this.matchQueue.findIndex(
+        (cand) =>
+          cand.transport !== transport &&
+          !this.transportToPlayer.has(cand.transport) &&
+          cand.balancePreset === msg.balancePreset,
+      );
+      if (peerIdx < 0) {
+        this.matchQueue.push(entry);
+        transport.deliver({
+          type: 'matchmaking_status',
+          queued: true,
+          balancePreset: msg.balancePreset,
+          queueCount: this.matchQueue.length,
+        });
+        this.broadcastLobbySnapshot();
+        return;
+      }
+
+      const peer = this.matchQueue.splice(peerIdx, 1)[0];
+      const roomCode = this.generateRoomCode();
+      const leftId = this.nextId('p');
+      const leftToken = this.nextId('tok');
+      const rightId = this.nextId('p');
+      const rightToken = this.nextId('tok');
+      const leftSlot: OnlinePlayerSlot = {
+        side: 'left',
+        playerId: leftId,
+        nickname: peer.nickname,
+        faction: peer.faction,
+        lineup: peer.lineup,
+        ready: false,
+        connected: true,
+      };
+      const rightSlot: OnlinePlayerSlot = {
+        side: 'right',
+        playerId: rightId,
+        nickname: entry.nickname,
+        faction: entry.faction,
+        lineup: entry.lineup,
+        ready: false,
+        connected: true,
+      };
+      const room: InternalRoom = {
+        roomCode,
+        roomName: '快速匹配对弈间',
+        isPublic: false,
+        createdAtMs: Date.now(),
+        status: 'lobby',
+        balancePreset: msg.balancePreset,
+        hostPlayerId: leftId,
+        slots: { left: leftSlot, right: rightSlot },
+        deploymentSubmissions: {},
+        history: [],
+        hashesBySeq: new Map(),
+        rematchVotes: new Set(),
+      };
+      const leftPlayer: InternalPlayer = { playerId: leftId, resumeToken: leftToken, roomCode, side: 'left', transport: peer.transport };
+      const rightPlayer: InternalPlayer = { playerId: rightId, resumeToken: rightToken, roomCode, side: 'right', transport: entry.transport };
+      this.rooms.set(roomCode, room);
+      this.playersById.set(leftId, leftPlayer);
+      this.playersById.set(rightId, rightPlayer);
+      this.transportToPlayer.set(peer.transport, leftPlayer);
+      this.transportToPlayer.set(entry.transport, rightPlayer);
+      this.lobbySubscribers.delete(peer.transport);
+      this.lobbySubscribers.delete(entry.transport);
+
+      const snap = this.toSnapshot(room);
+      peer.transport.deliver({
+        type: 'matchmaking_status',
+        queued: false,
+        balancePreset: msg.balancePreset,
+        queueCount: this.matchQueue.length,
+        matchedRoomCode: roomCode,
+      });
+      entry.transport.deliver({
+        type: 'matchmaking_status',
+        queued: false,
+        balancePreset: msg.balancePreset,
+        queueCount: this.matchQueue.length,
+        matchedRoomCode: roomCode,
+      });
+      peer.transport.deliver({ type: 'room_joined', playerId: leftId, side: 'left', resumeToken: leftToken, room: snap });
+      entry.transport.deliver({ type: 'room_joined', playerId: rightId, side: 'right', resumeToken: rightToken, room: snap });
+      this.broadcastLobbySnapshot();
+      return;
+    }
+
+    if (msg.type === 'cancel_matchmaking') {
+      this.removeFromMatchQueue(transport);
+      transport.deliver({ type: 'matchmaking_status', queued: false, queueCount: this.matchQueue.length });
+      this.broadcastLobbySnapshot();
+      return;
+    }
+
+    if (msg.type === 'lobby_chat') {
+      const cleaned = msg.text.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 100);
+      if (!cleaned) {
+        transport.deliver({ type: 'error', code: 'EMPTY_CHAT', message: '发言内容不能为空' });
+        return;
+      }
+      this.activeTransports.add(transport);
+      this.lobbySubscribers.add(transport);
+      const chatMsg: LobbyChatMessage = {
+        id: this.nextId('chat'),
+        nickname: msg.nickname.trim().slice(0, 16) || '幻想乡棋手',
+        text: cleaned,
+        ts: Date.now(),
+      };
+      this.chatHistory.push(chatMsg);
+      if (this.chatHistory.length > 20) {
+        this.chatHistory.splice(0, this.chatHistory.length - 20);
+      }
+      for (const sub of this.lobbySubscribers) {
+        sub.deliver({ type: 'lobby_chat_message', message: chatMsg });
+      }
+      return;
+    }
+
     if (msg.type === 'create_room') {
       if (msg.protocolVersion !== ONLINE_PROTOCOL_VERSION) {
         transport.deliver({ type: 'error', code: 'PROTOCOL_MISMATCH', message: '客户端协议版本与服务端不一致' });
         return;
       }
+      this.removeFromMatchQueue(transport);
+      this.lobbySubscribers.delete(transport);
       const roomCode = this.generateRoomCode();
       const playerId = this.nextId('p');
       const resumeToken = this.nextId('tok');
+      const nickname = msg.nickname.trim().slice(0, 16) || '阵营A玩家';
+      const isPublic = msg.isPublic ?? true;
+      const roomName = (msg.roomName?.trim().slice(0, 24) || `${nickname}的对弈间`);
       const slot: OnlinePlayerSlot = {
         side: 'left',
         playerId,
-        nickname: msg.nickname.trim() || '阵营A玩家',
+        nickname,
         faction: msg.faction,
         lineup: msg.lineup,
         ready: false,
@@ -290,6 +539,9 @@ export class LocalLoopbackRoomHub {
       };
       const room: InternalRoom = {
         roomCode,
+        roomName,
+        isPublic,
+        createdAtMs: Date.now(),
         status: 'lobby',
         balancePreset: msg.balancePreset,
         hostPlayerId: playerId,
@@ -310,6 +562,7 @@ export class LocalLoopbackRoomHub {
         resumeToken,
         room: this.toSnapshot(room),
       });
+      if (isPublic) this.broadcastLobbySnapshot();
       return;
     }
 
@@ -328,12 +581,14 @@ export class LocalLoopbackRoomHub {
         transport.deliver({ type: 'error', code: 'ROOM_FULL', message: '该房间已满员或对局已经开始' });
         return;
       }
+      this.removeFromMatchQueue(transport);
+      this.lobbySubscribers.delete(transport);
       const playerId = this.nextId('p');
       const resumeToken = this.nextId('tok');
       room.slots[freeSide] = {
         side: freeSide,
         playerId,
-        nickname: msg.nickname.trim() || (freeSide === 'left' ? '阵营A玩家' : '阵营B玩家'),
+        nickname: msg.nickname.trim().slice(0, 16) || (freeSide === 'left' ? '阵营A玩家' : '阵营B玩家'),
         faction: msg.faction,
         lineup: msg.lineup,
         ready: false,
@@ -351,6 +606,7 @@ export class LocalLoopbackRoomHub {
         room: snap,
       });
       this.broadcastToRoom(room, { type: 'room_updated', room: snap });
+      if (room.isPublic) this.broadcastLobbySnapshot();
       return;
     }
 
@@ -425,6 +681,7 @@ export class LocalLoopbackRoomHub {
         }
         this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
       }
+      if (room.isPublic) this.broadcastLobbySnapshot();
       return;
     }
 
@@ -468,6 +725,7 @@ export class LocalLoopbackRoomHub {
         if (room.slots.right) room.slots.right.deploymentLocked = false;
       }
       this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
+      if (room.isPublic) this.broadcastLobbySnapshot();
       return;
     }
 
@@ -530,6 +788,7 @@ export class LocalLoopbackRoomHub {
       delete room.deploymentSubmissions[player.side];
       slot.deploymentLocked = false;
       this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });
+      if (room.isPublic) this.broadcastLobbySnapshot();
       return;
     }
 

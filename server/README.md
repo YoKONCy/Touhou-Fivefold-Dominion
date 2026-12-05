@@ -4,10 +4,12 @@
 
 ## 核心能力
 
-- **房间管理**：6 位加密随机房号创建/加入、阵营/路线/规则集同步、房主顺延与主动退房。
+- **官方联机大厅**：全服实时在线人数、公开/私密房间列表广播（最多展示 50 间，空位等人的房间优先排序）、新入大厅自动拉取近期 20 条公屏约战聊天记录。
+- **一键快速匹配**：按规则集（`equilibris_tuned` / `classic_h4`）独立排队，凑齐 2 人自动创建匹配房间并分配阵营A / 阵营B 席位。
+- **房间管理**：6 位加密随机房号创建/加入、自定义房间名与公开/私密开关、阵营/路线/规则集实时同步、房主顺延与主动退房。
 - **暗摆位战术布阵**：双方准备后进入 `deploying` 阶段，服务端对多格站位（`1×1 / 1×2 / 2×1 / 2×2`）、对称布阵区边界、障碍地形与英雄配点执行权威校验，双方全部锁定前绝不向对手泄露摆位或配点，锁齐后统一注入权威随机种子 `seed` 同时亮阵开战。
-- **确定性定序广播**：递增序号 `seq` 严格定序、错序自动驳回、在途请求 ACK 去重，每步校验双端状态哈希并触发双向不同步告警。
-- **断线重连与内存守护**：`resumeToken` 常量时间校验、布阵期与对局期断线秒级重连补发全量历史、自动回收失联与闲置房间。
+- **确定性定序广播**：递增序号 `seq` 严格定序、错序自动驳回、在途请求 ACK 去重，每步校验双端状态哈希并触发双向不同步告警；支持局内随时发起确定性投降 `SURRENDER`。
+- **公网防刷与断线守护**：单 IP 并发 WebSocket 连接上限（默认 `8`，支持 `X-Forwarded-For` / `X-Real-IP`，超限返回 HTTP `429`）、单连接建房冷却（3 秒）与公屏发言冷却（2 秒）；`resumeToken` 常量时间校验、自动回收失联与闲置房间。
 - **可选前后端一体托管**：支持传入 `-static ../dist` 直接托管前端静态构建产物，单二进制上线即可同时提供网页访问与 `/ws` 联机。
 
 ## 本地快速启动
@@ -31,6 +33,7 @@ pnpm server:dev
 | `-origins` | `ALLOWED_ORIGINS` | 空（允许全部） | 跨域 `Origin` 白名单（英文逗号分隔） |
 | `-static` | `STATIC_DIR` | 空（不托管） | 前端构建目录（如 `../dist`），配置后自动托管网页 |
 | `-max-rooms` | `MAX_ROOMS` | `2000` | 最大并发活跃房间上限 |
+| `-max-conns-per-ip` | `MAX_CONNS_PER_IP` | `8` | 单个客户端 IP 最大并发 WebSocket 连接数（防刷连接，超限返回 429） |
 | `-idle-ttl` | `IDLE_ROOM_TTL` | `60m` | 房间无交互自动清理超时 |
 | `-disconnect-ttl` | `DISCONNECT_TTL` | `15m` | 双端全部掉线后的重连凭据保留时长 |
 
@@ -53,7 +56,23 @@ chmod +x ./touhou-h4-server-linux-amd64
 ./touhou-h4-server-linux-amd64 -addr :8787 -static ./dist
 ```
 
-### 2. Nginx 反向代理（HTTPS + WSS 示例）
+### 2. Caddy 自动 HTTPS / WSS 反向代理（最省心，3 行搞定证书）
+
+只要域名 A 记录指向服务器，Caddy 会自动申请并续期 Let's Encrypt 免费证书，且原生支持 WebSocket 转发与 `X-Forwarded-For`：
+
+```caddyfile
+play.你的域名.com {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+前端默认会同源自动连接 `wss://play.你的域名.com/ws`；若前后端分域名部署，构建前端时传入环境变量即可写死官方大厅地址：
+
+```bash
+VITE_ONLINE_WS_URL=wss://ws.你的域名.com/ws pnpm build
+```
+
+### 3. Nginx 反向代理（HTTPS + WSS 示例）
 
 ```nginx
 location /ws {
@@ -62,6 +81,8 @@ location /ws {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_read_timeout 120s;
 }
 
@@ -70,7 +91,7 @@ location /healthz {
 }
 ```
 
-### 3. Docker 部署
+### 4. Docker 部署
 
 ```bash
 cd server

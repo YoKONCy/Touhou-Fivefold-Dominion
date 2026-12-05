@@ -500,6 +500,106 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));
   });
 
+  it('联机大厅公开/私密房间列表、一键快速匹配与公屏约战聊天全链路同步', async () => {
+    const hub = new LocalLoopbackRoomHub(20261205);
+    const peerA = createTestPeer(hub);
+    const peerB = createTestPeer(hub);
+    const peerC = createTestPeer(hub);
+
+    const matchedCodesA: string[] = [];
+    const matchedCodesB: string[] = [];
+    peerA.client.setCallbacks({
+      onMatchmakingMatched: (code) => matchedCodesA.push(code),
+    });
+    peerB.client.setCallbacks({
+      onMatchmakingMatched: (code) => matchedCodesB.push(code),
+    });
+
+    // 1. 订阅大厅并校验在线人数
+    peerA.client.setNickname('灵梦');
+    peerB.client.setNickname('魔理沙');
+    await peerA.client.connectLobby();
+    await peerB.client.connectLobby();
+    expect(peerA.client.getView().lobby?.onlineCount).toBe(2);
+    expect(peerB.client.getView().lobby?.rooms).toHaveLength(0);
+
+    // 2. peerC 创建私密房（不出现在公开列表），peerA 创建公开房（实时推送至大厅）
+    await peerC.client.createRoom({
+      nickname: '帕秋莉',
+      faction: 'order',
+      lineup: 'B',
+      balancePreset: 'equilibris_tuned',
+      roomName: '红魔馆密室',
+      isPublic: false,
+    });
+    expect(peerB.client.getView().lobby?.rooms).toHaveLength(0);
+
+    await peerA.client.createRoom({
+      nickname: '灵梦',
+      faction: 'life',
+      lineup: 'A',
+      balancePreset: 'equilibris_tuned',
+      roomName: '博丽神社公开局',
+      isPublic: true,
+    });
+    const publicRooms = peerB.client.getView().lobby?.rooms ?? [];
+    expect(publicRooms).toHaveLength(1);
+    expect(publicRooms[0].roomName).toBe('博丽神社公开局');
+    expect(publicRooms[0].hostNickname).toBe('灵梦');
+
+    // peerA 退回大厅以便参与聊天与匹配
+    peerA.client.leaveRoom();
+    await peerA.client.connectLobby();
+    expect(peerB.client.getView().lobby?.rooms).toHaveLength(0);
+
+    // 3. 大厅公屏约战聊天广播与新订阅者历史回放
+    await peerB.client.sendLobbyChat('有人来一局吗？');
+    expect(peerA.client.getView().lobbyChat).toHaveLength(1);
+    expect(peerA.client.getView().lobbyChat[0].text).toBe('有人来一局吗？');
+
+    const peerLate = createTestPeer(hub);
+    await peerLate.client.connectLobby();
+    expect(peerLate.client.getView().lobbyChat).toHaveLength(1);
+    expect(peerLate.client.getView().lobbyChat[0].nickname).toBe('魔理沙');
+
+    // 4. 一键快速匹配：先测试取消匹配，再测试同规则集双端自动撮合建房
+    await peerB.client.joinMatchmaking({
+      faction: 'chaos',
+      lineup: 'A',
+      balancePreset: 'classic_h4',
+    });
+    expect(peerB.client.getView().matchmaking.queued).toBe(true);
+    expect(peerB.client.getView().matchmaking.queueCount).toBe(1);
+
+    peerB.client.cancelMatchmaking();
+    expect(peerB.client.getView().matchmaking.queued).toBe(false);
+    expect(peerA.client.getView().lobby?.queueCount).toBe(0);
+
+    await peerA.client.joinMatchmaking({
+      faction: 'life',
+      lineup: 'C',
+      balancePreset: 'equilibris_tuned',
+    });
+    expect(peerA.client.getView().matchmaking.queued).toBe(true);
+
+    await peerB.client.joinMatchmaking({
+      faction: 'nature',
+      lineup: 'C',
+      balancePreset: 'equilibris_tuned',
+    });
+
+    // 双方自动退出匹配队列并进入同一间匹配房间（分执左右双侧）
+    expect(matchedCodesA).toHaveLength(1);
+    expect(matchedCodesB).toHaveLength(1);
+    expect(matchedCodesA[0]).toBe(matchedCodesB[0]);
+    expect(peerA.client.getView().room?.roomCode).toBe(matchedCodesA[0]);
+    expect(peerB.client.getView().room?.roomCode).toBe(matchedCodesB[0]);
+    expect(peerA.client.getView().localSide).toBe('left');
+    expect(peerB.client.getView().localSide).toBe('right');
+    expect(peerA.client.getView().matchmaking.queued).toBe(false);
+    expect(peerB.client.getView().matchmaking.queued).toBe(false);
+  });
+
   it('服务端地址规范化工具应兼容简写与完整 WebSocket 路径', () => {
     expect(normalizeServerUrl('127.0.0.1:8787')).toBe('ws://127.0.0.1:8787/ws');
     expect(normalizeServerUrl('https://arena.example.com')).toBe('wss://arena.example.com/ws');

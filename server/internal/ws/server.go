@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ const (
 	defaultPingPeriod      = 25 * time.Second
 	defaultMaxMessageBytes = 64 * 1024 // 单条 JSON 报文上限 64KB
 	defaultSendQueueSize   = 64
+	defaultMaxConnsPerIP   = 8 // 单公网 IP 最大并发 WebSocket 连接数
 )
 
 // ServerConfig WebSocket 与 HTTP 网关配置
@@ -40,6 +42,8 @@ type ServerConfig struct {
 	PingPeriod time.Duration
 	// MaxMessageBytes 单条客户端上行报文最大字节数
 	MaxMessageBytes int64
+	// MaxConnsPerIP 单客户端 IP 最大同时 WebSocket 连接数（默认 8，负值表示不限）
+	MaxConnsPerIP int
 	// Logger 日志记录器
 	Logger *log.Logger
 }
@@ -52,6 +56,8 @@ type Server struct {
 	startedAt       time.Time
 	allowedOrigins  map[string]struct{}
 	allowAllOrigins bool
+	ipMu            sync.Mutex
+	ipConns         map[string]int
 }
 
 // NewServer 创建联机 HTTP / WebSocket 服务实例
@@ -71,12 +77,16 @@ func NewServer(h *hub.Hub, cfg ServerConfig) *Server {
 	if cfg.MaxMessageBytes <= 0 {
 		cfg.MaxMessageBytes = defaultMaxMessageBytes
 	}
+	if cfg.MaxConnsPerIP == 0 {
+		cfg.MaxConnsPerIP = defaultMaxConnsPerIP
+	}
 
 	s := &Server{
 		hub:            h,
 		cfg:            cfg,
 		startedAt:      time.Now(),
 		allowedOrigins: make(map[string]struct{}),
+		ipConns:        make(map[string]int, 64),
 	}
 
 	if len(cfg.AllowedOrigins) == 0 {
@@ -184,20 +194,76 @@ func (s *Server) newStaticHandler(dir string) http.Handler {
 	})
 }
 
+// extractClientIP 解析客户端真实 IP（兼容 Caddy / Nginx 反代头 X-Forwarded-For / X-Real-IP）
+func extractClientIP(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		first := strings.TrimSpace(strings.Split(xff, ",")[0])
+		if first != "" {
+			return first
+		}
+	}
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		return xri
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func (s *Server) acquireIPSlot(ip string) bool {
+	if s.cfg.MaxConnsPerIP <= 0 {
+		return true
+	}
+	s.ipMu.Lock()
+	defer s.ipMu.Unlock()
+	if s.ipConns[ip] >= s.cfg.MaxConnsPerIP {
+		return false
+	}
+	s.ipConns[ip]++
+	return true
+}
+
+func (s *Server) releaseIPSlot(ip string) {
+	if s.cfg.MaxConnsPerIP <= 0 {
+		return
+	}
+	s.ipMu.Lock()
+	defer s.ipMu.Unlock()
+	if cur := s.ipConns[ip]; cur <= 1 {
+		delete(s.ipConns, ip)
+	} else {
+		s.ipConns[ip] = cur - 1
+	}
+}
+
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	clientIP := extractClientIP(r)
+	if !s.acquireIPSlot(clientIP) {
+		if s.cfg.Logger != nil {
+			s.cfg.Logger.Printf("拦截超限连接（IP=%s 已达单 IP 并发上限 %d）", clientIP, s.cfg.MaxConnsPerIP)
+		}
+		http.Error(w, "当前 IP 连接数已达上限，请关闭多余标签页后重试", http.StatusTooManyRequests)
+		return
+	}
+
 	rawConn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		s.releaseIPSlot(clientIP)
 		if s.cfg.Logger != nil {
-			s.cfg.Logger.Printf("WebSocket 握手升级失败（来源=%s）：%v", r.RemoteAddr, err)
+			s.cfg.Logger.Printf("WebSocket 握手升级失败（来源=%s）：%v", clientIP, err)
 		}
 		return
 	}
 
 	c := &wsClient{
-		server: s,
-		conn:   rawConn,
-		send:   make(chan []byte, defaultSendQueueSize),
+		server:   s,
+		conn:     rawConn,
+		send:     make(chan []byte, defaultSendQueueSize),
+		clientIP: clientIP,
 	}
+	s.hub.RegisterConnection(c)
 
 	go c.writePump()
 	c.readPump()
@@ -208,6 +274,7 @@ type wsClient struct {
 	server    *Server
 	conn      *websocket.Conn
 	send      chan []byte
+	clientIP  string
 	closeOnce sync.Once
 	mu        sync.Mutex
 	closed    bool
@@ -250,6 +317,7 @@ func (c *wsClient) Close() {
 func (c *wsClient) readPump() {
 	defer func() {
 		c.server.hub.HandleDisconnect(c)
+		c.server.releaseIPSlot(c.clientIP)
 		c.Close()
 	}()
 

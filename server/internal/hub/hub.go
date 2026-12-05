@@ -24,6 +24,10 @@ type Config struct {
 	IdleRoomTTL time.Duration
 	// AllDisconnectedTTL 双方均掉线后保留断线重连凭据的最长时限（默认 15 分钟）
 	AllDisconnectedTTL time.Duration
+	// ChatCooldown 单连接大厅公屏发言最小间隔（默认 2 秒，负值可关闭）
+	ChatCooldown time.Duration
+	// CreateRoomCooldown 单连接连续建房最小间隔（默认 3 秒，负值可关闭）
+	CreateRoomCooldown time.Duration
 	// FixedSeed 可选：测试模式下固定初始随机种子，生产环境传 nil 使用加密随机源
 	FixedSeed *uint32
 	// Logger 可选：中文运维日志输出器
@@ -36,6 +40,9 @@ type Stats struct {
 	RoomsLobby        int `json:"roomsLobby"`
 	RoomsDeploying    int `json:"roomsDeploying"`
 	RoomsPlaying      int `json:"roomsPlaying"`
+	OnlineConnections int `json:"onlineConnections"`
+	LobbySubscribers  int `json:"lobbySubscribers"`
+	MatchmakingQueued int `json:"matchmakingQueued"`
 	ConnectedPlayers  int `json:"connectedPlayers"`
 	RegisteredPlayers int `json:"registeredPlayers"`
 }
@@ -46,9 +53,17 @@ type Hub struct {
 	rooms              map[string]*roomState
 	playersByID        map[string]*playerRecord
 	senderToPlayer     map[ClientSender]*playerRecord
+	allSenders         map[ClientSender]struct{}
+	lobbySubscribers   map[ClientSender]struct{}
+	matchQueue         []*matchQueueEntry
+	chatHistory        []protocol.LobbyChatMessage
+	lastChatAt         map[ClientSender]time.Time
+	lastCreateAt       map[ClientSender]time.Time
 	maxRooms           int
 	idleRoomTTL        time.Duration
 	allDisconnectedTTL time.Duration
+	chatCooldown       time.Duration
+	createCooldown     time.Duration
 	fixedSeed          *uint32
 	idCounter          uint64
 	logger             *log.Logger
@@ -66,6 +81,18 @@ func NewHub(cfg Config) *Hub {
 	if cfg.AllDisconnectedTTL <= 0 {
 		cfg.AllDisconnectedTTL = 15 * time.Minute
 	}
+	chatCD := cfg.ChatCooldown
+	if chatCD == 0 {
+		chatCD = 2 * time.Second
+	} else if chatCD < 0 {
+		chatCD = 0
+	}
+	createCD := cfg.CreateRoomCooldown
+	if createCD == 0 {
+		createCD = 3 * time.Second
+	} else if createCD < 0 {
+		createCD = 0
+	}
 	var seedCopy *uint32
 	if cfg.FixedSeed != nil {
 		v := *cfg.FixedSeed
@@ -75,9 +102,17 @@ func NewHub(cfg Config) *Hub {
 		rooms:              make(map[string]*roomState, 64),
 		playersByID:        make(map[string]*playerRecord, 128),
 		senderToPlayer:     make(map[ClientSender]*playerRecord, 128),
+		allSenders:         make(map[ClientSender]struct{}, 256),
+		lobbySubscribers:   make(map[ClientSender]struct{}, 128),
+		matchQueue:         make([]*matchQueueEntry, 0, 16),
+		chatHistory:        make([]protocol.LobbyChatMessage, 0, maxLobbyChatHistory),
+		lastChatAt:         make(map[ClientSender]time.Time, 128),
+		lastCreateAt:       make(map[ClientSender]time.Time, 128),
 		maxRooms:           cfg.MaxRooms,
 		idleRoomTTL:        cfg.IdleRoomTTL,
 		allDisconnectedTTL: cfg.AllDisconnectedTTL,
+		chatCooldown:       chatCD,
+		createCooldown:     createCD,
 		fixedSeed:          seedCopy,
 		logger:             cfg.Logger,
 		nowFunc:            time.Now,
@@ -90,12 +125,27 @@ func (h *Hub) logf(format string, args ...any) {
 	}
 }
 
+// RegisterConnection 登记新建立的客户端连接，用于精确统计全服实时在线人数
+func (h *Hub) RegisterConnection(sender ClientSender) {
+	if sender == nil {
+		return
+	}
+	h.mu.Lock()
+	h.allSenders[sender] = struct{}{}
+	out := h.collectLobbyBroadcastLocked()
+	h.mu.Unlock()
+	dispatchDeliveries(out)
+}
+
 // Stats 返回当前活跃房间与在线玩家统计快照
 func (h *Hub) Stats() Stats {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	st := Stats{
 		RoomsTotal:        len(h.rooms),
+		OnlineConnections: h.onlineCountLocked(),
+		LobbySubscribers:  len(h.lobbySubscribers),
+		MatchmakingQueued: len(h.matchQueue),
 		ConnectedPlayers:  len(h.senderToPlayer),
 		RegisteredPlayers: len(h.playersByID),
 	}
@@ -166,15 +216,7 @@ func (h *Hub) nextMatchSeedLocked() uint32 {
 }
 
 func sanitizeNickname(raw, fallback string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return fallback
-	}
-	runes := []rune(trimmed)
-	if len(runes) > 16 {
-		runes = runes[:16]
-	}
-	return string(runes)
+	return sanitizeLineText(raw, fallback, 16)
 }
 
 func (h *Hub) collectRoomBroadcastLocked(room *roomState, msg any) []delivery {
@@ -225,11 +267,15 @@ func (h *Hub) startDeploymentLocked(room *roomState, now time.Time) []delivery {
 	h.logf("房间 %s 进入战前战术布阵阶段（阵营A=%s/%s vs 阵营B=%s/%s）",
 		room.roomCode, left.Faction, left.Lineup, right.Faction, right.Lineup)
 
-	return h.collectRoomBroadcastLocked(room, protocol.DeploymentStartedMsg{
+	out := h.collectRoomBroadcastLocked(room, protocol.DeploymentStartedMsg{
 		Type:  "deployment_started",
 		Room:  room.snapshot(),
 		Draft: *cloneDraft(draft),
 	})
+	if room.isPublic {
+		out = append(out, h.collectLobbyBroadcastLocked()...)
+	}
+	return out
 }
 
 func (h *Hub) startMatchLocked(room *roomState, now time.Time) []delivery {
@@ -290,11 +336,15 @@ func (h *Hub) startMatchLocked(room *roomState, now time.Time) []delivery {
 
 	h.logf("房间 %s 双方布阵锁定完毕，正式开战（matchId=%s seed=%d）", room.roomCode, cfg.MatchID, cfg.Seed)
 
-	return h.collectRoomBroadcastLocked(room, protocol.MatchStartedMsg{
+	out := h.collectRoomBroadcastLocked(room, protocol.MatchStartedMsg{
 		Type:        "match_started",
 		Room:        room.snapshot(),
 		MatchConfig: *cloneMatchConfig(cfg),
 	})
+	if room.isPublic {
+		out = append(out, h.collectLobbyBroadcastLocked()...)
+	}
+	return out
 }
 
 // detachPlayerFromCurrentRoomLocked 将连接当前所在的旧房间席位安全剥离（用于切换建房/主动退房）
@@ -317,8 +367,12 @@ func (h *Hub) detachPlayerFromCurrentRoomLocked(sender ClientSender, now time.Ti
 	left := room.slots[protocol.SideLeft]
 	right := room.slots[protocol.SideRight]
 	if left == nil && right == nil {
+		isPub := room.isPublic
 		delete(h.rooms, room.roomCode)
 		h.logf("房间 %s 已清空并销毁", room.roomCode)
+		if isPub {
+			return h.collectLobbyBroadcastLocked()
+		}
 		return nil
 	}
 
@@ -338,37 +392,52 @@ func (h *Hub) detachPlayerFromCurrentRoomLocked(sender ClientSender, now time.Ti
 	}
 	room.touch(now)
 
-	return h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
+	out := h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
 		Type: "room_updated",
 		Room: room.snapshot(),
 	})
+	if room.isPublic {
+		out = append(out, h.collectLobbyBroadcastLocked()...)
+	}
+	return out
 }
 
-// HandleDisconnect 处理客户端网络意外断开（保留房间席位与重连凭据，通知对手掉线状态）
+// HandleDisconnect 处理客户端网络意外断开（注销大厅/队列状态，保留房间席位与重连凭据并通知对手）
 func (h *Hub) HandleDisconnect(sender ClientSender) {
 	h.mu.Lock()
 	now := h.nowFunc()
-	rec, ok := h.senderToPlayer[sender]
-	if !ok {
-		h.mu.Unlock()
-		return
-	}
-	delete(h.senderToPlayer, sender)
-	if rec.sender == sender {
-		rec.sender = nil
-	}
+	_, wasTracked := h.allSenders[sender]
+	delete(h.allSenders, sender)
+	delete(h.lobbySubscribers, sender)
+	delete(h.lastChatAt, sender)
+	delete(h.lastCreateAt, sender)
+	removedFromQueue := h.removeFromMatchQueueLocked(sender)
 
 	var out []delivery
-	if room, exists := h.rooms[rec.roomCode]; exists {
-		if slot := room.slots[rec.side]; slot != nil && slot.PlayerID == rec.playerID {
-			slot.Connected = false
-			room.touch(now)
-			out = h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
-				Type: "room_updated",
-				Room: room.snapshot(),
-			})
-			h.logf("房间 %s 玩家 %s（%s）连接中断，已保留重连席位", room.roomCode, slot.Nickname, rec.side)
+	needLobbyBroadcast := wasTracked || removedFromQueue
+
+	if rec, ok := h.senderToPlayer[sender]; ok {
+		delete(h.senderToPlayer, sender)
+		if rec.sender == sender {
+			rec.sender = nil
 		}
+		if room, exists := h.rooms[rec.roomCode]; exists {
+			if slot := room.slots[rec.side]; slot != nil && slot.PlayerID == rec.playerID {
+				slot.Connected = false
+				room.touch(now)
+				out = append(out, h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
+					Type: "room_updated",
+					Room: room.snapshot(),
+				})...)
+				if room.isPublic {
+					needLobbyBroadcast = true
+				}
+				h.logf("房间 %s 玩家 %s（%s）连接中断，已保留重连席位", room.roomCode, slot.Nickname, rec.side)
+			}
+		}
+	}
+	if needLobbyBroadcast {
+		out = append(out, h.collectLobbyBroadcastLocked()...)
 	}
 	h.mu.Unlock()
 	dispatchDeliveries(out)
@@ -409,6 +478,21 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 	now := h.nowFunc()
 
 	switch env.Type {
+	case "subscribe_lobby":
+		return h.handleSubscribeLobbyLocked(sender, env)
+
+	case "unsubscribe_lobby":
+		return h.handleUnsubscribeLobbyLocked(sender)
+
+	case "join_matchmaking":
+		return h.handleJoinMatchmakingLocked(sender, env, now)
+
+	case "cancel_matchmaking":
+		return h.handleCancelMatchmakingLocked(sender)
+
+	case "lobby_chat":
+		return h.handleLobbyChatLocked(sender, env, now)
+
 	case "create_room":
 		if env.ProtocolVersion != protocol.ProtocolVersion {
 			return []delivery{{sender: sender, msg: protocol.ErrorMsg{
@@ -442,8 +526,24 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 				Message: "当前服务器房间数已达上限，请稍后再试",
 			}}}
 		}
+		if h.createCooldown > 0 {
+			if last, ok := h.lastCreateAt[sender]; ok && now.Sub(last) < h.createCooldown {
+				waitSec := int((h.createCooldown - now.Sub(last) + time.Second - 1) / time.Second)
+				if waitSec < 1 {
+					waitSec = 1
+				}
+				return []delivery{{sender: sender, msg: protocol.ErrorMsg{
+					Type:    "error",
+					Code:    "RATE_LIMITED",
+					Message: fmt.Sprintf("创建房间过于频繁，请 %d 秒后再试", waitSec),
+				}}}
+			}
+		}
 
-		// 若该连接此前已在其他房间，先安全清理旧席位
+		// 若该连接此前已在其他房间或匹配队列中，先安全清理旧状态
+		h.allSenders[sender] = struct{}{}
+		h.removeFromMatchQueueLocked(sender)
+		delete(h.lobbySubscribers, sender)
 		out := h.detachPlayerFromCurrentRoomLocked(sender, now)
 
 		roomCode, err := h.generateRoomCodeLocked()
@@ -457,16 +557,22 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 		}
 		playerID := h.nextSequentialID("p")
 		resumeToken := generateSecureToken()
+		nickname := sanitizeNickname(env.Nickname, "阵营A玩家")
+		isPublic := true
+		if env.IsPublic != nil {
+			isPublic = *env.IsPublic
+		}
+		roomName := sanitizeRoomName(env.RoomName, nickname)
 		slot := &protocol.OnlinePlayerSlot{
 			Side:      protocol.SideLeft,
 			PlayerID:  playerID,
-			Nickname:  sanitizeNickname(env.Nickname, "阵营A玩家"),
+			Nickname:  nickname,
 			Faction:   env.Faction,
 			Lineup:    env.Lineup,
 			Ready:     false,
 			Connected: true,
 		}
-		room := newRoomState(roomCode, balance, slot, now)
+		room := newRoomState(roomCode, roomName, isPublic, balance, slot, now)
 		rec := &playerRecord{
 			playerID:    playerID,
 			resumeToken: resumeToken,
@@ -477,9 +583,10 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 		h.rooms[roomCode] = room
 		h.playersByID[playerID] = rec
 		h.senderToPlayer[sender] = rec
+		h.lastCreateAt[sender] = now
 
-		h.logf("创建联机房间 %s（房主=%s %s/%s 规则=%s）",
-			roomCode, slot.Nickname, slot.Faction, slot.Lineup, balance)
+		h.logf("创建联机房间 %s（房名=%q 公开=%v 房主=%s %s/%s 规则=%s）",
+			roomCode, roomName, isPublic, slot.Nickname, slot.Faction, slot.Lineup, balance)
 
 		out = append(out, delivery{sender: sender, msg: protocol.RoomJoinedMsg{
 			Type:        "room_joined",
@@ -488,6 +595,9 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 			ResumeToken: resumeToken,
 			Room:        room.snapshot(),
 		}})
+		if isPublic {
+			out = append(out, h.collectLobbyBroadcastLocked()...)
+		}
 		return out
 
 	case "join_room":
@@ -528,6 +638,9 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 			}}}
 		}
 
+		h.allSenders[sender] = struct{}{}
+		h.removeFromMatchQueueLocked(sender)
+		delete(h.lobbySubscribers, sender)
 		out := h.detachPlayerFromCurrentRoomLocked(sender, now)
 
 		fallbackName := "阵营B玩家"
@@ -572,6 +685,9 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 			Type: "room_updated",
 			Room: snap,
 		})...)
+		if room.isPublic {
+			out = append(out, h.collectLobbyBroadcastLocked()...)
+		}
 		return out
 
 	case "reconnect_room":
@@ -757,10 +873,14 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 				room.roomCode, slot.Nickname, rec.side, slot.Faction, slot.Lineup, room.balancePreset)
 		}
 		room.touch(now)
-		return h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
+		out := h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
 			Type: "room_updated",
 			Room: room.snapshot(),
 		})
+		if room.isPublic {
+			out = append(out, h.collectLobbyBroadcastLocked()...)
+		}
+		return out
 
 	case "set_ready":
 		if room.status != protocol.RoomStatusLobby || env.Ready == nil {
@@ -836,10 +956,14 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 		delete(room.deploymentSubmissions, rec.side)
 		slot.DeploymentLocked = false
 		room.touch(now)
-		return h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
+		out := h.collectRoomBroadcastLocked(room, protocol.RoomUpdatedMsg{
 			Type: "room_updated",
 			Room: room.snapshot(),
 		})
+		if room.isPublic {
+			out = append(out, h.collectLobbyBroadcastLocked()...)
+		}
+		return out
 
 	case "submit_command":
 		if room.status != protocol.RoomStatusPlaying || room.matchConfig == nil {
@@ -1030,10 +1154,15 @@ func (h *Hub) CleanupExpiredRooms() int {
 		removed++
 		h.logf("自动回收闲置/失联房间 %s", code)
 	}
+	var lobbyBroadcast []delivery
+	if removed > 0 {
+		lobbyBroadcast = h.collectLobbyBroadcastLocked()
+	}
 	h.mu.Unlock()
 
 	for _, s := range toClose {
 		s.Close()
 	}
+	dispatchDeliveries(lobbyBroadcast)
 	return removed
 }

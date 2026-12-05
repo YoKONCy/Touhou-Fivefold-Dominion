@@ -387,3 +387,241 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 		t.Fatalf("回收后统计应归零，实际 %#v", st)
 	}
 }
+
+func TestHubLobbyMatchmakingChatAndRateLimits(t *testing.T) {
+	now := time.Date(2026, 12, 5, 19, 0, 0, 0, time.Local)
+	h := NewHub(Config{
+		ChatCooldown:       2 * time.Second,
+		CreateRoomCooldown: 3 * time.Second,
+	})
+	h.nowFunc = func() time.Time { return now }
+
+	watcher := &mockSender{}
+	hostPub := &mockSender{}
+	hostPriv := &mockSender{}
+	q1 := &mockSender{}
+	q2 := &mockSender{}
+	qOtherPreset := &mockSender{}
+
+	for _, c := range []*mockSender{watcher, hostPub, hostPriv, q1, q2, qOtherPreset} {
+		h.RegisterConnection(c)
+	}
+
+	// 1. 订阅大厅应立刻收到实时快照，且在线人数为 6
+	h.HandleMessage(watcher, mustMarshal(t, map[string]any{
+		"type":            "subscribe_lobby",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "大厅观察者",
+	}))
+	watchMsgs := watcher.drain()
+	if len(watchMsgs) != 1 {
+		t.Fatalf("订阅大厅应返回 1 条 lobby_snapshot，实际 %#v", watchMsgs)
+	}
+	initSnap, ok := watchMsgs[0].(protocol.LobbySnapshotMsg)
+	if !ok || initSnap.Lobby.OnlineCount != 6 || len(initSnap.Lobby.Rooms) != 0 {
+		t.Fatalf("初始大厅快照异常: %#v", watchMsgs[0])
+	}
+
+	// 2. 创建 1 个公开房与 1 个私密房：公开列表仅展示公开房，隐藏私密房
+	h.HandleMessage(hostPub, mustMarshal(t, map[string]any{
+		"type":            "create_room",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "博丽灵梦",
+		"faction":         "life",
+		"lineup":          "A",
+		"balancePreset":   "equilibris_tuned",
+		"roomName":        "神社友谊赛",
+		"isPublic":        true,
+	}))
+	pubJoined := hostPub.drain()[0].(protocol.RoomJoinedMsg)
+	if pubJoined.Room.RoomName != "神社友谊赛" || !pubJoined.Room.IsPublic {
+		t.Fatalf("公开房元数据异常: %#v", pubJoined.Room)
+	}
+
+	h.HandleMessage(hostPriv, mustMarshal(t, map[string]any{
+		"type":            "create_room",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "帕秋莉",
+		"faction":         "order",
+		"lineup":          "B",
+		"balancePreset":   "equilibris_tuned",
+		"roomName":        "图书馆密室",
+		"isPublic":        false,
+	}))
+	privJoined := hostPriv.drain()[0].(protocol.RoomJoinedMsg)
+	if privJoined.Room.IsPublic {
+		t.Fatalf("私密房 isPublic 应为 false: %#v", privJoined.Room)
+	}
+
+	var latestSnap *protocol.LobbySnapshotMsg
+	for _, m := range watcher.drain() {
+		if snap, ok := m.(protocol.LobbySnapshotMsg); ok {
+			latestSnap = &snap
+		}
+	}
+	if latestSnap == nil || len(latestSnap.Lobby.Rooms) != 1 || latestSnap.Lobby.Rooms[0].RoomCode != pubJoined.Room.RoomCode {
+		t.Fatalf("大厅公开房列表应仅包含公开房，实际: %#v", latestSnap)
+	}
+
+	// 3. 建房冷却限流验证：hostPub 退房后立即再建房应被拦截，3 秒后恢复
+	h.HandleMessage(hostPub, mustMarshal(t, map[string]any{"type": "leave_room"}))
+	hostPub.drain()
+	watcher.drain()
+
+	h.HandleMessage(hostPub, mustMarshal(t, map[string]any{
+		"type":            "create_room",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "博丽灵梦",
+		"faction":         "life",
+		"lineup":          "A",
+		"balancePreset":   "equilibris_tuned",
+	}))
+	if errMsg, ok := hostPub.drain()[0].(protocol.ErrorMsg); !ok || errMsg.Code != "RATE_LIMITED" {
+		t.Fatalf("冷却期内连续建房应返回 RATE_LIMITED，实际: %#v", errMsg)
+	}
+
+	now = now.Add(4 * time.Second)
+	h.HandleMessage(hostPub, mustMarshal(t, map[string]any{
+		"type":            "create_room",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "博丽灵梦",
+		"faction":         "life",
+		"lineup":          "A",
+		"balancePreset":   "equilibris_tuned",
+		"roomName":        "二号公开房",
+		"isPublic":        true,
+	}))
+	if _, ok := hostPub.drain()[0].(protocol.RoomJoinedMsg); !ok {
+		t.Fatalf("建房冷却结束后应允许再次建房")
+	}
+	watcher.drain()
+
+	// 4. 大厅公屏聊天：广播、2 秒防刷冷却、新订阅者拉取近期历史
+	h.HandleMessage(watcher, mustMarshal(t, map[string]any{
+		"type":     "lobby_chat",
+		"nickname": "大厅观察者",
+		"text":     "有人来打一局吗？\n带换行符",
+	}))
+	chatMsgs := watcher.drain()
+	if len(chatMsgs) != 1 {
+		t.Fatalf("发送公屏消息应广播给订阅者，实际 %#v", chatMsgs)
+	}
+	chatItem, ok := chatMsgs[0].(protocol.LobbyChatMessageMsg)
+	if !ok || chatItem.Message.Text != "有人来打一局吗？ 带换行符" {
+		t.Fatalf("公屏消息清洗或广播异常: %#v", chatMsgs[0])
+	}
+
+	// 立刻连发第二条应触发 RATE_LIMITED
+	h.HandleMessage(watcher, mustMarshal(t, map[string]any{
+		"type":     "lobby_chat",
+		"nickname": "大厅观察者",
+		"text":     "刷屏测试",
+	}))
+	if errMsg, ok := watcher.drain()[0].(protocol.ErrorMsg); !ok || errMsg.Code != "RATE_LIMITED" {
+		t.Fatalf("2 秒冷却内连发公屏应返回 RATE_LIMITED")
+	}
+
+	// 推进 3 秒后再发成功，新订阅者应立即收到 2 条历史记录
+	now = now.Add(3 * time.Second)
+	h.HandleMessage(watcher, mustMarshal(t, map[string]any{
+		"type":     "lobby_chat",
+		"nickname": "大厅观察者",
+		"text":     "欢迎切磋！",
+	}))
+	watcher.drain()
+
+	lateWatcher := &mockSender{}
+	h.RegisterConnection(lateWatcher)
+	h.HandleMessage(lateWatcher, mustMarshal(t, map[string]any{
+		"type":            "subscribe_lobby",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "后来的棋手",
+	}))
+	lateSnap := lateWatcher.drain()[0].(protocol.LobbySnapshotMsg)
+	if len(lateSnap.Lobby.RecentChat) != 2 || lateSnap.Lobby.RecentChat[1].Text != "欢迎切磋！" {
+		t.Fatalf("新订阅大厅应收到最近 2 条聊天历史，实际: %#v", lateSnap.Lobby.RecentChat)
+	}
+
+	// 5. 一键快速匹配：不同规则集不匹配，取消后再按同规则集撮合自动建房
+	h.HandleMessage(qOtherPreset, mustMarshal(t, map[string]any{
+		"type":            "join_matchmaking",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "经典党",
+		"faction":         "might",
+		"lineup":          "A",
+		"balancePreset":   "classic_h4",
+	}))
+	mmOther := qOtherPreset.drain()[0].(protocol.MatchmakingStatusMsg)
+	if !mmOther.Queued || mmOther.QueueCount != 1 {
+		t.Fatalf("classic_h4 入队状态异常: %#v", mmOther)
+	}
+
+	h.HandleMessage(q1, mustMarshal(t, map[string]any{
+		"type":            "join_matchmaking",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "快配一号",
+		"faction":         "nature",
+		"lineup":          "C",
+		"balancePreset":   "equilibris_tuned",
+	}))
+	mmQ1 := q1.drain()[0].(protocol.MatchmakingStatusMsg)
+	if !mmQ1.Queued || mmQ1.QueueCount != 2 {
+		t.Fatalf("不同规则集不应撮合，且总队列应为 2: %#v", mmQ1)
+	}
+
+	// 取消 classic_h4 排队（先清空期间收到的 lobby_snapshot 广播，再取取消回执）
+	qOtherPreset.drain()
+	h.HandleMessage(qOtherPreset, mustMarshal(t, map[string]any{"type": "cancel_matchmaking"}))
+	var mmCancel *protocol.MatchmakingStatusMsg
+	for _, m := range qOtherPreset.drain() {
+		if mm, ok := m.(protocol.MatchmakingStatusMsg); ok {
+			cp := mm
+			mmCancel = &cp
+		}
+	}
+	if mmCancel == nil || mmCancel.Queued || mmCancel.QueueCount != 1 {
+		t.Fatalf("取消匹配后状态异常: %#v", mmCancel)
+	}
+
+	// q2 加入 equilibris_tuned 队列 → 与 q1 立即撮合成房！
+	h.HandleMessage(q2, mustMarshal(t, map[string]any{
+		"type":            "join_matchmaking",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "快配二号",
+		"faction":         "chaos",
+		"lineup":          "A",
+		"balancePreset":   "equilibris_tuned",
+	}))
+	q1Msgs := q1.drain()
+	q2Msgs := q2.drain()
+	var matchedCode1, matchedCode2 string
+	var joinedQ1, joinedQ2 *protocol.RoomJoinedMsg
+	for _, m := range q1Msgs {
+		if mm, ok := m.(protocol.MatchmakingStatusMsg); ok {
+			matchedCode1 = mm.MatchedRoomCode
+		}
+		if rj, ok := m.(protocol.RoomJoinedMsg); ok {
+			cp := rj
+			joinedQ1 = &cp
+		}
+	}
+	for _, m := range q2Msgs {
+		if mm, ok := m.(protocol.MatchmakingStatusMsg); ok {
+			matchedCode2 = mm.MatchedRoomCode
+		}
+		if rj, ok := m.(protocol.RoomJoinedMsg); ok {
+			cp := rj
+			joinedQ2 = &cp
+		}
+	}
+	if matchedCode1 == "" || matchedCode1 != matchedCode2 || joinedQ1 == nil || joinedQ2 == nil {
+		t.Fatalf("同规则集双方应成功撮合并进入同一房间: q1=%#v q2=%#v", q1Msgs, q2Msgs)
+	}
+	if joinedQ1.Side != protocol.SideLeft || joinedQ2.Side != protocol.SideRight ||
+		joinedQ1.Room.RoomCode != matchedCode1 || joinedQ2.Room.RoomCode != matchedCode2 {
+		t.Fatalf("匹配成房席位分配异常: q1=%#v q2=%#v", joinedQ1, joinedQ2)
+	}
+	if st := h.Stats(); st.MatchmakingQueued != 0 {
+		t.Fatalf("撮合完成后匹配队列应清空，实际 %d", st.MatchmakingQueued)
+	}
+}

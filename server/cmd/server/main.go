@@ -49,6 +49,7 @@ func main() {
 	originsFlag := flag.String("origins", envString("ALLOWED_ORIGINS", ""), "允许的跨域 Origin 白名单（英文逗号分隔；留空表示允许全部来源）")
 	staticFlag := flag.String("static", envString("STATIC_DIR", ""), "可选：前端静态产物目录（例如 ../dist），配置后启用一体托管")
 	maxRoomsFlag := flag.Int("max-rooms", envInt("MAX_ROOMS", 2000), "同时允许的最大活跃房间数量")
+	maxConnsPerIPFlag := flag.Int("max-conns-per-ip", envInt("MAX_CONNS_PER_IP", 8), "单个客户端 IP 最大并发 WebSocket 连接数（防刷连接保护）")
 	idleTTLFlag := flag.Duration("idle-ttl", envDuration("IDLE_ROOM_TTL", 60*time.Minute), "房间无活动自动回收超时")
 	disconnectTTLFlag := flag.Duration("disconnect-ttl", envDuration("DISCONNECT_TTL", 15*time.Minute), "双端全部掉线后的重连凭据保留时长")
 	flag.Parse()
@@ -74,6 +75,7 @@ func main() {
 	wsServer := ws.NewServer(roomHub, ws.ServerConfig{
 		AllowedOrigins: origins,
 		StaticDir:      *staticFlag,
+		MaxConnsPerIP:  *maxConnsPerIPFlag,
 		Logger:         logger,
 	})
 

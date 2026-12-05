@@ -164,3 +164,101 @@ func TestWebSocketEndToEndMatchAndReconnect(t *testing.T) {
 		t.Fatalf("重连后期望收到 1 条历史指令，实际 %d", len(history))
 	}
 }
+
+func TestWebSocketLobbyMatchmakingAndIPConnLimit(t *testing.T) {
+	roomHub := hub.NewHub(hub.Config{
+		ChatCooldown:       -1,
+		CreateRoomCooldown: -1,
+	})
+	srv := NewServer(roomHub, ServerConfig{
+		MaxConnsPerIP: 2,
+	})
+	httpSrv := httptest.NewServer(srv.Handler())
+	defer httpSrv.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(httpSrv.URL, "http") + "/ws"
+
+	// 1. 建立 2 条并发连接（达到单 IP 上限）
+	connA, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("连接 1 失败: %v", err)
+	}
+	defer connA.Close()
+
+	connB, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("连接 2 失败: %v", err)
+	}
+	defer connB.Close()
+
+	// 2. 第 3 条同 IP 并发连接应被 HTTP 429 限流拒绝
+	_, resp3, err3 := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err3 == nil || resp3 == nil || resp3.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("超过单 IP 连接上限应返回 429，实际 err=%v resp=%#v", err3, resp3)
+	}
+
+	// 3. 验证真实 WebSocket 链路上的大厅订阅、公屏聊天与一键快速匹配
+	sendJSON(t, connA, map[string]any{
+		"type":            "subscribe_lobby",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "灵梦",
+	})
+	sendJSON(t, connB, map[string]any{
+		"type":            "subscribe_lobby",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "魔理沙",
+	})
+	readMsgOfType(t, connA, "lobby_snapshot")
+	readMsgOfType(t, connB, "lobby_snapshot")
+
+	sendJSON(t, connA, map[string]any{
+		"type":     "lobby_chat",
+		"nickname": "灵梦",
+		"text":     "来一局快速匹配吧！",
+	})
+	chatB := readMsgOfType(t, connB, "lobby_chat_message")
+	if chatB["message"].(map[string]any)["text"] != "来一局快速匹配吧！" {
+		t.Fatalf("大厅聊天未正确送达另一端: %#v", chatB)
+	}
+
+	sendJSON(t, connA, map[string]any{
+		"type":            "join_matchmaking",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "灵梦",
+		"faction":         "life",
+		"lineup":          "A",
+		"balancePreset":   "equilibris_tuned",
+	})
+	sendJSON(t, connB, map[string]any{
+		"type":            "join_matchmaking",
+		"protocolVersion": protocol.ProtocolVersion,
+		"nickname":        "魔理沙",
+		"faction":         "chaos",
+		"lineup":          "A",
+		"balancePreset":   "equilibris_tuned",
+	})
+	joinedA := readMsgOfType(t, connA, "room_joined")
+	joinedB := readMsgOfType(t, connB, "room_joined")
+	codeA := joinedA["room"].(map[string]any)["roomCode"].(string)
+	codeB := joinedB["room"].(map[string]any)["roomCode"].(string)
+	if codeA == "" || codeA != codeB {
+		t.Fatalf("双端快速匹配后应进入同一房间: A=%q B=%q", codeA, codeB)
+	}
+
+	// 4. 断开一条连接后，单 IP 槽位应释放，新连接可正常建立
+	_ = connB.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	var connC *websocket.Conn
+	for time.Now().Before(deadline) {
+		c, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+		if err == nil {
+			connC = c
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if connC == nil {
+		t.Fatalf("旧连接断开后单 IP 连接槽位未释放")
+	}
+	_ = connC.Close()
+}

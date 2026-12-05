@@ -86,6 +86,10 @@ export interface OnlineMatchConfig {
 /** 房间整体状态快照 */
 export interface OnlineRoomSnapshot {
   roomCode: string;
+  /** 房间展示名称（可选，未设时服务端自动生成） */
+  roomName?: string;
+  /** 是否公开展示于联机大厅列表（false 表示仅可凭 6 位房号加入的私密房） */
+  isPublic?: boolean;
   status: 'lobby' | 'deploying' | 'playing' | 'finished';
   balancePreset: BalancePreset;
   hostPlayerId: string;
@@ -93,6 +97,37 @@ export interface OnlineRoomSnapshot {
   deploymentDraft?: OnlineDeploymentDraft;
   matchConfig?: OnlineMatchConfig;
   lastSeq: number;
+}
+
+/** 联机大厅内单条公开房间摘要 */
+export interface LobbyRoomSummary {
+  roomCode: string;
+  roomName: string;
+  status: 'lobby' | 'deploying' | 'playing' | 'finished';
+  balancePreset: BalancePreset;
+  hostNickname: string;
+  hostFaction: PlayableFactionId;
+  hostLineup: LineupVariant;
+  playerCount: number;
+  maxPlayers: number;
+  createdAtMs: number;
+}
+
+/** 联机大厅公屏单条约战聊天记录 */
+export interface LobbyChatMessage {
+  id: string;
+  nickname: string;
+  text: string;
+  ts: number;
+}
+
+/** 全服联机大厅实时快照 */
+export interface LobbySnapshot {
+  onlineCount: number;
+  queueCount: number;
+  rooms: LobbyRoomSummary[];
+  /** 初次订阅大厅时随附的近期公屏聊天记录 */
+  recentChat?: LobbyChatMessage[];
 }
 
 /** 经服务端定序并广播的单条确定性战斗指令 */
@@ -112,12 +147,38 @@ export interface DesyncReport {
 /** 客户端发往服务端的消息联合类型 */
 export type ClientMessage =
   | {
+      type: 'subscribe_lobby';
+      protocolVersion: number;
+      nickname?: string;
+    }
+  | {
+      type: 'unsubscribe_lobby';
+    }
+  | {
+      type: 'join_matchmaking';
+      protocolVersion: number;
+      nickname: string;
+      faction: PlayableFactionId;
+      lineup: LineupVariant;
+      balancePreset: BalancePreset;
+    }
+  | {
+      type: 'cancel_matchmaking';
+    }
+  | {
+      type: 'lobby_chat';
+      nickname: string;
+      text: string;
+    }
+  | {
       type: 'create_room';
       protocolVersion: number;
       nickname: string;
       faction: PlayableFactionId;
       lineup: LineupVariant;
       balancePreset: BalancePreset;
+      roomName?: string;
+      isPublic?: boolean;
     }
   | {
       type: 'join_room';
@@ -181,6 +242,21 @@ export type ClientMessage =
 
 /** 服务端下发至客户端的消息联合类型 */
 export type ServerMessage =
+  | {
+      type: 'lobby_snapshot';
+      lobby: LobbySnapshot;
+    }
+  | {
+      type: 'matchmaking_status';
+      queued: boolean;
+      balancePreset?: BalancePreset;
+      queueCount: number;
+      matchedRoomCode?: string;
+    }
+  | {
+      type: 'lobby_chat_message';
+      message: LobbyChatMessage;
+    }
   | {
       type: 'room_joined';
       playerId: string;
@@ -250,6 +326,9 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
   if (!raw || typeof raw !== 'object') return false;
   const t = (raw as { type?: unknown }).type;
   return (
+    t === 'lobby_snapshot' ||
+    t === 'matchmaking_status' ||
+    t === 'lobby_chat_message' ||
     t === 'room_joined' ||
     t === 'room_updated' ||
     t === 'deployment_started' ||
