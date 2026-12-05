@@ -169,7 +169,7 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 		t.Fatalf("非法布阵应返回 INVALID_DEPLOYMENT，实际 %#v", errMsgs[0])
 	}
 
-	// 5. 阵营A 提交合法布阵（使用合法 7 格坐标 + 英雄配点），验证不会向阵营B 泄露任何摆位或英雄配点！
+	// 5. 阵营A 提交合法布阵（使用合法 7 格坐标 + 英雄职业），验证不会向阵营B 泄露任何摆位或英雄职业！
 	validLeft := []protocol.DeploymentPlacement{
 		{SlotIndex: 0, Q: -5, R: 7},  // col=-2, row=7 (1x1)
 		{SlotIndex: 1, Q: -6, R: 14}, // col=1, row=14 (1x1)
@@ -183,8 +183,6 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 		Type:       "submit_deployment",
 		Placements: validLeft,
 		HeroBuild: &protocol.HeroBuildSnapshot{
-			Skills:                  map[string]int{"tactics": 3},
-			SubSkills:               map[string]int{"offense": 1, "defense": 1},
 			SelectedAdvancedClassID: strPtr("paladin"),
 		},
 	}))
@@ -195,7 +193,7 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 		t.Fatalf("对手应收到阵营A 已锁阵通知: %#v", msgsB)
 	}
 	if roomUpdB.Room.Slots.Left.HeroBuild != nil || roomUpdB.Room.MatchConfig != nil {
-		t.Fatalf("布阵未全部锁定前不得向对手泄露英雄配点或开局配置！")
+		t.Fatalf("布阵未全部锁定前不得向对手泄露英雄职业或开局配置！")
 	}
 
 	// 测试取消锁定后再重锁
@@ -209,8 +207,6 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 		Type:       "submit_deployment",
 		Placements: validLeft,
 		HeroBuild: &protocol.HeroBuildSnapshot{
-			Skills:                  map[string]int{"tactics": 3},
-			SubSkills:               map[string]int{"offense": 1, "defense": 1},
 			SelectedAdvancedClassID: strPtr("paladin"),
 		},
 	}))
@@ -234,8 +230,9 @@ func TestHubFullLifecycleDeploymentAndReconnect(t *testing.T) {
 		t.Fatalf("双方锁阵后应广播 match_started 与权威种子，实际: %#v", msgsA)
 	}
 	if len(startedA.MatchConfig.Left.Placements) != 7 || startedA.MatchConfig.Left.HeroBuild == nil ||
-		startedA.MatchConfig.Left.HeroBuild.Skills["tactics"] != 3 {
-		t.Fatalf("matchConfig 未携带阵营A 的布阵与英雄配点: %#v", startedA.MatchConfig.Left)
+		startedA.MatchConfig.Left.HeroBuild.SelectedAdvancedClassID == nil ||
+		*startedA.MatchConfig.Left.HeroBuild.SelectedAdvancedClassID != "paladin" {
+		t.Fatalf("matchConfig 未携带阵营A 的布阵与英雄职业: %#v", startedA.MatchConfig.Left)
 	}
 
 	// 7. 定序广播 + 错序拦截 + 哈希不一致双向视角校验

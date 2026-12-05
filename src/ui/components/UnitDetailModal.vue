@@ -3,12 +3,11 @@
  * 双轨典藏单位详情居中大 HUD（幽夜蒔絵 × 博麗木刻 × HoMM4 雕版数表）
  * - 兵种大窗（方案 A）：动态立绘 + 落款朱印横匾 + 20 格法术专属图标状态矩阵(2×10) + 2×7 铭文数表 + 七宝烧特技槽
  * - 英雄档案（方案 B）：动态立绘 + 配装缩略图与详情页 + 2×7 铭文数表 + 20 格独立状态矩阵 +
- *   战斗场景外自由切换「全部 37 种进阶组合职业」+ 完整「9 主技能 × 3 子技能 = 36 技能树」与沙盒实时调点器！
+ *   战斗场景外自由切换「全部 37 种进阶组合职业」+ 完整「9 主技能 × 3 子技能 = 36 技能树」。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
 import { MAX_UNIT_BUFF_SLOTS } from '@core/statusCap';
-import type { PrimarySkillId, SecondarySkillId, SkillRank } from '@core/types';
 import { TOUHOU_CATALOG } from '@data/battlePresets';
 import {
   getVoxelPortraitFrames,
@@ -51,9 +50,8 @@ const { isTouchMode, isCompactLandscape, isTinyHeight, sidebarWidthPx } = useVie
 const animFrameIdx = ref(0);
 let animTimer: number | null = null;
 
-/** 英雄档案交互面板状态：进阶职业切换谱 / 36 技能树沙盒调点模式 */
+/** 英雄档案交互面板状态：进阶职业切换谱 */
 const showClassPicker = ref(false);
-const skillEditMode = ref(false);
 
 const hoverTip = ref<HudTooltipPayload | null>(null);
 const tipAnchor = ref<HTMLElement | null>(null);
@@ -104,24 +102,14 @@ function tapTip(payload: HudTooltipPayload, e: MouseEvent): void {
 function closeModal(): void {
   forceHideTip();
   showClassPicker.value = false;
-  skillEditMode.value = false;
   store.closeUnitDetail();
 }
 
 watch(
   () => store.detailModal?.unitId,
-  (uid) => {
+  () => {
     forceHideTip();
     showClassPicker.value = false;
-    const u = uid ? store.battleState.units[uid] : null;
-    // 布阵时打开当前阵营的英雄档案，直接进入配点模式。
-    skillEditMode.value = Boolean(
-      u &&
-        u.kind === 'hero' &&
-        store.isDeploying &&
-        !store.isLocalDeploymentLocked &&
-        u.side === store.deploymentSide,
-    );
   },
 );
 
@@ -145,7 +133,7 @@ const creatureDef = computed(() => {
   return TOUHOU_CATALOG.creatures[u.defId] ?? null;
 });
 
-const factionStamp = computed(() => (unit.value?.side === 'left' ? '阵营A' : '阵营B'));
+const factionStamp = computed(() => (unit.value?.side === 'left' ? '红方' : '蓝方'));
 
 const portraitUrl = computed(() => {
   void store.stateVersion;
@@ -187,7 +175,7 @@ watch(() => store.detailModal?.page, (page, previous) => {
 /** 英雄完整 9 大主技能 × 3 子技能树（共 36 项）视图模型 */
 const heroSkillTrees = computed(() => {
   void store.stateVersion;
-  return unit.value ? buildHeroSkillTrees(unit.value, skillEditMode.value) : [];
+  return unit.value ? buildHeroSkillTrees(unit.value) : [];
 });
 
 /** 英雄已习得术式、符卡与腰带药水微缩视图 */
@@ -227,38 +215,6 @@ const selectedAdvancedClassId = computed(() => {
   void store.stateVersion;
   return unit.value?.selectedAdvancedClassId;
 });
-
-function handleToggleEditMode(): void {
-  if (!unit.value || unit.value.kind !== 'hero') return;
-  if (!store.canModifyHeroBuild) {
-    if (store.mode === 'online') {
-      store.returnToPreBattlePrep(unit.value.id);
-      return;
-    }
-    store.returnToPreBattlePrep(unit.value.id);
-    skillEditMode.value = true;
-    return;
-  }
-  skillEditMode.value = !skillEditMode.value;
-}
-
-function handleStepPrimary(primaryId: PrimarySkillId, delta: 1 | -1): void {
-  const u = unit.value;
-  if (!u || u.kind !== 'hero') return;
-  const cur = (u.skills[primaryId] ?? 0) as SkillRank;
-  const next = Math.max(0, Math.min(5, cur + delta)) as SkillRank;
-  if (next === cur) return;
-  store.adjustHeroPrimarySkill(u.id, primaryId, next);
-}
-
-function handleStepSubSkill(subId: SecondarySkillId, delta: 1 | -1): void {
-  const u = unit.value;
-  if (!u || u.kind !== 'hero') return;
-  const cur = (u.subSkills?.[subId] ?? 0) as SkillRank;
-  const next = Math.max(0, Math.min(5, cur + delta)) as SkillRank;
-  if (next === cur) return;
-  store.adjustHeroSecondarySkill(u.id, subId, next);
-}
 
 function handlePickClass(classId: string | null): void {
   const u = unit.value;
@@ -568,14 +524,9 @@ function handleReturnToPrep(): void {
               </div>
             </div>
 
-            <!-- 3. H4 完整 9 大主技能 × 3 子技能 = 36 技能树（支持战前沙盒实时加点调配！） -->
+            <!-- 3. H4 完整 9 大主技能 × 3 子技能 = 36 技能树 -->
             <HeroSkillTreeSection
               :skill-trees="heroSkillTrees"
-              :skill-edit-mode="skillEditMode"
-              :can-modify-hero-build="store.canModifyHeroBuild"
-              @toggle-edit-mode="handleToggleEditMode"
-              @step-primary="handleStepPrimary"
-              @step-sub-skill="handleStepSubSkill"
               @show-tip="showTip"
               @hide-tip="hideTip"
               @tap-tip="tapTip"

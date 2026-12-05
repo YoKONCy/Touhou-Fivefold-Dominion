@@ -344,7 +344,7 @@ func (h *Hub) handleJoinMatchmakingLocked(sender ClientSender, env *protocol.Cli
 	delete(h.lobbySubscribers, peer.sender)
 	delete(h.lobbySubscribers, entry.sender)
 
-	h.logf("快速匹配成功：房间 %s（阵营A=%s vs 阵营B=%s 规则=%s）",
+	h.logf("快速匹配成功：房间 %s（红方=%s vs 蓝方=%s 规则=%s）",
 		roomCode, slotLeft.Nickname, slotRight.Nickname, balance)
 
 	snap := room.snapshot()

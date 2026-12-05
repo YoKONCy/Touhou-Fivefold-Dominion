@@ -1,5 +1,5 @@
 /**
- * 客户端联机协议定义（WebSocket JSON 协议 v1）
+ * 客户端联机协议定义（WebSocket JSON 协议 v2）
  *
  * 设计原则：
  * - 字段统一使用小驼峰 JSON，消息类型使用 snake_case，便于 Go 服务端 1:1 结构化映射。
@@ -10,15 +10,12 @@
 import type { DeploymentSlotPlacement } from '@core/combatEngine';
 import type {
   CombatCommand,
-  PrimarySkillId,
-  SecondarySkillId,
   SideId,
-  SkillRank,
 } from '@core/types';
 import type { LineupVariant, PlayableFactionId } from '@data/battlePresets';
 
 /** 当前联机协议版本号（客户端与 Go 服务端握手校验用） */
-export const ONLINE_PROTOCOL_VERSION = 1;
+export const ONLINE_PROTOCOL_VERSION = 2;
 
 /** 对局平衡规则集类型 */
 export type BalancePreset = 'classic_h4' | 'equilibris_tuned';
@@ -26,10 +23,8 @@ export type BalancePreset = 'classic_h4' | 'equilibris_tuned';
 /** 联机战前单个编队槽位的布阵坐标（轴坐标 q/r） */
 export type DeploymentPlacement = DeploymentSlotPlacement;
 
-/** 战前可选英雄自定义配点快照（布阵阶段可调） */
+/** 布阵阶段选定的英雄进阶职业 */
 export interface HeroBuildSnapshot {
-  skills: Partial<Record<PrimarySkillId, SkillRank>>;
-  subSkills: Partial<Record<SecondarySkillId, SkillRank>>;
   selectedAdvancedClassId?: string | null;
 }
 
@@ -47,7 +42,7 @@ export interface OnlinePlayerSlot {
   heroBuild?: HeroBuildSnapshot;
 }
 
-/** 进入战前暗摆位布阵阶段时，服务端下发的双侧明牌阵容信息（不含对方摆位与配点） */
+/** 进入战前暗摆位布阵阶段时，服务端下发的双侧明牌阵容信息（不含对方摆位与职业选择） */
 export interface OnlineDeploymentDraft {
   roomCode: string;
   balancePreset: BalancePreset;

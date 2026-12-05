@@ -13,13 +13,17 @@ import {
   type PlayableFactionId,
 } from '@data/battlePresets';
 import type { BalancePreset } from '@net/protocol';
+import {
+  TUTORIAL_LESSONS,
+  type TutorialLessonId,
+} from '@data/tutorialLessons';
 import { getVoxelAvatarDataUrl, hasCustomAvatar } from '@renderer/voxelSprites';
 import { useBattleStore } from '@ui/battleStore';
 import OnlineLobbyPanel from '@ui/components/OnlineLobbyPanel.vue';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 
-type HomeModeTab = 'vs_ai' | 'hotseat' | 'online';
+type HomeModeTab = 'vs_ai' | 'hotseat' | 'online' | 'tutorial';
 
 const ALL_FACTIONS: PlayableFactionId[] = ['life', 'order', 'chaos', 'death', 'might', 'nature'];
 const ALL_VARIANTS: LineupVariant[] = ['A', 'B', 'C'];
@@ -97,6 +101,17 @@ const onlineStatusSummary = computed(() => {
   }
   return '全服公开房 · 一键快配 · 暗摆位';
 });
+
+const completedTutorialSet = computed(() => new Set(store.tutorialCompletedLessons));
+const completedTutorialCount = computed(() => store.tutorialCompletedLessons.length);
+const recommendedTutorialLesson = computed(() => {
+  const uncompleted = TUTORIAL_LESSONS.find((lesson) => !completedTutorialSet.value.has(lesson.id));
+  return uncompleted ?? TUTORIAL_LESSONS[0];
+});
+
+function handleStartTutorial(lessonId: TutorialLessonId): void {
+  store.startTutorialLesson(lessonId);
+}
 
 function selectModeTab(tab: HomeModeTab): void {
   selectedTab.value = tab;
@@ -182,12 +197,12 @@ function handleStartLocalBattle(): void {
 
           <OrnamentalFrame variant="divider" />
 
-          <!-- 三大主模式导航御匾 -->
-          <nav class="grid grid-cols-3 gap-1.5 md:grid-cols-1 md:gap-2" aria-label="游戏模式导航">
+          <!-- 四大独立模式导航御匾 -->
+          <nav class="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-1 md:gap-2" aria-label="游戏模式导航">
             <!-- 演武对弈（人机） -->
             <button
               type="button"
-              class="lacquer-plaque-btn group relative flex flex-col items-start px-2.5 py-2 text-left md:px-3.5 md:py-3"
+              class="lacquer-plaque-btn group relative flex flex-col items-start px-2.5 py-2 text-left md:px-3.5 md:py-2.5"
               :class="selectedTab === 'vs_ai' ? 'lacquer-plaque-btn-active' : ''"
               @click="selectModeTab('vs_ai')"
             >
@@ -197,7 +212,7 @@ function handleStartLocalBattle(): void {
               />
               <div class="flex w-full items-center justify-between gap-1">
                 <span
-                  class="font-display text-xs font-bold md:text-[13.5px]"
+                  class="font-display text-xs font-bold md:text-[13px]"
                   :class="selectedTab === 'vs_ai' ? 'text-[#f5df9e]' : 'text-[#e5d6bd] group-hover:text-[#f5df9e]'"
                 >
                   ⚔️ 演武对弈
@@ -214,7 +229,7 @@ function handleStartLocalBattle(): void {
             <!-- 双人热座 -->
             <button
               type="button"
-              class="lacquer-plaque-btn group relative flex flex-col items-start px-2.5 py-2 text-left md:px-3.5 md:py-3"
+              class="lacquer-plaque-btn group relative flex flex-col items-start px-2.5 py-2 text-left md:px-3.5 md:py-2.5"
               :class="selectedTab === 'hotseat' ? 'lacquer-plaque-btn-active' : ''"
               @click="selectModeTab('hotseat')"
             >
@@ -224,7 +239,7 @@ function handleStartLocalBattle(): void {
               />
               <div class="flex w-full items-center justify-between gap-1">
                 <span
-                  class="font-display text-xs font-bold md:text-[13.5px]"
+                  class="font-display text-xs font-bold md:text-[13px]"
                   :class="selectedTab === 'hotseat' ? 'text-[#f5df9e]' : 'text-[#e5d6bd] group-hover:text-[#f5df9e]'"
                 >
                   👥 双人热座
@@ -241,7 +256,7 @@ function handleStartLocalBattle(): void {
             <!-- 官方联机大厅 -->
             <button
               type="button"
-              class="lacquer-plaque-btn group relative flex flex-col items-start px-2.5 py-2 text-left md:px-3.5 md:py-3"
+              class="lacquer-plaque-btn group relative flex flex-col items-start px-2.5 py-2 text-left md:px-3.5 md:py-2.5"
               :class="selectedTab === 'online' ? 'lacquer-plaque-btn-active border-[#54d4a8]/80' : ''"
               @click="selectModeTab('online')"
             >
@@ -251,7 +266,7 @@ function handleStartLocalBattle(): void {
               />
               <div class="flex w-full items-center justify-between gap-1">
                 <span
-                  class="font-display flex items-center gap-1.5 text-xs font-bold md:text-[13.5px]"
+                  class="font-display flex items-center gap-1.5 text-xs font-bold md:text-[13px]"
                   :class="selectedTab === 'online' ? 'text-[#9ef5d4]' : 'text-[#d6ebe2] group-hover:text-[#9ef5d4]'"
                 >
                   <span
@@ -281,6 +296,40 @@ function handleStartLocalBattle(): void {
               </div>
               <span class="mt-0.5 hidden truncate text-[10px] text-[#9cb8ae] md:block">
                 {{ onlineStatusSummary }}
+              </span>
+            </button>
+
+            <!-- 新手教程（独立演武课模式） -->
+            <button
+              type="button"
+              class="lacquer-plaque-btn group relative flex flex-col items-start px-2.5 py-2 text-left md:px-3.5 md:py-2.5"
+              :class="selectedTab === 'tutorial' ? 'lacquer-plaque-btn-active border-[#f0c869]/85' : ''"
+              @click="selectModeTab('tutorial')"
+            >
+              <span
+                v-if="selectedTab === 'tutorial'"
+                class="absolute inset-y-2 left-0.5 w-[3px] bg-[#f0c869]"
+              />
+              <div class="flex w-full items-center justify-between gap-1">
+                <span
+                  class="font-display text-xs font-bold md:text-[13px]"
+                  :class="selectedTab === 'tutorial' ? 'text-[#ffe6a3]' : 'text-[#ebd9b8] group-hover:text-[#ffe6a3]'"
+                >
+                  📖 新手教程
+                </span>
+                <span
+                  class="font-num hidden border px-1.5 py-px text-[9px] md:inline"
+                  :class="
+                    completedTutorialCount === TUTORIAL_LESSONS.length
+                      ? 'border-[#54d4a8]/55 bg-[#103428] text-[#9ef5d4]'
+                      : 'border-[#e0b868]/50 bg-[#2b2013] text-[#ffe29e]'
+                  "
+                >
+                  {{ completedTutorialCount }}/{{ TUTORIAL_LESSONS.length }}
+                </span>
+              </div>
+              <span class="mt-0.5 hidden text-[10px] text-[#b3a288] md:block">
+                3 堂实战演武课 · 亲手上手五律规则
               </span>
             </button>
           </nav>
@@ -358,12 +407,12 @@ function handleStartLocalBattle(): void {
         :class="isCompactLandscape || isTinyHeight ? 'p-3' : 'p-5'"
       >
         <!-- ===== 模式 A / B：本地单人 AI & 双人热座整备 ===== -->
-        <template v-if="selectedTab !== 'online'">
+        <template v-if="selectedTab === 'vs_ai' || selectedTab === 'hotseat'">
           <div class="flex flex-1 flex-col justify-between gap-3.5">
             <div class="space-y-3.5">
-              <!-- 双翼对阵预览横幅 -->
+              <!-- 红蓝双阵对决预览横幅 -->
               <div class="urushi-plaque flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
-                <!-- 左翼阵营概览 -->
+                <!-- 红方阵营概览 -->
                 <div class="flex min-w-0 flex-1 items-center gap-2.5">
                   <div class="sacred-mirror-frame h-12 w-12 shrink-0 overflow-hidden sm:h-14 sm:w-14">
                     <img
@@ -376,7 +425,7 @@ function handleStartLocalBattle(): void {
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
                       <span class="th-hanko px-1.5 py-0.5 text-[9px]">
-                        {{ selectedTab === 'hotseat' ? '阵营A' : '我方' }}
+                        {{ selectedTab === 'hotseat' ? '红方' : '红方·我方' }}
                       </span>
                       <span class="font-display truncate text-xs font-bold text-[#f5edd8] sm:text-sm">
                         {{ leftMeta.name }}
@@ -397,7 +446,7 @@ function handleStartLocalBattle(): void {
                   <div class="flex items-center gap-1">
                     <button
                       type="button"
-                      title="互换双方阵营与路线"
+                      title="互换红蓝双方阵营与路线"
                       class="lacquer-plaque-btn px-1.5 py-0.5 text-[9.5px] text-[#d9c8a8] hover:text-[#f5df9e]"
                       @click="swapSides"
                     >
@@ -405,7 +454,7 @@ function handleStartLocalBattle(): void {
                     </button>
                     <button
                       type="button"
-                      title="随机生成双翼阵营与兵营路线"
+                      title="随机生成红蓝双方阵营与兵营路线"
                       class="lacquer-plaque-btn px-1.5 py-0.5 text-[9.5px] text-[#d9c8a8] hover:text-[#f5df9e]"
                       @click="randomizeMatchup"
                     >
@@ -414,7 +463,7 @@ function handleStartLocalBattle(): void {
                   </div>
                 </div>
 
-                <!-- 右翼阵营概览 -->
+                <!-- 蓝方阵营概览 -->
                 <div class="flex min-w-0 flex-1 flex-row-reverse items-center gap-2.5 text-right">
                   <div class="sacred-mirror-frame h-12 w-12 shrink-0 overflow-hidden sm:h-14 sm:w-14">
                     <img
@@ -430,7 +479,7 @@ function handleStartLocalBattle(): void {
                         {{ rightMeta.name }}
                       </span>
                       <span class="border border-[#5e9ae0]/65 bg-[#122438] px-1.5 py-0.5 text-[9px] font-bold text-[#bfe0ff]">
-                        {{ selectedTab === 'hotseat' ? '阵营B' : '敌方 AI' }}
+                        {{ selectedTab === 'hotseat' ? '蓝方' : '蓝方·AI' }}
                       </span>
                     </div>
                     <div class="mt-0.5 truncate text-[10.5px] text-[#cabba2]">
@@ -443,13 +492,13 @@ function handleStartLocalBattle(): void {
                 </div>
               </div>
 
-              <!-- 左右双翼阵营与路线选阵区 -->
+              <!-- 红蓝双方阵营与路线选阵区 -->
               <div class="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
-                <!-- 左翼选阵卡 -->
+                <!-- 红方选阵卡 -->
                 <div class="washi-recess space-y-2 border-l-2 border-l-[#d44252] p-2.5 sm:p-3">
                   <div class="flex items-center justify-between">
                     <span class="font-display text-[11px] font-bold text-[#f5df9e]">
-                      {{ selectedTab === 'hotseat' ? '阵营A（左翼玩家）' : '我方出战阵营（左翼）' }}
+                      {{ selectedTab === 'hotseat' ? '红方阵营（玩家一）' : '红方出战阵营（我方）' }}
                     </span>
                     <span class="text-[10px] text-[#9e8f7b]">{{ leftMeta.short }} · {{ leftMeta.heroName }}</span>
                   </div>
@@ -493,11 +542,11 @@ function handleStartLocalBattle(): void {
                   </p>
                 </div>
 
-                <!-- 右翼选阵卡 -->
+                <!-- 蓝方选阵卡 -->
                 <div class="washi-recess space-y-2 border-l-2 border-l-[#5e9ae0] p-2.5 sm:p-3">
                   <div class="flex items-center justify-between">
                     <span class="font-display text-[11px] font-bold text-[#bfe0ff]">
-                      {{ selectedTab === 'hotseat' ? '阵营B（右翼玩家）' : '敌方 AI 阵营（右翼）' }}
+                      {{ selectedTab === 'hotseat' ? '蓝方阵营（玩家二）' : '蓝方敌阵（AI 指挥）' }}
                     </span>
                     <span class="text-[10px] text-[#9e8f7b]">{{ rightMeta.short }} · {{ rightMeta.heroName }}</span>
                   </div>
@@ -632,7 +681,7 @@ function handleStartLocalBattle(): void {
         </template>
 
         <!-- ===== 模式 C：官方联机大厅（完整内嵌 OnlineLobbyPanel） ===== -->
-        <template v-else>
+        <template v-else-if="selectedTab === 'online'">
           <div class="mx-auto flex w-full max-w-[540px] flex-1 flex-col space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <div>
@@ -643,6 +692,132 @@ function handleStartLocalBattle(): void {
               </div>
             </div>
             <OnlineLobbyPanel />
+          </div>
+        </template>
+
+        <!-- ===== 模式 D：独立新手教程模式（博丽神社演武课目） ===== -->
+        <template v-else>
+          <div class="flex flex-1 flex-col justify-between gap-3">
+            <div class="space-y-3">
+              <!-- 博丽灵梦演武课引言横幅 -->
+              <div class="urushi-plaque flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <div class="flex min-w-0 items-center gap-3">
+                  <div class="sacred-mirror-frame h-12 w-12 shrink-0 overflow-hidden sm:h-14 sm:w-14">
+                    <img
+                      :src="heroAvatars.life"
+                      alt="博丽灵梦"
+                      class="h-full w-full object-cover"
+                      :class="hasCustomAvatar('hero_reimu') ? 'hd-avatar-art' : 'pixel-art'"
+                    />
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="th-hanko px-1.5 py-0.5 text-[9.5px]">演武课</span>
+                      <h2 class="font-display truncate text-sm font-bold text-[#f5df9e]">
+                        博丽神社实战教学
+                      </h2>
+                    </div>
+                    <p class="mt-1 text-[10.5px] leading-relaxed text-[#cabba2]">
+                      独立于对战模式的精简实操课程，系统讲解单位等级、远程遮挡与衰减、灵脉高台加成、法术等级与施法蓝条，不会影响你的实战阵容配置。
+                    </p>
+                  </div>
+                </div>
+                <div class="hidden shrink-0 flex-col items-end sm:flex">
+                  <span class="text-[9.5px] text-[#a99b87]">修习进度</span>
+                  <span class="font-num mt-0.5 text-base font-black text-[#f5df9e]">
+                    {{ completedTutorialCount }} / {{ TUTORIAL_LESSONS.length }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- 三堂循序渐进实战课卡片 -->
+              <div class="space-y-2.5">
+                <div
+                  v-for="lesson in TUTORIAL_LESSONS"
+                  :key="lesson.id"
+                  class="washi-recess border-l-2 p-3 transition hover:border-[#cfa75b]"
+                  :class="
+                    completedTutorialSet.has(lesson.id)
+                      ? 'border-l-[#54d4a8]'
+                      : recommendedTutorialLesson.id === lesson.id
+                        ? 'border-l-[#f0c869]'
+                        : 'border-l-[#99763a]'
+                  "
+                >
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0 flex-1 space-y-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="th-hanko px-1.5 py-0.5 text-[9px]">{{ lesson.orderLabel }}</span>
+                        <span class="font-display text-xs font-bold text-[#f5edd8] sm:text-[13px]">
+                          {{ lesson.title }}
+                        </span>
+                        <span class="font-num text-[9.5px] text-[#9e8f7b]">
+                          · {{ lesson.estimatedTime }}
+                        </span>
+                        <span
+                          v-if="completedTutorialSet.has(lesson.id)"
+                          class="border border-[#54d4a8]/60 bg-[#103428] px-1.5 py-px text-[9px] font-bold text-[#9ef5d4]"
+                        >
+                          已通关 ✓
+                        </span>
+                        <span
+                          v-else-if="recommendedTutorialLesson.id === lesson.id"
+                          class="border border-[#f0c869]/60 bg-[#2d2112] px-1.5 py-px text-[9px] font-bold text-[#ffe29e]"
+                        >
+                          推荐修习
+                        </span>
+                      </div>
+                      <p class="text-[10.5px] leading-relaxed text-[#cabba2]">
+                        {{ lesson.subtitle }}
+                      </p>
+                      <div class="flex flex-wrap gap-1 pt-0.5">
+                        <span
+                          v-for="tag in lesson.tags"
+                          :key="tag"
+                          class="border border-[#99763a]/35 bg-[#18121b] px-1.5 py-0.5 text-[9.5px] text-[#d9c8a8]"
+                        >
+                          {{ tag }}
+                        </span>
+                      </div>
+                      <ul class="mt-1.5 space-y-0.5 border-t border-[#99763a]/20 pt-1.5 text-[9.5px] leading-relaxed text-[#b7a78f]">
+                        <li v-for="note in lesson.keyNotes" :key="note.label">
+                          <span class="font-display font-bold text-[#f5df9e]">{{ note.label }}：</span>{{ note.detail }}
+                        </li>
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="font-display shrink-0 px-3.5 py-1.5 text-[11px] font-bold"
+                      :class="
+                        completedTutorialSet.has(lesson.id)
+                          ? 'brass-action-btn text-[#f5df9e]'
+                          : 'jade-seal-btn text-[#eafff4]'
+                      "
+                      @click="handleStartTutorial(lesson.id)"
+                    >
+                      {{ completedTutorialSet.has(lesson.id) ? '重修本课' : '开始修习' }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 底部一键开课按钮 -->
+            <div class="pt-1">
+              <button
+                type="button"
+                class="jade-seal-btn font-display w-full py-2.5 text-sm font-bold tracking-widest text-[#eafff4] sm:py-3"
+                @click="handleStartTutorial(recommendedTutorialLesson.id)"
+              >
+                📖
+                {{
+                  completedTutorialCount === TUTORIAL_LESSONS.length
+                    ? '全部通关 · 重温第壹课实战演武'
+                    : `立即进入 ${recommendedTutorialLesson.orderLabel} · ${recommendedTutorialLesson.title}`
+                }}
+              </button>
+            </div>
           </div>
         </template>
       </div>

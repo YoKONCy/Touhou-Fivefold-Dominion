@@ -12,8 +12,6 @@ import {
   extractHeroBuildFromState,
   getDeploymentZoneHexKeys,
   selectHeroAdvancedClass,
-  setHeroPrimarySkillRank,
-  setHeroSecondarySkillRank,
   validateAndApplyDeploymentSlots,
 } from '@core/combatEngine';
 import { hexKey, offsetToAxial } from '@core/hex';
@@ -263,7 +261,7 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(buf.getAppliedSeq()).toBe(2);
   });
 
-  it('双客户端完整建房、暗摆位战术布阵（含调位/英雄改点/切职/非法驳回/解锁）、同步开战、断线重连重演与重赛流程', async () => {
+  it('双客户端完整建房、暗摆位战术布阵（含调位/预设技能/切职/非法驳回/解锁）、同步开战、断线重连重演与重赛流程', async () => {
     const hub = new LocalLoopbackRoomHub(20261202);
     const peerA = createTestPeer(hub);
     const peerB = createTestPeer(hub);
@@ -309,7 +307,7 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(Object.values(deployB.units)).toHaveLength(7);
     expect(Object.values(deployB.units).every((u) => u.side === 'right')).toBe(true);
 
-    // 3. 阵营A 在布阵期调整部队站位（互换两支 1x1 部队 + 移动英雄至另一合法空地）并调整英雄技能与进阶职业
+    // 3. 阵营A 在布阵期调整部队站位（互换两支 1x1 部队 + 移动英雄至另一合法空地）并选择进阶职业
     const zoneA = getDeploymentZoneHexKeys(deployA.tiles, 'left', SHRINE_FIELD_PROJECTION);
     const heroA = Object.values(deployA.units).find((u) => u.kind === 'hero')!;
     const leftUnit1 = Object.values(deployA.units).find((u) => u.id.startsWith('left_1_'))!;
@@ -329,11 +327,8 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(canDeployFootprintAt(deployA, newHeroTile, heroA.footprint, zoneA, new Set([heroA.id])).ok).toBe(true);
     heroA.pos = { q: newHeroTile.q, r: newHeroTile.r };
 
-    // 在布阵期按正统 H4 阶梯前置给英雄A 加点（战术术 2 → 进攻/防御子技 1 → 战术术 3）并切换至已解锁的新进阶职业
-    expect(setHeroPrimarySkillRank(deployA, heroA.id, 'tactics', 2, TOUHOU_CATALOG).ok).toBe(true);
-    expect(setHeroSecondarySkillRank(deployA, heroA.id, 'offense', 1, TOUHOU_CATALOG).ok).toBe(true);
-    expect(setHeroSecondarySkillRank(deployA, heroA.id, 'defense', 1, TOUHOU_CATALOG).ok).toBe(true);
-    expect(setHeroPrimarySkillRank(deployA, heroA.id, 'tactics', 3, TOUHOU_CATALOG).ok).toBe(true);
+    const presetSkills = { ...heroA.skills };
+    const presetSubSkills = { ...heroA.subSkills };
     const eligibleA = resolveEligibleAdvancedClasses(heroA.skills, heroA.subSkills, TOUHOU_CATALOG.advancedClasses);
     expect(eligibleA.length).toBeGreaterThan(0);
     const chosenClassA = eligibleA[eligibleA.length - 1].id;
@@ -347,7 +342,9 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
 
     peerA.client.unlockDeployment();
     expect(peerA.client.getView().room?.slots.left?.deploymentLocked).toBe(false);
-    peerA.submitCurrentDeployment();
+    // 旧快照中夹带的技能阶位不能覆盖英雄预设。
+    const oldBuild = { selectedAdvancedClassId: chosenClassA, skills: { tactics: 5 }, subSkills: { offense: 5 } };
+    peerA.client.submitDeployment(extractDeploymentPlacementsFromState(deployA, 'left'), oldBuild);
     expect(peerA.client.getView().room?.slots.left?.deploymentLocked).toBe(true);
 
     // 4. 阵营B 先尝试提交一份故意越界到左半场的非法布阵，应被服务端驳回
@@ -371,7 +368,8 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(peerA.getState()).not.toBeNull();
     expect(peerB.getState()).not.toBeNull();
 
-    // 验证双方正式战局中：双方自定义站位、英雄技能与进阶职业全部精准生效，且指纹严格一致！
+    // 验证双方正式战局中：双方自定义站位、预设技能与进阶职业全部精准生效，且指纹严格一致！
+    expect(peerA.getMatchConfig()?.left.heroBuild).toEqual({ selectedAdvancedClassId: chosenClassA });
     const liveA = peerA.getState()!;
     const liveB = peerB.getState()!;
     expect(liveA.units[heroA.id].pos).toEqual({ q: newHeroTile.q, r: newHeroTile.r });
@@ -380,8 +378,10 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
     expect(liveB.units[heroB.id].pos).toEqual({ q: newHeroBTile.q, r: newHeroBTile.r });
     expect(liveA.units[leftUnit1.id].pos).toEqual(origPos2);
     expect(liveA.units[leftUnit2.id].pos).toEqual(origPos1);
-    expect(liveA.units[heroA.id].skills.tactics).toBe(3);
-    expect(liveB.units[heroA.id].skills.tactics).toBe(3);
+    expect(liveA.units[heroA.id].skills).toEqual(presetSkills);
+    expect(liveA.units[heroA.id].subSkills).toEqual(presetSubSkills);
+    expect(liveB.units[heroA.id].skills).toEqual(presetSkills);
+    expect(liveB.units[heroA.id].subSkills).toEqual(presetSubSkills);
     expect(liveA.units[heroA.id].selectedAdvancedClassId).toBe(chosenClassA);
     expect(liveB.units[heroA.id].selectedAdvancedClassId).toBe(chosenClassA);
     expect(computeBattleStateHash(liveA)).toBe(computeBattleStateHash(liveB));
@@ -416,11 +416,12 @@ describe('客户端联机协议、战前战术布阵、双端同步与断线重�
       peerA.client.submitCommand(currentSeq, { type: 'DEFEND', unitId: active.id });
     }
 
-    // 阵营B 凭 resumeToken 断线重连并快进重演（必须精确还原自定义布阵与英雄配点！）
+    // 阵营B 凭 resumeToken 断线重连并快进重演（必须精确还原自定义布阵与预设技能！）
     await peerB.client.reconnect();
     expect(peerB.client.getView().room?.slots.right?.connected).toBe(true);
     expect(peerB.buffer.getAppliedSeq()).toBe(currentSeq);
-    expect(peerB.getState()!.units[heroA.id].skills.tactics).toBe(3);
+    expect(peerB.getState()!.units[heroA.id].skills).toEqual(presetSkills);
+    expect(peerB.getState()!.units[heroA.id].subSkills).toEqual(presetSubSkills);
     expect(peerB.getState()!.units[heroA.id].selectedAdvancedClassId).toBe(chosenClassA);
     expect(computeBattleStateHash(peerA.getState()!)).toBe(computeBattleStateHash(peerB.getState()!));
 

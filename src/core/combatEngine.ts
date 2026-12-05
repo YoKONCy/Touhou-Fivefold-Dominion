@@ -5,7 +5,7 @@
  * - `types.ts`：战斗目录、布阵槽位、初始化参数与士气幸运概率类型
  * - `spatial.ts`：多格占位、空间距离、尸体/目标查找、可达图与贴脸寻位
  * - `turnQueue.ts`：士气/幸运检定、三层出手队列、胜负检查
- * - `heroBuild.ts`：战前英雄技能树配点、进阶职业切换与派生同步
+ * - `heroBuild.ts`：英雄预设技能、进阶职业切换与派生同步
  * - `battleSetup.ts`：英雄与兵种实例化及 `createBattleState`
  * - `terrainAndTrajectory.ts`：地形战术说明、视线阻挡诊断、弹道预览与远程反击判定
  * - `damage.ts`：伤害公式、伤害落地、攻击预览、随机掷骰与命中特技
@@ -68,11 +68,8 @@ export {
   STONE_GAZE_TRIGGER_CHANCE,
 } from './combat/damage';
 export {
-  applyHeroBaseClassTemplate,
   canModifyHeroClassOrBuild,
   selectHeroAdvancedClass,
-  setHeroPrimarySkillRank,
-  setHeroSecondarySkillRank,
   syncHeroDerivedState,
 } from './combat/heroBuild';
 export {

@@ -126,7 +126,7 @@ onMounted(() => {
 });
 
 function sideLabel(side: 'left' | 'right'): string {
-  return side === 'left' ? '阵营A' : '阵营B';
+  return side === 'left' ? '红方' : '蓝方';
 }
 
 function balanceShortLabel(preset: BalancePreset): string {
@@ -802,8 +802,8 @@ async function copyRoomCode(): Promise<void> {
             isBusy || isConnecting
               ? '正在连通服务端…'
               : createIsPublic
-                ? '创建公开对弈间（执掌阵营A）'
-                : '创建私密对弈间（执掌阵营A）'
+                ? '创建公开对弈间（执掌红方）'
+                : '创建私密对弈间（执掌红方）'
           }}
         </button>
       </template>
@@ -903,7 +903,7 @@ async function copyRoomCode(): Promise<void> {
         </button>
       </div>
 
-      <!-- 双席位卡片：阵营A vs 阵营B -->
+      <!-- 双席位卡片：红方 vs 蓝方 -->
       <div class="space-y-2">
         <div
           v-for="side in (['left', 'right'] as const)"
@@ -913,7 +913,14 @@ async function copyRoomCode(): Promise<void> {
         >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <span class="th-hanko whitespace-nowrap px-1.5 py-0.5 text-[9px]">{{ sideLabel(side) }}</span>
+              <span
+                class="whitespace-nowrap px-1.5 py-0.5 text-[9px]"
+                :class="
+                  side === 'right'
+                    ? 'font-display inline-flex items-center justify-center border border-[#6ca6e8]/80 bg-[#143052] font-black text-[#d8ecff]'
+                    : 'th-hanko'
+                "
+              >{{ sideLabel(side) }}</span>
               <span class="font-display text-xs font-bold text-[#f5edd8]">
                 {{ room.slots[side]?.nickname ?? '静候对手入席…' }}
               </span>
@@ -1037,7 +1044,15 @@ async function copyRoomCode(): Promise<void> {
       <div class="urushi-plaque space-y-1.5 px-3 py-2">
         <div class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-1.5">
-            <span v-if="localSide" class="th-hanko whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">
+            <span
+              v-if="localSide"
+              class="whitespace-nowrap px-1.5 py-0.5 text-[9.5px]"
+              :class="
+                localSide === 'right'
+                  ? 'font-display inline-flex items-center justify-center border border-[#6ca6e8]/80 bg-[#143052] font-black text-[#d8ecff]'
+                  : 'th-hanko'
+              "
+            >
               {{ sideLabel(localSide) }}
             </span>
             <span class="font-num truncate text-xs font-bold text-[#f5df9e]">房号 {{ room.roomCode }}</span>
@@ -1047,7 +1062,7 @@ async function copyRoomCode(): Promise<void> {
           </span>
         </div>
         <div class="text-[10px] leading-relaxed text-[#cabba2]">
-          双方同步暗摆位：在棋盘上点选己方部队调位或互换，右键英雄可自由调整 36 技能树与 37 进阶职业，双方锁定后同时亮阵开战！
+          双方同步暗摆位：在棋盘上点选己方部队调位或互换，右键英雄可查看技能并选择已解锁的职业，双方锁定后同时亮阵开战！
         </div>
       </div>
 
@@ -1061,7 +1076,14 @@ async function copyRoomCode(): Promise<void> {
         >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <span class="th-hanko whitespace-nowrap px-1.5 py-0.5 text-[9px]">{{ sideLabel(side) }}</span>
+              <span
+                class="whitespace-nowrap px-1.5 py-0.5 text-[9px]"
+                :class="
+                  side === 'right'
+                    ? 'font-display inline-flex items-center justify-center border border-[#6ca6e8]/80 bg-[#143052] font-black text-[#d8ecff]'
+                    : 'th-hanko'
+                "
+              >{{ sideLabel(side) }}</span>
               <span class="font-display text-xs font-bold text-[#f5edd8]">
                 {{ room.slots[side]?.nickname ?? '—' }}
               </span>
@@ -1178,9 +1200,9 @@ async function copyRoomCode(): Promise<void> {
           type="button"
           class="brass-action-btn font-display w-full py-1.5 text-[11px] text-[#bfe0ff] disabled:opacity-40"
           :disabled="store.isLocalDeploymentLocked"
-          @click="store.closeDrawer(); store.openLocalHeroBuildModal()"
+          @click="store.closeDrawer(); store.openDeploymentHeroDetail()"
         >
-          调整己方英雄技能与进阶职业
+          查看己方英雄档案
         </button>
 
         <button
@@ -1217,7 +1239,15 @@ async function copyRoomCode(): Promise<void> {
       <div class="urushi-plaque space-y-1.5 px-3 py-2">
         <div class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-1.5">
-            <span v-if="localSide" class="th-hanko whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">
+            <span
+              v-if="localSide"
+              class="whitespace-nowrap px-1.5 py-0.5 text-[9.5px]"
+              :class="
+                localSide === 'right'
+                  ? 'font-display inline-flex items-center justify-center border border-[#6ca6e8]/80 bg-[#143052] font-black text-[#d8ecff]'
+                  : 'th-hanko'
+              "
+            >
               {{ sideLabel(localSide) }}
             </span>
             <span class="font-num truncate text-xs font-bold text-[#f5df9e]">房号 {{ room.roomCode }}</span>
@@ -1227,8 +1257,8 @@ async function copyRoomCode(): Promise<void> {
           </span>
         </div>
         <div class="flex items-center justify-between text-[10px] text-[#cabba2]">
-          <span>阵营A：{{ room.slots.left?.nickname ?? '—' }}（{{ room.slots.left?.connected ? '在线' : '掉线' }}）</span>
-          <span>阵营B：{{ room.slots.right?.nickname ?? '—' }}（{{ room.slots.right?.connected ? '在线' : '掉线' }}）</span>
+          <span>红方：{{ room.slots.left?.nickname ?? '—' }}（{{ room.slots.left?.connected ? '在线' : '掉线' }}）</span>
+          <span>蓝方：{{ room.slots.right?.nickname ?? '—' }}（{{ room.slots.right?.connected ? '在线' : '掉线' }}）</span>
         </div>
       </div>
 

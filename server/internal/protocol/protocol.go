@@ -1,12 +1,12 @@
-// Package protocol 定义与前端 src/net/protocol.ts 严格 1:1 对齐的 WebSocket JSON v1 协议结构。
+// Package protocol 定义与前端 src/net/protocol.ts 严格 1:1 对齐的 WebSocket JSON v2 协议结构。
 package protocol
 
 import "encoding/json"
 
 // ProtocolVersion 当前联机协议版本号（客户端与服务端握手校验用）
-const ProtocolVersion = 1
+const ProtocolVersion = 2
 
-// SideID 战场阵营侧标识（left=阵营A / right=阵营B）
+// SideID 战场阵营侧标识（left=红方 / right=蓝方）
 type SideID string
 
 const (
@@ -93,28 +93,17 @@ type DeploymentPlacement struct {
 	R         int `json:"r"`
 }
 
-// HeroBuildSnapshot 战前可选英雄自定义技能树与进阶职业配置快照
+// HeroBuildSnapshot 战前选定的英雄进阶职业
 type HeroBuildSnapshot struct {
-	Skills                  map[string]int `json:"skills"`
-	SubSkills               map[string]int `json:"subSkills"`
-	SelectedAdvancedClassID *string        `json:"selectedAdvancedClassId,omitempty"`
+	SelectedAdvancedClassID *string `json:"selectedAdvancedClassId,omitempty"`
 }
 
-// Clone 深拷贝英雄配点快照，防止房间内部状态与广播视图共享 map 引用
+// Clone 深拷贝英雄职业快照，防止房间内部状态与广播视图共享 map 引用
 func (h *HeroBuildSnapshot) Clone() *HeroBuildSnapshot {
 	if h == nil {
 		return nil
 	}
-	out := &HeroBuildSnapshot{
-		Skills:    make(map[string]int, len(h.Skills)),
-		SubSkills: make(map[string]int, len(h.SubSkills)),
-	}
-	for k, v := range h.Skills {
-		out.Skills[k] = v
-	}
-	for k, v := range h.SubSkills {
-		out.SubSkills[k] = v
-	}
+	out := &HeroBuildSnapshot{}
 	if h.SelectedAdvancedClassID != nil {
 		v := *h.SelectedAdvancedClassID
 		out.SelectedAdvancedClassID = &v
@@ -135,7 +124,7 @@ type OnlinePlayerSlot struct {
 	HeroBuild        *HeroBuildSnapshot `json:"heroBuild,omitempty"`
 }
 
-// DeploymentDraftSide 布阵阶段单侧明牌阵容信息（绝不含摆位与英雄配点）
+// DeploymentDraftSide 布阵阶段单侧明牌阵容信息（绝不含摆位与英雄职业）
 type DeploymentDraftSide struct {
 	Faction  FactionID     `json:"faction"`
 	Lineup   LineupVariant `json:"lineup"`
@@ -150,7 +139,7 @@ type OnlineDeploymentDraft struct {
 	Right         DeploymentDraftSide `json:"right"`
 }
 
-// MatchSideConfig 开局后单侧的权威阵营、站位与英雄配点配置
+// MatchSideConfig 开局后单侧的权威阵营、站位与英雄职业配置
 type MatchSideConfig struct {
 	Faction    FactionID             `json:"faction"`
 	Lineup     LineupVariant         `json:"lineup"`

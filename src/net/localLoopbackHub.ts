@@ -1,5 +1,5 @@
 /**
- * 内存双端模拟联机房间中心（100% 遵循 v1 WebSocket 协议）
+ * 内存双端模拟联机房间中心（100% 遵循 v2 WebSocket 协议）
  *
  * 用途：
  * 1. 作为 Go 服务端的精确行为参考实现，保证客户端联机协议、定序广播、状态指纹校验与断线重连重演全链路可测；
@@ -525,7 +525,7 @@ export class LocalLoopbackRoomHub {
       const roomCode = this.generateRoomCode();
       const playerId = this.nextId('p');
       const resumeToken = this.nextId('tok');
-      const nickname = msg.nickname.trim().slice(0, 16) || '阵营A玩家';
+      const nickname = msg.nickname.trim().slice(0, 16) || '红方玩家';
       const isPublic = msg.isPublic ?? true;
       const roomName = (msg.roomName?.trim().slice(0, 24) || `${nickname}的对弈间`);
       const slot: OnlinePlayerSlot = {
@@ -588,7 +588,7 @@ export class LocalLoopbackRoomHub {
       room.slots[freeSide] = {
         side: freeSide,
         playerId,
-        nickname: msg.nickname.trim().slice(0, 16) || (freeSide === 'left' ? '阵营A玩家' : '阵营B玩家'),
+        nickname: msg.nickname.trim().slice(0, 16) || (freeSide === 'left' ? '红方玩家' : '蓝方玩家'),
         faction: msg.faction,
         lineup: msg.lineup,
         ready: false,
@@ -694,7 +694,7 @@ export class LocalLoopbackRoomHub {
       if (!slot) return;
       if (msg.faction) slot.faction = msg.faction;
       if (msg.lineup) slot.lineup = msg.lineup;
-      if (msg.heroBuild !== undefined) slot.heroBuild = msg.heroBuild;
+      if (msg.heroBuild !== undefined) slot.heroBuild = { selectedAdvancedClassId: msg.heroBuild.selectedAdvancedClassId };
       if (msg.balancePreset && room.hostPlayerId === player.playerId) {
         room.balancePreset = msg.balancePreset;
       }
@@ -771,7 +771,7 @@ export class LocalLoopbackRoomHub {
       }
       room.deploymentSubmissions[player.side] = {
         placements: structuredClone(msg.placements),
-        heroBuild: msg.heroBuild ? structuredClone(msg.heroBuild) : undefined,
+        heroBuild: msg.heroBuild ? { selectedAdvancedClassId: msg.heroBuild.selectedAdvancedClassId } : undefined,
       };
       slot.deploymentLocked = true;
       this.broadcastToRoom(room, { type: 'room_updated', room: this.toSnapshot(room) });

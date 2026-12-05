@@ -220,10 +220,8 @@ export function createBattleState(
   for (const unit of Object.values(state.units)) {
     if (unit.kind === 'hero') {
       const override = options.heroBuilds?.[unit.side];
-      if (override) {
-        unit.skills = { ...override.skills };
-        unit.subSkills = { ...override.subSkills };
-        unit.selectedAdvancedClassId = override.selectedAdvancedClassId ?? null;
+      if (override?.selectedAdvancedClassId !== undefined) {
+        unit.selectedAdvancedClassId = override.selectedAdvancedClassId;
       }
       syncHeroDerivedState(state, unit, catalog, true);
     }

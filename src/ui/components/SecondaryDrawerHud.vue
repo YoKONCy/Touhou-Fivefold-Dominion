@@ -190,8 +190,39 @@ const canShowDrawer = computed(() => {
 
         <!-- 页面 C：战局规仪置 -->
         <div v-else-if="store.activeDrawer === 'settings'" class="space-y-3.5">
+          <!-- 教程模式下保持独立隔离，不暴露常规三模式选阵与难度开关 -->
+          <div
+            v-if="store.isTutorialMode"
+            class="washi-recess space-y-2 border-l-2 border-l-[#f0c869] p-2.5 text-[10.5px] leading-relaxed text-[#e6d6b8]"
+          >
+            <div class="font-display font-bold text-[#ffe29e]">
+              📖 当前处于独立新手教程模式
+            </div>
+            <p class="text-[#cabba2]">
+              正在修习「{{ store.currentTutorialLesson.orderLabel }} · {{ store.currentTutorialLesson.title }}」。本模式独立于人机、热座与联机对战，阵容与规则由课程固定。
+            </p>
+            <div class="flex gap-1.5 pt-0.5">
+              <button
+                type="button"
+                class="brass-action-btn font-display flex-1 py-1 text-[10.5px] text-[#f5df9e]"
+                @click="store.restartCurrentTutorial()"
+              >
+                重修本课
+              </button>
+              <button
+                v-if="store.nextTutorialLessonId"
+                type="button"
+                class="brass-action-btn font-display flex-1 py-1 text-[10.5px] text-[#9ef5d4]"
+                @click="store.startTutorialLesson(store.nextTutorialLessonId)"
+              >
+                下一课
+              </button>
+            </div>
+          </div>
+
+          <template v-if="!store.isTutorialMode">
           <div>
-            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">我方阵营（左翼）</div>
+            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">我方阵营（红方）</div>
             <div class="grid grid-cols-2 gap-1.5">
               <button
                 v-for="f in (['life', 'order', 'chaos', 'death', 'might', 'nature'] as PlayableFactionId[])"
@@ -206,7 +237,7 @@ const canShowDrawer = computed(() => {
           </div>
 
           <div>
-            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">敌方阵营（右翼）</div>
+            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">敌方阵营（蓝方）</div>
             <div class="grid grid-cols-2 gap-1.5">
               <button
                 v-for="f in (['life', 'order', 'chaos', 'death', 'might', 'nature'] as PlayableFactionId[])"
@@ -306,6 +337,8 @@ const canShowDrawer = computed(() => {
             </p>
           </div>
 
+          </template>
+
           <div>
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">地脉六角格显隐</div>
             <button
@@ -319,7 +352,7 @@ const canShowDrawer = computed(() => {
             </button>
           </div>
 
-          <div>
+          <div v-if="!store.isTutorialMode">
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">HoMM4 演算规则集</div>
             <div class="grid grid-cols-2 gap-2">
               <button

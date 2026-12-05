@@ -4,7 +4,7 @@
  * 职责：
  * - 定义左右阵营在斜向战场上的屏幕对称布阵区边界（自动剔除岩石/水域等地面阻挡格）；
  * - 提供单单位多格落位校验（1×1 / 1×2 / 2×1 / 2×2）与双友军原子互换校验；
- * - 提供布阵快照提取、英雄配点快照提取与提交数据完整性防篡改校验。
+ * - 提供布阵快照提取、英雄职业快照提取与提交数据完整性防篡改校验。
  */
 
 import {
@@ -23,8 +23,8 @@ import type { ArmyPlacementSlot, CombatContentCatalog, HeroBuildOverride } from 
 
 /**
  * 左右阵营在斜向战场（中心 x = 440）上的严格屏幕对称布阵区边界：
- * - 阵营A（left）：屏幕 x ∈ [90, 345]
- * - 阵营B（right）：屏幕 x ∈ [535, 790]
+ * - 红方（left）：屏幕 x ∈ [90, 345]
+ * - 蓝方（right）：屏幕 x ∈ [535, 790]
  * 中央保留约 190px（约 13~14 格）交战缓冲区，且 100% 覆盖全部 6 阵营 × A/B/C 预设阵型。
  */
 export const DEPLOYMENT_SCREEN_X_BOUNDS: Readonly<Record<SideId, { minX: number; maxX: number }>> = {
@@ -288,7 +288,7 @@ export function extractDeploymentPlacementsFromState(
   return results;
 }
 
-/** 从当前战局中提取指定阵营英雄的技能树与进阶职业快照 */
+/** 从当前战局中提取指定阵营英雄的进阶职业选择 */
 export function extractHeroBuildFromState(
   state: BattleState,
   side: SideId,
@@ -296,8 +296,6 @@ export function extractHeroBuildFromState(
   const hero = Object.values(state.units).find((u) => u.side === side && u.kind === 'hero');
   if (!hero) return undefined;
   return {
-    skills: { ...hero.skills },
-    subSkills: { ...(hero.subSkills ?? {}) },
     selectedAdvancedClassId: hero.selectedAdvancedClassId ?? null,
   };
 }

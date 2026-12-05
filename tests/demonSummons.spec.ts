@@ -1,11 +1,9 @@
+import { applyHeroBaseClassTemplate, setHeroPrimarySkillRank, setHeroSecondarySkillRank } from './helpers/heroSkills';
 import { describe, expect, it } from 'vitest';
 import {
-  applyHeroBaseClassTemplate,
   createBattleState,
   dispatchCombatCommand,
   previewSpellSummonForecast,
-  setHeroPrimarySkillRank,
-  setHeroSecondarySkillRank,
 } from '@core/combatEngine';
 import { offsetToAxial } from '@core/hex';
 import { TOUHOU_CATALOG } from '@data/battlePresets';

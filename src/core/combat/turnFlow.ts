@@ -467,7 +467,11 @@ export function advanceTurn(
             (sub.meditation ?? 0) +
             (heroCls?.passive?.manaRegenPerRound ?? 0);
           if (bonusManaRegen > 0) {
-            unit.mana = Math.min(stats.maxMana, (unit.mana ?? 0) + bonusManaRegen);
+            const previousMana = unit.mana ?? 0;
+            unit.mana = Math.min(stats.maxMana, previousMana + bonusManaRegen);
+            if (unit.mana > previousMana) {
+              state.actionLog.push(`第 ${state.round} 轮，${unit.name} 自然回复 ${unit.mana - previousMana} 点灵力（${unit.mana}/${stats.maxMana}）。`);
+            }
           }
           unit.spellCardCharge = Math.min(100, (unit.spellCardCharge ?? 0) + 5);
         }

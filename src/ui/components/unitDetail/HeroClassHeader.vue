@@ -15,7 +15,7 @@ import { buildClassTooltip, formatClassRequirement } from './helpers';
 const props = defineProps<{
   /** 当前展示的英雄单位 */
   unit: BattleUnit;
-  /** 阵营落款朱印文案（阵营A / 阵营B） */
+  /** 阵营落款朱印文案（红方 / 蓝方） */
   factionStamp: string;
   /** 单位阵营视觉元数据 */
   alignMeta: AlignmentMeta | null;
@@ -25,7 +25,7 @@ const props = defineProps<{
   eligibleClasses: AdvancedClassDef[];
   /** 玩家手动指定的进阶职业 ID（与 unit 同步以保证响应式追踪） */
   selectedAdvancedClassId: string | null | undefined;
-  /** 当前是否处于战前整备/战后可自由切职配点状态 */
+  /** 当前是否处于战前整备/战后可自由切职状态 */
   canModifyHeroBuild: boolean;
   /** 是否展开进阶职业切换谱 */
   showClassPicker: boolean;
@@ -116,17 +116,17 @@ const lockedAdvancedClasses = computed<AdvancedClassDef[]>(() => {
     </div>
 
     <div class="flex items-center gap-2">
-      <!-- 战前整备状态指示 / 一键退回战前整备切职调点 -->
+      <!-- 战前整备状态指示 / 一键退回战前整备切职 -->
       <span
         v-if="props.canModifyHeroBuild"
         class="font-display border border-[#56ab80]/60 bg-[#122e24] px-2 py-0.5 text-[10px] text-[#8cf0ba]"
       >
-        战前整备 · 自由切职配点中
+        战前整备 · 可切换职业
       </span>
       <button
         v-else
         class="font-display border border-[#cfa75b]/60 bg-[#2a1d14] px-2 py-0.5 text-[10px] text-[#f5df9e] transition hover:border-[#fff0b8] hover:bg-[#3d291c]"
-        title="保留当前英雄技能配点，退回第 1 回合战前整备室以自由切换进阶职业与加点"
+        title="回到第 1 回合的战前整备，切换已解锁的进阶职业"
         @click="emit('returnToPrep')"
       >
         回战前整备切职
@@ -155,7 +155,7 @@ const lockedAdvancedClasses = computed<AdvancedClassDef[]>(() => {
           进阶组合职业切换谱 · 已达标 {{ props.eligibleClasses.length }} / 37 职
         </span>
         <span v-if="!props.canModifyHeroBuild" class="text-[10px] text-[#e69a8a]">
-          （战斗进行中不可切换，点击右上「回战前整备切职」即可保留配点自由切换）
+          （战斗进行中不可切换，点击右上「回战前整备切职」可重新选择职业）
         </span>
       </div>
       <div class="flex items-center gap-1.5">
@@ -233,7 +233,7 @@ const lockedAdvancedClasses = computed<AdvancedClassDef[]>(() => {
 
     <!-- 可选展开未解锁职业图鉴 -->
     <div v-if="showLockedClasses && lockedAdvancedClasses.length > 0" class="mt-2 border-t border-[#99763a]/25 pt-2">
-      <div class="mb-1 text-[9.5px] text-[#8d7f6e]">未达标进阶职业（提升对应两系主/子技能即可解锁）：</div>
+      <div class="mb-1 text-[9.5px] text-[#8d7f6e]">未达标进阶职业（当前技能未达到职业要求）：</div>
       <div class="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">
         <div
           v-for="cls in lockedAdvancedClasses"

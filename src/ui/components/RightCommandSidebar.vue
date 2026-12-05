@@ -180,7 +180,7 @@ const displayUnitRelation = computed(() => {
       };
     }
     return {
-      label: u.kind === 'hero' ? '己方主将 · 右键配点' : '己方布阵部队',
+      label: u.kind === 'hero' ? '己方主将 · 右键查看档案' : '己方布阵部队',
       cls: 'border-[#54c49c]/60 bg-[#103026] text-[#9ff5d4]',
     };
   }
@@ -435,7 +435,7 @@ function handleReturnHomeClick(): void {
             <span>{{ store.mode === 'online' ? '联机' : isCompactLandscape ? '联' : '联机' }}</span>
           </button>
           <span v-if="!isCompactLandscape && store.mode !== 'online'" class="font-display text-[9px] text-[#8f7f6b]">
-            {{ store.mode === 'vs_ai' ? '人机' : '热座' }}
+            {{ store.mode === 'tutorial' ? '教程' : store.mode === 'vs_ai' ? '人机' : '热座' }}
           </span>
           <button
             class="flex h-6 w-6 shrink-0 items-center justify-center border border-[#99763a]/55 bg-[#120d14] transition hover:border-[#f5df9e]"
@@ -735,11 +735,17 @@ function handleReturnHomeClick(): void {
             <span class="font-display text-[10px] text-[#e6b8bc] group-hover:text-[#ffd6da]">投降</span>
           </button>
 
-          <!-- 重开战局（联机态改为快捷打开联机面板） -->
+          <!-- 重开战局（联机态改为快捷打开联机面板，教程态重修当前课程） -->
           <button
             class="lacquer-plaque-btn group flex h-7.5 items-center justify-center gap-1 px-1"
             :class="{ 'lacquer-plaque-btn-active': store.mode === 'online' && store.activeDrawer === 'online' }"
-            :title="store.mode === 'online' ? '打开联机对弈间（重同步 / 再来一局 / 离房）' : '重开本场战局'"
+            :title="
+              store.mode === 'online'
+                ? '打开联机对弈间（重同步 / 再来一局 / 离房）'
+                : store.mode === 'tutorial'
+                  ? '重新开始当前演武教程课程'
+                  : '重开本场战局'
+            "
             @click="store.mode === 'online' ? store.toggleDrawer('online') : store.restartBattle()"
           >
             <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="h-3.5 w-3.5 shrink-0">
@@ -748,7 +754,7 @@ function handleReturnHomeClick(): void {
               <rect x="7" y="4" width="5" height="3" fill="#e86472" />
             </svg>
             <span class="font-display text-[10px] text-[#bca98c] group-hover:text-[#f5df9e]">
-              {{ store.mode === 'online' ? '联机' : '重战' }}
+              {{ store.mode === 'online' ? '联机' : store.mode === 'tutorial' ? '重修' : '重战' }}
             </span>
           </button>
         </div>

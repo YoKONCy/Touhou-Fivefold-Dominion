@@ -1,34 +1,22 @@
 /**
- * 英雄战前技能树配点、11 大基础职业模板切换、37 种进阶职业自由切换与派生属性同步子模块
+ * 英雄预设技能、进阶职业选择与派生属性同步
  */
 
 import {
-  canIncrementPrimarySkill,
-  canIncrementSubSkill,
   clampSkillsToPrerequisites,
   getDemonSummonRank,
-  getPrimarySkillMaxAllowedRank,
-  getSubSkillMaxAllowedRank,
-  H4_BASE_CLASS_STARTER_BUILDS,
-  MAGIC_PRIMARY_SKILL_IDS,
-  PRIMARY_PREREQ_PAIR_MAP,
   resolveActiveHeroClass,
   resolveEligibleAdvancedClasses,
-  SECONDARY_SKILL_META,
-  SKILL_TREE_META,
 } from '../h4Skills';
 import { computeUnitStats } from '../modifiers';
 import type {
   BattleState,
   BattleUnit,
-  PrimarySkillId,
-  SecondarySkillId,
-  SkillRank,
 } from '../types';
 import { buildRoundTurnQueue } from './turnQueue';
 import type { CombatContentCatalog } from './types';
 
-/** 判断当前是否处于「战斗场景外」（战前整备阶段或战斗结束后），允许调整配点与切换进阶职业 */
+/** 判断当前是否处于「战斗场景外」（战前整备阶段或战斗结束后），允许切换进阶职业 */
 export function canModifyHeroClassOrBuild(state: BattleState): boolean {
   return !state.hasCombatStarted || state.phase === 'finished';
 }
@@ -124,23 +112,6 @@ export function syncHeroDerivedState(
   }
 }
 
-/** 战前法术同步辅助：依据五系魔法主技能当前阶位解锁对应术式 */
-function syncHeroMagicSpells(hero: BattleUnit, catalog: CombatContentCatalog): void {
-  const known = new Set(hero.knownSpellIds);
-  for (const mk of MAGIC_PRIMARY_SKILL_IDS) {
-    const rank = hero.skills[mk] ?? 0;
-    const meta = SKILL_TREE_META[mk];
-    if (meta.magicSchool && rank > 0) {
-      for (const sp of Object.values(catalog.spells)) {
-        if (sp.alignment === meta.magicSchool && sp.level <= rank && !sp.isCreatureOnly && !sp.isDemonSummon) {
-          known.add(sp.id);
-        }
-      }
-    }
-  }
-  hero.knownSpellIds = Array.from(known);
-}
-
 /** 战前调整成功后统一刷新血蓝并重排开战行动队列 */
 function refreshPrepStateAfterBuildChange(state: BattleState, catalog: CombatContentCatalog): void {
   if (!state.hasCombatStarted) {
@@ -152,119 +123,6 @@ function refreshPrepStateAfterBuildChange(state: BattleState, catalog: CombatCon
     state.turnQueue = buildRoundTurnQueue(state, catalog);
     state.activeUnitId = state.turnQueue[0] ?? null;
   }
-}
-
-/** 战前整备调整英雄主技能阶位（0~5），严格执行 HoMM4 双向阶梯前置与向下级联收敛 */
-export function setHeroPrimarySkillRank(
-  state: BattleState,
-  heroId: string,
-  skillId: PrimarySkillId,
-  rank: SkillRank,
-  catalog: CombatContentCatalog,
-): { ok: boolean; error?: string } {
-  if (!canModifyHeroClassOrBuild(state)) {
-    return { ok: false, error: '战斗进行中无法调整技能配点，请于战前整备或重开战局后调整' };
-  }
-  const hero = state.units[heroId];
-  if (!hero || hero.kind !== 'hero') return { ok: false, error: '目标不是英雄单位' };
-
-  const target = Math.max(0, Math.min(5, Math.round(rank))) as SkillRank;
-  const cur = (hero.skills[skillId] ?? 0) as SkillRank;
-  if (target > cur) {
-    const maxAllowed = getPrimarySkillMaxAllowedRank(hero.skills, hero.subSkills, skillId);
-    if (target > maxAllowed) {
-      if (target === cur + 1) {
-        const incCheck = canIncrementPrimarySkill(hero.skills, hero.subSkills, skillId);
-        return { ok: false, error: incCheck.reason ?? '未满足前置子技能要求' };
-      }
-      const gate = PRIMARY_PREREQ_PAIR_MAP[skillId];
-      if (gate) {
-        const needSub = Math.max(1, target - gate.baseFreeRank);
-        const subA = SECONDARY_SKILL_META[gate.pair[0]].name;
-        const subB = SECONDARY_SKILL_META[gate.pair[1]].name;
-        return {
-          ok: false,
-          error: `晋升${SKILL_TREE_META[skillId].name} Lv.${target} 需先将${subA}与${subB}升至 Lv.${needSub}`,
-        };
-      }
-      return { ok: false, error: '未满足前置条件' };
-    }
-  }
-
-  if (target === 0) {
-    delete hero.skills[skillId];
-  } else {
-    hero.skills[skillId] = target;
-  }
-
-  syncHeroMagicSpells(hero, catalog);
-  syncHeroDerivedState(state, hero, catalog, true);
-  refreshPrepStateAfterBuildChange(state, catalog);
-  return { ok: true };
-}
-
-/** 战前整备调整英雄二级子技能阶位（0~5），严格校验主技能前置并向下级联收敛高阶主技能 */
-export function setHeroSecondarySkillRank(
-  state: BattleState,
-  heroId: string,
-  subSkillId: SecondarySkillId,
-  rank: SkillRank,
-  catalog: CombatContentCatalog,
-): { ok: boolean; error?: string } {
-  if (!canModifyHeroClassOrBuild(state)) {
-    return { ok: false, error: '战斗进行中无法调整子技能配点，请于战前整备或重开战局后调整' };
-  }
-  const hero = state.units[heroId];
-  if (!hero || hero.kind !== 'hero') return { ok: false, error: '目标不是英雄单位' };
-
-  const target = Math.max(0, Math.min(5, Math.round(rank))) as SkillRank;
-  const current = hero.subSkills?.[subSkillId] ?? 0;
-  if (target > current) {
-    if (target === current + 1) {
-      const check = canIncrementSubSkill(hero.skills, hero.subSkills ?? {}, subSkillId);
-      if (!check.ok) return { ok: false, error: check.reason };
-    } else {
-      const maxAllowed = getSubSkillMaxAllowedRank(hero.skills, subSkillId);
-      if (target > maxAllowed) {
-        return { ok: false, error: `子技能最高仅可升至当前主技能解锁上限 Lv.${maxAllowed}` };
-      }
-    }
-  }
-
-  hero.subSkills = { ...(hero.subSkills ?? {}) };
-  if (target === 0) {
-    delete hero.subSkills[subSkillId];
-  } else {
-    hero.subSkills[subSkillId] = target;
-  }
-
-  syncHeroDerivedState(state, hero, catalog, true);
-  refreshPrepStateAfterBuildChange(state, catalog);
-  return { ok: true };
-}
-
-/** 战前套用 HoMM4 原版 11 大基础职业起始技能模板（供未来完整大地图建角与沙盒试玩一键洗点） */
-export function applyHeroBaseClassTemplate(
-  state: BattleState,
-  heroId: string,
-  baseClassId: string,
-  catalog: CombatContentCatalog,
-): { ok: boolean; error?: string } {
-  if (!canModifyHeroClassOrBuild(state)) {
-    return { ok: false, error: '战斗进行中不可重置基础职业模板' };
-  }
-  const hero = state.units[heroId];
-  if (!hero || hero.kind !== 'hero') return { ok: false, error: '目标不是英雄单位' };
-  const tpl = H4_BASE_CLASS_STARTER_BUILDS[baseClassId];
-  if (!tpl) return { ok: false, error: '未找到指定的基础职业模板' };
-
-  hero.skills = { ...tpl.skills };
-  hero.subSkills = { ...tpl.subSkills };
-  hero.selectedAdvancedClassId = null;
-  syncHeroMagicSpells(hero, catalog);
-  syncHeroDerivedState(state, hero, catalog, true);
-  refreshPrepStateAfterBuildChange(state, catalog);
-  return { ok: true };
 }
 
 /** 战斗场景外自由切换英雄进阶职业 */

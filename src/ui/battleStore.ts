@@ -12,6 +12,7 @@ import { legalCannonAimHexes } from '@core/combat/terrainAndTrajectory';
 import { battlefieldViewer, hasPhysicalShot } from '@core/spells/orderTech';
 import { unitVisibleTo } from '@core/spells/stealth';
 import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
+import { isUnitOnHighlandPlatform } from '@core/spells/helpers';
 import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
@@ -44,9 +45,6 @@ import {
   previewAreaRangedAttack,
   previewAttack,
   selectHeroAdvancedClass,
-  setHeroPrimarySkillRank,
-  setHeroSecondarySkillRank,
-  syncHeroDerivedState,
 } from '@core/combatEngine';
 import { getFootprintHexes, getHexRange, hexEquals, hexKey, hexLine, type HexCoord, type HexTile } from '@core/hex';
 import {
@@ -60,10 +58,7 @@ import type {
   BattleState,
   BattleUnit,
   CombatCommand,
-  PrimarySkillId,
-  SecondarySkillId,
   SideId,
-  SkillRank,
   SpellDef,
 } from '@core/types';
 import {
@@ -78,6 +73,14 @@ import {
   type PlayableFactionId,
   type PresetBattleOptions,
 } from '@data/battlePresets';
+import {
+  createTutorialBattle,
+  createTutorialDeploymentPreview,
+  getNextTutorialLessonId,
+  getTutorialLessonSpec,
+  type TutorialLessonId,
+  type TutorialObjectiveKey,
+} from '@data/tutorialLessons';
 import { SHRINE_FIELD_PROJECTION } from '@data/definitions';
 import {
   computeBattleStateHash,
@@ -121,16 +124,58 @@ export type {
   UnitDetailModalState,
 };
 
+const STORAGE_COMPLETED_TUTORIALS = 'touhou_h4_completed_tutorials';
+
+function loadCompletedTutorialLessons(): TutorialLessonId[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage?.getItem(STORAGE_COMPLETED_TUTORIALS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (id): id is TutorialLessonId => id === 'basics' || id === 'hero_magic' || id === 'deployment_class',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistCompletedTutorialLessons(list: TutorialLessonId[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage?.setItem(STORAGE_COMPLETED_TUTORIALS, JSON.stringify(list));
+  } catch {
+    // 隐私模式或无存储环境静默降级
+  }
+}
+
 export const useBattleStore = defineStore('battle', () => {
   /** 当前主界面层级：默认进入游戏首页，开战或进入联机布阵/对局后切换至战场舞台 */
   const activeScreen = ref<'home' | 'battle'>('home');
-  const mode = ref<'vs_ai' | 'hotseat' | 'online'>('vs_ai');
+  /** 独立四大模式：单人人机 / 双人热座 / 官方联机 / 独立新手教程 */
+  const mode = ref<'vs_ai' | 'hotseat' | 'online' | 'tutorial'>('vs_ai');
   const aiDifficulty = ref<AiDifficulty>('master');
   const balancePreset = ref<BalancePreset>('equilibris_tuned');
   const lineupVariants = ref<BattleLineups>({ left: 'A', right: 'A' });
   const leftFaction = ref<PlayableFactionId>('death');
   const rightFaction = ref<PlayableFactionId>('life');
   const gridMode = ref<GridVisibilityMode>('hidden');
+
+  /** 独立新手教程模式状态（完全隔离于常规三模式的选阵与难度配置） */
+  const tutorialLessonId = ref<TutorialLessonId>('basics');
+  const tutorialCompletedObjectives = ref<TutorialObjectiveKey[]>([]);
+  const tutorialCompletedLessons = ref<TutorialLessonId[]>(loadCompletedTutorialLessons());
+  const tutorialGuideCollapsed = ref(false);
+  const isTutorialMode = computed(() => mode.value === 'tutorial');
+  const currentTutorialLesson = computed(() => getTutorialLessonSpec(tutorialLessonId.value));
+  const nextTutorialLessonId = computed(() => getNextTutorialLessonId(tutorialLessonId.value));
+  const currentTutorialNextObjective = computed(
+    () =>
+      currentTutorialLesson.value.objectives.find(
+        (obj) => !tutorialCompletedObjectives.value.includes(obj.key),
+      ) ?? null,
+  );
   const audioSettings = ref<AudioSettings>(soundEngine.getSettings());
   const bgmState = ref<BgmPlaybackState>(soundEngine.getBgmPlaybackState());
   soundEngine.subscribeBgmChange((snapshot) => {
@@ -179,7 +224,7 @@ export const useBattleStore = defineStore('battle', () => {
 
   function createConfiguredBattle(seed?: number, setup?: LocalArmySetup) {
     return createReimuVsMarisaBattle({
-      mode: mode.value,
+      mode: mode.value === 'tutorial' ? 'vs_ai' : mode.value,
       localSide: onlineLocalSide.value ?? 'left',
       balancePreset: balancePreset.value,
       lineupVariant: lineupVariants.value,
@@ -218,7 +263,7 @@ export const useBattleStore = defineStore('battle', () => {
   const detailModal = ref<UnitDetailModalState | null>(null);
   /** 申请投降二次确认弹窗开关（全模式防误触） */
   const surrenderConfirmOpen = ref(false);
-  /** 战前整备暂停 AI 开关（打开英雄整备期间允许自由切换已解锁进阶职业与调点，关窗后恢复开战） */
+  /** 战前整备暂停 AI 开关（打开英雄整备期间允许切换已解锁进阶职业，关窗后恢复开战） */
   const isPreBattlePrep = ref(false);
   const toastMessage = ref<string | null>(null);
 
@@ -281,7 +326,7 @@ export const useBattleStore = defineStore('battle', () => {
     return battleState.value.controllers[u.side] === 'human';
   });
 
-  /** 当前申请投降所代表的阵营（联机=本机阵营，热座=当前行动方，单机=阵营A） */
+  /** 当前申请投降所代表的阵营（联机=本机阵营，热座=当前行动方，单机=红方） */
   const surrenderSide = computed<SideId>(() => {
     void stateVersion.value;
     if (mode.value === 'online') {
@@ -537,7 +582,7 @@ export const useBattleStore = defineStore('battle', () => {
     return resolveEligibleAdvancedClasses(u.skills, u.subSkills, TOUHOU_CATALOG.advancedClasses);
   });
 
-  /** 当前是否处于战斗场景外（战前整备、联机布阵未锁定己方英雄或战后），允许自由切换进阶职业与调整 36 技能树 */
+  /** 当前是否处于战斗场景外（战前整备、联机布阵未锁定己方英雄或战后），允许自由切换已解锁的进阶职业 */
   const canModifyHeroBuild = computed(() => {
     void stateVersion.value;
     if (mode.value === 'online' || isDeploying.value) {
@@ -808,7 +853,7 @@ export const useBattleStore = defineStore('battle', () => {
         return {
           kind: 'inspect',
           angleDeg: 0,
-          label: hoveredUnit.value.kind === 'hero' ? '点选调位 · 右键配点' : '点选调位',
+          label: hoveredUnit.value.kind === 'hero' ? '点选调位 · 右键查看档案' : '点选调位',
         };
       }
       return { kind: 'default', angleDeg: 0 };
@@ -1218,7 +1263,7 @@ export const useBattleStore = defineStore('battle', () => {
   function toggleDrawer(drawer: SecondaryDrawerType): void {
     if (isDeploying.value && (drawer === 'spells' || drawer === 'potions')) {
       soundEngine.play('ui_blocked');
-      showToast('战术布阵阶段暂不可施法或服药，点击「英雄配点」可提前调整技能与职业');
+      showToast('战术布阵阶段暂不可施法或服药，点击「英雄档案」可查看技能与职业');
       return;
     }
     if ((drawer === 'spells' || drawer === 'potions') && activeUnit.value?.encoreNoCast) return;
@@ -1254,6 +1299,11 @@ export const useBattleStore = defineStore('battle', () => {
     manualApproachHex.value = null;
     detailModal.value = { unitId, x: clientPos.x, y: clientPos.y, page: 'overview' };
     soundEngine.play('ui_panel_open');
+    markTutorialObjective('inspected_unit');
+    if (isDeploying.value && battleState.value.units[unitId]?.kind === 'hero' &&
+        battleState.value.units[unitId].side === deploymentSide.value) {
+      markTutorialObjective('inspected_hero');
+    }
   }
 
   function openHeroEquipment(): void {
@@ -1284,61 +1334,44 @@ export const useBattleStore = defineStore('battle', () => {
     }
   }
 
-  function refreshAfterSkillChange(): void {
-    soundEngine.play('ui_click');
-    stateVersion.value += 1;
-    stageRef?.syncState(battleState.value);
-    if (selectedSpellId.value && !activeUnit.value?.knownSpellIds.includes(selectedSpellId.value)) {
-      clearTargeting();
-    } else {
-      refreshStageOverlay();
-    }
-  }
-
-  /** 校验联机模式下当前是否允许修改指定英雄的技能树与职业 */
+  /** 校验联机模式下当前是否允许切换指定英雄的进阶职业 */
   function guardOnlineHeroBuildEdit(heroId: string): boolean {
     if (mode.value !== 'online') return true;
     if (!isOnlineDeploying.value) {
       soundEngine.play('ui_blocked');
-      showToast('联机正式开战后不可修改英雄配点与职业');
+      showToast('联机正式开战后不可修改英雄职业');
       return false;
     }
     if (isLocalDeploymentLocked.value) {
       soundEngine.play('ui_blocked');
-      showToast('阵型已锁定，请先点击「取消锁定」再调整英雄配点');
+      showToast('阵型已锁定，请先点击「取消锁定」再调整英雄职业');
       return false;
     }
     const target = battleState.value.units[heroId];
     if (!target || target.side !== onlineLocalSide.value) {
       soundEngine.play('ui_blocked');
-      showToast('仅可调整己方英雄的技能与进阶职业');
+      showToast('仅可切换己方英雄已解锁的进阶职业');
       return false;
     }
     return true;
   }
 
-  /** 战前整备 / 联机战术布阵：调整英雄主技能阶位（0~5） */
-  function adjustHeroPrimarySkill(heroId: string, skillId: PrimarySkillId, rank: SkillRank): void {
-    if (!guardOnlineHeroBuildEdit(heroId)) return;
-    const res = setHeroPrimarySkillRank(battleState.value, heroId, skillId, rank, TOUHOU_CATALOG);
-    if (!res.ok) {
-      soundEngine.play('ui_blocked');
-      showToast(res.error ?? '当前无法调整主技能');
-      return;
+  /** 标记当前新手教程课程的一项实战目标已完成（仅教程模式生效） */
+  function markTutorialObjective(key: TutorialObjectiveKey): void {
+    if (mode.value !== 'tutorial') return;
+    const spec = currentTutorialLesson.value;
+    const obj = spec.objectives.find((item) => item.key === key);
+    if (!obj) return;
+    if (!tutorialCompletedObjectives.value.includes(key)) {
+      tutorialCompletedObjectives.value = [...tutorialCompletedObjectives.value, key];
+      if (key !== 'win_battle') {
+        showToast(`✓ 演武目标达成：${obj.title}`);
+      }
     }
-    refreshAfterSkillChange();
-  }
-
-  /** 战前整备 / 联机战术布阵：调整英雄二级子技能阶位（0~5） */
-  function adjustHeroSecondarySkill(heroId: string, subSkillId: SecondarySkillId, rank: SkillRank): void {
-    if (!guardOnlineHeroBuildEdit(heroId)) return;
-    const res = setHeroSecondarySkillRank(battleState.value, heroId, subSkillId, rank, TOUHOU_CATALOG);
-    if (!res.ok) {
-      soundEngine.play('ui_blocked');
-      showToast(res.error ?? '未满足子技能前置条件');
-      return;
+    if (key === 'win_battle' && !tutorialCompletedLessons.value.includes(spec.id)) {
+      tutorialCompletedLessons.value = [...tutorialCompletedLessons.value, spec.id];
+      persistCompletedTutorialLessons(tutorialCompletedLessons.value);
     }
-    refreshAfterSkillChange();
   }
 
   /** 战斗场景外 / 联机战术布阵：自由切换英雄已满足条件的进阶组合职业 */
@@ -1363,7 +1396,7 @@ export const useBattleStore = defineStore('battle', () => {
     }
   }
 
-  /** 战斗中一键退回「战前整备」并完整保留当前双英雄的技能配点与职业选择，方便立即切职调点再开战！ */
+  /** 战斗中一键退回「战前整备」并完整保留双方英雄的进阶职业选择 */
   function returnToPreBattlePrep(keepHeroId?: string): void {
     if (isDeploying.value) return;
     if (mode.value === 'online') {
@@ -1371,46 +1404,14 @@ export const useBattleStore = defineStore('battle', () => {
       showToast('联机对局进行中不可退回战前整备');
       return;
     }
-    const oldState = battleState.value;
-    const savedBuilds = new Map<
-      string,
-      {
-        skills: Partial<Record<PrimarySkillId, SkillRank>>;
-        subSkills: Partial<Record<SecondarySkillId, SkillRank>>;
-        selectedAdvancedClassId?: string | null;
-        knownSpellIds: string[];
-      }
-    >();
-    for (const u of Object.values(oldState.units)) {
-      if (u.kind === 'hero') {
-        savedBuilds.set(u.defId, {
-          skills: { ...u.skills },
-          subSkills: { ...(u.subSkills ?? {}) },
-          selectedAdvancedClassId: u.selectedAdvancedClassId ?? null,
-          knownSpellIds: [...u.knownSpellIds],
-        });
-      }
-    }
-
+    const heroBuilds = {
+      left: extractHeroBuildFromState(battleState.value, 'left'),
+      right: extractHeroBuildFromState(battleState.value, 'right'),
+    };
     stopAiLoop();
-    const fresh = createConfiguredBattle(Date.now() & 0xffffff);
-    for (const u of Object.values(fresh.state.units)) {
-      if (u.kind === 'hero') {
-        const saved = savedBuilds.get(u.defId);
-        if (saved) {
-          u.skills = { ...saved.skills };
-          u.subSkills = { ...saved.subSkills };
-          u.selectedAdvancedClassId = saved.selectedAdvancedClassId;
-          u.knownSpellIds = [...saved.knownSpellIds];
-          syncHeroDerivedState(fresh.state, u, TOUHOU_CATALOG, true);
-        }
-      }
-    }
-    for (const u of Object.values(fresh.state.units)) {
-      const s = computeUnitStats(u, fresh.state, TOUHOU_CATALOG);
-      u.currentHp = s.maxHp;
-      if (s.maxMana > 0) u.mana = s.maxMana;
-    }
+    const fresh = isTutorialMode.value
+      ? createTutorialBattle(tutorialLessonId.value, { heroBuild: heroBuilds.left })
+      : createConfiguredBattle(Date.now() & 0xffffff, { heroBuilds });
 
     isPreBattlePrep.value = true;
     forceMeleeMode.value = false;
@@ -1425,7 +1426,7 @@ export const useBattleStore = defineStore('battle', () => {
       detailModal.value = { unitId: keepHeroId, x: 400, y: 240, page: 'overview' };
     }
     soundEngine.play('ui_round_bell');
-    showToast('已进入战前整备：可自由切换进阶职业与调整 36 技能树，关闭档案即开战！');
+    showToast('已进入战前整备：可自由切换已解锁的进阶职业，关闭档案即开战！');
   }
 
   function buildOverlayHints(): StageOverlayHints {
@@ -1613,6 +1614,31 @@ export const useBattleStore = defineStore('battle', () => {
       }
     }
 
+    // 独立教程模式：实时检测红方玩家操作并勾亮当前课目的演武目标
+    if (mode.value === 'tutorial' && cmdEpoch === aiLoopEpoch) {
+      const actingUnit = nextState.units[cmd.unitId];
+      if (actingUnit?.side === 'left') {
+        if (cmd.type === 'MOVE' || cmd.type === 'WAIT' || cmd.type === 'DEFEND') {
+          markTutorialObjective('moved_or_waited');
+        } else if (cmd.type === 'ATTACK' || cmd.type === 'ATTACK_HEX') {
+          markTutorialObjective('attacked_enemy');
+        } else if (cmd.type === 'CAST_SPELL') {
+          markTutorialObjective('cast_spell');
+        } else if (cmd.type === 'USE_POTION') {
+          markTutorialObjective('used_potion');
+        } else if (cmd.type === 'DECLARE_SPELL_CARD') {
+          markTutorialObjective('declared_spell_card');
+        }
+        // 实战中移动或攻击落脚到灵脉高台（Lv.2）时勾亮高台教学目标
+        if (actingUnit.status === 'alive' && isUnitOnHighlandPlatform(nextState, actingUnit)) {
+          markTutorialObjective('climbed_highland');
+        }
+      }
+      if (nextState.phase === 'finished' && nextState.winner === 'left') {
+        markTutorialObjective('win_battle');
+      }
+    }
+
     // 仅由单机玩家指令触发 AI 循环；联机模式与 AI 循环内部均不触发递归重入！
     if (!fromExternalLoop && mode.value !== 'online' && cmdEpoch === aiLoopEpoch) {
       void driveAiLoop();
@@ -1726,7 +1752,7 @@ export const useBattleStore = defineStore('battle', () => {
     stageRef?.syncState(fresh.state);
     refreshStageOverlay();
     soundEngine.play('ui_round_bell');
-    showToast('进入战术布阵！点选己方部队调位或互换，右键英雄可调整技能与进阶职业');
+    showToast('进入战术布阵！点选己方部队调位或互换，右键英雄可查看技能与切换进阶职业');
   }
 
   /** 根据服务端锁定的权威配置正式开启一局联机对战 */
@@ -1757,7 +1783,7 @@ export const useBattleStore = defineStore('battle', () => {
     stageRef?.syncState(fresh.state);
     refreshStageOverlay();
     soundEngine.play('ui_round_bell');
-    showToast(`联机对局开始！你执掌【${localSide === 'left' ? '阵营A' : '阵营B'}】`);
+    showToast(`联机对局开始！你执掌【${localSide === 'left' ? '红方' : '蓝方'}】`);
     onlineClient.reportStateHash(0, computeBattleStateHash(fresh.state));
   }
 
@@ -2025,8 +2051,8 @@ export const useBattleStore = defineStore('battle', () => {
     onlineClient.setReady(ready);
   }
 
-  /** 打开当前布阵方的英雄配点 */
-  function openLocalHeroBuildModal(): void {
+  /** 打开当前布阵方的英雄档案 */
+  function openDeploymentHeroDetail(): void {
     if (!deploymentSide.value) return;
     const hero = Object.values(battleState.value.units).find(
       (u) => u.side === deploymentSide.value && u.kind === 'hero' && u.status === 'alive',
@@ -2045,7 +2071,7 @@ export const useBattleStore = defineStore('battle', () => {
     return createDeploymentPreviewBattle(side, { faction, lineup: lineupVariants.value[side] }, balancePreset.value, heroBuild);
   }
 
-  /** 恢复当前布阵方的默认站位，保留英雄配点与职业 */
+  /** 恢复当前布阵方的默认站位，保留英雄职业 */
   function resetDeployment(): void {
     const side = deploymentSide.value;
     if (!side || (mode.value === 'online' && !onlineDeploymentDraft.value)) return;
@@ -2057,7 +2083,9 @@ export const useBattleStore = defineStore('battle', () => {
     const existingHeroBuild = extractHeroBuildFromState(battleState.value, side);
     const fresh = onlineDeploymentDraft.value
       ? createOnlineDeploymentPreviewBattle(onlineDeploymentDraft.value, side, existingHeroBuild)
-      : createLocalDeploymentPreview(side, existingHeroBuild);
+      : mode.value === 'tutorial'
+        ? createTutorialDeploymentPreview(tutorialLessonId.value, existingHeroBuild)
+        : createLocalDeploymentPreview(side, existingHeroBuild);
     battleState.value = fresh.state;
     stateVersion.value += 1;
     selectedDeployUnitId.value = null;
@@ -2065,10 +2093,10 @@ export const useBattleStore = defineStore('battle', () => {
     stageRef?.syncState(fresh.state);
     refreshStageOverlay();
     soundEngine.play('ui_click');
-    showToast('已恢复己方默认经典阵型（英雄配点与职业已保留）');
+    showToast('已恢复己方默认经典阵型（英雄职业已保留）');
   }
 
-  /** 联机布阵阶段：提交并锁定己方站位及英雄自定义配点 */
+  /** 联机布阵阶段：提交并锁定己方站位及英雄职业选择 */
   function lockOnlineDeployment(): void {
     if (!isOnlineDeploying.value || !onlineLocalSide.value || isLocalDeploymentLocked.value) return;
     const localSide = onlineLocalSide.value;
@@ -2079,7 +2107,7 @@ export const useBattleStore = defineStore('battle', () => {
     soundEngine.play('ui_round_bell');
     onlineClient.submitDeployment(placements, heroBuild);
     refreshStageOverlay();
-    showToast(isPeerDeploymentLocked.value ? '双方均已布阵完毕，即将开战！' : '已锁定己方布阵与英雄配点，等待对手确认…');
+    showToast(isPeerDeploymentLocked.value ? '双方均已布阵完毕，即将开战！' : '已锁定己方布阵与英雄职业，等待对手确认…');
   }
 
   /** 联机布阵阶段：取消锁定以继续微调站位或英雄技能 */
@@ -2088,7 +2116,7 @@ export const useBattleStore = defineStore('battle', () => {
     soundEngine.play('ui_click');
     onlineClient.unlockDeployment();
     refreshStageOverlay();
-    showToast('已取消锁定，可继续调整部队站位与英雄配点');
+    showToast('已取消锁定，可继续调整部队站位与英雄职业');
   }
 
   /** 布阵时点选、移动或互换己方部队 */
@@ -2147,6 +2175,9 @@ export const useBattleStore = defineStore('battle', () => {
         refreshStageOverlay();
         soundEngine.play('ui_click');
         showToast(`已互换「${selUnit.name}」与「${clickedUnit.name}」的站位`);
+        if (isUnitOnHighlandPlatform(st, selUnit) || isUnitOnHighlandPlatform(st, clickedUnit)) {
+          markTutorialObjective('deployed_on_highland');
+        }
       } else {
         selectedDeployUnitId.value = clickedUnit.id;
         inspectedUnitId.value = clickedUnit.id;
@@ -2173,6 +2204,9 @@ export const useBattleStore = defineStore('battle', () => {
       stageRef?.syncState(st);
       refreshStageOverlay();
       soundEngine.play('ui_click');
+      if (isUnitOnHighlandPlatform(st, selUnit)) {
+        markTutorialObjective('deployed_on_highland');
+      }
     } else {
       soundEngine.play('ui_blocked');
       showToast(check.reason ?? '请部署在己方高亮布阵区内且避开障碍');
@@ -2243,7 +2277,7 @@ export const useBattleStore = defineStore('battle', () => {
         if (myEpoch !== aiLoopEpoch || !canAiActNow()) break;
         if (battleState.value.activeUnitId !== expectedUnitId) continue;
         const cmd = chooseTacticalAiCommand(battleState.value, TOUHOU_CATALOG, {
-          difficulty: aiDifficulty.value,
+          difficulty: mode.value === 'tutorial' ? 'casual' : aiDifficulty.value,
         });
         if (!cmd) break;
         const cmdUnit = battleState.value.units[cmd.unitId];
@@ -2978,7 +3012,7 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function setManualLocalDeployment(enabled: boolean): void {
-    if (mode.value === 'online' || manualLocalDeployment.value === enabled) return;
+    if (mode.value === 'online' || mode.value === 'tutorial' || manualLocalDeployment.value === enabled) return;
     manualLocalDeployment.value = enabled;
     restartBattle();
   }
@@ -2995,11 +3029,23 @@ export const useBattleStore = defineStore('battle', () => {
       heroBuilds: { ...localArmySetup.heroBuilds, [side]: extractHeroBuildFromState(battleState.value, side) },
     };
     soundEngine.play('ui_round_bell');
+    if (mode.value === 'tutorial') {
+      const fresh = createTutorialBattle(tutorialLessonId.value, {
+        placements: setup.placements?.left,
+        heroBuild: setup.heroBuilds?.left,
+      });
+      localDeploySide.value = null;
+      localArmySetup = {};
+      setLocalBattleBoard(fresh.state);
+      showToast('教程布阵完毕，演武开战！');
+      void driveAiLoop();
+      return;
+    }
     if (mode.value === 'hotseat' && side === 'left') {
       localArmySetup = setup;
       localDeploySide.value = 'right';
       setLocalBattleBoard(createLocalDeploymentPreview('right').state);
-      showToast('左方布阵完毕，请右方玩家接手布阵');
+      showToast('红方布阵完毕，请蓝方玩家接手布阵');
       return;
     }
     const fresh = createConfiguredBattle(Date.now() & 0xffffff, setup);
@@ -3023,12 +3069,17 @@ export const useBattleStore = defineStore('battle', () => {
       showToast('联机对局中请在联机面板发起重同步、重赛或离开房间');
       return;
     }
+    // 教程模式下未指定切回常规模式时，直接重修当前教程课程
+    if (mode.value === 'tutorial' && !newMode) {
+      startTutorialLesson(tutorialLessonId.value);
+      return;
+    }
     if (mode.value === 'online' && newMode) {
       onlineClient.leaveRoom();
       onlineCommandBuffer.reset(0);
       onlineAppliedSeq.value = 0;
     }
-    // 热座交接后，右方单独更换阵容时保留左方已确认的布阵。
+    // 热座交接后，蓝方单独更换阵容时保留红方已确认的布阵。
     const nextLineups = typeof newLineup === 'string' ? { left: newLineup, right: newLineup } : newLineup;
     const editingRightArmy = localDeploySide.value === 'right' && !newMode && !newBalance && !newLeftFaction
       && (!nextLineups || nextLineups.left === lineupVariants.value.left)
@@ -3112,6 +3163,46 @@ export const useBattleStore = defineStore('battle', () => {
     );
   }
 
+  /** 启动独立「新手教程模式」的指定演武课程（不覆盖玩家常规模式配置） */
+  function startTutorialLesson(lessonId: TutorialLessonId = 'basics'): void {
+    stopAiLoop();
+    if (onlineView.value.room) {
+      onlineClient.leaveRoom();
+      onlineCommandBuffer.reset(0);
+      onlineAppliedSeq.value = 0;
+    }
+    const spec = getTutorialLessonSpec(lessonId);
+    mode.value = 'tutorial';
+    tutorialLessonId.value = spec.id;
+    tutorialCompletedObjectives.value = [];
+    tutorialGuideCollapsed.value = false;
+    activeScreen.value = 'battle';
+    localArmySetup = {};
+    soundEngine.play('ui_round_bell');
+
+    if (spec.manualDeployment) {
+      localDeploySide.value = 'left';
+      setLocalBattleBoard(createTutorialDeploymentPreview(spec.id).state);
+      showToast(`【${spec.orderLabel} · ${spec.title}】请先完成战前布阵！`);
+    } else {
+      localDeploySide.value = null;
+      setLocalBattleBoard(createTutorialBattle(spec.id).state);
+      showToast(`【${spec.orderLabel} · ${spec.title}】演武开始！`);
+      void driveAiLoop();
+    }
+  }
+
+  /** 重新开始当前教程课程 */
+  function restartCurrentTutorial(): void {
+    startTutorialLesson(tutorialLessonId.value);
+  }
+
+  /** 切换战场左下角教程教习笺的展开/收折状态 */
+  function toggleTutorialGuideCollapsed(): void {
+    tutorialGuideCollapsed.value = !tutorialGuideCollapsed.value;
+    soundEngine.play('ui_click');
+  }
+
   /** 返回游戏首页（若正处于联机房间中则安全离开房间；自动暂停后台 AI 推演） */
   function returnToHome(): void {
     stopAiLoop();
@@ -3120,7 +3211,7 @@ export const useBattleStore = defineStore('battle', () => {
       onlineCommandBuffer.reset(0);
       onlineAppliedSeq.value = 0;
     }
-    if (mode.value === 'online') {
+    if (mode.value === 'online' || mode.value === 'tutorial') {
       mode.value = 'vs_ai';
     }
     selectedDeployUnitId.value = null;
@@ -3215,8 +3306,6 @@ export const useBattleStore = defineStore('battle', () => {
     openHeroEquipment,
     backFromUnitDetail,
     closeUnitDetail,
-    adjustHeroPrimarySkill,
-    adjustHeroSecondarySkill,
     switchHeroAdvancedClass,
     returnToPreBattlePrep,
     updateAudioSettings,
@@ -3245,7 +3334,18 @@ export const useBattleStore = defineStore('battle', () => {
     cycleGridMode,
     restartBattle,
     startLocalBattle,
+    startTutorialLesson,
+    restartCurrentTutorial,
+    toggleTutorialGuideCollapsed,
     returnToHome,
+    isTutorialMode,
+    tutorialLessonId,
+    tutorialCompletedObjectives,
+    tutorialCompletedLessons,
+    tutorialGuideCollapsed,
+    currentTutorialLesson,
+    nextTutorialLessonId,
+    currentTutorialNextObjective,
     switchLineupVariant,
     switchLeftFaction,
     switchRightFaction,
@@ -3279,7 +3379,7 @@ export const useBattleStore = defineStore('battle', () => {
     reconnectOnlineRoom,
     updateOnlineRoomSetup,
     setOnlineReady,
-    openLocalHeroBuildModal,
+    openDeploymentHeroDetail,
     resetDeployment,
     lockOnlineDeployment,
     unlockOnlineDeployment,

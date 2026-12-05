@@ -29,7 +29,7 @@ type playerRecord struct {
 	sender      ClientSender
 }
 
-// deploymentSubmission 单侧在布阵阶段秘密提交的站位与英雄配点（开战前绝不向对手广播）
+// deploymentSubmission 单侧在布阵阶段秘密提交的站位与英雄职业（开战前绝不向对手广播）
 type deploymentSubmission struct {
 	placements []protocol.DeploymentPlacement
 	heroBuild  *protocol.HeroBuildSnapshot

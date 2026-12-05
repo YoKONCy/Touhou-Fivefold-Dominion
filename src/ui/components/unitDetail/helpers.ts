@@ -17,9 +17,6 @@ import {
 import { isImmuneToMorale, isUndeadUnit } from '@core/creatureTypes';
 import {
   ALL_PRIMARY_SKILL_IDS,
-  canIncrementPrimarySkill,
-  canIncrementSubSkill,
-  getRequiredPrimaryRankForSubRank,
   getSkillTreeTotal,
   SECONDARY_SKILL_META,
   SKILL_TREE_META,
@@ -72,8 +69,6 @@ export interface HeroSkillSubItem {
   slotIndex: 1 | 2 | 3;
   rank: SkillRank;
   locked: boolean;
-  canInc: boolean;
-  incReason?: string;
   tooltip: HudTooltipPayload;
 }
 
@@ -87,8 +82,6 @@ export interface HeroSkillTreeItem {
   color: string;
   rank: SkillRank;
   total: number;
-  canInc: boolean;
-  incReason?: string;
   subItems: HeroSkillSubItem[];
   tooltip: HudTooltipPayload;
 }
@@ -177,7 +170,7 @@ export function buildClassTooltip(
 }
 
 /** 构造英雄完整 9 大主技能 × 3 子技能树（共 36 项）视图模型 */
-export function buildHeroSkillTrees(unit: BattleUnit, includeUnlearned: boolean): HeroSkillTreeItem[] {
+export function buildHeroSkillTrees(unit: BattleUnit): HeroSkillTreeItem[] {
   if (unit.kind !== 'hero') return [];
   const subMap = unit.subSkills ?? {};
 
@@ -214,10 +207,7 @@ export function buildHeroSkillTrees(unit: BattleUnit, includeUnlearned: boolean)
     const subItems: HeroSkillSubItem[] = treeMeta.subSkills.map((subId) => {
       const sm = SECONDARY_SKILL_META[subId];
       const sRank = (subMap[subId] ?? 0) as SkillRank;
-      const incCheck = canIncrementSubSkill(unit.skills, subMap, subId);
       const locked = rank === 0;
-      const reqForNext =
-        sRank < 5 ? getRequiredPrimaryRankForSubRank(subId, (sRank + 1) as SkillRank) : 5;
       const subBadges: HudTooltipMiniBadge[] = [
         ...(treeMeta.magicSchool
           ? [
@@ -245,14 +235,9 @@ export function buildHeroSkillTrees(unit: BattleUnit, includeUnlearned: boolean)
         slotIndex: sm.slotIndex,
         rank: sRank,
         locked,
-        canInc: incCheck.ok,
-        incReason: incCheck.reason,
         tooltip: {
           title: `${sm.name} · ${getSkillRankLabel(sRank)}`,
-          subtitle:
-            sRank >= 5
-              ? `隶属主技能 ${treeMeta.name} · 已达最高阶位`
-              : `下阶 Lv.${sRank + 1} 需主技能${treeMeta.name} Lv.${reqForNext}`,
+          subtitle: `隶属主技能：${treeMeta.name}`,
           tag: locked ? '未解锁' : `Lv.${sRank}/5`,
           tagTone: locked ? 'muted' : 'default',
           accent: treeMeta.color,
@@ -263,7 +248,6 @@ export function buildHeroSkillTrees(unit: BattleUnit, includeUnlearned: boolean)
       };
     });
 
-    const primaryIncCheck = canIncrementPrimarySkill(unit.skills, subMap, primaryId);
 
     return {
       id: primaryId,
@@ -274,8 +258,6 @@ export function buildHeroSkillTrees(unit: BattleUnit, includeUnlearned: boolean)
       color: treeMeta.color,
       rank,
       total,
-      canInc: primaryIncCheck.ok,
-      incReason: primaryIncCheck.reason,
       subItems,
       tooltip: {
         title: `${treeMeta.name} · ${getSkillRankLabel(rank)}`,
@@ -286,13 +268,11 @@ export function buildHeroSkillTrees(unit: BattleUnit, includeUnlearned: boolean)
         summary: treeMeta.desc,
         lines: [
           `下辖专精：${subItems.map((s) => `${s.name} Lv.${s.rank}`).join(' · ')}`,
-          ...(primaryIncCheck.reason ? [`前置提示：${primaryIncCheck.reason}`] : []),
         ],
       } satisfies HudTooltipPayload,
     };
   });
 
-  if (includeUnlearned) return trees;
   return trees.filter((t) => t.rank > 0);
 }
 

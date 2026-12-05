@@ -130,6 +130,13 @@ func TestWebSocketEndToEndMatchAndReconnect(t *testing.T) {
 	})
 	matchA := readMsgOfType(t, connA, "match_started")
 	matchB := readMsgOfType(t, connB, "match_started")
+	heroBuild := matchA["matchConfig"].(map[string]any)["left"].(map[string]any)["heroBuild"].(map[string]any)
+	if _, ok := heroBuild["skills"]; ok {
+		t.Fatal("开局配置不应携带自定义主技能")
+	}
+	if _, ok := heroBuild["subSkills"]; ok {
+		t.Fatal("开局配置不应携带自定义子技能")
+	}
 	if matchA["matchConfig"].(map[string]any)["seed"] != matchB["matchConfig"].(map[string]any)["seed"] {
 		t.Fatalf("双端开局种子不一致")
 	}

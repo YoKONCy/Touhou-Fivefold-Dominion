@@ -94,8 +94,8 @@ export function dispatchCombatCommand(
       return { ok: false, error: '投降指令阵营归属不合法', events: [] };
     }
     const winner: 'left' | 'right' = command.side === 'left' ? 'right' : 'left';
-    const loserLabel = command.side === 'left' ? '阵营A' : '阵营B';
-    const winnerLabel = winner === 'left' ? '阵营A' : '阵营B';
+    const loserLabel = command.side === 'left' ? '红方' : '蓝方';
+    const winnerLabel = winner === 'left' ? '红方' : '蓝方';
     state.commandSeq += 1;
     state.hasCombatStarted = true;
     state.phase = 'finished';

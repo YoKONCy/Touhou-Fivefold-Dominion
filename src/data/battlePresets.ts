@@ -176,11 +176,11 @@ export interface PresetBattleOptions {
   lineupVariant?: LineupVariant | BattleLineups;
   leftFaction?: PlayableFactionId;
   rightFaction?: PlayableFactionId;
-  /** 联机模式下本机玩家所属阵营（left=阵营A / right=阵营B） */
+  /** 联机模式下本机玩家所属阵营（left=红方 / right=蓝方） */
   localSide?: SideId;
   /** 战前确认的双侧自定义站位坐标 */
   placements?: Partial<Record<SideId, DeploymentPlacement[]>>;
-  /** 可选：战前锁定的双侧英雄自定义技能与职业配置 */
+  /** 可选：战前锁定的双侧英雄职业选择 */
   heroBuilds?: Partial<Record<SideId, HeroBuildSnapshot>>;
   seed?: number;
 }
@@ -498,7 +498,7 @@ export function createReimuVsMarisaBattle(
     projection: SHRINE_FIELD_PROJECTION,
   });
   if (!leftValidated.ok) {
-    throw new Error(`阵营A 布阵校验失败：${leftValidated.reason ?? '非法站位'}`);
+    throw new Error(`红方 布阵校验失败：${leftValidated.reason ?? '非法站位'}`);
   }
 
   const rightValidated = validateAndApplyDeploymentSlots({
@@ -510,7 +510,7 @@ export function createReimuVsMarisaBattle(
     projection: SHRINE_FIELD_PROJECTION,
   });
   if (!rightValidated.ok) {
-    throw new Error(`阵营B 布阵校验失败：${rightValidated.reason ?? '非法站位'}`);
+    throw new Error(`蓝方 布阵校验失败：${rightValidated.reason ?? '非法站位'}`);
   }
 
   const lineupId = (left === right ? left : `${left}_${right}`).toLowerCase();

@@ -219,8 +219,8 @@ export function checkVictory(state: BattleState, events: CombatEvent[]): boolean
     events.push({ type: 'BATTLE_ENDED', winner: state.winner });
     state.actionLog.push(
       state.winner === 'left'
-        ? '★ 阵营A大获全胜！'
-        : '★ 阵营B大获全胜！',
+        ? '★ 红方大获全胜！'
+        : '★ 蓝方大获全胜！',
     );
     return true;
   }

@@ -307,26 +307,10 @@ func ValidateDeployment(
 	return nil
 }
 
-// ValidateHeroBuild 对战前英雄技能树配点进行基本边界防篡改校验（阶位范围 0..5，技能数上限防刷包）
+// ValidateHeroBuild 校验战前提交的职业标识长度，技能阶位由英雄预设决定
 func ValidateHeroBuild(build *protocol.HeroBuildSnapshot) error {
 	if build == nil {
 		return nil
-	}
-	if len(build.Skills) > 12 {
-		return fmt.Errorf("主技能配置项数量异常（%d）", len(build.Skills))
-	}
-	if len(build.SubSkills) > 36 {
-		return fmt.Errorf("子技能配置项数量异常（%d）", len(build.SubSkills))
-	}
-	for k, rank := range build.Skills {
-		if k == "" || rank < 0 || rank > 5 {
-			return fmt.Errorf("主技能 %q 阶位非法：%d", k, rank)
-		}
-	}
-	for k, rank := range build.SubSkills {
-		if k == "" || rank < 0 || rank > 5 {
-			return fmt.Errorf("子技能 %q 阶位非法：%d", k, rank)
-		}
 	}
 	if build.SelectedAdvancedClassID != nil && len(*build.SelectedAdvancedClassID) > 64 {
 		return fmt.Errorf("进阶职业标识长度非法")

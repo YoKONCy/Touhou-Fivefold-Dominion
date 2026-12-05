@@ -1,27 +1,16 @@
 <script setup lang="ts">
 /**
  * 英雄九系 36 技能树面板（9 大主技能 × 27 项二级专精）
- *
- * 支持在战斗场景外（战前整备或战后）开启沙盒配点模式实时增减主技能与子技能等级。
  */
-import type { PrimarySkillId, SecondarySkillId } from '@core/types';
 import PixelBadgeIcon from '@ui/components/PixelBadgeIcon.vue';
 import type { HudTooltipPayload } from '@ui/hudMetadata';
 import type { HeroSkillTreeItem } from './helpers';
 
 const props = defineProps<{
-  /** 当前展示的技能树列表（调点模式下展示全部 9 系，常规展示已习得系） */
   skillTrees: HeroSkillTreeItem[];
-  /** 是否处于 36 技能树沙盒调点模式 */
-  skillEditMode: boolean;
-  /** 当前是否允许直接修改英雄构筑（战前整备或战后） */
-  canModifyHeroBuild: boolean;
 }>();
 
 const emit = defineEmits<{
-  toggleEditMode: [];
-  stepPrimary: [primaryId: PrimarySkillId, delta: 1 | -1];
-  stepSubSkill: [subId: SecondarySkillId, delta: 1 | -1];
   showTip: [payload: HudTooltipPayload, event: MouseEvent];
   hideTip: [];
   tapTip: [payload: HudTooltipPayload, event: MouseEvent];
@@ -39,17 +28,6 @@ const emit = defineEmits<{
           {{ props.skillTrees.length }} 系展示
         </span>
       </div>
-      <button
-        class="font-display border px-2 py-0.5 text-[9.5px] transition"
-        :class="
-          props.skillEditMode
-            ? 'border-[#f5df9e] bg-[#3b2a14] text-[#fff2bd]'
-            : 'border-[#99763a]/55 bg-[#1a141c] text-[#e6cfa0] hover:border-[#f5df9e]'
-        "
-        @click="emit('toggleEditMode')"
-      >
-        {{ props.skillEditMode ? '完成配点' : props.canModifyHeroBuild ? '沙盒配点 · 36 技' : '回整备配点' }}
-      </button>
     </div>
 
     <div class="touch-scroll grid max-h-[168px] grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2 lg:max-h-[205px] lg:grid-cols-3">
@@ -90,24 +68,6 @@ const emit = defineEmits<{
             </div>
           </div>
 
-          <!-- 主技能沙盒调点按钮 -->
-          <div v-if="props.skillEditMode" class="flex shrink-0 items-center gap-0.5">
-            <button
-              class="font-num flex h-6 w-6 items-center justify-center border border-[#99763a]/55 bg-[#1f1822] text-[10px] text-[#e6cfa0] hover:border-[#f5df9e] disabled:opacity-25 lg:h-4.5 lg:w-4.5"
-              :disabled="tree.rank <= 0"
-              @click.stop="emit('stepPrimary', tree.id, -1)"
-            >
-              -
-            </button>
-            <button
-              class="font-num flex h-6 w-6 items-center justify-center border border-[#99763a]/55 bg-[#291e14] text-[10px] text-[#f5df9e] hover:border-[#fff0b8] disabled:opacity-25 lg:h-4.5 lg:w-4.5"
-              :disabled="!tree.canInc"
-              :title="tree.incReason"
-              @click.stop="emit('stepPrimary', tree.id, 1)"
-            >
-              +
-            </button>
-          </div>
         </div>
 
         <!-- 下属 3 项二级子技能 -->
@@ -133,24 +93,7 @@ const emit = defineEmits<{
               </div>
             </div>
 
-            <div v-if="props.skillEditMode" class="flex shrink-0 items-center gap-0.5">
-              <button
-                class="font-num flex h-5.5 w-5.5 items-center justify-center border border-[#786858]/45 bg-[#18141c] text-[9.5px] text-[#cabba2] hover:border-[#f5df9e] disabled:opacity-20 lg:h-4 lg:w-4 lg:text-[9px]"
-                :disabled="sub.rank <= 0"
-                @click.stop="emit('stepSubSkill', sub.id, -1)"
-              >
-                -
-              </button>
-              <button
-                class="font-num flex h-5.5 w-5.5 items-center justify-center border border-[#56ab80]/55 bg-[#122620] text-[9.5px] text-[#8cf0ba] hover:border-[#b8ffd6] disabled:opacity-20 lg:h-4 lg:w-4 lg:text-[9px]"
-                :disabled="!sub.canInc"
-                :title="sub.incReason"
-                @click.stop="emit('stepSubSkill', sub.id, 1)"
-              >
-                +
-              </button>
-            </div>
-            <span v-else class="font-num text-[8.5px] text-[#9b8c78]">{{ sub.rank }}</span>
+            <span class="font-num text-[8.5px] text-[#9b8c78]">{{ sub.rank }}</span>
           </div>
         </div>
       </div>

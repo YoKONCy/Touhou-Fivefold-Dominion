@@ -17,6 +17,7 @@ import SpellCardBanner from '@ui/components/SpellCardBanner.vue';
 import TacticalCursor from '@ui/components/TacticalCursor.vue';
 import TopTurnBar from '@ui/components/TopTurnBar.vue';
 import TouchActionBar from '@ui/components/TouchActionBar.vue';
+import TutorialGuideCard from '@ui/components/TutorialGuideCard.vue';
 import UnitDetailModal from '@ui/components/UnitDetailModal.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 
@@ -100,6 +101,7 @@ onBeforeUnmount(() => {
       <template v-if="store.activeScreen === 'battle'">
         <TopTurnBar />
         <SecondaryDrawerHud />
+        <TutorialGuideCard />
         <TouchActionBar />
         <SpellCardBanner />
       </template>
@@ -145,8 +147,15 @@ onBeforeUnmount(() => {
         <OrnamentalFrame variant="corners" compact />
 
         <div class="relative z-10 flex flex-col items-center">
-          <span class="th-hanko px-2.5 py-0.5 text-[11px]">
-            {{ store.surrenderSide === 'left' ? '阵营A' : '阵营B' }}
+          <span
+            class="px-2.5 py-0.5 text-[11px]"
+            :class="
+              store.surrenderSide === 'right'
+                ? 'font-display inline-flex items-center justify-center border border-[#6ca6e8]/80 bg-[#143052] font-black text-[#d8ecff]'
+                : 'th-hanko'
+            "
+          >
+            {{ store.surrenderSide === 'left' ? '红方' : '蓝方' }}
           </span>
           <h2 class="font-display mt-2 text-lg font-black tracking-wider text-[#f5edd8]">
             确认申请投降？
@@ -159,8 +168,8 @@ onBeforeUnmount(() => {
             <span class="font-display font-bold text-[#f5df9e]">
               {{
                 store.surrenderSide === 'left'
-                  ? `阵营A · ${PLAYABLE_FACTION_META[store.leftFaction].name}`
-                  : `阵营B · ${PLAYABLE_FACTION_META[store.rightFaction].name}`
+                  ? `红方 · ${PLAYABLE_FACTION_META[store.leftFaction].name}`
+                  : `蓝方 · ${PLAYABLE_FACTION_META[store.rightFaction].name}`
               }}
             </span>
             主动投降认输吗？确认后本局将立即判负，对手直接获胜。
@@ -197,22 +206,40 @@ onBeforeUnmount(() => {
         <div class="relative z-10 flex flex-col items-center">
           <span class="th-hanko px-2.5 py-1 text-xs">
             {{
-              store.battleState.winner === 'left'
-                ? `${PLAYABLE_FACTION_META[store.leftFaction].short}凱旋`
-                : `${PLAYABLE_FACTION_META[store.rightFaction].short}凱旋`
+              store.isTutorialMode
+                ? store.battleState.winner === 'left'
+                  ? '演武通关'
+                  : '演武未竟'
+                : store.battleState.winner === 'left'
+                  ? `${PLAYABLE_FACTION_META[store.leftFaction].short}凱旋`
+                  : `${PLAYABLE_FACTION_META[store.rightFaction].short}凱旋`
             }}
           </span>
 
           <div class="font-num mt-2.5 text-[10px] tracking-[0.34em] text-[#b89756]">
-            BATTLE CONCLUDED
+            {{ store.isTutorialMode ? 'TUTORIAL LESSON' : 'BATTLE CONCLUDED' }}
           </div>
           <h1 class="font-display mt-1 text-2xl font-black text-[#f5edd8]">
             {{
-              store.battleState.winner === 'left'
-                ? `阵营A · ${PLAYABLE_FACTION_META[store.leftFaction].name} 获胜`
-                : `阵营B · ${PLAYABLE_FACTION_META[store.rightFaction].name} 获胜`
+              store.isTutorialMode
+                ? store.battleState.winner === 'left'
+                  ? `${store.currentTutorialLesson.orderLabel} · 演武通关！`
+                  : `${store.currentTutorialLesson.orderLabel} · 再试一次吧`
+                : store.battleState.winner === 'left'
+                  ? `红方 · ${PLAYABLE_FACTION_META[store.leftFaction].name} 获胜`
+                  : `蓝方 · ${PLAYABLE_FACTION_META[store.rightFaction].name} 获胜`
             }}
           </h1>
+          <p
+            v-if="store.isTutorialMode"
+            class="mt-2 text-xs leading-relaxed text-[#d9c8a8]"
+          >
+            {{
+              store.battleState.winner === 'left'
+                ? store.currentTutorialLesson.completionText
+                : '没关系，演武场随时可以重新开始，按左下角教习指引稳扎稳打一定能顺利通关！'
+            }}
+          </p>
           <div
             v-if="store.battleState.surrenderedSide"
             class="mt-1.5 border border-[#cfa75b]/45 bg-[#22171b] px-2.5 py-0.5 text-[11px] text-[#e8c6aa]"
@@ -220,8 +247,8 @@ onBeforeUnmount(() => {
             🏳️
             {{
               store.battleState.surrenderedSide === 'left'
-                ? `阵营A · ${PLAYABLE_FACTION_META[store.leftFaction].name}`
-                : `阵营B · ${PLAYABLE_FACTION_META[store.rightFaction].name}`
+                ? `红方 · ${PLAYABLE_FACTION_META[store.leftFaction].name}`
+                : `蓝方 · ${PLAYABLE_FACTION_META[store.rightFaction].name}`
             }}
             已主动申请投降
           </div>
@@ -245,7 +272,36 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="store.mode === 'online'" class="mt-5 flex flex-wrap justify-center gap-2.5">
+          <div v-if="store.isTutorialMode" class="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              v-if="store.battleState.winner === 'left' && store.nextTutorialLessonId"
+              class="jade-seal-btn font-display px-5 py-2 text-sm font-bold text-[#eafff4]"
+              @click="store.startTutorialLesson(store.nextTutorialLessonId)"
+            >
+              进入下一课
+            </button>
+            <button
+              v-else-if="store.battleState.winner === 'left'"
+              class="jade-seal-btn font-display px-5 py-2 text-sm font-bold text-[#eafff4]"
+              @click="store.returnToHome()"
+            >
+              修习圆满 · 前往首页实战
+            </button>
+            <button
+              class="brass-action-btn font-display px-4 py-2 text-sm text-[#f5df9e]"
+              @click="store.restartCurrentTutorial()"
+            >
+              重修本课
+            </button>
+            <button
+              v-if="store.battleState.winner !== 'left' || store.nextTutorialLessonId"
+              class="brass-action-btn font-display px-4 py-2 text-sm text-[#cabba2]"
+              @click="store.returnToHome()"
+            >
+              返回首页
+            </button>
+          </div>
+          <div v-else-if="store.mode === 'online'" class="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               class="jade-seal-btn font-display px-5 py-2 text-sm font-bold text-[#eafff4]"
               @click="store.requestOnlineRematch()"

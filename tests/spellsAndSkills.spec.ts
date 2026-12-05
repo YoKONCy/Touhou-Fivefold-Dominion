@@ -1,3 +1,4 @@
+import { applyHeroBaseClassTemplate, setHeroPrimarySkillRank, setHeroSecondarySkillRank } from './helpers/heroSkills';
 /**
  * 《Touhou-H4》魔法体系、英雄符卡、36 技能树与 48 职业切职测试套件
  * 覆盖：英雄固有特质、双修进阶职业、神器套装、腰带秘药与符卡收取、五系全 142 法术、
@@ -7,7 +8,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseTacticalAiCommand } from '@ai/tacticalAi';
 import {
-  applyHeroBaseClassTemplate,
   canModifyHeroClassOrBuild,
   checkSpellLineOfSight,
   createBattleState,
@@ -18,8 +18,6 @@ import {
   isUnitOnHighlandPlatform,
   previewAttack,
   selectHeroAdvancedClass,
-  setHeroPrimarySkillRank,
-  setHeroSecondarySkillRank,
 } from '@core/combatEngine';
 import {
   ALL_H4_ADVANCED_CLASS_IDS,

@@ -614,7 +614,7 @@ export class OnlineSessionClient {
     }
   }
 
-  /** 创建联机房间（成为阵营A 房主） */
+  /** 创建联机房间（成为红方房主） */
   async createRoom(params: {
     serverUrl?: string;
     nickname?: string;
@@ -644,7 +644,7 @@ export class OnlineSessionClient {
     }
   }
 
-  /** 通过 6 位房间号加入已有联机房间（成为阵营B） */
+  /** 通过 6 位房间号加入已有联机房间（成为蓝方） */
   async joinRoom(params: {
     serverUrl?: string;
     roomCode: string;
@@ -714,7 +714,7 @@ export class OnlineSessionClient {
     }
   }
 
-  /** 房间准备阶段修改己方阵营、编队路线、规则集或英雄配点 */
+  /** 房间准备阶段修改己方阵营、编队路线、规则集或英雄职业 */
   updateSetup(patch: {
     faction?: PlayableFactionId;
     lineup?: LineupVariant;
@@ -731,7 +731,7 @@ export class OnlineSessionClient {
     this.transport.send({ type: 'set_ready', ready });
   }
 
-  /** 提交并锁定己方战术布阵坐标及英雄自定义配点 */
+  /** 提交并锁定己方战术布阵坐标及英雄职业选择 */
   submitDeployment(placements: DeploymentPlacement[], heroBuild?: HeroBuildSnapshot): void {
     if (this.transport?.getState() !== 'connected' || !this.room) {
       this.lastError = '尚未连接服务端，无法提交布阵方案';
@@ -747,7 +747,7 @@ export class OnlineSessionClient {
     });
   }
 
-  /** 取消锁定己方战术布阵（在对手尚未锁定前允许继续微调站位与配点） */
+  /** 取消锁定己方战术布阵（在对手尚未锁定前允许继续微调站位与职业选择） */
   unlockDeployment(): void {
     if (this.transport?.getState() !== 'connected' || !this.room) return;
     this.transport.send({ type: 'unlock_deployment' });

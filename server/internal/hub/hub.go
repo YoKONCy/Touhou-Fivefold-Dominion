@@ -264,7 +264,7 @@ func (h *Hub) startDeploymentLocked(room *roomState, now time.Time) []delivery {
 	room.rematchVotes = make(map[protocol.SideID]bool, 2)
 	room.touch(now)
 
-	h.logf("房间 %s 进入战前战术布阵阶段（阵营A=%s/%s vs 阵营B=%s/%s）",
+	h.logf("房间 %s 进入战前战术布阵阶段（红方=%s/%s vs 蓝方=%s/%s）",
 		room.roomCode, left.Faction, left.Lineup, right.Faction, right.Lineup)
 
 	out := h.collectRoomBroadcastLocked(room, protocol.DeploymentStartedMsg{
@@ -557,7 +557,7 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 		}
 		playerID := h.nextSequentialID("p")
 		resumeToken := generateSecureToken()
-		nickname := sanitizeNickname(env.Nickname, "阵营A玩家")
+		nickname := sanitizeNickname(env.Nickname, "红方玩家")
 		isPublic := true
 		if env.IsPublic != nil {
 			isPublic = *env.IsPublic
@@ -643,9 +643,9 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 		delete(h.lobbySubscribers, sender)
 		out := h.detachPlayerFromCurrentRoomLocked(sender, now)
 
-		fallbackName := "阵营B玩家"
+		fallbackName := "蓝方玩家"
 		if freeSide == protocol.SideLeft {
-			fallbackName = "阵营A玩家"
+			fallbackName = "红方玩家"
 		}
 		playerID := h.nextSequentialID("p")
 		resumeToken := generateSecureToken()
@@ -825,7 +825,7 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 				return []delivery{{sender: sender, msg: protocol.ErrorMsg{
 					Type:    "error",
 					Code:    "INVALID_SETUP",
-					Message: fmt.Sprintf("英雄配点参数非法：%v", err),
+					Message: fmt.Sprintf("英雄职业参数非法：%v", err),
 				}}}
 			}
 			slot.HeroBuild = env.HeroBuild.Clone()
@@ -926,7 +926,7 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 			return []delivery{{sender: sender, msg: protocol.ErrorMsg{
 				Type:    "error",
 				Code:    "INVALID_DEPLOYMENT",
-				Message: fmt.Sprintf("英雄配点未通过校验：%v", err),
+				Message: fmt.Sprintf("英雄职业未通过校验：%v", err),
 			}}}
 		}
 		room.deploymentSubmissions[rec.side] = &deploymentSubmission{
@@ -1047,7 +1047,7 @@ func (h *Hub) handleEnvelopeLocked(sender ClientSender, env *protocol.ClientEnve
 		leftHash := bucket[protocol.SideLeft]
 		rightHash := bucket[protocol.SideRight]
 		if leftHash != "" && rightHash != "" && leftHash != rightHash {
-			h.logf("警告：房间 %s 第 #%d 步检测到双端战局指纹不一致（阵营A=%s ≠ 阵营B=%s）",
+			h.logf("警告：房间 %s 第 #%d 步检测到双端战局指纹不一致（红方=%s ≠ 蓝方=%s）",
 				room.roomCode, env.Seq, leftHash, rightHash)
 			out := make([]delivery, 0, 2)
 			for _, side := range []protocol.SideID{protocol.SideLeft, protocol.SideRight} {

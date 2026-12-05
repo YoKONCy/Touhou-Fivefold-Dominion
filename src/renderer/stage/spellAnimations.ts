@@ -219,17 +219,19 @@ export async function animateSpellCast(
   if (ev.reviveMap) {
     for (const [uid, info] of Object.entries(ev.reviveMap)) {
       const node = ctx.unitNodes.get(uid);
-      if (!node) continue;
+      if (!node?.container.visible) continue;
       if (info.revivedCount > 0) {
         ctx.spawnFloatingText(node.baseX, node.baseY - 34 * node.spriteScale, `苏生 +${info.revivedCount} 兵!`, '#ffe680');
       } else if (info.healedHp > 0) {
         ctx.spawnFloatingText(node.baseX, node.baseY - 26 * node.spriteScale, `+${info.healedHp} HP`, '#6effa8');
       }
     }
-  } else if (ev.healMap) {
+  }
+  if (ev.healMap) {
     for (const [uid, amount] of Object.entries(ev.healMap)) {
+      if (amount <= 0 || ev.reviveMap?.[uid]) continue;
       const node = ctx.unitNodes.get(uid);
-      if (!node) continue;
+      if (!node?.container.visible) continue;
       ctx.spawnFloatingText(node.baseX, node.baseY - 24, `+${amount} HP`, '#6effa8');
     }
   }

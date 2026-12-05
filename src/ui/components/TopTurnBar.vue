@@ -29,7 +29,7 @@ const deployPeerSummary = computed(() => {
   const meta = PLAYABLE_FACTION_META[peer.faction];
   const variantName = meta[`variant${peer.lineup}Name`];
   return {
-    sideLabel: peerSide === 'left' ? '阵营A' : '阵营B',
+    sideLabel: peerSide === 'left' ? '红方' : '蓝方',
     nickname: peer.nickname,
     factionName: meta.name,
     heroName: meta.heroName,
@@ -62,8 +62,15 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
       class="urushi-slip pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 border-[#cfa75b] px-3 py-1.5"
     >
       <div class="flex items-center gap-1.5">
-        <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">
-          {{ store.deploymentSide === 'right' ? '右方' : '左方' }}
+        <span
+          class="shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9.5px]"
+          :class="
+            store.deploymentSide === 'right'
+              ? 'font-display inline-flex items-center justify-center border border-[#6ca6e8]/80 bg-[#143052] font-black text-[#d8ecff]'
+              : 'th-hanko'
+          "
+        >
+          {{ store.deploymentSide === 'right' ? '蓝方' : '红方' }}
         </span>
         <span class="font-display text-xs font-black tracking-wider text-[#f5df9e]">
           战术布阵
@@ -104,13 +111,14 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
               ? `已选「${selectedDeployUnitName}」· 点空地落位或点友军互换`
               : isTouchMode
                 ? '轻触部队调位/互换 · 长按查档案'
-                : '点选部队调位/互换 · 右键英雄配点切职'
+                : '点选部队调位/互换 · 右键英雄查看档案'
         }}
       </span>
 
       <!-- 布阵操作按钮组 -->
       <div class="flex items-center gap-1.5 border-l border-[#cfa75b]/30 pl-2">
         <button
+          v-if="!store.isTutorialMode"
           type="button"
           class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#ffe0a3]"
           title="在开战前随时更换己方阵营与 A/B/C 兵营路线"
@@ -122,16 +130,16 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
           type="button"
           class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#bfe0ff] disabled:opacity-40"
           :disabled="store.isLocalDeploymentLocked"
-          title="打开己方英雄档案调整 36 技能树与 37 进阶职业"
-          @click="store.openLocalHeroBuildModal()"
+          title="查看己方英雄的技能与进阶职业"
+          @click="store.openDeploymentHeroDetail()"
         >
-          英雄配点
+          英雄档案
         </button>
         <button
           type="button"
           class="brass-action-btn font-display px-2 py-0.5 text-[10.5px] text-[#e6d6b8] disabled:opacity-40"
           :disabled="store.isLocalDeploymentLocked"
-          title="恢复默认经典阵型（保留已调整的英雄技能与职业）"
+          title="恢复默认经典阵型（保留已选职业）"
           @click="store.resetDeployment()"
         >
           恢复默认
@@ -142,7 +150,7 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
           class="jade-seal-btn font-display px-2.5 py-0.5 text-[10.5px] font-bold text-[#eafff4]"
           @click="store.confirmDeployment()"
         >
-          {{ store.isOnlineDeploying ? '锁定布阵' : store.mode === 'hotseat' && store.deploymentSide === 'left' ? '确认并交给右方' : '开始战斗' }}
+          {{ store.isOnlineDeploying ? '锁定布阵' : store.mode === 'hotseat' && store.deploymentSide === 'left' ? '确认并交给蓝方' : '开始战斗' }}
         </button>
         <button
           v-else
@@ -278,8 +286,15 @@ function getSummonTheme(unit: Parameters<typeof resolveUnitSummonKind>[0]) {
       "
       @click="store.toggleDrawer('online')"
     >
-      <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[8.5px]">
-        {{ store.onlineView.localSide === 'right' ? '阵营B' : '阵营A' }}
+      <span
+        class="shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[8.5px]"
+        :class="
+          store.onlineView.localSide === 'right'
+            ? 'font-display inline-flex items-center justify-center border border-[#6ca6e8]/80 bg-[#143052] font-black text-[#d8ecff]'
+            : 'th-hanko'
+        "
+      >
+        {{ store.onlineView.localSide === 'right' ? '蓝方' : '红方' }}
       </span>
       <span class="font-num font-bold text-[#f5df9e]">
         房 {{ store.onlineView.room.roomCode }}
