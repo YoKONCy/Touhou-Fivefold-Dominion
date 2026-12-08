@@ -377,11 +377,15 @@ export const HERO_DEFINITIONS: Record<string, HeroDefinition> = {
     signatureSpellCardId: 'yuugi_big_four_step',
     initialSkills: {
       combat: 5,
+      tactics: 2,
     },
     initialSubSkills: {
       melee: 5,
       archery: 4,
       magic_resistance: 4,
+      offense: 2,
+      defense: 2,
+      leadership: 2,
     },
     initialSelectedClassId: undefined,
     initialPotions: [

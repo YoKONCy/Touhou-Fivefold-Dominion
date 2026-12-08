@@ -109,7 +109,7 @@ describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => 
     }
   });
 
-  it('星熊勇仪以五级格斗和近战、四级射击和魔抗开战，零耗物理符卡无视魔免', () => {
+  it('星熊勇仪以五级格斗和近战、四级射击和魔抗、全二级战术开战，零耗物理符卡无视魔免', () => {
     const { state } = createReimuVsMarisaBattle({
       mode: 'hotseat',
       leftFaction: 'might',
@@ -120,7 +120,8 @@ describe('武艺旧都 · 力量阵营兵种与星熊勇仪基础规格', () => 
     const yuugi = Object.values(state.units).find((u) => u.defId === 'hero_yuugi')!;
     expect(yuugi).toBeDefined();
     expect(yuugi.skills.combat).toBe(5);
-    expect(yuugi.skills.tactics ?? 0).toBe(0);
+    expect(yuugi.skills.tactics).toBe(2);
+    expect(yuugi.subSkills).toMatchObject({ offense: 2, defense: 2, leadership: 2 });
     expect(yuugi.subSkills?.melee).toBe(5);
     expect(yuugi.subSkills?.archery).toBe(4);
     expect(yuugi.subSkills?.magic_resistance).toBe(4);
