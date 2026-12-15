@@ -191,7 +191,6 @@ export function executeNecromancySpell(ctx: SpellCastContext): SpellBranchOutcom
     ctx.affectedUnitIds.push(tUnit.id);
     const woundedSuffix =
       tUnit.currentHp < tMaxHp ? `（领队残血 ${tUnit.currentHp}/${tMaxHp} HP）` : '';
-    ctx.noteText = `复生 +${res.revivedCount} 兵!`;
     state.actionLog.push(
       `☠ ${unit.name} 施放「${spell.name}」，令 ${tUnit.name} 复生 ${res.revivedCount} 名战力${woundedSuffix}（恢复 ${res.healedHp} HP）！`,
     );
@@ -209,11 +208,11 @@ export function executeNecromancySpell(ctx: SpellCastContext): SpellBranchOutcom
     return { ok: false, error: '残骸生机或施法预算不足，无法转化亡灵', events: [] };
   }
 
+  // 敌骸转化的施法目标始终是原尸堆，新生或合队的亡灵由 summonedUnitIds 标识。
   const existing = findStackableSummonUnit(state, unit.side, template.id, 'raised');
   if (existing) {
     tUnit.statusEffects.consumedCorpseHp = (tUnit.statusEffects.consumedCorpseHp ?? 0) + effectiveHpPool;
     const merged = mergeHpPoolIntoExistingStack(state, existing, effectiveHpPool, catalog);
-    ctx.targetHex = existing.pos;
     ctx.summonedUnitIds.push(existing.id);
     ctx.affectedUnitIds.push(existing.id);
     const woundedSuffix =
@@ -238,7 +237,6 @@ export function executeNecromancySpell(ctx: SpellCastContext): SpellBranchOutcom
     summonKind: 'raised',
     initialCurrentHp: allocated.currentHp,
   });
-  ctx.targetHex = anchor;
   ctx.summonedUnitIds.push(raised.id);
   ctx.affectedUnitIds.push(raised.id);
   const woundedSuffix =

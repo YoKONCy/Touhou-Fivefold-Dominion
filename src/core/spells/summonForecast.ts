@@ -247,7 +247,7 @@ export function computeRaiseUndeadPlan(
 
 /** 原地复生的生命上限，供结算与无目标施法预览共用。 */
 function getAllyRevivalBudget(eff: string, spell: SpellDef, calcPower: (base: number, weight: number) => number) {
-  const weight = eff === 'death_call' ? 2.4 : 1.8;
+  const weight = eff === 'death_call' ? 1.45 : 1.06;
   return Math.max(1, Math.round(calcPower(spell.reviveBase ?? 55, weight)));
 }
 
@@ -297,7 +297,7 @@ export function computeEnemyCorpseConversionPlan(
 ) {
   const template = eff === 'death_call' ? catalog.creatures.wraith_spirit : catalog.creatures.zombie;
   if (!template) return null;
-  const budgetHp = eff === 'death_call' ? calcPower(62, 3.2) : calcPower(52.8, 2.64);
+  const budgetHp = eff === 'death_call' ? calcPower(55.8, 2.88) : calcPower(42, 2.15);
   const effectiveHpPool = Math.floor(Math.min(availableCorpseHp, budgetHp));
   const allocated = allocateHpPoolToStack(effectiveHpPool, template.baseStats.maxHp);
   return { template, budgetHp, effectiveHpPool, allocated };

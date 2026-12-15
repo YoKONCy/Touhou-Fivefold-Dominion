@@ -5,7 +5,7 @@
 
 import { LONG_SPELL_RANGE, STANDARD_SPELL_RANGE } from './ranges';
 import type { SpellDef } from '@core/types';
-import { FATIGUE_ROUNDS } from '@core/spells/deathMagic';
+import { FATIGUE_ROUNDS, LIFE_DRAIN_BASE_DAMAGE } from '@core/spells/deathMagic';
 import { DEATH_SPELL_COPY } from '../spellCopy/death';
 
 export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
@@ -44,7 +44,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   death_animate_dead: {
     id: 'death_animate_dead', name: '反魂起尸', spellCardPrefix: '返魂', enName: 'Animate Dead',
     alignment: 'death', level: 2, manaCost: 3, targetType: 'corpse_unit', range: STANDARD_SPELL_RANGE, ignoreLos: true,
-    reviveBase: 72, vfxKey: 'soul_rise', specialEffect: 'animate_dead',
+    reviveBase: 41, vfxKey: 'soul_rise', specialEffect: 'animate_dead',
     description: DEATH_SPELL_COPY.death_animate_dead.effect,
   },
   death_fatigue: {
@@ -61,7 +61,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   death_life_drain: {
     id: 'death_life_drain', name: '冥樱吸魂', spellCardPrefix: '樱符', enName: 'Life Drain',
     alignment: 'death', level: 4, manaCost: 8, targetType: 'self', range: 0, ignoreLos: true,
-    damageBase: 30, vfxKey: 'death_curse', specialEffect: 'life_drain',
+    damageBase: LIFE_DRAIN_BASE_DAMAGE, vfxKey: 'death_curse', specialEffect: 'life_drain',
     description: '死亡 4 级。对全场活体敌军造成伤害，施法者满血时造成基础伤害，生命越低伤害越高，在 10% 生命时达到额外 50% 的上限。吸取敌军实际损失生命的 50% 治疗自身。魔王按首兵血量计算增伤，治疗溢出首兵后可补回本队减员。',
   },
   death_mire: {
@@ -134,7 +134,7 @@ export const DEATH_H4_SPELLS: Record<string, SpellDef> = {
   death_death_call: {
     id: 'death_death_call', name: '黄泉呼唤', spellCardPrefix: '冥唤', enName: 'Death Call',
     alignment: 'death', level: 4, manaCost: 8, targetType: 'corpse_unit', range: LONG_SPELL_RANGE, ignoreLos: true,
-    reviveBase: 95, vfxKey: 'soul_rise', specialEffect: 'death_call',
+    reviveBase: 59, vfxKey: 'soul_rise', specialEffect: 'death_call',
     description: DEATH_SPELL_COPY.death_death_call.effect,
   },
   death_mass_sorrow: {

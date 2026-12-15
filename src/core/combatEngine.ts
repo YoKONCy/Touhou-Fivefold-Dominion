@@ -77,6 +77,7 @@ export {
   findCorpseTargetAtHex,
   findUnitAtHex,
   findVisibleUnitAtHex,
+  getDragonBreathPath,
   getMeleeCleaveTargets,
   getMeleeReachAgainst,
   getUnitMinDistance,

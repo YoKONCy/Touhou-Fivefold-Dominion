@@ -808,6 +808,10 @@ export function renderHoverOverlay(
   for (const h of hints.attackPreview?.threeWingArcHexes ?? []) {
     drawHexOn(g, state, h, 0xff6b35, 0.3, 0xffe066, 0.92, 1.45);
   }
+  const breath = hints.attackPreview?.dragonBreath;
+  if (breath?.behind) {
+    drawHexOn(g, state, breath.behind, 0xff542b, 0.3, 0xffae52, 0.92, 1.45);
+  }
   if (hints.meleeApproachHex && hints.meleeTargetHex && activeUnit) {
     for (const h of getFootprintHexes(hints.meleeApproachHex, activeUnit.footprint)) {
       drawHexOn(g, state, h, 0xffe484, 0.28, 0xfff3b8, 0.98, 1.8);

@@ -975,6 +975,12 @@ export type CombatCommand =
   | { type: 'DEFEND'; unitId: string }
   | { type: 'SURRENDER'; unitId: string; side: SideId };
 
+/** 龙息穿入主目标的接触格、穿出其占地后的第一格。贴地图边缘时没有后格。 */
+export interface DragonBreathPath {
+  contact: HexCoord;
+  behind?: HexCoord;
+}
+
 /** 额外次级打击记录（周身全扫 Multiple Attack / 龙息贯穿 Breath Attack / 烈焰护盾反伤 / 赤雷天罚落雷） */
 export interface SecondaryHitReport {
   targetId: string;
@@ -1035,6 +1041,8 @@ export interface StrikeReport {
   };
   /** 伴随本次打击触发的周身横扫、龙息贯穿或烈焰护盾反伤 */
   secondaryHits?: SecondaryHitReport[];
+  /** 本次主动近战实际喷吐的路线，后排无人时仍保留。 */
+  dragonBreath?: DragonBreathPath;
   /** 若本次远程反击被敌方前卫友军挡箭替伤，记录实际替伤友军 ID */
   interceptedByUnitId?: string;
 }
@@ -1194,6 +1202,8 @@ export interface AttackPreview {
   moveTo?: HexCoord;
   /** 从实际近战落脚点出手时，三翼裂袭覆盖的战场格。 */
   threeWingArcHexes?: HexCoord[];
+  /** 从选定的近战落脚点穿透主目标的路线。 */
+  dragonBreath?: DragonBreathPath;
   /** 骨龙本次命中是否可以击退目标并封锁射击。 */
   fearKnockback?: boolean;
   /** 骨龙的近战反击可使攻击者后退。 */

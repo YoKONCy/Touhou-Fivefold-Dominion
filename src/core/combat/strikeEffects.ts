@@ -688,52 +688,17 @@ export function resolveAreaMeleeEffects(
         );
       }
     }
-  } else if (attacker.abilities.breathAttack) {
-    const atkHexes = getUnitOccupiedHexes(attacker);
-    const tgtHexes = getUnitOccupiedHexes(primaryTarget);
-    const atkKeySet = new Set(atkHexes.map(hexKey));
-    const tgtKeySet = new Set(tgtHexes.map(hexKey));
-
-    let bestA = attacker.pos;
-    let bestT = primaryTarget.pos;
-    let bestD = Infinity;
-    for (const ah of atkHexes) {
-      for (const th of tgtHexes) {
-        const d = hexDistance(ah, th);
-        if (d < bestD) {
-          bestD = d;
-          bestA = ah;
-          bestT = th;
-        }
-      }
-    }
-    const ray = hexRay(bestA, bestT, 4, (c) => Boolean(state.tiles[hexKey(c)]));
-    const hitUnitIds = new Set<string>();
-    for (const step of ray) {
-      const k = hexKey(step);
-      if (atkKeySet.has(k) || tgtKeySet.has(k)) continue;
-      if (minHexSetDistance([step], tgtHexes) !== 1) continue;
-      const behind = findUnitAtHex(state, step, false);
-      if (behind && behind.id !== primaryTarget.id && behind.side !== attacker.side && !hitUnitIds.has(behind.id)) {
-        hitUnitIds.add(behind.id);
-        const fireMult = behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0;
-        const sub = rollStrikeDamage(state, attacker, behind, false, false, 1, 'clear', 1, catalog, 0, fireMult);
-        const kills = applyPhysicalStrike(state, attacker, behind, sub, catalog, events, secondaryHits);
-        secondaryHits.push({
-          targetId: behind.id,
-          damage: sub.damage,
-          kills,
-          kind: 'breath',
-          blocked: sub.blocked,
-        });
-        if (!sub.blocked) {
-          handlePostKillRewards(state, attacker, behind, kills);
-        }
-        state.actionLog.push(
-          `🐉 ${attacker.name} 的「贯穿吐息」波及身后 ${behind.name}，造成 ${sub.damage} 伤害！`,
-        );
-      }
-      break;
+  } else if (strike.dragonBreath?.behind) {
+    const behind = findUnitAtHex(state, strike.dragonBreath.behind);
+    if (behind && behind.side !== attacker.side && behind.id !== primaryTarget.id) {
+      const fireMult = behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0;
+      const sub = rollStrikeDamage(state, attacker, behind, false, false, 1, 'clear', 1, catalog, 0, fireMult);
+      const kills = applyPhysicalStrike(state, attacker, behind, sub, catalog, events, secondaryHits);
+      secondaryHits.push({ targetId: behind.id, damage: sub.damage, kills, kind: 'breath', blocked: sub.blocked });
+      if (!sub.blocked) handlePostKillRewards(state, attacker, behind, kills);
+      state.actionLog.push(
+        `🐉 ${attacker.name} 的「贯穿吐息」波及身后 ${behind.name}，造成 ${sub.damage} 伤害！`,
+      );
     }
   }
 

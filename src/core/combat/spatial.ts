@@ -23,7 +23,7 @@ import {
 import { computeUnitStats } from '../modifiers';
 import { validateCorpseSpellTarget } from '../spells/helpers';
 import { hasIgnoreTerrainPenaltyTrait } from '../traits';
-import { getUnitMovementDomain, type BattleState, type BattleUnit, type SpellDef } from '../types';
+import { getUnitMovementDomain, type BattleState, type BattleUnit, type DragonBreathPath, type SpellDef } from '../types';
 import type { CombatContentCatalog } from './types';
 import { getUnitMinDistance, getUnitOccupiedHexes } from './footprints';
 
@@ -90,6 +90,42 @@ export function traceKnockback(state: BattleState, target: BattleUnit, from: Hex
 export function getFearKnockbackPath(state: BattleState, dragon: BattleUnit, victim: BattleUnit): HexCoord[] {
   const { fromHex, toHex } = findClosestHexPair(getUnitOccupiedHexes(dragon), getUnitOccupiedHexes(victim));
   return traceKnockback(state, victim, fromHex, toHex).path;
+}
+
+/** 魔龙可能同时以多格贴住目标。只选一条直线，优先贯穿可见敌军，同等条件下优先穿过双方占地较深的路线。 */
+export function getDragonBreathPath(
+  state: BattleState,
+  attacker: BattleUnit,
+  attackerHexes: readonly HexCoord[],
+  targetHexes: readonly HexCoord[],
+): DragonBreathPath | undefined {
+  let best: DragonBreathPath | undefined;
+  let bestHitsEnemy = false;
+  let bestDepth = 0;
+  for (const from of attackerHexes) {
+    for (const contact of targetHexes) {
+      if (hexDistance(from, contact) !== 1) continue;
+      const dq = contact.q - from.q;
+      const dr = contact.r - from.r;
+      const advance = (h: HexCoord) => ({ q: h.q + dq, r: h.r + dr });
+      let next = advance(contact);
+      // 反向再穿过一格龙身的射线，比仅擦过边角的射线更贴近进攻方向。
+      let depth = attackerHexes.some(h => h.q === from.q - dq && h.r === from.r - dr) ? 2 : 1;
+      while (targetHexes.some(h => hexEquals(h, next))) {
+        next = advance(next);
+        depth++;
+      }
+      const behind = state.tiles[hexKey(next)] ? next : undefined;
+      const victim = behind && findVisibleUnitAtHex(state, behind, false, attacker.side);
+      const hitsEnemy = !!victim && victim.side !== attacker.side;
+      if ((hitsEnemy && !bestHitsEnemy) || (hitsEnemy === bestHitsEnemy && depth > bestDepth)) {
+        best = { contact, behind };
+        bestHitsEnemy = hitsEnemy;
+        bestDepth = depth;
+      }
+    }
+  }
+  return best;
 }
 
 /** 从双方最近的接触格向前扫出扁弧，近排 3 格、外沿 5 格。 */

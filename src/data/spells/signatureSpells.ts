@@ -344,7 +344,7 @@ export const TOUHOU_EXTRA_SPELLS: Record<string, SpellDef> = {
     isCreatureOnly: true,
     specialEffect: 'rabbit_transform',
     vfxKey: 'order_rabbit_transform',
-    description: '竹林妖怪兔专属自用变身术：消耗 99 MP 化作月光白兔真身，获得「先攻」且自身位移距离、先手主动与擦弹率各提升 50%，持续 2 回合（含施法本回合共 3 回合）。',
+    description: '化作月影白兔，获得先攻，移动力与先手主动性提升 50%，擦弹率增加 50 个百分点，持续 3 回合。变身后可立即移动或攻击一次。',
   },
   death_summon_ice_demon: {
     id: 'death_summon_ice_demon',

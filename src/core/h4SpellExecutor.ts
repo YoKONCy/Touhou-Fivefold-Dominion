@@ -313,8 +313,8 @@ export function executeH4CastSpell(
     noteText: ctx.noteText,
   });
 
-  // 换位或回收是同一次行动的前半段，保留行动权与行动结束时才消退的状态。
-  if ((eff === 'puppet_swap' || eff === 'puppet_recycle') && unit.status === 'alive') {
+  // 兔化、换位和回收只占本次行动的前半段，保留行动权与行动结束时才消退的状态。
+  if ((eff === 'rabbit_transform' || eff === 'puppet_swap' || eff === 'puppet_recycle') && unit.status === 'alive') {
     if (!checkVictory(state, events)) state.pendingPostSpellActionUnitId = unit.id;
     return { ok: true, events };
   }

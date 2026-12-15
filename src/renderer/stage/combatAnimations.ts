@@ -7,6 +7,7 @@ import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles
 import { hexKey, hexToPixel } from '@core/hex';
 import type { CombatEvent } from '@core/types';
 import { resolveUnitRangedProjectile } from '../rangedProjectileFx';
+import { animateDragonBreath } from './dragonBreathFx';
 import { sleep } from './geometry';
 import { STAGE_PROJECTION, VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
 import { setNodeAnim } from './unitNodeRenderer';
@@ -39,7 +40,7 @@ export async function animateCombatExchange(
   atkNode.facing = dx >= 0 ? 'right' : 'left';
   defNode.facing = dx >= 0 ? 'left' : 'right';
 
-  const triggerHitFeedback = (
+  const triggerPrimaryHitFeedback = (
     targetNode: UnitVisualNode,
     strike: NonNullable<typeof ev.attackerStrike>,
     fromNode: UnitVisualNode,
@@ -111,6 +112,8 @@ export async function animateCombatExchange(
       if (proj.kind === 'explosive_shell') {
         ctx.triggerImpactJuice(3.8, 0.04);
       }
+    } else if (strike.dragonBreath) {
+      ctx.fxBridge.spawnEffect('hit_spark', targetNode.baseX, targetNode.baseY - 12, { paletteKey: 'hell_inferno', angle });
     } else if (fromNode.blueprintId === 'creature_komainu') {
       // 镇守狛犬专属破魔神爪撕裂特效（三道翠金爪痕！）
       soundEngine.playAtStageX('hit_impact', targetNode.baseX, VIRTUAL_WIDTH, { volume: 1.08 });
@@ -491,8 +494,16 @@ export async function animateCombatExchange(
         stColor,
       );
     }
+  };
 
-    // 伴生次级命中演出：周身全扫 / 龙息贯穿 / 烈焰护盾反灼！
+  const triggerHitFeedback = (
+    targetNode: UnitVisualNode,
+    strike: NonNullable<typeof ev.attackerStrike>,
+    fromNode: UnitVisualNode,
+  ) => {
+    // 主目标格挡不影响喷吐，也不应吞掉独立结算的次级命中。
+    const breath = strike.dragonBreath && animateDragonBreath(ctx, fromNode, strike.dragonBreath);
+    triggerPrimaryHitFeedback(targetNode, strike, fromNode);
     if (strike.secondaryHits && strike.secondaryHits.length > 0) {
       for (const sub of strike.secondaryHits) {
         const subNode = ctx.unitNodes.get(sub.targetId);
@@ -553,13 +564,17 @@ export async function animateCombatExchange(
             '#ff884d',
           );
         } else if (sub.kind === 'breath') {
-          soundEngine.playAtStageX('spell_aoe', subNode.baseX, VIRTUAL_WIDTH, { volume: 0.85 });
-          ctx.fxBridge.spawnEffect('fire_breath', subNode.baseX, subNode.baseY - 10, {
-            paletteKey: 'phoenix_flame',
-            light: 1.55,
-            speedScale: 1.45,
-            maxDuration: 0.9,
-          });
+          if (strike.dragonBreath) {
+            ctx.fxBridge.spawnEffect('hit_spark', subNode.baseX, subNode.baseY - 10, { paletteKey: 'hell_inferno' });
+          } else {
+            soundEngine.playAtStageX('spell_aoe', subNode.baseX, VIRTUAL_WIDTH, { volume: 0.85 });
+            ctx.fxBridge.spawnEffect('fire_breath', subNode.baseX, subNode.baseY - 10, {
+              paletteKey: 'phoenix_flame',
+              light: 1.55,
+              speedScale: 1.45,
+              maxDuration: 0.9,
+            });
+          }
           ctx.spawnFloatingText(
             subNode.baseX,
             subNode.baseY - 34 * subNode.spriteScale,
@@ -595,6 +610,7 @@ export async function animateCombatExchange(
         }
       }
     }
+    return breath;
   };
 
   /** 若攻击方触发了「双重攻击」，衔接第二段追击动作（同时支持远程连射与近战连斩！）与飘字！ */
@@ -706,15 +722,15 @@ export async function animateCombatExchange(
 
     ctx.triggerImpactJuice(4.5, 0.08);
     soundEngine.playAtStageX('hit_simultaneous', (atkNode.baseX + defNode.baseX) / 2, VIRTUAL_WIDTH);
-    if (ev.attackerStrike) triggerHitFeedback(defNode, ev.attackerStrike, atkNode);
-    if (ev.defenderStrike) triggerHitFeedback(retTargetNode, ev.defenderStrike, defNode);
+    const attackFx = ev.attackerStrike && triggerHitFeedback(defNode, ev.attackerStrike, atkNode);
+    const counterFx = ev.defenderStrike && triggerHitFeedback(retTargetNode, ev.defenderStrike, defNode);
     ctx.spawnFloatingText(
       (atkNode.baseX + defNode.baseX) / 2,
       Math.min(atkNode.baseY, defNode.baseY) - 44,
       '同时反击!',
       '#f6d88b',
     );
-    await sleep(190);
+    await Promise.all([sleep(190), attackFx, counterFx]);
     atkNode.offsetX = 0;
     atkNode.offsetY = 0;
     defNode.offsetX = 0;
@@ -807,8 +823,8 @@ export async function animateCombatExchange(
     }
 
     ctx.triggerImpactJuice(3.2, 0.06);
-    triggerHitFeedback(step.to, step.strike, step.from);
-    await sleep(180);
+    const breath = triggerHitFeedback(step.to, step.strike, step.from);
+    await Promise.all([sleep(180), breath]);
     step.from.offsetX = 0;
     step.from.offsetY = 0;
     setNodeAnim(step.from, 'idle', 6.5, true);

@@ -20,6 +20,8 @@ import {
   computeStoneGazeHeroDamage,
   computeStoneGazeThreshold,
   findUnitAtHex,
+  findVisibleUnitAtHex,
+  getDragonBreathPath,
   getMeleeCleaveDamageMultiplier,
   getMeleeCleaveTargets,
   getMeleeReachAgainst,
@@ -125,31 +127,10 @@ function evaluateAreaMeleeBonus(
       }
     }
   } else if (unit.abilities.breathAttack) {
-    const atkKeySet = new Set(atkHexes.map(hexKey));
-    const tgtKeySet = new Set(tgtHexes.map(hexKey));
-    let bestA = landingAnchor;
-    let bestT = primaryTarget.pos;
-    let bestD = Infinity;
-    for (const ah of atkHexes) {
-      for (const th of tgtHexes) {
-        const d = hexDistance(ah, th);
-        if (d < bestD) {
-          bestD = d;
-          bestA = ah;
-          bestT = th;
-        }
-      }
-    }
-    const ray = hexRay(bestA, bestT, 4, (c) => Boolean(state.tiles[hexKey(c)]));
-    for (const step of ray) {
-      const k = hexKey(step);
-      if (atkKeySet.has(k) || tgtKeySet.has(k)) continue;
-      if (minHexSetDistance([step], tgtHexes) !== 1) continue;
-      const behind = findUnitAtHex(state, step, false);
-      if (behind && behind.id !== primaryTarget.id && behind.side !== unit.side) {
-        scoreSecondaryHit(behind, behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0);
-      }
-      break;
+    const path = getDragonBreathPath(state, unit, atkHexes, tgtHexes);
+    const behind = path?.behind && findVisibleUnitAtHex(state, path.behind, false, unit.side);
+    if (behind && behind.side !== unit.side) {
+      scoreSecondaryHit(behind, behind.abilities.fireResistant ? 0.5 : behind.abilities.fireResist25 ? 0.75 : 1.0);
     }
   }
 

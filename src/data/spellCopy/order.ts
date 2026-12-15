@@ -169,7 +169,7 @@ export const ORDER_SPELL_COPY: Record<string, SpellCopyEntry> = {
   },
   order_rabbit_transform: {
     summary: '解放竹林妖兔血脉的自用真身变身术。',
-    effect: '仅可对自己施放，化作月影白兔真身并获得先攻，同时位移距离、先手主动与擦弹率各提升 50%，包含施法回合在内共持续 3 回合。',
+    effect: '化作月影白兔，获得先攻，移动力与先手主动性提升 50%，擦弹率增加 50 个百分点，持续 3 回合。变身后可立即移动或攻击一次。',
     flavor: '“别小看竹林里蹦蹦跳跳的兔子，跑起来连月光都追不上呢！”',
   },
 };

@@ -33,6 +33,7 @@ import {
 } from './damage';
 import {
   findBestMeleeApproachHex,
+  getDragonBreathPath,
   getFearKnockbackPath,
   getMeleeReachAgainst,
   getThreeWingArcHexes,
@@ -404,6 +405,9 @@ export function previewAttack(
     moveTo: hexEquals(finalAtkPos, attacker.pos) ? undefined : finalAtkPos,
     threeWingArcHexes: !useRanged && attacker.abilities.threeHeadedAttack && !attacker.abilities.multipleAttack
       ? getThreeWingArcHexes(state.tiles, finalAtkHexes, defenderHexes)
+      : undefined,
+    dragonBreath: !useRanged && attacker.abilities.breathAttack
+      ? getDragonBreathPath(state, attacker, finalAtkHexes, defenderHexes)
       : undefined,
     movePath,
     exchangeMode,

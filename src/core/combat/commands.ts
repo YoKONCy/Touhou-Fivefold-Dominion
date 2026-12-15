@@ -607,6 +607,8 @@ export function performAttackResolution(
   }
 
   if (attackerStrike && !useRanged) {
+    // 沿出手时确定的路线结算，主目标被一击消灭也不会改变喷吐方向。
+    if (preview.dragonBreath) attackerStrike.dragonBreath = preview.dragonBreath;
     resolveAreaMeleeEffects(state, unit, target, attackerStrike, chargeSteps, catalog, events);
   }
 

@@ -181,6 +181,64 @@ describe('博丽生命(8兵) vs 魔法使混沌(8兵) 7v7 双编队与全套 H4 
     }
   });
 
+  it.each([
+    { scenario: '下排向左飞袭', start: 12, row: 10, front: [7, 11], rear: [6, 11] },
+    { scenario: '下排向右攻击', row: 11, front: [10, 12], rear: [11, 12] },
+    { scenario: '斜向贯穿', row: 10, front: [7, 11], rear: [7, 12] },
+    { scenario: '穿出双排占地', row: 10, front: [10, 10], rear: [12, 11], large: true },
+    { scenario: '两条直线都有敌军时只命中正后方一队', row: 10, front: [7, 11], rear: [6, 11], flank: true },
+    { scenario: '前排格挡仍结算后排', row: 10, front: [7, 11], rear: [6, 11], block: true },
+    { scenario: '不跨越空格', row: 10, front: [7, 11], rear: [5, 11], gap: true },
+    { scenario: '不误伤友军', row: 10, front: [7, 11], rear: [6, 11], ally: true },
+  ])('红莲魔龙贯穿吐息 · $scenario', ({ start, row, front, rear, large, flank, block, gap, ally }) => {
+    const map = buildShrineNightBattleMap();
+    flattenAllMapTiles(map.tiles, 1);
+    const archerSlot = { kind: 'creature' as const, defId: 'ofuda_archer', count: 30, col: rear[0], row: rear[1] };
+    const { state } = createBattleState({
+      mapWidth: map.width, mapHeight: map.height, tiles: map.tiles, seed: 88,
+      leftSlots: [
+        { kind: 'creature', defId: 'crimson_star_dragon', count: 1, col: start ?? 8, row },
+        ...(ally ? [archerSlot] : []),
+      ],
+      rightSlots: [
+        { kind: 'creature', defId: large ? 'shrine_komainu' : 'kedama', count: 1, col: front[0], row: front[1] },
+        ...(ally ? [] : [archerSlot]),
+        ...(flank ? [{ kind: 'creature' as const, defId: 'exorcist_blade', count: 10, col: 7, row: 12 }] : []),
+      ],
+      controllers: { left: 'human', right: 'human' },
+    }, TOUHOU_CATALOG);
+    const units = Object.values(state.units);
+    const dragon = units.find(u => u.defId === 'crimson_star_dragon')!;
+    const target = units.find(u => u.defId === (large ? 'shrine_komainu' : 'kedama'))!;
+    const archer = units.find(u => u.defId === 'ofuda_archer')!;
+    state.activeUnitId = dragon.id;
+    if (block) {
+      target.abilities = { ...target.abilities, block: true };
+      state.rng.seed = 7;
+    }
+    const moveTo = offsetToAxial(8, row);
+    const preview = previewAttack(state, dragon.id, target.id, TOUHOU_CATALOG, moveTo);
+    expect(preview.dragonBreath?.behind).toEqual(gap ? offsetToAxial(6, 11) : archer.pos);
+    const hp = archer.currentHp;
+    const result = dispatchCombatCommand(state, {
+      type: 'ATTACK', unitId: dragon.id, targetId: target.id, moveTo,
+    }, TOUHOU_CATALOG);
+    expect(result.ok).toBe(true);
+    const strike = result.events.find(e => e.type === 'COMBAT_EXCHANGE')?.attackerStrike;
+    expect(strike?.dragonBreath).toEqual(preview.dragonBreath);
+    if (block) expect(strike?.blocked).toBe(true);
+    if (flank) expect(units.find(u => u.defId === 'exorcist_blade')?.count).toBe(10);
+    const hits = strike?.secondaryHits?.filter(h => h.kind === 'breath') ?? [];
+    if (gap || ally) {
+      expect(hits).toHaveLength(0);
+      expect([archer.count, archer.currentHp]).toEqual([30, hp]);
+    } else {
+      expect(hits.map(h => h.targetId)).toEqual([archer.id]);
+      expect(hits[0].damage).toBeGreaterThan(0);
+      expect((30 - archer.count) * hp + hp - archer.currentHp).toBe(hits[0].damage);
+    }
+  });
+
   it('烈焰护盾反伤、周身全扫、贯穿龙息、全魔免、返魂苏生与定身跳过回合应准确结算', () => {
     const map = buildShrineNightBattleMap();
     const { state } = createBattleState(
@@ -865,12 +923,17 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
 
     // 3b. 对自己施放「兔化」成功：耗尽 99 MP、模型切换为妖兔真身、位移/先手/擦弹全部 +50%
     const castRound = state.round;
+    const queueBeforeCast = [...state.turnQueue];
     const okCast = dispatchCombatCommand(
       state,
       { type: 'CAST_SPELL', unitId: rabbit.id, spellId: 'order_rabbit_transform' },
       TOUHOU_CATALOG,
     );
     expect(okCast.ok, okCast.error).toBe(true);
+    expect(state.activeUnitId).toBe(rabbit.id);
+    expect(state.pendingPostSpellActionUnitId).toBe(rabbit.id);
+    expect(state.turnQueue).toEqual(queueBeforeCast);
+    expect(okCast.events.some(e => e.type === 'TURN_STARTED')).toBe(false);
     expect(rabbit.mana).toBe(0);
     expect(rabbit.voxelBlueprintId).toBe('creature_rabbit_transformed');
     expect(rabbit.statusEffects.rabbitFormRounds).toBe(3);
@@ -884,9 +947,13 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     enemyEirin.pos = offsetToAxial(11, 10);
 
     const boosted = computeUnitStats(rabbit, state, TOUHOU_CATALOG);
-    expect(boosted.speed).toBe(Math.round(baseStats.speed * 1.5)); // 6 -> 9
-    expect(boosted.initiative).toBe(Math.round(baseStats.initiative * 1.5)); // 10 -> 15
-    expect(boosted.grazeChance).toBeCloseTo(baseStats.grazeChance + 0.5, 3); // 0.05 -> 0.55
+    expect(boosted.speed).toBe(Math.round(baseStats.speed * 1.5));
+    expect(boosted.initiative).toBe(Math.round(baseStats.initiative * 1.5));
+    expect(boosted.grazeChance).toBeCloseTo(baseStats.grazeChance + 0.5, 3);
+    const move = dispatchCombatCommand(state, { type: 'MOVE', unitId: rabbit.id, to: offsetToAxial(6, 12) }, TOUHOU_CATALOG);
+    expect(move.ok, move.error).toBe(true);
+    expect(rabbit.pos).toEqual(offsetToAxial(6, 12));
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
 
     // 3c. 无回蓝无法二次施放；持续 2 个完整后续回合（连同施法回合共 3 回合），第 4 回合开始自动到期还原原模型！
     const advanceToRound = (targetRound: number) => {
@@ -933,6 +1000,8 @@ describe('幻月庭园·秩序阵营与幽冥公馆·死亡阵营编队及专属
     ).toBe(true);
     expect(rabbit.voxelBlueprintId).toBe('creature_rabbit_transformed');
     expect(rabbit.abilities.firstStrike).toBe(true);
+    expect(dispatchCombatCommand(state, { type: 'END_POST_SPELL_ACTION', unitId: rabbit.id }, TOUHOU_CATALOG).ok).toBe(true);
+    expect(state.pendingPostSpellActionUnitId).toBeUndefined();
     enemyEirin.pos = offsetToAxial(5, 10);
     enemyEirin.mana = 50;
     enemyEirin.knownSpellIds = ['order_dispel'];

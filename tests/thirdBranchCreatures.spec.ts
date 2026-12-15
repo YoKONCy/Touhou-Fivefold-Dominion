@@ -40,6 +40,23 @@ function battle(left: Slot[], right: Slot[]) {
   return { state, get, turn, run, cast, stats };
 }
 
+it('妖怪兔施放兔化后，AI 可立即突进先攻，随后轮到下一队行动', () => {
+  const { state, get, turn, run, cast } = battle([['youkai_rabbit', 3, 10, 20]], [['kedama', 14, 10, 20]]);
+  const rabbit = get('youkai_rabbit'), enemy = get('kedama');
+  turn(rabbit);
+  state.turnQueue = [enemy.id];
+  expect(previewAttack(state, rabbit.id, enemy.id, catalog).valid).toBe(false);
+  expect(cast(rabbit, 'order_rabbit_transform', rabbit).ok).toBe(true);
+  const action = chooseTacticalAiCommand(state, catalog);
+  expect(action).toMatchObject({ type: 'ATTACK', unitId: rabbit.id, targetId: enemy.id });
+  const result = run(action!);
+  expect(result.ok, result.error).toBe(true);
+  expect(result.events.find(e => e.type === 'COMBAT_EXCHANGE')?.mode).toBe('attacker_first');
+  expect(state.pendingPostSpellActionUnitId).toBeUndefined();
+  expect(state.activeUnitId).toBe(enemy.id);
+  expect(run({ type: 'ATTACK', unitId: rabbit.id, targetId: enemy.id }).ok).toBe(false);
+});
+
 describe('力量兵种的重伤', () => {
   it.each([false, true])('鬼族先锋命中施加两轮重伤（反击 %s），治疗和补员共用减疗倍率', counter => {
     const { state, get, turn, run, stats } = battle([['might_oni_vanguard', 6, 10, 20]], [['might_lava_behemoth', 7, 10, 2]]);

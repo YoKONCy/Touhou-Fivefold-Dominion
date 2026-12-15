@@ -1150,9 +1150,9 @@ describe('英雄伤害法术平衡', () => {
   it.each([[1, 1], [0.55, 1.25], [0.1, 1.5], [0.05, 1.5]])('吸魂以施法时的 %s 血线结算全场', (ratio, multiplier) => {
     const { state, remilia, archers, fur } = battle();
     const spell = catalog.spells.death_life_drain;
-    expect(spell).toMatchObject({ level: 4, manaCost: 8, damageBase: 30 });
+    expect(spell).toMatchObject({ level: 4, manaCost: 8, damageBase: 25.5 });
     const { casterStats, calcPower } = createSpellCastPowerContext(state, remilia, spell, catalog);
-    const expected = Math.round(calcPower(30, 0.45) * multiplier);
+    const expected = Math.round(calcPower(25.5, 0.45) * multiplier);
     remilia.currentHp = casterStats.maxHp * ratio;
     for (const enemy of [archers, fur]) {
       enemy.baseStats.magicResistance = 0;

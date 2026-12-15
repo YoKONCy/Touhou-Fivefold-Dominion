@@ -11,7 +11,7 @@ import {
 } from '../creatureTypes';
 import { getSpellShieldHp } from '../combat/shields';
 import { healFrontUnit } from '../combat/stackHealth';
-import { UNHOLY_SONG_HEALING_REDUCTION } from './deathMagic';
+import { LIFE_DRAIN_BASE_DAMAGE, UNHOLY_SONG_HEALING_REDUCTION } from './deathMagic';
 import { blocksSelfBuff, blocksUnitBuff, BUFF_SEAL_REASON } from './buffSeal';
 import { resolveSparks } from './sparks';
 import { clearPoison } from './poison';
@@ -362,7 +362,7 @@ export function executeSelfAndMassSpell(ctx: SpellCastContext): SpellBranchOutco
     }
     state.actionLog.push(`✝ ${unit.name} 发出「阴阳叱咤」，退魔灵光震慑全场 ${ctx.affectedUnitIds.length} 支异变敌军！`);
   } else if (eff === 'life_drain') {
-    const raw = calcPower(spell.damageBase ?? 30, 0.45) * getLifeDrainMultiplier(unit.currentHp, casterStats.maxHp);
+    const raw = calcPower(spell.damageBase ?? LIFE_DRAIN_BASE_DAMAGE, 0.45) * getLifeDrainMultiplier(unit.currentHp, casterStats.maxHp);
     // 汇总敌方实际生命差，计入替身承伤，扣除护盾、溢出伤害及护命恢复。
     const stacks = enemies.map((enemy) => ({ enemy, maxHp: computeUnitStats(enemy, state, catalog).maxHp }));
     const remainingHp = () => stacks.reduce((sum, { enemy, maxHp }) =>

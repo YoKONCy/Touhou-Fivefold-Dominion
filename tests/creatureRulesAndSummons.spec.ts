@@ -31,6 +31,7 @@ import {
   isImmuneToMorale,
 } from '@core/creatureTypes';
 import { hexKey, offsetToAxial } from '@core/hex';
+import { applyDamageToUnit } from '@core/combat/damage';
 import { computeUnitStats } from '@core/modifiers';
 import { computeRaiseUndeadPlan, computeSummonCreaturePlan, createSpellCastPowerContext } from '@core/spells/summonForecast';
 import { resolveUnitSummonKind } from '@core/types';
@@ -536,6 +537,48 @@ describe('召唤、招魂残骸池、镜像幻象与召唤物三分类体系', (
     expect(computeSummonCreaturePlan(spell, phoenix, () => 300, natureHero)).toMatchObject({ hpPool: 315, count: 2, currentHp: 50 });
     const orderHero = { ...natureHero, alignment: 'order' } as const;
     expect(computeSummonCreaturePlan(spell, phoenix, () => 300, orderHero).hpPool).toBe(371);
+  });
+
+  it.each([
+    { spellId: 'death_death_call', allyHp: 270, enemyHp: 320, raisedId: 'wraith_spirit' },
+    { spellId: 'death_animate_dead', allyHp: 190, enemyHp: 240, raisedId: 'zombie' },
+  ])('$spellId 按预览原地复生，敌骸转化合队后仍保留施法目标和接收队伍', ({ spellId, allyHp, enemyHp, raisedId }) => {
+    const { state } = createReimuVsMarisaBattle({ mode: 'hotseat', leftFaction: 'death', rightFaction: 'life' });
+    const find = (id: string) => Object.values(state.units).find(u => u.defId === id)!;
+    const caster = find('hero_remilia');
+    const dragon = find('bone_dragon');
+    const fur = find('kedama');
+    const archers = find('ofuda_archer');
+    const spell = TOUHOU_CATALOG.spells[spellId];
+    const cast = (unit: typeof dragon, expectedHp: number) => {
+      const plan = previewSpellSummonForecast(state, caster, spell, TOUHOU_CATALOG, unit);
+      expect(plan?.hpPool).toBe(expectedHp);
+      const result = castSpellAsUnit(state, caster, { spellId, targetUnitId: unit.id });
+      expect(result.ok, result.error).toBe(true);
+      const event = result.events.find(e => e.type === 'SPELL_CAST')!;
+      expect(event).toMatchObject({ spellId, targetHex: unit.pos });
+      return event;
+    };
+
+    applyDamageToUnit(state, dragon, 9999, TOUHOU_CATALOG, []);
+    expect(dragon.status).toBe('dead');
+    const revival = cast(dragon, allyHp);
+    expect(revival.reviveMap?.[dragon.id]).toEqual({ healedHp: allyHp, revivedCount: dragon.count });
+    expect(dragon.status).toBe('alive');
+    expect((dragon.count - 1) * dragon.baseStats.maxHp + dragon.currentHp).toBe(allyHp);
+
+    fur.pos = offsetToAxial(9, 10);
+    archers.pos = offsetToAxial(6, 11);
+    applyDamageToUnit(state, fur, 9999, TOUHOU_CATALOG, []);
+    const first = cast(fur, enemyHp);
+    const raised = Object.values(state.units).find(u => u.defId === raisedId && u.isSummoned)!;
+    expect(first.summonedUnitIds).toEqual([raised.id]);
+    expect(raised.pos).not.toEqual(archers.pos);
+    archers.count = 1;
+    const merged = cast(archers, enemyHp);
+    expect(merged.summonedUnitIds).toEqual([raised.id]);
+    expect(archers.statusEffects.consumedCorpseHp).toBe(enemyHp);
+    expect((raised.count - 1) * raised.baseStats.maxHp + raised.currentHp).toBe(2 * enemyHp);
   });
 
   it('死亡系全部召唤/招魂术式均生成正式死亡阵营兵种并忠实结算残兵与残骸池', () => {

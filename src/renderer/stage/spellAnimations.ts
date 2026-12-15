@@ -5,6 +5,7 @@
 import { soundEngine } from '@audio/index';
 import { hundredRendHexes } from '@core/spells/sanctuary';
 import { battlefieldViewer, mineVisibleTo } from '@core/spells/orderTech';
+import { unitVisibleTo } from '@core/spells/stealth';
 import { CREATURE_SPELL_NAMES, formatBattleSpellTitle } from '@core/spells/titles';
 import { getHexRange, hexDistance, hexEquals, hexKey, hexToPixel } from '@core/hex';
 import type { BattleState, CombatEvent } from '@core/types';
@@ -12,7 +13,7 @@ import { TOUHOU_PALETTES } from '../pixelfxBridge';
 import type { RangedProjectileKind } from '../rangedProjectileFx';
 import { getSpellVfxChoreography, type SpellVfxChoreography } from '../spellVfxCatalog';
 import { TOUHOU_WEATHER_FX_SET } from '../touhouCustomFx';
-import { sleep } from './geometry';
+import { getFootprintCenterPixel, sleep } from './geometry';
 import { animateOniThrow } from './oniThrow';
 import { animateKnightMount } from './knightMount';
 import { animateEmpDischarge } from './empMineFx';
@@ -35,13 +36,11 @@ export async function animateSpellCast(
 ): Promise<void> {
   const state = ctx.getCurrentState();
   if (!state) return;
-  // 对仍在潜行的单位施放单体效果时，不向敌方标出它所在的格子。
-  if (ev.affectedUnitIds.length === 1 && !ev.displacedUnits?.length) {
-    const id = ev.affectedUnitIds[0];
-    const unit = state.units[id];
-    if (unit && hexKey(unit.pos) === hexKey(ev.targetHex) && ctx.unitNodes.get(id)?.container.visible === false &&
-        !ev.damageMap && !ev.summonedUnitIds?.length) return;
-  }
+  // 阵亡单位的节点也会隐藏，只有存活的潜行目标才需要隐藏单体施法。
+  const target = ev.affectedUnitIds.length === 1 ? state.units[ev.affectedUnitIds[0]] : undefined;
+  if (target?.status === 'alive' && hexEquals(target.pos, ev.targetHex) &&
+      ctx.unitNodes.get(target.id)?.container.visible === false &&
+      !ev.displacedUnits?.length && !ev.damageMap && !ev.summonedUnitIds?.length) return;
   if (ev.spellId === 'oni_throw') {
     const casterX = ctx.unitNodes.get(ev.casterId)?.baseX ?? 0;
     await animateOniThrow(ctx, state, ev, () => showSpellDamage(ctx, ev, casterX));
@@ -52,7 +51,10 @@ export async function animateSpellCast(
   const placedMine = layingMine && finalState.battleSpellFlags.empMines?.find(m => m.casterId === ev.casterId && hexKey(m.center) === hexKey(ev.targetHex));
   if (layingMine && (!placedMine || !mineVisibleTo(placedMine, battlefieldViewer(state)))) return;
   const tile = state.tiles[hexKey(ev.targetHex)];
-  const targetPx = hexToPixel(ev.targetHex, STAGE_PROJECTION, tile?.elevation ?? 1);
+  const corpseSpell = ev.spellId === 'death_death_call' || ev.spellId === 'death_animate_dead';
+  const targetPx = corpseSpell && target && ev.reviveMap?.[target.id]
+    ? getFootprintCenterPixel(ev.targetHex, target.footprint, state.tiles)
+    : hexToPixel(ev.targetHex, STAGE_PROJECTION, tile?.elevation ?? 1);
   const choreo = getSpellVfxChoreography(
     ev.spellId === 'chaos_graze_ember' && ev.phase === 'impact' ? 'chaos_fire_bolt' : ev.spellId === 'emp_mine' && ev.phase === 'impact' ? 'emp_detonation' : ev.spellId,
   );
@@ -177,6 +179,7 @@ export async function animateSpellCast(
   } else {
     await animateSpellTravelAndImpact(ctx, ev, state, targetPx, casterX, casterY, choreo);
   }
+  if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
 
   // 阶段 4：同步召唤/幻象/隙间瞬移与变身法术（如「兔化」）后的单位视觉节点并绽放登场灵光！
   if (casterNode && !remounting) {
@@ -185,17 +188,28 @@ export async function animateSpellCast(
       ctx.syncUnitNode(casterNode, updatedCaster, finalState);
     }
   }
-  if (ev.summonedUnitIds && ev.summonedUnitIds.length > 0) {
-    for (const sid of ev.summonedUnitIds) {
-      const sUnit = finalState.units[sid];
-      if (!sUnit) continue;
-      const sNode = ctx.ensureAndSyncUnitNode(sUnit, finalState);
-      ctx.fxBridge.spawnEffect(choreo.impactFx, sNode.baseX, sNode.baseY - 12, {
-        paletteKey: choreo.impactPalette,
-        light: 1.5,
-        maxDuration: 1.3,
+  let notePx = targetPx;
+  for (const sid of ev.summonedUnitIds ?? []) {
+    const sUnit = finalState.units[sid];
+    if (!sUnit) continue;
+    // 尸堆先开门，异地合队或邻格落位时再将魂火引向接收部队。
+    if (corpseSpell && !hexEquals(ev.targetHex, sUnit.pos)) {
+      if (!unitVisibleTo(finalState, sUnit, battlefieldViewer(state))) continue;
+      notePx = getFootprintCenterPixel(sUnit.pos, sUnit.footprint, finalState.tiles);
+      const duration = Math.min(0.42, 0.16 + 0.015 * hexDistance(ev.targetHex, sUnit.pos));
+      ctx.spawnProjectile(targetPx.x, targetPx.y - 22, notePx.x, notePx.y - 10, 0x93ffe4, {
+        kind: 'light_orb', accentColor: 0x9863f4, arcHeight: 24, duration,
       });
+      await sleep(duration * 1000);
+      if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
     }
+    const sNode = ctx.ensureAndSyncUnitNode(sUnit, finalState);
+    if (!sNode.container.visible) continue;
+    ctx.fxBridge.spawnEffect(corpseSpell ? 'wisp' : choreo.impactFx, sNode.baseX, sNode.baseY - 12, {
+      paletteKey: choreo.impactPalette,
+      light: 1.5,
+      maxDuration: 1.3,
+    });
   }
   if (ev.displacedUnits && ev.displacedUnits.length > 0) {
     for (const disp of ev.displacedUnits) {
@@ -212,13 +226,16 @@ export async function animateSpellCast(
     }
   }
   if (ev.noteText && !remounting) {
-    ctx.spawnFloatingText(targetPx.x, targetPx.y - 38, ev.noteText, '#ffe885');
+    ctx.spawnFloatingText(notePx.x, notePx.y - 38, ev.noteText, '#ffe885');
   }
 
   if (!disintegrating) showSpellDamage(ctx, ev, casterX);
   if (ev.reviveMap) {
     for (const [uid, info] of Object.entries(ev.reviveMap)) {
-      const node = ctx.unitNodes.get(uid);
+      const revived = finalState.units[uid];
+      const node = state.units[uid]?.status === 'dead' && revived?.status === 'alive' && info.revivedCount > 0
+        ? ctx.ensureAndSyncUnitNode(revived, finalState)
+        : ctx.unitNodes.get(uid);
       if (!node?.container.visible) continue;
       if (info.revivedCount > 0) {
         ctx.spawnFloatingText(node.baseX, node.baseY - 34 * node.spriteScale, `苏生 +${info.revivedCount} 兵!`, '#ffe680');

@@ -12,7 +12,7 @@ import { hundredRendHexes } from '@core/spells/sanctuary';
 import { getActivePoison } from '@core/spells/poison';
 import { getReceivedHealing, getRevivalCountLimit, isWoundedByDuel, WOUND_HEALING_REDUCTION_PERCENT } from '@core/combat/stackHealth';
 import { blocksSelfBuff, blocksUnitBuff } from '@core/spells/buffSeal';
-import { FAREWELL_DAMAGE_MULTIPLIER, SACRIFICE_HEALING_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
+import { FAREWELL_DAMAGE_MULTIPLIER, LIFE_DRAIN_BASE_DAMAGE, SACRIFICE_HEALING_MULTIPLIER, UNHOLY_SONG_HEALING_REDUCTION } from '@core/spells/deathMagic';
 import {
   canPlaceFootprintAt,
   checkSpellLineOfSight,
@@ -899,7 +899,7 @@ function evaluateSelfOrMassSpell(
   if (eff === 'life_drain') {
     let val = 0;
     let totalDmg = 0;
-    const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? 30, 0.45, sp, catalog) *
+    const raw = calcEstimatedPower(unit, spell, spell.damageBase ?? LIFE_DRAIN_BASE_DAMAGE, 0.45, sp, catalog) *
       getLifeDrainMultiplier(unit.currentHp, intel.activeProfile.stats.maxHp);
     for (const e of enemies) {
       if (isImmuneToLivingEffects(e)) continue;
