@@ -92,6 +92,10 @@ export interface UnitVisualNode {
   facing: 'left' | 'right';
   footprint: FootprintSize;
   spriteScale: number;
+  /** 仅影响模型站姿，不改变占地、格心或移动路径。 */
+  layoutX: number;
+  layoutScale: number;
+  rim?: PIXI.Container<PIXI.Sprite>;
   /** 角色真实像素头顶高度（缩放前虚拟像素，源自烘焙贴图实测） */
   visualHeadHeight: number;
   container: PIXI.Container;
@@ -108,13 +112,7 @@ export interface UnitVisualNode {
   badgeContainer: PIXI.Container;
   badgeBg: PIXI.Graphics;
   badgeText: PIXI.Text;
-  shieldBar: PIXI.Graphics;
   shieldText: PIXI.Text;
-  hpBarBg: PIXI.Graphics;
-  hpBarFill: PIXI.Graphics;
-  mpBarBg: PIXI.Graphics;
-  mpBarFill: PIXI.Graphics;
-  hasManaBar: boolean;
   baseX: number;
   baseY: number;
   offsetX: number;

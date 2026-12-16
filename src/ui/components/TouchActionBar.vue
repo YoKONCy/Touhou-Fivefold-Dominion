@@ -41,7 +41,8 @@ function handleInspect(): void {
       style="padding-bottom: env(safe-area-inset-bottom, 0px);"
     >
       <div
-        class="urushi-slip pointer-events-auto flex max-w-full flex-wrap items-center justify-between gap-2 border-[#cfa75b]/80 px-2.5 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.88)]"
+        class="touch-orders urushi-slip pointer-events-auto flex max-w-full flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
+        :data-mode="summary.mode"
       >
         <!-- 左侧：战术状态摘要 -->
         <div class="flex min-w-0 max-w-[300px] flex-col">
@@ -57,7 +58,7 @@ function handleInspect(): void {
               {{ summary.title }}
             </span>
           </div>
-          <div class="font-num mt-0.5 text-[10px] text-[#cbbca6]" :class="summary.mode === 'blocked' ? 'leading-snug' : 'truncate'">
+          <div class="mt-0.5 text-[11px] leading-snug text-[#d6cab9]">
             <RichSemanticText :text="summary.detail" :show-inline-icons="false" />
           </div>
         </div>
@@ -108,6 +109,25 @@ function handleInspect(): void {
 </template>
 
 <style scoped>
+.touch-orders {
+  border-left: 3px solid #ffc58c;
+  max-height: 35dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.touch-orders > div:first-child { flex: 1 1 128px; }
+.touch-orders > div:last-child { margin-left: auto; flex-wrap: wrap; max-width: 100%; }
+.touch-orders[data-mode="blocked"], .touch-orders[data-mode="attack"] { border-left-color: #ff7c81; }
+.touch-orders[data-mode="move"] { border-left-color: #71ddbb; }
+.touch-orders[data-mode="spell"] { border-left-color: #c5a8f6; }
+.touch-orders > div:first-child { max-width: min(100%, 320px); }
+.touch-orders button { min-height: 34px; }
+@media (max-height: 440px) {
+  .touch-orders { padding: 4px 6px; gap: 4px; }
+  .touch-orders > div:first-child { max-width: 260px; }
+  .touch-orders > div:last-child { gap: 3px; }
+  .touch-orders button { padding-inline: 6px; }
+}
 .touch-bar-slide-enter-active,
 .touch-bar-slide-leave-active {
   transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);

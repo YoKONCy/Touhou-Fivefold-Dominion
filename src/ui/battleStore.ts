@@ -161,6 +161,7 @@ export const useBattleStore = defineStore('battle', () => {
   const leftFaction = ref<PlayableFactionId>('death');
   const rightFaction = ref<PlayableFactionId>('life');
   const gridMode = ref<GridVisibilityMode>('hidden');
+  const springScene = ref(true);
 
   /** 独立新手教程模式状态（完全隔离于常规三模式的选阵与难度配置） */
   const tutorialLessonId = ref<TutorialLessonId>('basics');
@@ -1466,12 +1467,19 @@ export const useBattleStore = defineStore('battle', () => {
     stageRef = stage;
     if (stageRef) {
       stageRef.setGridMode(gridMode.value);
+      stageRef.setSpringScene(springScene.value);
       stageRef.syncState(battleState.value);
       refreshStageOverlay();
       void driveAiLoop();
     } else {
       stopAiLoop();
     }
+  }
+
+  function setSpringScene(enabled: boolean): void {
+    springScene.value = enabled;
+    stageRef?.setSpringScene(enabled);
+    soundEngine.play('ui_click');
   }
 
   function cycleGridMode(): void {
@@ -3242,6 +3250,7 @@ export const useBattleStore = defineStore('battle', () => {
     leftFaction,
     rightFaction,
     gridMode,
+    springScene,
     audioSettings,
     bgmState,
     battleState,
@@ -3332,6 +3341,7 @@ export const useBattleStore = defineStore('battle', () => {
     castWindmill,
     skipThrow,
     cycleGridMode,
+    setSpringScene,
     restartBattle,
     startLocalBattle,
     startTutorialLesson,

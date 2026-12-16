@@ -54,12 +54,6 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 计算角色真实非透明头顶相对于脚底锚点 baseY 的竖直偏移（负数，含飞行悬浮顶峰余量） */
-export function getSpriteHeadTopOffsetY(node: UnitVisualNode): number {
-  const floatClearance = node.isFloating ? 6 : 0;
-  return -Math.round(node.visualHeadHeight * node.spriteScale + floatClearance);
-}
-
 /** 计算脚底一体化状态托盘（兵力角标 + 纤细血蓝条）相对于脚底锚点 baseY 的紧凑偏移 */
 export function getBadgeFootOffsetY(node: UnitVisualNode, isKnockedOut = false): number {
   if (isKnockedOut) return 2;

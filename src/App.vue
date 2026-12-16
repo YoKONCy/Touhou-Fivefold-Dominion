@@ -81,9 +81,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- 原版 HoMM4 经典左右布局：左侧极大化纯净暗夜战场 + 右侧自适应幽夜木刻挂轴柱 -->
+  <!-- 战术界面与首页各自使用独立配色。 -->
   <main
     class="safe-area-shell flex h-[100dvh] w-[100vw] overflow-hidden bg-[#08060a]"
+    :class="{ 'battle-play': store.activeScreen === 'battle' }"
     @contextmenu="handleContextMenu"
   >
     <!-- 左侧主战场舞台区 -->
@@ -121,7 +122,7 @@ onBeforeUnmount(() => {
     <!-- 右侧幽夜木刻挂轴指令与战术情报栏（仅战斗态展示，首页时释放全幅暗夜战场作底景） -->
     <RightCommandSidebar v-if="store.activeScreen === 'battle'" />
 
-    <!-- 居中双轨单位详情大窗、和风线装魔导折本、算伤令笺与动态像素指针 -->
+    <!-- 居中双轨单位详情大窗、和风线装魔导折本、动态像素指针 -->
     <template v-if="store.activeScreen === 'battle'">
       <UnitDetailModal />
       <SpellbookModal />

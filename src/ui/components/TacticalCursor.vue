@@ -23,7 +23,7 @@ const cursorStyle = computed(() => {
   const pos = store.pointerPos;
   if (!pos) return {};
   return {
-    transform: `translate3d(${Math.round(pos.x - 16)}px, ${Math.round(pos.y - 16)}px, 0)`,
+    transform: `translate3d(${Math.round(pos.x - 12)}px, ${Math.round(pos.y - 12)}px, 0) scale(0.75)`,
   };
 });
 </script>
@@ -32,7 +32,7 @@ const cursorStyle = computed(() => {
   <Teleport to="body">
     <div
       v-if="visible"
-      class="pointer-events-none fixed left-0 top-0 z-[60] h-8 w-8 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] will-change-transform"
+      class="pointer-events-none fixed left-0 top-0 z-[60] h-8 w-8 origin-top-left drop-shadow-[0_1px_2px_#211523] will-change-transform"
       :style="cursorStyle"
     >
     <!-- 1A. 陆地移动：跃动像素骏马（原版 🐴 经典致敬） -->

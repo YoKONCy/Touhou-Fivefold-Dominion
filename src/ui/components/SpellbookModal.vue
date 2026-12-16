@@ -1,11 +1,6 @@
 <script setup lang="ts">
-/**
- * 和风线装万象魔导折本居中大 HUD（纯代码合成双页摊开古书）
- * - 完整承载 HoMM4 全部 142 个五系法术（32生命 + 27秩序 + 25死亡 + 27混沌 + 31自然）
- * - 顶部悬垂五系燕尾丝绸书签（实时显示各系习得术数） + 右页等阶快捷筛选（全阶 / 壱~伍阶）
- * - 左页展示施法者铜镜、五系魔导造诣印记（灵梦五系宗师 V 阶全满！）与专属符卡御札
- * - 右页为 4 列独立滚动雕版术式封印阵，实时计算动态耗蓝（魔力涌动/魔力枯竭），Hover 展全详述
- */
+import BattleMeter from './BattleMeter.vue';
+/** 对开法术书。左页显示施法者与符卡，右页按派系、等阶和类别筛选术式。 */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { soundEngine } from '@audio/index';
 import { formatBattleSpellTitle } from '@core/spells/titles';
@@ -423,7 +418,7 @@ function confirmTouchInspector(): void {
   <transition name="book-modal-fade">
     <div
       v-if="isOpen && hero"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/72 px-2 py-1.5"
+      class="fixed inset-0 z-50 flex items-center justify-center battle-veil px-2 py-1.5"
       :style="!isCompactLandscape ? { paddingRight: `${Math.min(sidebarWidthPx, 128)}px` } : undefined"
       @click="closeBook()"
       @contextmenu.prevent.stop="closeBook()"
@@ -431,7 +426,7 @@ function confirmTouchInspector(): void {
     >
       <!-- 外层定位包装（承载顶部垂落的五系燕尾丝绸书签，自适应短高横屏无裁切） -->
       <div
-        class="relative flex max-h-[95dvh] w-[792px] max-w-[97vw] flex-col select-none"
+        class="spell-volume relative flex max-w-[97vw] flex-col select-none"
         :class="isTinyHeight ? 'pt-6' : 'pt-7'"
         @click.stop="tipPinned && forceHideTip()"
         @contextmenu.prevent.stop="closeBook()"
@@ -444,6 +439,7 @@ function confirmTouchInspector(): void {
           <button
             v-for="tab in schoolTabs"
             :key="tab.id"
+            :aria-pressed="schoolFilter === tab.id"
             class="silk-bookmark font-display flex flex-col items-center justify-start border-x border-t pt-1 font-bold"
             :class="[
               isTinyHeight ? 'w-8.5 text-[10px]' : 'w-10 text-[11px]',
@@ -477,7 +473,7 @@ function confirmTouchInspector(): void {
 
           <!-- 左右摊开的双页书体 + 中央四目线装书脊（手机横屏亦保持精致对开页） -->
           <div
-            class="relative z-10 grid min-h-0 flex-1 grid-cols-1 min-[560px]:grid-cols-[176px_10px_1fr] lg:grid-cols-[228px_14px_1fr]"
+            class="book-pages relative z-10 grid min-h-0 flex-1 grid-cols-1 min-[560px]:grid-cols-[176px_10px_1fr] lg:grid-cols-[208px_14px_1fr]"
           >
             <!-- ========== 左页：施法者铜镜、五系造诣印与竖式符卡札 ========== -->
             <div
@@ -525,7 +521,7 @@ function confirmTouchInspector(): void {
                   <div
                     v-for="m in heroMagicMasteries"
                     :key="m.id"
-                    class="flex cursor-help flex-col items-center border py-0.5 text-center transition hover:brightness-125"
+                    class="school-rank flex cursor-help flex-col items-center py-0.5 text-center transition hover:brightness-125"
                     :class="m.rank >= 5 ? 'bg-[#2a1f16]' : m.rank > 0 ? 'bg-[#17121b]' : 'bg-[#0e0b12] opacity-40'"
                     :style="{ borderColor: m.rank >= 5 ? '#f5df9e' : `${m.color}70` }"
                     @mouseenter="showTip(m.tooltip, $event)"
@@ -543,37 +539,13 @@ function confirmTouchInspector(): void {
                 </div>
 
                 <div class="w-full font-num text-[10px]" :class="isTinyHeight ? 'mt-1.5 space-y-1' : 'mt-2.5 space-y-2'">
-                  <div>
-                    <div class="flex justify-between text-[#a3c7f0]">
-                      <span>灵力 MP</span>
-                      <span>{{ hero.mana ?? 0 }} / {{ heroComputedStats?.maxMana ?? hero.baseStats.maxMana }}</span>
-                    </div>
-                    <div class="mt-0.5 h-1.5 w-full bg-[#0a080c] ring-1 ring-[#99763a]/40">
-                      <div
-                        class="h-full bg-gradient-to-r from-[#3465ad] to-[#86bdf2]"
-                        :style="{
-                          width: `${Math.min(100, Math.round(((hero.mana ?? 0) / Math.max(1, heroComputedStats?.maxMana ?? hero.baseStats.maxMana)) * 100))}%`,
-                        }"
-                      />
-                    </div>
-                  </div>
-                  <div v-if="hero.kind === 'hero'">
-                    <div class="flex justify-between text-[#f2d282]">
-                      <span>符卡充能</span>
-                      <span>{{ hero.spellCardCharge ?? 0 }}%</span>
-                    </div>
-                    <div class="mt-0.5 h-1.5 w-full bg-[#0a080c] ring-1 ring-[#99763a]/40">
-                      <div
-                        class="h-full bg-gradient-to-r from-[#b92c3b] via-[#de9f3e] to-[#f5df9e]"
-                        :style="{ width: `${Math.min(100, hero.spellCardCharge ?? 0)}%` }"
-                      />
-                    </div>
-                  </div>
+                  <BattleMeter kind="mana" label="灵力 MP" :value="hero.mana ?? 0" :max="heroComputedStats?.maxMana ?? hero.baseStats.maxMana" />
+                  <BattleMeter v-if="hero.kind === 'hero'" kind="charge" label="符卡充能" :value="hero.spellCardCharge ?? 0" />
                   <div
                     v-else
                     class="washi-recess border-l-2 border-l-[#6eb8ff] px-2 py-1 text-[9.5px] leading-relaxed text-[#b4d6fa]"
                   >
-                    施法兵种（×{{ hero.count }}）：术式威力随本队兵力规模自动增幅。
+                    ×{{ hero.count }}　术式威力随兵力提升
                   </div>
                 </div>
               </div>
@@ -581,7 +553,7 @@ function confirmTouchInspector(): void {
               <!-- 专属符卡御札（传统神社符札竖式排版） -->
               <button
                 v-if="signatureCard"
-                class="relative z-10 flex flex-col items-center border text-center transition"
+                class="signature-seal relative z-10 flex flex-col items-center border text-center transition"
                 :class="[
                   isTinyHeight ? 'p-1.5' : 'p-2.5',
                   previewedSpellCard
@@ -642,9 +614,9 @@ function confirmTouchInspector(): void {
               </svg>
             </div>
 
-            <!-- ========== 右页：全 142 术式雕版封印阵（含等阶筛选、卷内滚动与触控详述条） ========== -->
+            <!-- 右页的术式可单独滚动，触屏可点按查看详情。 -->
             <div
-              class="grimoire-page-right flex min-h-0 flex-col justify-between overflow-hidden lg:min-h-[456px]"
+              class="grimoire-page-right flex min-h-0 flex-col justify-between overflow-hidden"
               :class="isTinyHeight ? 'px-2.5 py-2' : 'px-4 py-3.5'"
             >
               <div class="flex min-h-0 flex-1 flex-col">
@@ -653,7 +625,7 @@ function confirmTouchInspector(): void {
                   <RichSemanticText :text="store.activeCastingRestriction.reason" :show-inline-icons="false" />
                 </p>
                 <div
-                  class="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#99763a]/45"
+                  class="book-heading flex flex-wrap items-center justify-between gap-1.5 border-b border-[#99763a]/45"
                   :class="isTinyHeight ? 'pb-1.5' : 'pb-2'"
                 >
                   <div class="flex items-center gap-1.5">
@@ -673,150 +645,60 @@ function confirmTouchInspector(): void {
                     </h3>
                   </div>
 
-                  <!-- 1~5 阶快捷筛选按钮 -->
-                  <div class="flex items-center gap-1">
+                  <div class="ink-tabs font-display" role="group" aria-label="法术等阶">
                     <button
                       v-for="lv in ([0, 1, 2, 3, 4, 5] as const)"
                       :key="lv"
-                      class="font-display border px-1.5 py-0.5 text-[9.5px] font-bold transition"
-                      :class="
-                        levelFilter === lv
-                          ? 'border-[#f5df9e] bg-[#453118] text-[#fff2c2]'
-                          : 'border-[#99763a]/40 bg-[#141017] text-[#a39481] hover:border-[#cfa75b] hover:text-[#f3ead8]'
-                      "
+                      :aria-pressed="levelFilter === lv"
                       @click="levelFilter = lv; soundEngine.play('ui_click')"
                     >
-                      {{ lv === 0 ? '全阶' : `${LEVEL_KANJI[lv]}阶` }}
+                      {{ lv === 0 ? '全阶' : LEVEL_KANJI[lv] + '阶' }}
                     </button>
                   </div>
                 </div>
 
-                <!-- 极性快筛条（全类 / 伤害 / 治愈 / 增益 / 减益 / 战术） -->
-                <div
-                  class="touch-scroll-x flex items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap"
-                  :class="isTinyHeight ? 'mt-1.5' : 'mt-2'"
-                >
-                  <button
-                    class="font-display inline-flex shrink-0 items-center gap-1 border px-1.5 py-0.5 text-[9.5px] font-bold transition"
-                    :class="
-                      polarityFilter === 'all'
-                        ? 'border-[#f5df9e] bg-[#362716] text-[#fff2c2]'
-                        : 'border-[#99763a]/35 bg-[#141017] text-[#a39481] hover:border-[#cfa75b] hover:text-[#f3ead8]'
-                    "
-                    @click="polarityFilter = 'all'; soundEngine.play('ui_click')"
-                  >
-                    <span>全类</span>
-                    <span class="font-num text-[8.5px] opacity-80">{{ polarityCounts.all }}</span>
+                <div class="ink-tabs spell-types font-display touch-scroll-x" role="group" aria-label="法术类别">
+                  <button :aria-pressed="polarityFilter === 'all'" @click="polarityFilter = 'all'; soundEngine.play('ui_click')">
+                    全类 <small class="font-num">{{ polarityCounts.all }}</small>
                   </button>
                   <button
                     v-for="polId in ALL_SPELL_POLARITIES"
                     :key="polId"
-                    class="font-display inline-flex shrink-0 items-center gap-1 border px-1.5 py-0.5 text-[9.5px] font-bold transition"
-                    :style="
-                      polarityFilter === polId
-                        ? {
-                            borderColor: SPELL_POLARITY_META[polId].border,
-                            backgroundColor: SPELL_POLARITY_META[polId].bg,
-                            color: SPELL_POLARITY_META[polId].color,
-                          }
-                        : {
-                            borderColor: 'rgba(153, 118, 58, 0.32)',
-                            backgroundColor: '#141017',
-                            color: '#a39481',
-                          }
-                    "
+                    :aria-pressed="polarityFilter === polId"
+                    :style="{ '--tint': SPELL_POLARITY_META[polId].color }"
                     @click="polarityFilter = polId; soundEngine.play('ui_click')"
                   >
                     <PixelBadgeIcon :name="SPELL_POLARITY_META[polId].icon" size-class="h-3 w-3 shrink-0" />
-                    <span>{{ SPELL_POLARITY_META[polId].label }}</span>
-                    <span class="font-num text-[8.5px] opacity-80">{{ polarityCounts[polId] }}</span>
+                    {{ SPELL_POLARITY_META[polId].label }}
+                    <small class="font-num">{{ polarityCounts[polId] }}</small>
                   </button>
                 </div>
 
-                <!-- 独立滚动术式封印阵（自动填满可用高度，彻底杜绝短屏溢出） -->
-                <div
-                  v-if="filteredSpells.length > 0"
-                  class="grimoire-scroll touch-scroll mt-1.5 grid min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4"
-                >
+                <!-- 固定图印与落款的行高，多出的术式在右页内翻阅。 -->
+                <div v-if="filteredSpells.length > 0" class="grimoire-scroll touch-scroll">
                   <button
                     v-for="sp in filteredSpells"
                     :key="sp.id"
-                    class="enamel-crest group relative flex flex-col items-center justify-center overflow-hidden border px-1.5 transition"
-                    :class="[
-                      isTinyHeight ? 'pb-1.5 pt-1.5' : 'pb-2.5 pt-2',
-                      !canCastSpell(sp) && !isTouchMode ? 'cursor-not-allowed opacity-40' : '',
-                      !canCastSpell(sp) && isTouchMode ? 'opacity-55' : '',
-                      previewedSpellId === sp.id
-                        ? 'border-[#fff2b8] bg-[#36243a] shadow-[0_0_12px_rgba(245,223,158,0.45)]'
-                        : store.selectedSpellId === sp.id
-                          ? 'border-[#f5df9e] bg-[#2e2030] shadow-[0_0_12px_rgba(245,223,158,0.3)]'
-                          : canCastSpell(sp)
-                            ? 'border-[#99763a]/55 bg-[#151017]/95 hover:-translate-y-0.5 hover:border-[#f5df9e] hover:bg-[#221922]'
-                            : 'border-[#57462d]/40 bg-[#110d13]',
-                    ]"
+                    class="spell-sigil"
+                    :class="{ faded: !canCastSpell(sp), chosen: previewedSpellId === sp.id || store.selectedSpellId === sp.id }"
+                    :style="{ '--tint': ALIGNMENT_META[sp.alignment].textColor }"
                     :aria-disabled="!isTouchMode && !canCastSpell(sp)"
                     @mouseenter="showTip(buildSpellTooltip(sp), $event)"
                     @mouseleave="hideTip"
                     @click.stop="handleSpellTileClick(sp)"
                   >
-                    <!-- 左上和风阶位印（按派系高亮色着色） -->
-                    <span
-                      class="font-display absolute left-1.5 top-1 text-[8.5px] font-bold"
-                      :style="{ color: ALIGNMENT_META[sp.alignment].textColor }"
-                    >
-                      {{ LEVEL_KANJI[sp.level] ?? sp.level }}
+                    <span class="sigil-art">
+                      <img :src="getSpellIconDataUrl(sp.id, animFrameIdx)" alt="" class="pixel-art" />
+                      <span class="sigil-tier font-display">{{ LEVEL_KANJI[sp.level] ?? sp.level }}</span>
+                      <span v-if="sp.isAdventureOnly || sp.targetType === 'adventure'" class="sigil-cost">地图</span>
+                      <span
+                        v-else
+                        class="sigil-cost font-num"
+                        :class="{ reduced: getSpellCost(sp) < sp.manaCost, increased: getSpellCost(sp) > sp.manaCost }"
+                      >{{ getSpellCost(sp) }}</span>
+                      <PixelBadgeIcon :name="SPELL_POLARITY_META[classifySpellPolarity(sp)].icon" size-class="sigil-kind" />
                     </span>
-
-                    <!-- 右上灵力耗值或「大地图」朱印 -->
-                    <span
-                      v-if="sp.isAdventureOnly || sp.targetType === 'adventure'"
-                      class="font-display absolute right-1 top-1 border border-[#cfa75b]/45 bg-[#291e12] px-1 text-[7.5px] text-[#e0c387]"
-                    >
-                      大地图
-                    </span>
-                    <span
-                      v-else
-                      class="font-num absolute right-1.5 top-1 text-[9px] font-bold"
-                      :class="
-                        getSpellCost(sp) < sp.manaCost
-                          ? 'text-[#7ef5b5]'
-                          : getSpellCost(sp) > sp.manaCost
-                            ? 'text-[#ff7890]'
-                            : 'text-[#95c0ed]'
-                      "
-                    >
-                      {{ getSpellCost(sp) }}
-                    </span>
-
-                    <!-- 左下角法术极性微标 -->
-                    <span
-                      class="absolute bottom-1.5 left-1 flex h-4 w-4 items-center justify-center border"
-                      :style="{
-                        backgroundColor: SPELL_POLARITY_META[classifySpellPolarity(sp)].bg,
-                        borderColor: `${SPELL_POLARITY_META[classifySpellPolarity(sp)].border}bb`,
-                      }"
-                    >
-                      <PixelBadgeIcon
-                        :name="SPELL_POLARITY_META[classifySpellPolarity(sp)].icon"
-                        size-class="h-2.5 w-2.5"
-                      />
-                    </span>
-
-                    <img
-                      :src="getSpellIconDataUrl(sp.id, animFrameIdx)"
-                      :alt="formatBattleSpellTitle(sp)"
-                      class="pixel-art mt-1 shrink-0 transition-transform group-hover:scale-105"
-                      :class="isTinyHeight ? 'h-[36px] w-[36px]' : 'h-[48px] w-[48px]'"
-                    />
-                    <div class="font-display mt-1 max-w-full truncate text-[10px] font-bold text-[#f3ead8] group-hover:text-[#f5df9e]">
-                      {{ formatBattleSpellTitle(sp) }}
-                    </div>
-
-                    <!-- 底部 2px 极性色光条 -->
-                    <span
-                      class="absolute inset-x-0 bottom-0 h-[2px]"
-                      :style="{ backgroundColor: SPELL_POLARITY_META[classifySpellPolarity(sp)].barColor }"
-                    />
+                    <span class="sigil-name font-display">{{ formatBattleSpellTitle(sp) }}</span>
                   </button>
                 </div>
 
@@ -830,7 +712,7 @@ function confirmTouchInspector(): void {
                 <!-- 触控专属：内嵌术式/符卡详述确认条（完美替代无 Hover 悬停查阅） -->
                 <div
                   v-if="touchInspector"
-                  class="washi-recess mt-1.5 flex shrink-0 items-center justify-between gap-2 border-l-2 border-l-[#f5df9e] px-2.5 py-1.5"
+                  class="spell-inspector washi-recess mt-1.5 flex shrink-0 items-center justify-between gap-2 border-l-2 border-l-[#f5df9e] px-2.5 py-1.5"
                 >
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -889,8 +771,7 @@ function confirmTouchInspector(): void {
                 :class="isTinyHeight ? 'mt-1.5 pt-1.5' : 'mt-2.5 pt-2'"
               >
                 <span class="font-num truncate text-[9.5px] text-[#9b8c78]">
-                  共展示 {{ filteredSpells.length }} / {{ allKnownSpells.length }} 术 ·
-                  {{ isTouchMode ? '轻触查详述 · 再触或点确认施放' : '悬停查全详述' }}
+                  {{ filteredSpells.length }} / {{ allKnownSpells.length }} 术 · {{ isTouchMode ? '轻触查看，再触施放' : '悬停查看详情' }}
                 </span>
                 <button
                   class="brass-action-btn font-display shrink-0 px-3.5 py-1 text-[11px] font-bold text-[#f5df9e]"
@@ -925,6 +806,114 @@ function confirmTouchInspector(): void {
 .book-modal-fade-leave-to {
   opacity: 0;
   transform: scale(0.96);
+}
+.spell-volume { width: 760px; height: min(94dvh, 554px); }
+.silk-bookmark {
+  background-image: var(--tex-asanoha), linear-gradient(90deg, #2a141d66, transparent 16% 84%, #2a141d66);
+  box-shadow: inset 0 2px #ffeabc65, inset 0 -6px #411c2838;
+  text-shadow: 0 1px #331c26;
+}
+.school-rank { background: transparent; border-bottom: 1px solid currentColor; }
+.signature-seal { background-image: var(--tex-asanoha), linear-gradient(120deg, #90333d55, #28151f22); }
+.ink-tabs {
+  display: flex;
+  gap: 2px;
+  color: #c5ac90;
+  font-size: 10px;
+  --tint: #ffe09f;
+}
+.ink-tabs button {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  justify-content: center;
+  padding: 3px 5px;
+  gap: 3px;
+  min-height: 23px;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  font-weight: bold;
+}
+.ink-tabs button:is(:hover, [aria-pressed="true"]) {
+  color: var(--tint);
+  border-color: currentColor;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--tint) 16%, transparent));
+}
+.spell-types { margin-block: 5px; flex: none; overflow-x: auto; scrollbar-width: thin; }
+.spell-types small { font-size: 9px; font-weight: normal; }
+.grimoire-scroll {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 4px;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 3px 3px 6px 0;
+}
+.spell-sigil {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 0 5px;
+  font-weight: bold;
+  color: #f4e3cc;
+  background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 68%);
+}
+.spell-sigil.faded { opacity: .49; }
+.spell-sigil[aria-disabled="true"] { cursor: not-allowed; }
+.spell-sigil:is(:hover,:focus-visible,.chosen) {
+  color: #ffebac;
+  background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--tint) 36%, transparent), transparent 74%);
+}
+.sigil-art {
+  display: block;
+  position: relative;
+  width: 48px;
+  aspect-ratio: 1;
+  background: #180f1d;
+  box-shadow: 0 0 0 1px #c8a16a9e, 0 0 0 3px #21121a, 0 2px 0 2px #906849;
+}
+.sigil-art img { width: 100%; height: 100%; }
+.spell-sigil:is(:hover,:focus-visible,.chosen) .sigil-art {
+  box-shadow: 0 0 0 1px #291523, 0 0 0 2px #ffe296, 0 0 9px var(--tint);
+}
+.sigil-tier, .sigil-cost, .sigil-art :deep(.sigil-kind) {
+  position: absolute;
+  background: #241922;
+  font-size: 10px;
+  line-height: 14px;
+  padding-inline: 2px;
+  min-width: 14px;
+  box-shadow: 0 0 0 1px #96704a;
+}
+.sigil-tier { color: var(--tint); top: -3px; left: -9px; }
+.sigil-cost { color: #a1daff; right: -9px; bottom: -2px; }
+.sigil-cost.reduced { color: #7ef5b5; }
+.sigil-cost.increased { color: #ff98a4; }
+.sigil-art :deep(.sigil-kind) { left: -9px; bottom: -2px; width: 14px; height: 14px; padding: 1px; }
+.sigil-name { font-size: 11px; line-height: 1.45; text-wrap: balance; }
+@media (max-height: 540px), (max-width: 760px) {
+  .grimoire-scroll { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+  .sigil-art { width: 36px; }
+  .sigil-name { font-size: 10px; }
+  .ink-tabs button { padding: 1px 4px; }
+  .spell-types { margin-block: 2px; }
+}
+@media (max-height: 420px) {
+  .book-heading > div:first-child { display: none; }
+  .book-heading .ink-tabs { width: 100%; justify-content: space-evenly; }
+  .spell-inspector { max-height: 28dvh; padding: 4px; }
+  .spell-inspector > div { max-height: calc(28dvh - 10px); overflow-y: auto; }
+  .spell-inspector .touch-scroll { max-height: none; overflow: visible; }
+}
+@media (max-width: 559px) {
+  .book-pages { grid-template-rows: minmax(0, 28%) minmax(0, 1fr); }
+  .grimoire-page-left { flex-direction: row; justify-content: space-evenly; }
+  .grimoire-page-left > div { flex: 1; }
+  .grimoire-page-left .signature-seal { align-self: flex-start; max-width: 45%; }
 }
 .grimoire-scroll::-webkit-scrollbar {
   width: 5px;

@@ -305,22 +305,23 @@ export function drawSubtlePixelFrameBackdrop(
   }
 }
 
-/**
- * 扫描像素画布待机首帧，精确寻找最顶端的非透明像素行 Y（用于自动对齐头顶箭头与飘字，彻底适配 48×54 与 64×72 双画风）
- */
-export function measureCanvasTopOpaqueY(canvas: HTMLCanvasElement, fallbackTopY: number): number {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return fallbackTopY;
-  const w = canvas.width;
-  const h = canvas.height;
-  const data = ctx.getImageData(0, 0, w, h).data;
-  for (let y = 0; y < h; y++) {
-    const rowOff = y * w * 4;
-    for (let x = 0; x < w; x++) {
-      if (data[rowOff + x * 4 + 3] > 20) {
-        return y;
-      }
-    }
+/** 烘焙时只读取一次首帧，头顶定位、遮挡计算和指针选取共用这份轮廓。 */
+export function readIdleSilhouette(canvas: HTMLCanvasElement, crop: SpriteRigSpec['avatarCrop']) {
+  const { width, height } = canvas;
+  const pixels = new Uint8Array(width * height);
+  const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+  const cx = crop.x + crop.size / 2;
+  const cy = crop.y + crop.size / 2;
+  const radius = crop.size * 0.39;
+  let top = height;
+  let weight = 0;
+  for (let i = 0; i < pixels.length; i++) {
+    if (data[i * 4 + 3] <= 20) continue;
+    const x = i % width;
+    const y = Math.floor(i / width);
+    if (!weight) top = y;
+    pixels[i] = (x - cx) ** 2 + (y - cy) ** 2 < radius * radius ? 4 : 1;
+    weight += pixels[i];
   }
-  return fallbackTopY;
+  return { pixels, weight, top };
 }

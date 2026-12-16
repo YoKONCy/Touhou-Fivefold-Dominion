@@ -1,10 +1,8 @@
 <script setup lang="ts">
-/**
- * 双轨典藏单位详情居中大 HUD（幽夜蒔絵 × 博麗木刻 × HoMM4 雕版数表）
- * - 兵种大窗（方案 A）：动态立绘 + 落款朱印横匾 + 20 格法术专属图标状态矩阵(2×10) + 2×7 铭文数表 + 七宝烧特技槽
- * - 英雄档案（方案 B）：动态立绘 + 配装缩略图与详情页 + 2×7 铭文数表 + 20 格独立状态矩阵 +
- *   战斗场景外自由切换「全部 37 种进阶组合职业」+ 完整「9 主技能 × 3 子技能 = 36 技能树」。
- */
+/** 部队与英雄共用战术读数。英雄档案可继续展开配装。 */
+import BattleMeter from './BattleMeter.vue';
+import UnitShieldBar from './UnitShieldBar.vue';
+import { resolveUnitSummonKind } from '@core/types';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ALIGNMENT_META } from '@core/alignment';
 import { MAX_UNIT_BUFF_SLOTS } from '@core/statusCap';
@@ -232,24 +230,24 @@ function handleReturnToPrep(): void {
   <transition name="h4-modal-fade">
     <div
       v-if="store.detailModal && unit && stats"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/68 px-2 py-1.5"
+      class="fixed inset-0 z-50 flex items-center justify-center battle-veil px-2 py-1.5"
       :style="!isCompactLandscape ? { paddingRight: `${Math.min(sidebarWidthPx, 128)}px` } : undefined"
       @click="store.backFromUnitDetail()"
       @contextmenu.prevent.stop="store.backFromUnitDetail()"
       @mousemove="moveTip"
     >
-      <!-- ==================== 方案 A：极简典藏兵种雕版大窗（升级 20 格法术图标状态矩阵！） ==================== -->
+      <!-- 部队档案 -->
       <section
         v-if="unit.kind === 'creature'"
-        class="urushi-frame touch-scroll relative flex max-h-[94dvh] w-[588px] max-w-[96vw] flex-col overflow-y-auto text-xs select-none"
+        class="dossier troop-sheet urushi-frame touch-scroll relative flex max-h-[94dvh] w-[546px] max-w-[96vw] flex-col overflow-y-auto text-xs select-none"
         :class="isTinyHeight ? 'p-2.5' : 'p-4'"
         @click.stop="tipPinned && forceHideTip()"
         @contextmenu.prevent.stop="closeModal()"
       >
         <OrnamentalFrame variant="corners" :compact="isTinyHeight" />
 
-        <!-- 顶段：切角古金立绘龛 + 落款朱印名匾 + 20 格状态矩阵 (2×10) -->
-        <div class="relative z-10 flex items-stretch" :class="isTinyHeight ? 'gap-2.5' : 'gap-3.5'">
+        <!-- 肖像、身份和当前状态 -->
+        <div class="relative z-10 flex items-center" :class="isTinyHeight ? 'gap-2.5' : 'gap-3.5'">
           <div
             class="sacred-mirror-frame relative shrink-0 cursor-help overflow-hidden"
             :class="isTinyHeight ? 'h-[82px] w-[82px]' : 'h-[112px] w-[112px]'"
@@ -272,22 +270,11 @@ function handleReturnToPrep(): void {
                   : undefined
               "
             />
-            <span
-              class="font-num absolute bottom-0 right-0 border-l border-t border-[#cfa75b]/70 bg-[#120d14]/92 px-1.5 py-0.5 text-[11px] font-bold text-[#f5df9e]"
-            >
-              ×{{ unit.count }}
-            </span>
-            <span
-              v-if="stats.maxMana > 0"
-              class="font-num absolute left-0 top-0 border-b border-r border-[#5c94d4]/70 bg-[#0d192e]/92 px-1.5 py-0.5 text-[9.5px] font-bold text-[#99ccff]"
-            >
-              {{ unit.mana ?? 0 }}/{{ stats.maxMana }} MP
-            </span>
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col justify-between gap-2">
             <!-- 兵种名匾 -->
-            <div class="urushi-plaque flex items-center justify-between gap-2 px-3 py-1.5">
+            <div class="urushi-plaque flex items-center justify-between gap-2 py-1.5">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="th-hanko shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9.5px]">{{ factionStamp }}</span>
                 <div class="min-w-0">
@@ -295,6 +282,7 @@ function handleReturnToPrep(): void {
                     <h2 class="font-display truncate text-[15px] font-black text-[#f5edd8]">
                       {{ unit.name }}
                     </h2>
+                    <span class="font-num text-[14px] font-bold text-[#ffda92]">×{{ unit.count }}</span>
                     <TierBadgeIcon :tier="creatureDef?.tier ?? 1" size="md" />
                     <span class="font-num shrink-0 text-[10px] text-[#a99b87]">
                       {{ unit.footprint.replace('x', '×') }}
@@ -319,7 +307,7 @@ function handleReturnToPrep(): void {
                       <PixelBadgeIcon :name="ct.icon" size-class="h-2.5 w-2.5 shrink-0" />
                       <span>{{ ct.label }}</span>
                     </span>
-                    <span class="font-num text-[9.5px] text-[#9b8c78]">
+                    <span v-if="statusBadges.length" class="font-num text-[9.5px] text-[#baa387]">
                       状态 {{ statusBadges.length }}/{{ MAX_UNIT_BUFF_SLOTS }}
                     </span>
                   </div>
@@ -337,7 +325,11 @@ function handleReturnToPrep(): void {
               </button>
             </div>
 
-            <!-- 20 格 Buff/Debuff 专属图标矩阵（2×10 雕版微格，FIFO 顶替上限 20！） -->
+            <div class="troop-vitals">
+              <BattleMeter kind="hp" label="队首生命" :value="unit.currentHp" :max="stats.maxHp" :summon="resolveUnitSummonKind(unit)" />
+              <BattleMeter v-if="stats.maxMana > 0" kind="mana" label="灵力" :value="unit.mana ?? 0" :max="stats.maxMana" />
+              <UnitShieldBar :unit="unit" />
+            </div>
             <UnitStatusGrid
               :status-badges="statusBadges"
               variant="creature"
@@ -363,14 +355,14 @@ function handleReturnToPrep(): void {
           class="relative z-10 flex items-center justify-between gap-3"
           :class="isTinyHeight ? 'mt-2' : 'mt-3.5'"
         >
-          <div class="washi-recess flex min-h-[42px] flex-1 flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5">
+          <div class="troop-traits flex min-h-[42px] flex-1 flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5">
             <div v-if="specialtyBadges.length > 0" class="flex flex-wrap items-center gap-1.5">
               <div
                 v-for="badge in specialtyBadges"
                 :key="badge.id"
-                class="enamel-crest relative flex cursor-help flex-col items-center justify-center overflow-hidden border transition hover:-translate-y-0.5"
+                class="trait-seal relative flex cursor-help flex-col items-center justify-center transition hover:-translate-y-0.5"
                 :class="isTinyHeight ? 'h-9 w-9' : 'h-10 w-10'"
-                :style="{ backgroundColor: badge.bg, borderColor: badge.border }"
+                :style="{ '--accent': badge.accent }"
                 @mouseenter="showTip(badge.tooltip, $event)"
                 @mouseleave="hideTip"
                 @click.stop="tapTip(badge.tooltip, $event)"
@@ -414,7 +406,7 @@ function handleReturnToPrep(): void {
         v-else
         v-show="store.detailModal.page === 'overview'"
         ref="dossierElement"
-        class="urushi-frame relative flex max-h-[94dvh] w-[886px] max-w-[97vw] flex-col overflow-hidden text-xs select-none"
+        class="dossier urushi-frame relative flex max-h-[94dvh] w-[854px] max-w-[97vw] flex-col overflow-hidden text-xs select-none"
         :class="isTinyHeight ? 'p-2.5' : 'p-4'"
         @click.stop="tipPinned && forceHideTip()"
         @contextmenu.prevent.stop="closeModal()"
@@ -456,7 +448,7 @@ function handleReturnToPrep(): void {
             @tap-tip="tapTip"
           />
 
-          <!-- 右栏：属性数表 + 20 格独立状态槽 + 完整 9×3=36 技能树 + 底段军备轨 -->
+          <!-- 英雄战术属性、状态、技能与军备 -->
           <div class="flex min-h-0 flex-col justify-between gap-2">
             <!-- 1. 英雄 2×7 连体黄铜属性数表 -->
             <UnitStatLedger
@@ -467,8 +459,8 @@ function handleReturnToPrep(): void {
               @tap-tip="tapTip"
             />
 
-            <!-- 2. 特质特技条 + 独立 20 格 Buff/Debuff 状态矩阵（2×10） -->
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-[200px_1fr]">
+            <!-- 只在有状态时为它分出一列。 -->
+            <div class="grid grid-cols-1 gap-2" :class="{ 'sm:grid-cols-[200px_1fr]': statusBadges.length }">
               <!-- 特质与派生特技 -->
               <div class="washi-recess p-2">
                 <div class="font-display mb-1.5 flex items-center justify-between border-b border-[#99763a]/30 pb-1 text-[10px] text-[#d9be86]">
@@ -506,10 +498,9 @@ function handleReturnToPrep(): void {
                 </div>
               </div>
 
-              <!-- 20 格 Buff/Debuff 状态矩阵（2×10，直接渲染 24×24 法术专属像素图标！） -->
-              <div class="washi-recess p-2">
+              <div v-if="statusBadges.length" class="washi-recess p-2">
                 <div class="font-display mb-1.5 flex items-center justify-between border-b border-[#99763a]/30 pb-1 text-[10px] text-[#9be8be]">
-                  <span>实时状态栏</span>
+                  <span>当前状态</span>
                   <span class="font-num text-[9px] text-[#8d7f6e]">
                     {{ statusBadges.length }} / {{ MAX_UNIT_BUFF_SLOTS }}
                   </span>

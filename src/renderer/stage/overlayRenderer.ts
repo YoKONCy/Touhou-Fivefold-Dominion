@@ -1,5 +1,5 @@
 /**
- * 战斗舞台战术高亮、弹道轨迹、视线阻挡与头顶行动指针绘制子系统
+ * 战斗舞台战术高亮、弹道轨迹、视线阻挡绘制子系统
  */
 
 import type * as PIXI from 'pixi.js';
@@ -17,6 +17,7 @@ import {
   hexToPixel,
   minHexSetDistance,
   type HexCoord,
+  type HexTile,
 } from '@core/hex';
 import type { BattleState, ProjectileTrajectoryPreview } from '@core/types';
 import { getFootprintCenterPixel, hexPolyFlatFromCoord } from './geometry';
@@ -25,26 +26,6 @@ import { battlefieldViewer } from '@core/spells/orderTech';
 import { unitVisibleTo } from '@core/spells/stealth';
 import { drawFerryLine, projectBoundary } from './ferryBoundary';
 import { STAGE_PROJECTION, type StageOverlayHints } from './types';
-
-/** 绘制当前待行动单位头顶的精致和风漆金双层剑菱指针 ▼（高对比锐利轮廓，零干扰人物像素） */
-export function drawActivePointerArrow(g: PIXI.Graphics): void {
-  g.clear();
-  // 柔雅外晕光圈，在暗夜背景上瞬间聚焦视线
-  g.circle(0, -1, 10.5).fill({ color: 0xffe46b, alpha: 0.14 });
-  // 外层深黑清晰压边 + 暖金剑菱主矢
-  g.poly([0, 9.5, -6.5, -1, -2.6, -1, -2.6, -6.5, 0, -9, 2.6, -6.5, 2.6, -1, 6.5, -1], true)
-    .fill({ color: 0xffd54f, alpha: 0.98 })
-    .stroke({ width: 1.4, color: 0x120b1c, alpha: 0.98 });
-  // 中层高光暖金切面
-  g.poly([0, 7.2, -4.2, -0.3, -1.4, -0.3, -1.4, -5.4, 0, -7, 1.4, -5.4, 1.4, -0.3, 4.2, -0.3], true)
-    .fill({ color: 0xfff0a6, alpha: 0.96 });
-  // 中心纯净白金菱晶与顶冠金星
-  g.poly([0, 5.2, -2.2, 0.4, 0, -3.2, 2.2, 0.4], true).fill({ color: 0xffffff, alpha: 0.96 });
-  g.poly([0, -11.5, 1.6, -9.9, 0, -8.3, -1.6, -9.9], true)
-    .fill({ color: 0xfff8cf, alpha: 0.95 })
-    .stroke({ width: 0.8, color: 0x261808, alpha: 0.85 });
-  g.visible = false;
-}
 
 /** 在指定图层绘制单个带填色与描边的斜向六边形高亮格 */
 function drawHexOn(
@@ -80,7 +61,7 @@ export function drawHexSetBoundary(
   for (const c of coords) {
     const tile = state.tiles[hexKey(c)];
     if (!tile) continue;
-    const poly = getProjectedHexPolygon(c, STAGE_PROJECTION, tile.elevation, 0.96);
+    const poly = getProjectedHexPolygon(c, STAGE_PROJECTION, tile.elevation);
     const neighbors = getHexNeighbors(c);
     for (const [direction, nb] of neighbors.entries()) {
       if (keySet.has(hexKey(nb))) continue;
@@ -442,12 +423,19 @@ export function renderStaticOverlay(
   }
 
   if (hints.targetingMode === 'normal') {
+    // 可达区域整体铺色，保留落脚点。只在可达与不可达的交界处勾线。
+    const reachable: HexCoord[] = [];
     for (const k of hints.reachableHexKeys) {
       const tile = state.tiles[k];
       if (!tile) continue;
+      reachable.push(tile);
       if (activeUnit && tile.q === activeUnit.pos.q && tile.r === activeUnit.pos.r) continue;
-      drawHexOn(sg, state, tile, 0x62d6ff, 0.065, 0x8de6ff, 0.26, 1);
+      sg.poly(hexPolyFlatFromCoord(tile, tile.elevation, 1), true).fill({ color: 0x33788a, alpha: 0.24 });
+      const pt = hexToPixel(tile, STAGE_PROJECTION, tile.elevation);
+      sg.rect(pt.x, pt.y, 1, 1).fill({ color: 0xc8fff5, alpha: 0.6 });
     }
+    drawHexSetBoundary(sg, reachable, hints.reachableHexKeys, state, 0x12394a, 0.68, 2.6);
+    drawHexSetBoundary(sg, reachable, hints.reachableHexKeys, state, 0xaff2e7, 0.9, 1.1);
     for (const targetId of hints.attackableUnitIds) {
       const u = state.units[targetId];
       if (u && u.status === 'alive') {
@@ -467,7 +455,7 @@ export function renderStaticOverlay(
     const casterHexes = getUnitOccupiedHexes(activeUnit);
     const hasFiniteRange = hints.spellRange > 0 && hints.spellRange < 40;
     if (hasFiniteRange) {
-      const inRangeCoords: HexCoord[] = [];
+      const inRangeCoords: HexTile[] = [];
       const inRangeSet = new Set<string>();
       for (const tile of Object.values(state.tiles)) {
         const mirror = hints.mirrorRange;
@@ -491,15 +479,13 @@ export function renderStaticOverlay(
           !isEmpty &&
           !hints.spellIgnoreLos &&
           (minHexSetDistance(casterHexes, [tile]) > hints.spellRange || !checkSpellLineOfSight(state, activeUnit, [tile]).canCast);
-        if (isLosBlind) {
-          drawHexOn(sg, state, tile, 0x5c2334, 0.09, 0xa84c63, 0.16, 0.7);
-        } else {
-          drawHexOn(sg, state, tile, fillCol, isEmpty ? 0.055 : 0.085, borderCol, 0.2, 0.8);
-        }
+        sg.poly(hexPolyFlatFromCoord(tile, tile.elevation, 1), true)
+          .fill({ color: isLosBlind ? 0x41182e : fillCol, alpha: isLosBlind ? 0.34 : 0.18 });
       }
 
       // 最外圈高对比发光轮廓线，一眼锁定当前法术极限射程边界
-      drawHexSetBoundary(sg, inRangeCoords, inRangeSet, state, borderCol, 0.88, 2.0);
+      drawHexSetBoundary(sg, inRangeCoords, inRangeSet, state, 0x32263f, 0.62, 2.8);
+      drawHexSetBoundary(sg, inRangeCoords, inRangeSet, state, borderCol, 0.95, 1.3);
     }
 
     if (hints.targetingMode === 'spell_unit') {
@@ -557,10 +543,10 @@ export function renderStaticOverlay(
     sg.ellipse(x, y, 7, 1.8).stroke({ color: 0xffd994, width: 1 });
   }
 
-  if (activeUnit && activeUnit.status === 'alive') {
-    for (const h of getUnitOccupiedHexes(activeUnit)) {
-      drawHexOn(sg, state, h, 0xffe46b, 0.26, 0xfff6bd, 0.98, 2.2);
-    }
+  // 单格单位由脚下金环标记，大型单位另以细线交代实际占地。
+  if (activeUnit?.status === 'alive' && activeUnit.footprint !== '1x1') {
+    const cells = getUnitOccupiedHexes(activeUnit);
+    drawHexSetBoundary(sg, cells, new Set(cells.map(hexKey)), state, 0xffe3a2, 0.76, 1);
   }
 }
 
@@ -721,12 +707,24 @@ export function renderHoverOverlay(
   }
 
   const blockedTarget = hints.blockedAttackTargetId ? state.units[hints.blockedAttackTargetId] : null;
+  const occupant = hints.hoveredUnitId ? state.units[hints.hoveredUnitId] : null;
   if (blockedTarget) {
     for (const h of getUnitOccupiedHexes(blockedTarget)) {
       drawHexOn(g, state, h, 0x632631, 0.3, 0xff8293, 0.85, 1.4);
     }
-    const center = getFootprintCenterPixel(blockedTarget.pos, blockedTarget.footprint, state.tiles);
-    drawBlockedCrossMarker(fg, center.x, center.y);
+    // 禁止符号由战术指针显示，此处只标出受阻目标的脚下格。
+  } else if (hints.targetingMode === 'normal' && occupant && occupant.status === 'alive' &&
+    unitVisibleTo(state, occupant, battlefieldViewer(state))) {
+    const footprint = getUnitOccupiedHexes(occupant);
+    const keys = new Set(footprint.map(h => hexKey(h)));
+    const color = occupant.id === activeUnit?.id ? 0xffdb81 :
+      occupant.side === battlefieldViewer(state) ? 0x9affed : 0xff827f;
+    for (const hex of footprint) {
+      const tile = state.tiles[hexKey(hex)];
+      if (tile) g.poly(hexPolyFlatFromCoord(hex, tile.elevation, 1), true).fill({ color, alpha: 0.14 });
+    }
+    drawHexSetBoundary(g, footprint, keys, state, 0x241927, 0.67, 2);
+    drawHexSetBoundary(g, footprint, keys, state, color, 0.95, 1);
   } else if (hints.hoveredHex) {
     if (
       hints.targetingMode === 'normal' &&
@@ -791,7 +789,8 @@ export function renderHoverOverlay(
       for (let i = 1; i < hints.movePathPreview.length; i++) {
         const p0 = getFootprintCenterPixel(hints.movePathPreview[i - 1], activeUnit.footprint, state.tiles);
         const p1 = getFootprintCenterPixel(hints.movePathPreview[i], activeUnit.footprint, state.tiles);
-        g.moveTo(p0.x, p0.y).lineTo(p1.x, p1.y).stroke({ width: 1.5, color: 0x8de6ff, alpha: 0.78 });
+        g.moveTo(p0.x, p0.y).lineTo(p1.x, p1.y).stroke({ width: 3, color: 0x13374a, alpha: 0.7 });
+        g.moveTo(p0.x, p0.y).lineTo(p1.x, p1.y).stroke({ width: 1.3, color: 0xcffff4, alpha: 0.95 });
         g.circle(p1.x, p1.y, i === hints.movePathPreview.length - 1 ? 3 : 1.8).fill({
           color: i === hints.movePathPreview.length - 1 ? 0xd9f7ff : 0x8de6ff,
           alpha: 0.9,

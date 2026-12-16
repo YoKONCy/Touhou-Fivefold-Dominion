@@ -92,13 +92,15 @@ const isPortraitMobile = computed(
   () => viewportHeight.value > viewportWidth.value && viewportWidth.value <= 768,
 );
 
-/** 右侧栏是否允许折叠（仅在紧凑横屏或小屏设备提供折叠把手，桌面宽屏始终常驻 256px） */
+/** 右侧栏仅在紧凑横屏或小屏设备提供折叠把手。 */
 const canCollapseSidebar = computed(() => isCompactLandscape.value || viewportWidth.value <= 960);
 
 /** 右侧指令栏当前实际占用像素宽度（供浮标避让与弹窗居中偏移使用） */
 const sidebarWidthPx = computed(() => {
   if (canCollapseSidebar.value && sidebarCollapsed.value) return 0;
-  if (!isCompactLandscape.value && viewportWidth.value > 1024) return 256;
+  if (!isCompactLandscape.value && viewportWidth.value > 1024) {
+    return Math.max(220, Math.min(244, Math.round(viewportWidth.value * 0.155)));
+  }
   if (viewportWidth.value < 740) return 184;
   return 204;
 });

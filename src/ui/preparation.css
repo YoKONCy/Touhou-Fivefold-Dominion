@@ -1,0 +1,528 @@
+/* 战前卷轴和战场侧卷共用选阵、席位与指令样式。 */
+.preparation {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 3dvh max(2vw, env(safe-area-inset-right)) 3dvh max(2vw, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 20%, #25182252, #140e1dd1 94%);
+}
+.camp-scroll {
+  padding: 9px;
+  font-size: 13px;
+  color: var(--ink-warm);
+  --camp-gutter: clamp(12px, 2vw, 24px);
+}
+.camp-mast {
+  gap: 12px;
+  padding: 0 var(--camp-gutter);
+  color: #ffeab6;
+  background: linear-gradient(155deg,#401e2e 20%,#853a45 53%,#e28f69 73%,#7d3e49);
+  text-shadow: 1px 2px #311a29;
+}
+.camp-mast.moon { background: linear-gradient(155deg,#211a32 25%,#525383 70%,#2e273d); }
+.camp-mast .horizon { right: 21%; height: 124%; }
+.camp-mast.moon .horizon { color: #e5f1ff; }
+.camp-mast .th-hanko { width: 30px; height: 30px; transform: rotate(-5deg); font-size: 12px; }
+.camp-mast h1 { font-size: clamp(19px, 2.45vw, 29px); font-weight: 900; letter-spacing: .15em; }
+.camp-audio {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  height: 100%;
+  padding: 0 var(--camp-gutter) 0 5%;
+  margin-right: calc(-1 * var(--camp-gutter));
+  background: linear-gradient(90deg, transparent, #251525e0 23%);
+}
+.track-info { display: grid; min-width: 0; max-width: 162px; text-align: right; margin-right: 12px; }
+.track-info small { color: #ecd3be; }
+.camp-audio button { display: grid; place-items: center; width: 32px; height: 34px; color: #f5d6a4; }
+.camp-audio button:hover { color: white; background: #f7dc9826; }
+.camp-modes {
+  gap: 1px;
+  background: var(--fine-gold) top / 100% 1px no-repeat, var(--fine-gold) bottom / 100% 1px no-repeat, #160f18a6;
+}
+.camp-modes button {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  align-items: center;
+  min-height: 54px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #c8b19a;
+  background: linear-gradient(#80533a28,transparent);
+}
+.camp-modes small { font: 11px/1.2 "Microsoft YaHei", sans-serif; color: #e0bb8a; }
+.camp-modes svg { width: 31px; height: 31px; }
+.camp-modes button:hover { color: #fff3cf; background-color: #79413657; }
+.camp-modes button[aria-pressed="true"] {
+  background: var(--tex-asanoha), linear-gradient(180deg,#aa483f,#762636 66%,#591c2b);
+  box-shadow: inset 0 1px #ffdaa2, inset 0 -2px #edb572;
+  color: #ffe9ae;
+  text-shadow: 1px 2px #501623;
+}
+.camp-modes [aria-pressed="true"]::after, .camp-primary::before, .camp-primary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: #ffdc8d;
+  box-shadow: 0 0 0 1px #86402a, 0 0 0 2px #e9b774;
+}
+.camp-modes [aria-pressed="true"]::after { position: absolute; bottom: -2px; left: calc(50% - 3px); z-index: 1; }
+.camp-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px var(--camp-gutter);
+  background: radial-gradient(ellipse at 50% 0, #98574630, transparent 75%);
+}
+.camp-body, .net-list, .net-chat { scrollbar-width: thin; scrollbar-color: #936348 #23161e; }
+.camp-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 11px var(--camp-gutter);
+  background: var(--fine-gold) top / 100% 1px no-repeat, linear-gradient(90deg,#24151c, #4e292d);
+}
+.camp-tool, .camp-primary, .camp-choice button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  font-family: "STZhongsong", "Songti SC", "SimSun", serif;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.4;
+}
+.camp-tool {
+  min-height: 32px;
+  padding: 4px 12px;
+  color: #edd0a0;
+  background: linear-gradient(#693e3380,#411f2680);
+  box-shadow: inset 0 1px #eec07a80, inset 0 -1px #c68c57a1;
+  clip-path: polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);
+}
+.camp-tool:hover:not(:disabled), .camp-tool[aria-expanded="true"] { color: #fff1bc; background-color: #8b4937; }
+.camp-primary {
+  min-height: 40px;
+  padding: 7px 20px;
+  gap: 16px;
+  color: #ffebb1;
+  font-size: 15px;
+  letter-spacing: .1em;
+  text-shadow: 0 2px #581629;
+  background: var(--tex-asanoha), linear-gradient(#b94f43,#943337 48%,#822635 50%,#691b2c);
+  clip-path: polygon(9px 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,9px 100%,0 50%);
+  box-shadow: inset 0 2px #f7ce86, inset 0 -2px #c48953, inset 0 0 0 4px #4b171e70;
+}
+.camp-primary::before, .camp-primary::after { flex: none; width: 4px; height: 4px; }
+.camp-primary:hover:not(:disabled) { filter: brightness(1.17); }
+.camp-primary:active:not(:disabled), .camp-tool:active:not(:disabled) { transform: translateY(1px); }
+.camp-foot .camp-primary { margin-left: auto; min-width: 26%; font-size: 17px; }
+.camp-choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
+.camp-choice button {
+  --shine: #a54537;
+  padding: 5px 2px;
+  min-height: 32px;
+  background: #1b101856;
+  color: #d6bea4;
+  box-shadow: inset 0 -1px #ac855456;
+}
+.camp-choice button:not(:disabled):hover { color: #fff2c8; background-color: #ba75532e; }
+.camp-choice button[aria-pressed="true"] {
+  color: #ffe7ac;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--shine) 68%, transparent));
+  box-shadow: inset 0 -2px #ecb878;
+}
+:is(.army-picker, .net-hall, .deploy-rail, .camp-choice) button:disabled { opacity: .48; cursor: default; }
+
+/* 红蓝两翼展开同一张对阵图，房间和本地使用相同的席位。 */
+.duel-pair, .camp-armies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  position: relative;
+}
+.duel-pair::after {
+  content: "对";
+  font: 900 22px/1 "STZhongsong", "Songti SC", "SimSun", serif;
+  color: #efc482;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 47px;
+  height: 47px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg,#4c2933,#231720);
+  border: 2px solid #d2a370;
+  box-shadow: 0 0 0 3px #301d24, 0 0 0 4px #ac7651;
+  border-radius: 50%;
+}
+.duel-seat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 13px 30px 13px 17px;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--tex-washi-grain), linear-gradient(105deg, var(--banner-ink), transparent 130%);
+  box-shadow: inset 0 1px var(--banner-color), inset 0 -1px #cba06566;
+}
+.duel-seat::before {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: -1;
+  background: url('./ink-ridge.svg') bottom right / 55% auto no-repeat;
+  opacity: .65;
+}
+.duel-seat[data-side="right"] {
+  flex-direction: row-reverse;
+  text-align: right;
+  padding-inline: 30px 17px;
+  background: var(--tex-washi-grain), linear-gradient(255deg, var(--banner-ink), transparent 130%);
+}
+.duel-seat[data-side="right"]::before { transform: scaleX(-1); }
+.duel-portrait {
+  width: 78px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #21171fc9;
+  color: #d3af7d;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px #281822, 0 0 0 3px #f1c687, 0 0 0 5px #2719246b;
+}
+.duel-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.duel-text { min-width: 0; text-shadow: 0 1px 3px #160d18; }
+.seat-owner { display: flex; align-items: center; gap: 7px; color: #f2dfc7; font-size: 12px; }
+.duel-seat[data-side="right"] .seat-owner { flex-direction: row-reverse; }
+.duel-text strong { font-size: 22px; line-height: 1.6; color: #fff2d2; }
+.duel-text p { font-size: 12px; color: #f2d5b2; }
+.camp-armies { margin: 10px 0 15px; }
+.camp-armies::before { position: absolute; content: ""; top: 0; bottom: 0; left: 50%; width: 1px; background: linear-gradient(transparent,#d4a56988,transparent); }
+.camp-armies .army-picker { padding-inline: 14px; }
+.army-picker { container-type: inline-size; min-width: 0; }
+.army-picker .general-row, .muster-line { grid-template-columns: repeat(6,minmax(0, 1fr)); gap: 5px; }
+.army-picker .general-row { margin-block: 10px 13px; }
+.army-picker .general-row button { font-size: 12px; font-weight: 700; gap: 4px; min-width: 0; }
+.army-picker .general-row button[aria-pressed="true"] { color: #ffdf9c; }
+.army-picker .general-row img { width: min(50px, 12cqi); }
+.army-paths button { --shine: var(--banner-ink); }
+.army-paths b { color: var(--banner-color); }
+.muster-line { display: grid; margin: 17px 0 9px; }
+.muster-line button { position: relative; display: grid; place-items: center; }
+.muster-line img { width: min(42px, 10.9cqi); aspect-ratio: 1; box-shadow: 0 0 0 1px #ba9167; }
+.muster-line button[data-lit="true"] img { box-shadow: 0 0 0 2px #ffde90; }
+.muster-line b {
+  position: absolute;
+  right: 3%;
+  bottom: -2px;
+  padding: 0 4px;
+  font-size: 13px;
+  color: white;
+  background: var(--banner-ink);
+  box-shadow: 0 0 0 1px #281822;
+}
+.army-note { color: #cfb99c; font-size: 12px; line-height: 1.55; min-height: 3.1em; text-align: center; text-wrap: balance; }
+.army-note strong { color: #ffe3a1; }
+.army-paths + .army-note { margin-top: 6px; }
+.camp-rules { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 25px; padding: 13px 0 4px; background: var(--fine-gold) top / 100% 1px no-repeat; }
+.camp-rules h3 { color: var(--gold-main); margin: 0 0 6px; font-weight: 700; font-size: 12px; text-align: center; }
+
+/* 大厅既能放入首页，也能收进棋盘侧卷。布局取决于可用卷宽。 */
+.net-hall {
+  container: hall / inline-size;
+  --net-gap: 14px;
+  min-width: 0;
+  font-size: 13px;
+  color: #e1cbb1;
+  overflow-wrap: anywhere;
+}
+.net-hall > * + * { margin-top: var(--net-gap); }
+.net-hall :is(h3, strong) {
+  font-family: "STZhongsong", "Songti SC", "SimSun", serif;
+  font-weight: 700;
+  color: #ffe4ae;
+}
+.net-hall h3 { font-size: 15px; letter-spacing: .05em; }
+.net-hall input {
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  color: var(--ink-ivory);
+  border: 0;
+  border-bottom: 1px solid #c38e54a6;
+  background: linear-gradient(0deg,#22151e9c,#170e16c4);
+  box-shadow: inset 0 2px 3px #15091361;
+  padding: 4px 9px;
+  outline: none;
+  user-select: text;
+}
+.net-hall input:focus { border-color: var(--gold-bright); box-shadow: inset 0 0 0 1px #e1b6716b; }
+.net-hall input::placeholder { color: #ac9988; }
+.net-hall p:not(.duel-text p) { font-size: 12px; line-height: 1.55; color: #d4bfa8; }
+.net-ether, .net-tools, .net-census, .net-row, .net-identity, .net-identity button, .net-phrases {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.net-row, .net-ether { justify-content: space-between; }
+.net-row > button { flex: none; }
+.net-ether {
+  padding-bottom: 9px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  background: var(--fine-gold) bottom / 100% 1px no-repeat;
+}
+.net-ether .camp-tool { padding: 4px 9px; min-height: 28px; }
+.link-status { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.link-status::before, .net-nav i {
+  content: "";
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  margin-left: 2px;
+}
+.link-status[data-state="connected"], .seat-status[data-ready="true"] { color: #9ee8c6; }
+.link-status:is([data-state="connecting"],[data-state="reconnecting"]), .net-nav i { color: #ffbc64; }
+.net-census { gap: 20px; }
+.net-census b, .net-identity button, .room-title .font-num { color: var(--gold-bright); }
+.net-hall .net-warning, .net-rejoin { padding: 8px 12px; border-left: 2px solid #efa855; background: #79463542; }
+.net-hall .net-warning, .net-hall .leave-room, .net-hall .seat-status[data-connected="false"] { color: #ffb0a1; }
+.net-nav, .net-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr);
+  gap: 24px;
+}
+.net-identity { gap: 12px; }
+.net-identity button { flex: none; font-weight: 700; }
+.net-identity img, .net-list img { height: 36px; width: 36px; box-shadow: 0 0 0 1px #d2a365; }
+.net-identity button:hover img { box-shadow: 0 0 0 2px #ffe2a5; }
+.net-create { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.net-setup { row-gap: 6px; grid-template-rows: auto 1fr; }
+.net-setup > .net-section:not(.net-rules) { grid-row: 1 / 3; }
+.net-setup .net-rules { grid-area: 1 / 2; }
+.net-orders {
+  grid-area: 2 / 2;
+  align-self: start;
+  display: flex;
+  gap: 10px;
+  flex-direction: column;
+  padding-block: 8px;
+}
+.net-section {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--net-gap);
+  padding-block: 10px;
+}
+.net-actions .net-section + .net-section { margin-top: 9px; border-top: 1px solid var(--edge-ink); }
+.net-section .net-row > span { color: #ceaf89; font-size: 12px; }
+.net-match p { text-align: center; }
+.net-columns > .net-section:last-child { padding-left: 24px; border-left: 1px solid var(--edge-ink); }
+.net-empty {
+  min-height: 180px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  background: linear-gradient(#291b2400,#281c2494), url('./ink-ridge.svg') bottom right / auto 100% no-repeat;
+}
+.net-empty svg { width: 30px; height: 30px; color: #cca16d; }
+.net-list { max-height: min(40dvh, 344px); overflow-y: auto; }
+.net-list li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--edge-ink); }
+.net-list li:hover { background: linear-gradient(90deg,transparent,#b1825133,transparent); }
+.room-admit { flex: none; display: flex; align-items: center; gap: 8px; }
+.room-admit .camp-tool { color: #9ceac4; }
+.net-chat {
+  height: clamp(135px, 35dvh, 310px);
+  overflow-y: auto;
+  padding: 8px 12px;
+  background: linear-gradient(90deg,#1d10194a,#27141d80), var(--tex-asanoha);
+}
+.net-chat article { padding: 7px 0; border-bottom: 1px solid var(--edge-ink); }
+.net-chat b { color: #fbd99c; }
+.net-chat time { font-size: 12px; color: #bba292; margin-left: 8px; }
+.net-hall .net-chat article p { font-size: inherit; color: var(--ink-ivory); white-space: pre-wrap; }
+.net-phrases { flex-wrap: wrap; }
+.net-phrases .camp-tool { font-size: 12px; }
+.room-title .font-num { font-size: 17px; letter-spacing: .12em; }
+.seat-status { white-space: nowrap; flex: none; font-weight: 700; color: #ffdb96; }
+.net-hall .duel-seat { padding-block: 9px; }
+.net-hall .duel-portrait { width: 62px; }
+.net-hall .duel-text strong { font-size: 18px; }
+.net-hall .general-row { margin-top: 4px; }
+
+@container hall (max-width: 625px) {
+  .net-nav, .net-columns { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .net-setup { display: block; }
+  .net-orders {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--fine-gold) top / 100% 1px no-repeat, var(--tex-washi-grain), #291a22;
+  }
+  .net-orders .camp-primary { flex: 1; min-height: 35px; padding-inline: 12px; gap: 9px; }
+  .net-columns > .net-section:last-child { padding-left: 0; border-left: 0; border-top: 1px solid var(--edge-ink); }
+  .net-hall .duel-pair { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .net-hall .duel-pair::after { display: none; }
+  .net-hall .duel-pair .duel-seat { padding: 8px 10px; gap: 10px; }
+  .net-hall .duel-portrait { width: 46px; }
+  .net-hall .duel-text { flex: 1; }
+  .net-hall .duel-text strong { font-size: 14px; }
+  .net-hall .duel-text p { font-size: 11px; }
+  .net-ether { gap: 6px; }
+  .net-census { width: 100%; order: 3; justify-content: space-between; gap: 3px; }
+  .net-section { padding-block: 6px; gap: 8px; }
+  .net-empty { min-height: 116px; gap: 7px; }
+  .net-list li { gap: 8px; }
+  .net-list img { height: 30px; width: 30px; }
+  .room-admit { flex-direction: column; gap: 3px; }
+  .net-list p, .net-section .net-row > span { font-size: 11px; }
+  .net-phrases { gap: 4px; }
+  .net-hall .camp-tool { padding-inline: 8px; }
+  .net-hall .camp-primary { font-size: 13px; }
+}
+.side-scroll .net-hall { --net-gap: 9px; font-size: 12px; }
+@container (max-width: 340px) {
+  .army-picker .general-row button { font-size: 10px; }
+  .army-picker .army-paths button { font-size: 11px; gap: 3px; }
+  .army-picker .army-note { font-size: 11px; }
+}
+
+/* 暗摆位保留双方阵容标识，操作收在同一根指令轴上。 */
+.deploy-rail, .deploy-side, .deploy-peer, .deploy-actions { display: flex; align-items: center; }
+.deploy-rail {
+  gap: 14px;
+  max-width: 100%;
+  padding: 5px 9px;
+  font-size: 12px;
+  color: #ffe8bf;
+  background: var(--tex-washi-grain), linear-gradient(110deg,var(--banner-ink),#312028 32%,#24171eff);
+  border-block: 1px solid #d3a569;
+  box-shadow: inset 3px 0 #d3a569, inset -3px 0 #d3a569, 0 2px 4px #170d176e;
+}
+.deploy-side, .deploy-peer { gap: 7px; }
+.deploy-side .side-pennant { width: 22px; height: 28px; font-size: 13px; }
+.deploy-peer { padding-left: 12px; border-left: 1px solid var(--edge-ink); }
+.deploy-peer img { width: 32px; height: 32px; object-fit: cover; border-bottom: 2px solid var(--banner-color); }
+.deploy-rail small { display: block; font-size: 10px; color: #e4ccb1; }
+.deploy-rail .locked { color: #96ebcb; }
+.deploy-actions button:not(.camp-primary) { font-weight: 700; padding: 7px 9px; }
+.deploy-actions button:not(.camp-primary):hover { color: white; background: #c3874b36; }
+.deploy-actions .camp-primary { padding: 5px 14px; gap: 10px; min-height: 34px; font-size: 12px; margin-left: 5px; }
+
+@media (max-height: 730px), (max-width: 880px) {
+  .preparation { padding-block: 1.5dvh; }
+  .camp-scroll { --camp-gutter: 14px; font-size: 12px; height: min(100%, 610px); }
+  .camp-mast { height: 52px; }
+  .camp-modes button { min-height: 43px; gap: 6px; font-size: 14px; }
+  .camp-modes small { display: none; }
+  .camp-modes svg { width: 26px; height: 26px; }
+  .camp-body { padding-block: 10px; }
+  .camp-armies { margin-block: 3px 7px; }
+  .camp-armies .army-picker { padding-inline: 8px; }
+  .camp-armies .general-row img { width: min(44px, 12cqi); }
+  .camp-armies .muster-line { margin-block: 12px 7px; }
+  .camp-armies .muster-line img { width: min(36px, 10cqi); }
+  .duel-pair .duel-seat { gap: 11px; padding: 10px 14px; }
+  .duel-seat:first-child { padding-right: 23px; }
+  .duel-seat:last-child { padding-left: 23px; }
+  .duel-pair::after { width: 34px; height: 34px; font-size: 17px; }
+  .duel-portrait { width: 60px; }
+  .duel-text strong { font-size: 18px; }
+  .camp-rules { padding-block: 8px 0; gap: 15px; }
+  .camp-foot { padding-block: 7px; }
+  .camp-foot .camp-primary { font-size: 14px; min-height: 35px; }
+}
+@media (max-height: 590px), (max-width: 690px) {
+  .preparation { padding: 4px max(5px, env(safe-area-inset-right)) 4px max(5px, env(safe-area-inset-left)); }
+  .camp-scroll { padding: 6px; --camp-gutter: 9px; }
+  .camp-mast { height: 38px; gap: 7px; }
+  .camp-mast h1 { font-size: 17px; }
+  .camp-mast .th-hanko { width: 23px; height: 23px; font-size: 10px; }
+  .camp-audio button { width: 31px; height: 31px; }
+  .camp-modes button { min-height: 35px; font-size: 12px; }
+  .camp-modes svg { width: 22px; height: 22px; }
+  .camp-body { padding-block: 7px; }
+  .camp-body .duel-pair .duel-seat { padding-block: 6px; gap: 10px; }
+  .camp-body .duel-portrait { width: 45px; }
+  .camp-body .duel-text strong { font-size: 15px; }
+  .camp-body :is(.duel-text p, .seat-owner) { font-size: 10px; }
+  .camp-armies .general-row { margin-block: 5px 8px; }
+  .camp-armies .general-row button { gap: 1px; font-size: 10px; }
+  .camp-armies .general-row img { width: min(34px, 12cqi); }
+  .camp-armies .muster-line { margin-block: 8px 6px; }
+  .camp-armies .muster-line img { width: min(30px, 10.9cqi); }
+  .camp-armies .muster-line b { font-size: 10px; }
+  .camp-armies .army-note { font-size: 10px; min-height: 2.8em; line-height: 1.4; }
+  .camp-armies, .camp-rules h3 { margin-block: 1px; }
+  .camp-rules { gap: 10px; padding-top: 5px; }
+  .camp-rules h3, .camp-body .camp-choice { font-size: 11px; }
+  .camp-body .camp-choice button { min-height: 28px; }
+  .camp-foot { gap: 8px; padding-block: 4px; }
+  .camp-foot .camp-primary { min-height: 32px; padding-block: 4px; }
+  .camp-foot .camp-tool { min-height: 29px; }
+  .camp-body .net-hall { --net-gap: 7px; font-size: 12px; }
+  .net-setup .net-orders { grid-row: 1; flex-wrap: wrap; flex-direction: row; align-items: center; gap: 5px; }
+  .net-setup .net-rules { grid-row: 2; }
+  .net-orders .camp-primary { min-height: 32px; padding: 5px 11px; gap: 7px; flex: 1; font-size: 12px; }
+  .net-orders .camp-tool { padding-inline: 7px; }
+  .net-hall .net-ether { padding-bottom: 5px; }
+  .deploy-rail { gap: 7px; padding-block: 3px; font-size: 11px; }
+  .deploy-peer { padding-left: 6px; gap: 5px; }
+  .deploy-actions button:not(.camp-primary) { padding-inline: 6px; }
+  .deploy-actions .camp-primary { font-size: 11px; padding-inline: 12px; gap: 7px; }
+}
+@media (max-width: 680px) {
+  .track-info { display: none; }
+  .camp-mast .horizon { right: 16%; }
+  .camp-armies .army-picker { padding-inline: 5px; }
+  .camp-body .duel-pair .duel-seat { padding-inline: 9px 21px; }
+  .camp-body .duel-pair .duel-seat[data-side="right"] { padding-inline: 21px 9px; }
+  .camp-rules { gap: 4px; }
+  .deploy-rail { flex-wrap: wrap; justify-content: center; gap: 3px 7px; }
+}
+@media (max-width: 540px) {
+  .camp-modes svg, .camp-armies::before, .camp-body .duel-pair::after { display: none; }
+  .camp-body .duel-pair, .camp-armies { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .camp-armies .army-picker { padding: 4px 8px; border-left: 2px solid var(--banner-color); }
+  .camp-rules { grid-auto-flow: row; grid-auto-columns: 1fr; }
+  .camp-rules > div { display: grid; align-items: center; grid-template-columns: 70px 1fr; }
+  .camp-foot .camp-tool { padding-inline: 6px; }
+  .camp-foot .camp-primary { padding-inline: 14px; gap: 9px; }
+}
+
+/* 手机横放时让模式签与题额共用一行，战前设置仍可单独滚动。 */
+@media (min-width: 620px) and (max-height: 450px) {
+  .camp-mast .th-hanko, .track-info, .camp-mast .horizon { display: none; }
+  .camp-mast h1 { font-size: 16px; letter-spacing: .08em; }
+  .camp-modes { position: absolute; top: 6px; left: 128px; right: 149px; z-index: 1; }
+  .camp-modes button { min-height: 38px; gap: 3px; }
+  .camp-body .duel-pair .duel-seat { padding-block: 5px; }
+  .camp-body .duel-portrait { width: 36px; }
+  .camp-body .duel-text p { display: inline; margin-inline: 5px; }
+  .camp-body .duel-text strong { font-size: 13px; }
+  .camp-body .seat-owner { font-size: 10px; }
+  .seat-owner .side-pennant { width: 15px; height: 16px; }
+  .camp-armies .general-row { margin-block: 4px 5px; }
+  .camp-armies .muster-line { margin-block: 6px 4px; }
+  .camp-rules { padding-top: 3px; }
+}
+@media (min-width: 620px) and (max-width: 698px) and (max-height: 450px) {
+  .camp-modes svg { display: none; }
+}

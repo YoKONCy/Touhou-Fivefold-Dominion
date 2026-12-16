@@ -1,14 +1,11 @@
 <script setup lang="ts">
-/**
- * 侧翼漆金卷匣（紧贴右侧 96px 挂轴柱滑出）
- * 承载 3 类辅助抽屉：腰带秘药匣 / 暗夜战录卷 / 战局规仪录
- */
+/** 战场的秘药、战录、规仪与联机侧卷。 */
+import ArmyPicker from './ArmyPicker.vue';
 import { computed } from 'vue';
 import { AI_DIFFICULTY_META, type AiDifficulty } from '@ai/tacticalAi';
 import {
   PLAYABLE_FACTION_META,
   TOUHOU_CATALOG,
-  type PlayableFactionId,
 } from '@data/battlePresets';
 import { useBattleStore } from '@ui/battleStore';
 import OrnamentalFrame from '@ui/components/OrnamentalFrame.vue';
@@ -54,9 +51,9 @@ const recentLogs = computed(() => {
 });
 
 const drawerMeta = computed(() => {
-  if (store.activeDrawer === 'potions') return { stamp: '薬', title: '腰带秘药匣' };
-  if (store.activeDrawer === 'logs') return { stamp: '録', title: '暗夜战录卷' };
-  if (store.activeDrawer === 'settings') return { stamp: '規', title: '战局规仪置' };
+  if (store.activeDrawer === 'potions') return { stamp: '薬', title: '秘药匣' };
+  if (store.activeDrawer === 'logs') return { stamp: '録', title: '战斗实录' };
+  if (store.activeDrawer === 'settings') return { stamp: '規', title: '战局规仪' };
   if (store.activeDrawer === 'online') return { stamp: '聯', title: '联机对弈间' };
   return { stamp: '', title: '' };
 });
@@ -79,7 +76,7 @@ const canShowDrawer = computed(() => {
   <transition name="drawer-slide">
     <section
       v-if="canShowDrawer"
-      class="urushi-frame absolute z-30 flex flex-col overflow-hidden text-xs"
+      class="side-scroll urushi-frame absolute z-30 flex flex-col overflow-hidden text-xs"
       :class="
         isCompactLandscape
           ? 'bottom-2 right-2 top-2 max-h-[calc(100%-16px)] w-[min(340px,calc(100%-16px))] p-2.5'
@@ -90,7 +87,7 @@ const canShowDrawer = computed(() => {
 
       <!-- 卷匣顶匾 -->
       <div
-        class="relative z-10 flex items-center justify-between gap-2"
+        class="drawer-heading relative z-10 flex items-center justify-between gap-2"
         :class="isTinyHeight ? 'pb-1.5' : 'pb-2.5'"
       >
         <div class="flex items-center gap-2">
@@ -132,15 +129,15 @@ const canShowDrawer = computed(() => {
           >
             <RichSemanticText
               :text="hero.hasUsedPotionThisRound
-                ? '本回合已饮用过秘药，待下回合开始恢复使用。'
-                : '饮用腰带秘药不消耗本巡移动、攻伐或施法权，每名英雄每回合限用 1 次。'"
+                ? '本回合已饮用，下回合可再用。'
+                : '饮用不消耗行动，每回合限一次。'"
             />
           </div>
 
           <button
             v-for="{ slot, def, icon } in heroPotions"
             :key="slot.potionId"
-            class="washi-recess group flex w-full items-start gap-2.5 p-2.5 text-left transition disabled:opacity-35"
+            class="potion-dose group flex w-full items-start gap-2.5 p-2.5 text-left transition disabled:opacity-35"
             :class="slot.charges > 0 && !hero.hasUsedPotionThisRound ? 'hover:border-[#cfa75b]' : ''"
             :disabled="slot.charges <= 0 || Boolean(hero.hasUsedPotionThisRound) || store.isAnimating"
             @click="store.usePotion(slot.potionId)"
@@ -167,7 +164,7 @@ const canShowDrawer = computed(() => {
         </div>
 
         <!-- 页面 B：暗夜战录卷 -->
-        <div v-else-if="store.activeDrawer === 'logs'" class="relative pl-3">
+        <div v-else-if="store.activeDrawer === 'logs'" class="battle-record relative pl-3">
           <div class="absolute bottom-1 left-1 top-1 w-px bg-[#99763a]/40" />
           <ul class="space-y-1.5 text-[11px] leading-relaxed">
             <li
@@ -189,7 +186,7 @@ const canShowDrawer = computed(() => {
         <OnlineLobbyPanel v-else-if="store.activeDrawer === 'online'" />
 
         <!-- 页面 C：战局规仪置 -->
-        <div v-else-if="store.activeDrawer === 'settings'" class="space-y-3.5">
+        <div v-else-if="store.activeDrawer === 'settings'" class="battle-options space-y-3.5">
           <!-- 教程模式下保持独立隔离，不暴露常规三模式选阵与难度开关 -->
           <div
             v-if="store.isTutorialMode"
@@ -221,57 +218,14 @@ const canShowDrawer = computed(() => {
           </div>
 
           <template v-if="!store.isTutorialMode">
-          <div>
-            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">我方阵营（红方）</div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button
-                v-for="f in (['life', 'order', 'chaos', 'death', 'might', 'nature'] as PlayableFactionId[])"
-                :key="`left-${f}`"
-                class="lacquer-plaque-btn font-display py-1.5 text-[10.5px]"
-                :class="store.leftFaction === f ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
-                @click="store.switchLeftFaction(f)"
-              >
-                {{ PLAYABLE_FACTION_META[f].short }}·{{ PLAYABLE_FACTION_META[f].heroName }}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">敌方阵营（蓝方）</div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button
-                v-for="f in (['life', 'order', 'chaos', 'death', 'might', 'nature'] as PlayableFactionId[])"
-                :key="`right-${f}`"
-                class="lacquer-plaque-btn font-display py-1.5 text-[10.5px]"
-                :class="store.rightFaction === f ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
-                @click="store.switchRightFaction(f)"
-              >
-                {{ PLAYABLE_FACTION_META[f].short }}·{{ PLAYABLE_FACTION_META[f].heroName }}
-              </button>
-            </div>
-          </div>
-
-          <fieldset v-for="row in lineupRows" :key="row.side" class="min-w-0">
-            <legend class="font-display mb-1.5 text-[11px] text-[#cabba2]">
-              {{ row.label }}编排 · {{ row.faction.short }}
+          <fieldset v-for="row in lineupRows" :key="row.side" class="army-choices min-w-0" :data-side="row.side">
+            <legend class="font-display">
+              <span class="side-pennant">{{ row.side === 'left' ? '红' : '蓝' }}</span>
+              {{ row.label }} · {{ row.faction.name }}　{{ row.faction.heroName }}
             </legend>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button
-                v-for="variant in (['A', 'B', 'C'] as const)"
-                :key="variant"
-                type="button"
-                class="lacquer-plaque-btn font-display min-w-0 py-1.5 text-[10.5px]"
-                :class="store.lineupVariants[row.side] === variant ? 'lacquer-plaque-btn-active text-[#f5df9e]' : 'text-[#a89a86]'"
-                :aria-pressed="store.lineupVariants[row.side] === variant"
-                :title="row.faction[`variant${variant}Summary`]"
-                @click="store.switchLineupVariant(row.side, variant)"
-              >
-                {{ variant }} · {{ row.faction[`variant${variant}Name`] }}
-              </button>
-            </div>
-            <p class="mt-1.5 text-[10px] leading-relaxed text-[#9e8f7b]">
-              {{ row.faction[`variant${store.lineupVariants[row.side]}Summary`] }}
-            </p>
+            <ArmyPicker compact :side="row.side" :faction="row.faction.id" :lineup="store.lineupVariants[row.side]"
+              @update:faction="row.side === 'left' ? store.switchLeftFaction($event) : store.switchRightFaction($event)"
+              @update:lineup="store.switchLineupVariant(row.side, $event)" />
           </fieldset>
 
           <div>
@@ -338,6 +292,20 @@ const canShowDrawer = computed(() => {
           </div>
 
           </template>
+
+          <div>
+            <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">博丽神社 · 战场景色</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button v-for="scene in [true, false]" :key="String(scene)"
+                class="lacquer-plaque-btn px-2 py-2 text-[11px]"
+                :class="{ 'lacquer-plaque-btn-active': store.springScene === scene }"
+                :aria-pressed="store.springScene === scene"
+                @click="store.setSpringScene(scene)"
+              >
+                {{ scene ? '暮春' : '幽夜' }}
+              </button>
+            </div>
+          </div>
 
           <div>
             <div class="font-display mb-1.5 text-[11px] text-[#cabba2]">地脉六角格显隐</div>

@@ -14,7 +14,7 @@ export async function animateDragonBreath(ctx: StageAnimationContext, dragon: Un
   };
   // 红莲魔龙张口帧的口部在 (70, 24)，精灵锚点在 (42, 66)。
   const mouth = {
-    x: dragon.baseX + dragon.offsetX + (dragon.facing === 'right' ? 28 : -28) * dragon.bodySprite.scale.x,
+    x: dragon.baseX + dragon.layoutX + dragon.offsetX + (dragon.facing === 'right' ? 28 : -28) * dragon.bodySprite.scale.x,
     y: dragon.baseY + dragon.offsetY + dragon.bodySprite.y - 42 * dragon.bodySprite.scale.y,
   };
   const contact = project(path.contact);

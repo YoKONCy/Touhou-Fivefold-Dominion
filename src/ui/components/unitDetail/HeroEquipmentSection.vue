@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BattleMeter from '../BattleMeter.vue';
 import UnitShieldBar from '@ui/components/UnitShieldBar.vue';
 /** 英雄肖像、战斗资源与配装缩略图。 */
 import type { BattleUnit, ComputedUnitStats } from '@core/types';
@@ -78,37 +79,9 @@ const { isTinyHeight } = useViewportInput();
 
       <!-- 标尺式 HP / MP / P点 / 符卡充能 -->
       <div class="mt-2.5 w-full space-y-1.5 text-[10px]">
-        <div>
-          <div class="font-num flex justify-between text-[#a0e6be]">
-            <span class="tracking-widest">HP</span>
-            <span>{{ props.unit.currentHp }} / {{ props.stats.maxHp }}</span>
-          </div>
-          <div class="relative mt-0.5 h-1.5 w-full bg-[#09070b] ring-1 ring-[#99763a]/40">
-            <div
-              class="h-full bg-gradient-to-r from-[#287a52] to-[#74db9f]"
-              :style="{
-                width: `${Math.min(100, Math.round((props.unit.currentHp / Math.max(1, props.stats.maxHp)) * 100))}%`,
-              }"
-            />
-          </div>
-        </div>
-
+        <BattleMeter kind="hp" label="生命" :value="props.unit.currentHp" :max="props.stats.maxHp" />
         <UnitShieldBar :unit="props.unit" />
-
-        <div>
-          <div class="font-num flex justify-between text-[#a3c7f0]">
-            <span class="tracking-widest">MP</span>
-            <span>{{ props.unit.mana ?? 0 }} / {{ props.stats.maxMana }}</span>
-          </div>
-          <div class="relative mt-0.5 h-1.5 w-full bg-[#09070b] ring-1 ring-[#99763a]/40">
-            <div
-              class="h-full bg-gradient-to-r from-[#3465ad] to-[#86bdf2]"
-              :style="{
-                width: `${Math.min(100, Math.round(((props.unit.mana ?? 0) / Math.max(1, props.stats.maxMana)) * 100))}%`,
-              }"
-            />
-          </div>
-        </div>
+        <BattleMeter kind="mana" label="灵力" :value="props.unit.mana ?? 0" :max="props.stats.maxMana" />
 
         <div class="grid grid-cols-2 gap-1.5 pt-0.5">
           <div class="border border-[#99763a]/35 bg-[#120e15] px-2 py-1 text-center font-num">

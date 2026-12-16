@@ -40,8 +40,10 @@ export interface BakedVoxelSpriteSet {
   anchorY: number;
   /** 战场渲染归一缩放倍率（48×54 旧版为 1.0；64×72 新版为 0.78，确保物理身高统一且细节翻倍） */
   renderScale?: number;
-  /** 待机首帧真实非透明像素最顶端距脚底锚点的缩放后高度（供头顶箭头、点击盒与飘字精准定位，绝不压帽挡脸） */
+  /** 待机首帧真实非透明像素最顶端距脚底锚点的缩放后高度。 */
   visualHeadHeight: number;
+  /** 朝右的待机轮廓。透明区为零，头像范围内的实体像素权重更高。 */
+  silhouette: { pixels: Uint8Array; weight: number; top: number };
 }
 
 export interface PixelPainter {

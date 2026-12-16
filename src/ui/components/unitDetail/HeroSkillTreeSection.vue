@@ -19,23 +19,14 @@ const emit = defineEmits<{
 
 <template>
   <div class="washi-recess flex min-h-0 flex-1 flex-col p-2.5">
-    <div class="mb-2 flex items-center justify-between border-b border-[#99763a]/30 pb-1">
-      <div class="flex items-center gap-2">
-        <span class="font-display text-[10.5px] text-[#a3c7f0]">
-          九系技能树 · 主技能与 27 项二级专精
-        </span>
-        <span class="font-num text-[9px] text-[#7e7060]">
-          {{ props.skillTrees.length }} 系展示
-        </span>
-      </div>
-    </div>
-
+    <div class="font-display mb-2 text-[11px] font-semibold text-[#efd092]">九系专精</div>
     <div class="touch-scroll grid max-h-[168px] grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2 lg:max-h-[205px] lg:grid-cols-3">
       <div
         v-for="tree in props.skillTrees"
         :key="tree.id"
-        class="flex flex-col border bg-[#151018] p-1.5 transition"
-        :class="tree.rank > 0 ? 'border-[#99763a]/45' : 'border-[#544638]/30 opacity-70'"
+        class="skill-branch flex flex-col p-1.5 transition"
+        :style="{ '--branch': tree.color }"
+        :class="{ 'opacity-70': tree.rank <= 0 }"
       >
         <!-- 主技能顶行 -->
         <div

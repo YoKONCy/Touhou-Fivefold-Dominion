@@ -45,9 +45,9 @@ export class ChainHookShot {
     if (returned >= 1) return false;
     const flight = Math.min(1, Math.max(0, (now - this.start) / this.flightSeconds));
     const extension = (1 - (1 - flight) ** 1.5) * (1 - returned * returned);
-    const handX = this.wielder.baseX + this.wielder.offsetX + this.direction * 5 * this.wielder.spriteScale;
+    const handX = this.wielder.baseX + this.wielder.layoutX + this.wielder.offsetX + this.direction * 5 * this.wielder.spriteScale;
     const handY = this.wielder.baseY + this.wielder.offsetY - this.wielder.visualHeadHeight * this.wielder.spriteScale * 0.48;
-    const chestX = this.target.baseX + this.target.offsetX;
+    const chestX = this.target.baseX + this.target.layoutX + this.target.offsetX;
     const chestY = this.target.baseY + this.target.offsetY - this.target.visualHeadHeight * this.target.spriteScale * 0.48;
     const dx = (chestX - handX) * extension;
     const dy = (chestY - handY) * extension - Math.sin(Math.PI * flight) * 6;

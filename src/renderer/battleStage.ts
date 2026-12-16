@@ -1,10 +1,9 @@
 /**
- * PixiJS v8 暗夜灵光六边形战斗舞台总控（协调入口）
+ * PixiJS v8 六边形战斗舞台总控
  *
  * 架构职责：
  * - 全局锁定虚拟像素分辨率 + 最近邻采样，彻底杜绝混合像素（Mixels）
- * - 管理 9 大图层（暗夜远景 → 2.5D 六边形箱庭 → 旋转符卡大阵 → 战术高亮与 LoS 射线 →
- *   精雕体素棋子 → 实时 2D 点光源 → 流萤微光粒子 → pixelfx 双缓冲辉光 → 飘浮像素战报字）
+ * - 管理分层远景、地表、实时投影、战术高亮、棋子、氛围粒子与战报文字
  * - 委托 src/renderer/stage/* 子模块负责战术高亮、单位节点、移动/交锋/施法与符卡演出
  * - 完全不修改任何战斗逻辑状态，仅将用户的六边形点击与悬停透传给状态桥
  */
@@ -24,6 +23,9 @@ import {
   SpellCardMagicCircleLayer,
 } from './hexTerrainRenderer';
 import { PixelFxStageBridge, TOUHOU_PALETTES } from './pixelfxBridge';
+import { SpringScene } from './spring/scene';
+import { paintProp } from './spring/terrain';
+import { pixelTexture } from './spring/textures';
 import {
   buildRangedProjectileGraphic,
   resolveRangedShotSound,
@@ -31,6 +33,7 @@ import {
   type RangedProjectileKind,
 } from './rangedProjectileFx';
 import { animateAreaRangedAttack, animateCombatExchange } from './stage/combatAnimations';
+import { FieldBorder } from './stage/fieldBorder';
 import { sleep } from './stage/geometry';
 import { animateForcedSlide, animateUnitMove } from './stage/moveAnimations';
 import { ChainHookShot } from './stage/chainHookShot';
@@ -43,7 +46,6 @@ import { RiftMirrorLayer } from './stage/riftMirror';
 import {
   computeHoverOverlaySignature,
   computeStaticOverlaySignature,
-  drawActivePointerArrow,
   renderHoverOverlay,
   renderStaticOverlay,
 } from './stage/overlayRenderer';
@@ -69,6 +71,7 @@ import {
   tickUnitVisualNodes,
   updateUnitVisualNode,
 } from './stage/unitNodeRenderer';
+import { arrangeUnits, revealFocusedUnit, torsoHit } from './stage/unitSpacing';
 
 export {
   STAGE_PROJECTION,
@@ -83,6 +86,7 @@ export class BattleStage {
   private readonly hostEl: HTMLElement;
   private readonly callbacks: BattleStageCallbacks;
   private app: PIXI.Application | null = null;
+  private readonly border = new FieldBorder();
   private worldRoot = new PIXI.Container();
   private environmentLayer = new PIXI.Container();
   private gridLayer = new PIXI.Container();
@@ -97,6 +101,9 @@ export class BattleStage {
   private lastHoverOverlaySig = '';
   private unitLayer = new PIXI.Container();
   private lightLayer = new PIXI.Container();
+  private nightLights = new PIXI.Container();
+  private springScene = true;
+  private spring?: SpringScene;
   /** 独立前景兵力角标层：棋子身体参与 2.5D 障碍遮挡，而兵力数字与血条永远清晰不遮挡 */
   private badgeLayer = new PIXI.Container();
   /** 幻象单位专用轻度柔焦虚化滤镜（边缘羽化如水月镜花，同时保持辨识度） */
@@ -120,12 +127,10 @@ export class BattleStage {
   private environmentSprite: PIXI.Sprite | null = null;
   private gridSprite: PIXI.Sprite | null = null;
   private terrainPropNodes: PIXI.Sprite[] = [];
-  private readonly terrainPropTextures = new Map<'forest' | 'rock', PIXI.Texture>();
+  private readonly terrainPropTextures = new Map<string, PIXI.Texture>();
   private platformKey = '';
   private gridMode: GridVisibilityMode = 'hidden';
   private unitNodes = new Map<string, UnitVisualNode>();
-  /** 当前可操控单位头顶极其醒目的弹跳亮金大指示箭头 ▼ */
-  private activePointerArrow = new PIXI.Graphics();
   /** 触控长按蓄力环（420ms 触发详情/取消时的即时视觉反馈） */
   private touchHoldRing = new PIXI.Graphics();
   private ambientMotes: AmbientMote[] = [];
@@ -256,10 +261,10 @@ export class BattleStage {
     this.hostEl.innerHTML = '';
     this.hostEl.appendChild(app.canvas);
 
-    // 1. 组装五层景深暗夜灵光虚拟像素舞台（实景大地 → 极淡六边形格 → 贴地符卡阵 → 静/动分离战术高亮 → 棋子与障碍混排 → 点光源 → 独立血蓝条 → 特效）
+    // 布景和光影位于战术提示下方，近景花瓣避开血条与弹道。
     // 战场输入统一在画布上按六边格和单位位置判定，无需逐个检查显示对象。
     this.worldRoot.eventMode = 'none';
-    app.stage.addChild(this.worldRoot);
+    app.stage.addChild(this.border.layer, this.worldRoot);
 
     this.magicCircle = new SpellCardMagicCircleLayer(STAGE_PROJECTION.originX, STAGE_PROJECTION.originY);
     this.unitLayer.sortableChildren = true;
@@ -288,11 +293,8 @@ export class BattleStage {
       this.floatingLayer,
     );
 
-    this.activePointerArrow.zIndex = 20000;
-    this.badgeLayer.addChild(this.activePointerArrow);
     this.touchHoldRing.zIndex = 25000;
     this.badgeLayer.addChild(this.touchHoldRing);
-    drawActivePointerArrow(this.activePointerArrow);
     this.setupStaticLights();
     this.setupAmbientMotes();
     this.syncState(initialState);
@@ -321,6 +323,8 @@ export class BattleStage {
 
   /** 布置暗夜幻想乡场景固定氛围点光源（贴合中景石灯笼、魔法屋、满月与中央灵泉位置） */
   private setupStaticLights(): void {
+    this.lightLayer.addChild(this.nightLights);
+    this.nightLights.visible = !this.springScene;
     const addLight = (x: number, y: number, color: number, scale: number, alpha: number) => {
       const sp = new PIXI.Sprite(this.lightTex);
       sp.anchor.set(0.5);
@@ -329,7 +333,7 @@ export class BattleStage {
       sp.scale.set(scale);
       sp.alpha = alpha;
       sp.blendMode = 'add';
-      this.lightLayer.addChild(sp);
+      this.nightLights.addChild(sp);
     };
 
     // 场边石灯笼与魔法屋暖橙点光源（贴合不规则林湾灯笼坐标）
@@ -345,8 +349,9 @@ export class BattleStage {
     addLight(VIRTUAL_WIDTH * 0.56, Math.round(VIRTUAL_HEIGHT * 0.09), 0x99bdff, 2.9, 0.14);
   }
 
-  /** 暗夜漂浮流萤与星尘粒子 */
+  /** 夜景的流萤只创建一次，切换到暮春时暂停。 */
   private setupAmbientMotes(): void {
+    this.ambientLayer.visible = !this.springScene;
     const colors = [0xffe7a8, 0x7ae8ff, 0xff8ea3, 0xb89cff];
     for (let i = 0; i < 28; i++) {
       const g = new PIXI.Graphics();
@@ -406,6 +411,7 @@ export class BattleStage {
 
     this.worldRoot.scale.set(this.viewScale);
     this.worldRoot.position.set(this.viewOffsetX, this.viewOffsetY);
+    this.border.fit(w, h, this.viewScale, this.springScene);
 
     // 强制重置 GPU 视口缓存并立即提交一帧渲染，防止容器折展或转屏后画布残留黑帧或旧纵横比
     this.app.renderer.resetState?.();
@@ -442,23 +448,19 @@ export class BattleStage {
       const hitTestTorso = (filter: (u: BattleUnit) => boolean): HexCoord | null => {
         let front: BattleUnit | undefined;
         let frontY = -Infinity;
+        let bestHit = 0;
         for (const node of this.unitNodes.values()) {
-          if (!node.container.visible || node.baseY <= frontY) continue;
+          if (!node.container.visible) continue;
           const unit = state.units[node.unitId];
           if (!unit || unit.status === 'dead') continue;
           if (!includeKnockedOut && unit.status !== 'alive') continue;
           if (!filter(unit)) continue;
 
-          const halfW = 10 * node.spriteScale;
-          const topH = Math.max(29, node.visualHeadHeight * 0.92) * node.spriteScale + (node.isFloating ? 5 : 0);
-          if (
-            vx >= node.baseX - halfW &&
-            vx <= node.baseX + halfW &&
-            vy >= node.baseY - topH &&
-            vy <= node.baseY + 2
-          ) {
+          const hit = torsoHit(node, vx, vy);
+          if (hit && (hit > bestHit || (hit === bestHit && node.baseY > frontY))) {
             front = unit;
             frontY = node.baseY;
+            bestHit = hit;
           }
         }
         return front ? { q: front.pos.q, r: front.pos.r } : null;
@@ -720,7 +722,68 @@ export class BattleStage {
     }
   }
 
-  /** 同步最新逻辑状态至渲染舞台（重建或更新实景大地、立体障碍物、体素棋子与盘面结界） */
+  /** 只切换本地布景，不改动对局、行动队列或联机状态。 */
+  public setSpringScene(enabled: boolean): void {
+    if (this.springScene === enabled) return;
+    this.springScene = enabled;
+    this.border.fit(this.lastViewportW, this.lastViewportH, this.viewScale, enabled);
+    this.nightLights.visible = !enabled;
+    this.ambientLayer.visible = !enabled;
+    this.spring?.setVisible(enabled);
+    if (this.currentState) this.syncTerrain(this.currentState);
+    this.spring?.tick(this.globalTime, 0, this.unitNodes);
+  }
+
+  private syncTerrain(state: BattleState): void {
+    const platformKey = (this.springScene ? 'spring:' : 'night:') + getRaisedPlatformKeys(state).join('|');
+    if (!this.environmentSprite || this.platformKey !== platformKey) {
+      this.platformKey = platformKey;
+      this.environmentSprite?.destroy({ texture: true, textureSource: true });
+      this.gridSprite?.destroy({ texture: true, textureSource: true });
+      this.spring?.shadows.clearProps();
+      for (const prop of this.terrainPropNodes) prop.destroy();
+      this.terrainPropNodes = [];
+      if (this.springScene) {
+        if (!this.spring) {
+          this.spring = new SpringScene(this.lightTex);
+          this.environmentLayer.addChild(this.spring.background);
+          this.lightLayer.addChild(this.spring.foreground);
+        }
+        this.environmentSprite = this.spring.layTerrain(state.tiles);
+      } else {
+        const envTex = bakeLayeredEnvironmentTexture(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, state.tiles, STAGE_PROJECTION);
+        this.environmentSprite = new PIXI.Sprite(envTex);
+        this.environmentLayer.addChild(this.environmentSprite);
+      }
+
+      const gridTex = bakeSubtleHexGridTexture(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, state.tiles, STAGE_PROJECTION);
+      this.gridSprite = new PIXI.Sprite(gridTex);
+      this.setGridMode(this.gridMode);
+      this.gridLayer.addChild(this.gridSprite);
+
+      // 将扎根大地的竹林与玄石碑放入 unitLayer 参与实时 Y 深度排序，形成真实 2.5D 遮挡！
+      for (const tile of Object.values(state.tiles)) {
+        if (tile.terrain !== 'forest' && tile.terrain !== 'rock') continue;
+        const variant = tile.decorSeed % 3;
+        const key = this.springScene ? tile.terrain + variant : tile.terrain;
+        let texture = this.terrainPropTextures.get(key);
+        if (!texture) {
+          texture = this.springScene ? pixelTexture(paintProp(tile.terrain, variant)) : createTerrainPropTexture(tile.terrain);
+          this.terrainPropTextures.set(key, texture);
+        }
+        const prop = new PIXI.Sprite(texture);
+        prop.anchor.set(0.5, 29 / 34);
+        const pt = hexToPixel(tile, STAGE_PROJECTION, tile.raisedPlatform ? tile.elevation : 1);
+        prop.position.set(pt.x, pt.y + 3);
+        prop.zIndex = Math.round(pt.y + 3);
+        this.unitLayer.addChild(prop);
+        if (this.springScene) this.spring?.shadows.addProp(prop, tile.terrain === 'forest');
+        this.terrainPropNodes.push(prop);
+      }
+    }
+  }
+
+  /** 同步最新逻辑状态至渲染舞台。 */
   public syncState(state: BattleState): void {
     this.currentState = state;
     this.currentTilesMap = new Map(Object.entries(state.tiles));
@@ -730,41 +793,7 @@ export class BattleStage {
     this.ferryBoundary.sync(state);
     this.riftMirrors.sync(state);
     for (const chain of this.chains) chain.release();
-
-    // 地面与格线仅在初次入场或高台布局变化时烘焙，重开与回放也会恢复对应地形。
-    const platformKey = getRaisedPlatformKeys(state).join('|');
-    if (!this.environmentSprite || this.platformKey !== platformKey) {
-      this.platformKey = platformKey;
-      this.environmentSprite?.destroy({ texture: true, textureSource: true });
-      this.gridSprite?.destroy({ texture: true, textureSource: true });
-      for (const prop of this.terrainPropNodes) prop.destroy();
-      this.terrainPropNodes = [];
-      const envTex = bakeLayeredEnvironmentTexture(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, state.tiles, STAGE_PROJECTION);
-      this.environmentSprite = new PIXI.Sprite(envTex);
-      this.environmentLayer.addChild(this.environmentSprite);
-
-      const gridTex = bakeSubtleHexGridTexture(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, state.tiles, STAGE_PROJECTION);
-      this.gridSprite = new PIXI.Sprite(gridTex);
-      this.gridSprite.alpha = this.gridMode === 'subtle' ? 0.085 : this.gridMode === 'clear' ? 0.28 : 0;
-      this.gridLayer.addChild(this.gridSprite);
-
-      // 将扎根大地的竹林与玄石碑放入 unitLayer 参与实时 Y 深度排序，形成真实 2.5D 遮挡！
-      for (const tile of Object.values(state.tiles)) {
-        if (tile.terrain !== 'forest' && tile.terrain !== 'rock') continue;
-        let texture = this.terrainPropTextures.get(tile.terrain);
-        if (!texture) {
-          texture = createTerrainPropTexture(tile.terrain);
-          this.terrainPropTextures.set(tile.terrain, texture);
-        }
-        const prop = new PIXI.Sprite(texture);
-        prop.anchor.set(0.5, 29 / 34);
-        const pt = hexToPixel(tile, STAGE_PROJECTION, tile.raisedPlatform ? tile.elevation : 1);
-        prop.position.set(pt.x, pt.y + 3);
-        prop.zIndex = Math.round(pt.y + 3);
-        this.unitLayer.addChild(prop);
-        this.terrainPropNodes.push(prop);
-      }
-    }
+    this.syncTerrain(state);
 
     // 同步符卡结界旋转大阵
     if (state.activeFieldAura) {
@@ -802,6 +831,8 @@ export class BattleStage {
       }
     }
 
+    arrangeUnits(this.unitNodes, state);
+    this.spring?.tick(this.globalTime, 0, this.unitNodes);
     if (this.currentHints) {
       this.updateOverlay(this.currentHints, true);
     }
@@ -816,6 +847,8 @@ export class BattleStage {
       if (!u) continue;
       applyNodeLayerPriority(node, u, state, this.hoveredUnitId);
     }
+    const focus = this.hoveredUnitId ? this.unitNodes.get(this.hoveredUnitId) : undefined;
+    revealFocusedUnit(this.unitNodes, focus);
   }
 
   /** 静/动分离重绘战术高亮层 */
@@ -1142,9 +1175,9 @@ export class BattleStage {
       return chain.flightSeconds;
     }
     this.spawnProjectile(
-      fromNode.baseX,
+      fromNode.baseX + fromNode.layoutX,
       fromNode.baseY - 16,
-      toNode.baseX,
+      toNode.baseX + toNode.layoutX,
       toNode.baseY - 16,
       proj.primaryColor,
       {
@@ -1248,18 +1281,13 @@ export class BattleStage {
     this.ferryBoundary.update();
     this.riftMirrors.update(this.globalTime);
 
-    // 3. 驱动全角色多状态骨骼像素帧动画、脚底旋转法阵光环、幻象虚化与头顶剑菱指针
-    tickUnitVisualNodes(
-      this.unitNodes,
-      this.activePointerArrow,
-      this.currentState,
-      this.hoveredUnitId,
-      this.globalTime,
-      dt,
-    );
+    // 3. 驱动全角色多状态骨骼像素帧动画、脚底光环与幻象虚化
+    tickUnitVisualNodes(this.unitNodes, this.currentState, this.globalTime, dt);
 
-    // 4. 更新暗夜漂浮流萤
-    for (const m of this.ambientMotes) {
+    // 4. 在棋子的动作帧就绪后投射本帧的影子。
+    if (this.springScene) {
+      this.spring?.tick(this.globalTime, dt, this.unitNodes);
+    } else for (const m of this.ambientMotes) {
       m.x += m.vx * dt;
       m.y += m.vy * dt + Math.sin(this.globalTime * 2 + m.phase) * 3 * dt;
       if (m.x < -4) m.x = VIRTUAL_WIDTH + 4;
@@ -1324,6 +1352,7 @@ export class BattleStage {
     this.destroyed = true;
     for (const chain of this.chains) chain.destroy();
     this.chains.clear();
+    this.border.destroy();
     this.emberTrail.destroy();
     this.orderTechField.destroy();
     this.empMines.graphic.destroy({ context: true });
@@ -1357,6 +1386,7 @@ export class BattleStage {
       this.illusionGhostBlurFilter.destroy();
       this.fxBridge?.destroy();
       this.environmentSprite?.destroy({ texture: true, textureSource: true });
+      this.spring?.destroy();
       this.gridSprite?.destroy({ texture: true, textureSource: true });
       this.app.destroy(true, { children: true });
       for (const texture of this.terrainPropTextures.values()) texture.destroy(true);

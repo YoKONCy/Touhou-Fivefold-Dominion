@@ -16,7 +16,7 @@ import { getCustomAvatarUrl } from './customAvatars';
 import {
   buildPoseSequence,
   drawSubtlePixelFrameBackdrop,
-  measureCanvasTopOpaqueY,
+  readIdleSilhouette,
   renderRigFrameToCanvas,
 } from './painter';
 import {
@@ -215,9 +215,8 @@ export function getBakedVoxelSpriteSet(blueprintId: string): BakedVoxelSpriteSet
   const specOx = spec.originX ?? ORIGIN_X;
   const specOy = spec.originY ?? ORIGIN_Y;
   const renderScale = spec.renderScale ?? 1;
-  const topOpaqueY = idleRightBodies[0]
-    ? measureCanvasTopOpaqueY(idleRightBodies[0], Math.round(specOy * 0.25))
-    : Math.round(specOy * 0.25);
+  const silhouette = readIdleSilhouette(idleRightBodies[0], spec.avatarCrop);
+  const topOpaqueY = silhouette.weight ? silhouette.top : Math.round(specOy * 0.25);
   const visualHeadHeight = Math.max(20, Math.round((specOy - topOpaqueY) * renderScale));
 
   const set: BakedVoxelSpriteSet = {
@@ -234,6 +233,7 @@ export function getBakedVoxelSpriteSet(blueprintId: string): BakedVoxelSpriteSet
     anchorY: specOy / specH,
     renderScale,
     visualHeadHeight,
+    silhouette,
   };
 
   spriteCache.set(blueprintId, set);
