@@ -99,6 +99,8 @@ export interface UnitVisualNode {
   /** 角色真实像素头顶高度（缩放前虚拟像素，源自烘焙贴图实测） */
   visualHeadHeight: number;
   container: PIXI.Container;
+  /** 仅承载临时聚焦的透明度，避免覆盖瞬移、潜行和幻象各自的透明度。 */
+  focusLayer: PIXI.Container;
   modelLayer: PIXI.Container;
   shadow: PIXI.Graphics;
   /** 当前行动单位旋转星芒光柱 / 悬停单位临时浮起描边层 */

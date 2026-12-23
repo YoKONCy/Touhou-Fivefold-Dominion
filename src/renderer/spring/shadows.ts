@@ -87,7 +87,7 @@ export class SpringShadows {
       this.matrix.set(1, 0, slope, -0.4, x - slope * altitude, y + 0.4 * altitude)
         .append(model.localTransform).append(body.localTransform);
       shadow.setFromMatrix(this.matrix);
-      shadow.alpha = (0.07 + light * 0.23) * edge * container.alpha * model.alpha * body.alpha * node.shadow.alpha;
+      shadow.alpha = (0.07 + light * 0.23) * edge * container.alpha * node.focusLayer.alpha * model.alpha * body.alpha * node.shadow.alpha;
       model.tint = mix(0xe3e9f7, 0xffffff, light);
     }
   }

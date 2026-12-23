@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 行动顺序与布阵指令。悬停只读取可见队列，不改变战场选中状态。 */
 import { computed, ref, watch } from 'vue';
+import HudTool from './HudTool.vue';
 import UnitReadout from './UnitReadout.vue';
 import { FACTION_HERO_BLUEPRINT } from '@ui/factionPortraits';
 import { resolveUnitSummonKind } from '@core/types';
@@ -15,6 +16,8 @@ import { useBattleStore } from '@ui/battleStore';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 import { SUMMON_KIND_HP_THEME } from '@ui/semanticFormat';
 
+defineProps<{ canFocus: boolean; unitFocused: boolean }>();
+const emit = defineEmits<{ 'toggle-focus': [] }>();
 const store = useBattleStore();
 const { isCompactLandscape, isTinyHeight, isTouchMode, sidebarWidthPx } = useViewportInput();
 
@@ -69,80 +72,99 @@ watch([() => store.activeUnit?.id, () => store.battleState.round, () => store.de
     class="pointer-events-none absolute left-0 right-0 z-20 flex flex-col items-center select-none"
     :class="isCompactLandscape ? 'top-1 gap-1 px-2' : 'top-2 gap-1.5 px-4'"
   >
-    <div v-if="store.isDeploying" class="deploy-rail pointer-events-auto" :data-side="store.deploymentSide ?? 'left'">
-      <div class="deploy-side">
-        <span class="side-pennant">{{ store.deploymentSide === 'right' ? '蓝' : '红' }}</span>
-        <div>
-          <b class="font-display">{{ store.isLocalDeploymentLocked ? '阵型已锁定' : selectedDeployUnitName ?? '战术布阵' }}</b>
-          <small v-if="!isCompactLandscape">
-            {{ store.isLocalDeploymentLocked ? '等待对手锁阵' : selectedDeployUnitName ? '选空格落位或与友军互换' : isTouchMode ? '轻触调位 · 长按查档案' : '点选调位 · 右键查档案' }}
-          </small>
+    <div
+      class="pointer-events-auto"
+      :class="store.isDeploying ? 'deploy-rail' : 'turn-rail'"
+      :data-side="store.deploymentSide ?? undefined"
+    >
+      <button
+        type="button"
+        class="unit-focus"
+        aria-label="聚焦当前棋子"
+        aria-keyshortcuts="F"
+        :title="unitFocused ? '取消聚焦（Esc）' : '聚焦当前棋子 · 点击切换，或按住 F 临时聚焦'"
+        :aria-pressed="unitFocused"
+        :disabled="!canFocus"
+        @click="emit('toggle-focus')"
+      >
+        <HudTool name="focus" />
+        <kbd v-if="!isTouchMode" aria-hidden="true">F</kbd>
+      </button>
+      <template v-if="store.isDeploying">
+        <div class="deploy-side">
+          <span class="side-pennant">{{ store.deploymentSide === 'right' ? '蓝' : '红' }}</span>
+          <div>
+            <b class="font-display">{{ store.isLocalDeploymentLocked ? '阵型已锁定' : selectedDeployUnitName ?? '战术布阵' }}</b>
+            <small v-if="!isCompactLandscape">
+              {{ store.isLocalDeploymentLocked ? '等待对手锁阵' : selectedDeployUnitName ? '选空格落位或与友军互换' : isTouchMode ? '轻触调位 · 长按查档案' : '点选调位 · 右键查档案' }}
+            </small>
+          </div>
         </div>
-      </div>
-      <div v-if="deployPeerSummary" class="deploy-peer" :data-side="deployPeerSummary.side"
-        :title="deployPeerSummary.nickname + ' · ' + deployPeerSummary.factionName + ' · ' + deployPeerSummary.heroName">
-        <img :src="getVoxelAvatarDataUrl(FACTION_HERO_BLUEPRINT[deployPeerSummary.faction], 64)" :alt="deployPeerSummary.heroName" />
-        <div>
-          <b>{{ deployPeerSummary.lineup }} {{ deployPeerSummary.variantName }}</b>
-          <small :class="{ locked: deployPeerSummary.locked }">{{ deployPeerSummary.locked ? '对手已锁阵' : '对手布阵中' }}</small>
+        <div v-if="deployPeerSummary" class="deploy-peer" :data-side="deployPeerSummary.side"
+          :title="deployPeerSummary.nickname + ' · ' + deployPeerSummary.factionName + ' · ' + deployPeerSummary.heroName">
+          <img :src="getVoxelAvatarDataUrl(FACTION_HERO_BLUEPRINT[deployPeerSummary.faction], 64)" :alt="deployPeerSummary.heroName" />
+          <div>
+            <b>{{ deployPeerSummary.lineup }} {{ deployPeerSummary.variantName }}</b>
+            <small :class="{ locked: deployPeerSummary.locked }">{{ deployPeerSummary.locked ? '对手已锁阵' : '对手布阵中' }}</small>
+          </div>
         </div>
-      </div>
-      <div class="deploy-actions">
-        <button v-if="!store.isTutorialMode" title="更换阵营与兵营路线"
-          @click="store.toggleDrawer(store.isOnlineDeploying ? 'online' : 'settings')">换阵</button>
-        <button :disabled="store.isLocalDeploymentLocked" title="查看英雄档案" @click="store.openDeploymentHeroDetail()">英雄</button>
-        <button :disabled="store.isLocalDeploymentLocked" title="恢复默认阵型，保留已选职业" @click="store.resetDeployment()">复位</button>
-        <button v-if="!store.isLocalDeploymentLocked" class="camp-primary" @click="store.confirmDeployment()">
-          {{ store.isOnlineDeploying ? '锁定布阵' : store.mode === 'hotseat' && store.deploymentSide === 'left' ? '交给蓝方' : '开始战斗' }}
-        </button>
-        <button v-else class="camp-primary" @click="store.unlockOnlineDeployment()">取消锁定</button>
-      </div>
-    </div>
+        <div class="deploy-actions">
+          <button v-if="!store.isTutorialMode" title="更换阵营与兵营路线"
+            @click="store.toggleDrawer(store.isOnlineDeploying ? 'online' : 'settings')">换阵</button>
+          <button :disabled="store.isLocalDeploymentLocked" title="查看英雄档案" @click="store.openDeploymentHeroDetail()">英雄</button>
+          <button :disabled="store.isLocalDeploymentLocked" title="恢复默认阵型，保留已选职业" @click="store.resetDeployment()">复位</button>
+          <button v-if="!store.isLocalDeploymentLocked" class="camp-primary" @click="store.confirmDeployment()">
+            {{ store.isOnlineDeploying ? '锁定布阵' : store.mode === 'hotseat' && store.deploymentSide === 'left' ? '交给蓝方' : '开始战斗' }}
+          </button>
+          <button v-else class="camp-primary" @click="store.unlockOnlineDeployment()">取消锁定</button>
+        </div>
+      </template>
 
-    <!-- 先手队列以活动单位为首，允许横向翻到最后一支部队。 -->
-    <div v-else class="turn-rail pointer-events-auto">
-      <div ref="strip" class="turn-list touch-scroll-x" @scroll="focus = null">
-        <button
-          v-for="item in store.turnStripUnits"
-          :key="item.unit.id"
-          class="turn-piece"
-          :class="{ current: item.isCurrent, waiting: item.isWaiting, marked: store.hoveredUnit?.id === item.unit.id }"
-          :data-side="item.unit.side"
-          :aria-current="item.isCurrent ? 'step' : undefined"
-          :aria-label="item.unit.name + (item.isCurrent ? '，当前行动' : item.isWaiting ? '，等待中' : '') + '，查看详情'"
-          @mouseenter="reveal($event, item.unit.id)"
-          @focus="reveal($event, item.unit.id)"
-          @mouseleave="focus = null"
-          @blur="focus = null"
-          @click="store.openUnitDetail(item.unit.id, { x: $event.clientX, y: $event.clientY })"
-          @contextmenu.prevent.stop="store.openUnitDetail(item.unit.id, { x: $event.clientX, y: $event.clientY })"
-        >
-          <span class="face">
-            <img
-              :src="getVoxelAvatarDataUrl(resolveUnitDisplayBlueprintId(item.unit), item.isCurrent ? 48 : 36)"
-              alt=""
-              :class="[hasCustomAvatar(resolveUnitDisplayBlueprintId(item.unit)) ? 'hd-avatar-art' : 'pixel-art', { illusion: item.unit.isIllusion }]"
-            />
-            <i v-if="getSummonTheme(item.unit)" class="spirit" :style="{ background: getSummonTheme(item.unit)!.hpGradient }" />
-            <span v-if="item.isWaiting" class="stamp wait">待</span>
-            <span v-if="item.unit.roundMoraleState === 'good'" class="stamp high">昂</span>
-            <span v-else-if="item.unit.roundMoraleState === 'bad'" class="stamp low">沮</span>
-          </span>
-        </button>
-      </div>
-      <Teleport to="body">
-        <div
-          v-if="focusedItem && focus && !store.detailModal && store.activeDrawer === 'none'"
-          class="battle-float turn-hint"
-          :style="{ left: 'clamp(8px, ' + (focus.x - 93) + 'px, calc(100vw - ' + (sidebarWidthPx + 194) + 'px))', top: focus.y + 'px' }"
-          role="tooltip"
-        >
-          <UnitReadout :unit="focusedItem.unit" />
-          <div v-if="focusedItem.unit.roundMoraleState === 'good'" class="mt-1 text-[#ffdc96]">高士气 · 先手，伤害 +25%</div>
-          <div v-else-if="focusedItem.unit.roundMoraleState === 'bad'" class="mt-1 text-[#e1c9ff]">低士气 · 后手，伤害 −20%</div>
-          <div v-if="focusedItem.isWaiting" class="mt-1 text-[#accfff]">等待中</div>
+      <!-- 先手队列以活动单位为首，允许横向翻到最后一支部队。 -->
+      <template v-else>
+        <div ref="strip" class="turn-list touch-scroll-x" @scroll="focus = null">
+          <button
+            v-for="item in store.turnStripUnits"
+            :key="item.unit.id"
+            class="turn-piece"
+            :class="{ current: item.isCurrent, waiting: item.isWaiting, marked: store.hoveredUnit?.id === item.unit.id }"
+            :data-side="item.unit.side"
+            :aria-current="item.isCurrent ? 'step' : undefined"
+            :aria-label="item.unit.name + (item.isCurrent ? '，当前行动' : item.isWaiting ? '，等待中' : '') + '，查看详情'"
+            @mouseenter="reveal($event, item.unit.id)"
+            @focus="reveal($event, item.unit.id)"
+            @mouseleave="focus = null"
+            @blur="focus = null"
+            @click="store.openUnitDetail(item.unit.id, { x: $event.clientX, y: $event.clientY })"
+            @contextmenu.prevent.stop="store.openUnitDetail(item.unit.id, { x: $event.clientX, y: $event.clientY })"
+          >
+            <span class="face">
+              <img
+                :src="getVoxelAvatarDataUrl(resolveUnitDisplayBlueprintId(item.unit), item.isCurrent ? 48 : 36)"
+                alt=""
+                :class="[hasCustomAvatar(resolveUnitDisplayBlueprintId(item.unit)) ? 'hd-avatar-art' : 'pixel-art', { illusion: item.unit.isIllusion }]"
+              />
+              <i v-if="getSummonTheme(item.unit)" class="spirit" :style="{ background: getSummonTheme(item.unit)!.hpGradient }" />
+              <span v-if="item.isWaiting" class="stamp wait">待</span>
+              <span v-if="item.unit.roundMoraleState === 'good'" class="stamp high">昂</span>
+              <span v-else-if="item.unit.roundMoraleState === 'bad'" class="stamp low">沮</span>
+            </span>
+          </button>
         </div>
-      </Teleport>
+        <Teleport to="body">
+          <div
+            v-if="focusedItem && focus && !store.detailModal && store.activeDrawer === 'none'"
+            class="battle-float turn-hint"
+            :style="{ left: 'clamp(8px, ' + (focus.x - 93) + 'px, calc(100vw - ' + (sidebarWidthPx + 194) + 'px))', top: focus.y + 'px' }"
+            role="tooltip"
+          >
+            <UnitReadout :unit="focusedItem.unit" />
+            <div v-if="focusedItem.unit.roundMoraleState === 'good'" class="mt-1 text-[#ffdc96]">高士气 · 先手，伤害 +25%</div>
+            <div v-else-if="focusedItem.unit.roundMoraleState === 'bad'" class="mt-1 text-[#e1c9ff]">低士气 · 后手，伤害 −20%</div>
+            <div v-if="focusedItem.isWaiting" class="mt-1 text-[#accfff]">等待中</div>
+          </div>
+        </Teleport>
+      </template>
     </div>
 
     <!-- 联机房间实时状态条（点击可一键展开联机对弈间） -->
@@ -279,6 +301,9 @@ watch([() => store.activeUnit?.id, () => store.battleState.round, () => store.de
 <style scoped>
 .turn-rail {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   max-width: min(100%, 572px);
   padding-inline: 7px;
   background: linear-gradient(transparent 43%, #412834 43% 46%, #dbaf70 46% 49%, #422834 49% 54%, transparent 54%);
@@ -295,6 +320,35 @@ watch([() => store.activeUnit?.id, () => store.battleState.round, () => store.de
   box-shadow: 0 0 0 1px #5d3a34;
 }
 .turn-rail::after { left: auto; right: -1px; }
+.unit-focus {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: #f6ce88;
+  background: linear-gradient(#51343a, #291b29);
+  border: 1px solid #bc8e5c;
+  box-shadow: 0 0 0 1px #2b1924, inset 0 1px #ffe5a326, 0 2px 2px #170f1acd;
+}
+.unit-focus kbd {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding-inline: 2px;
+  color: #ffe5af;
+  background: #321c24;
+  font: bold 10px/12px Consolas, monospace;
+}
+.unit-focus:disabled { opacity: .48; }
+.unit-focus:enabled:is(:hover, :focus-visible) { color: #fff5cb; border-color: #fff5cb; }
+.unit-focus[aria-pressed="true"] {
+  color: #fff4b7;
+  border-color: #ffe294;
+  background: linear-gradient(#ac4139, #621d2e);
+  box-shadow: 0 0 0 1px #482425, 0 0 8px #ffc56199;
+}
 .turn-list { display: flex; align-items: center; gap: 4px; padding: 3px; overflow-x: auto; scrollbar-width: none; }
 .turn-piece { flex: none; display: flex; align-items: center; cursor: pointer; }
 .turn-piece.current { padding-right: 5px; }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { soundEngine } from '@audio/index';
 import { formatBattleSpellTitle } from '@core/spells/titles';
 import { PLAYABLE_FACTION_META } from '@data/battlePresets';
@@ -26,6 +26,28 @@ const { isTouchMode, isCompactLandscape, sidebarWidthPx } = useViewportInput();
 const stageHostRef = ref<HTMLElement | null>(null);
 let stage: BattleStage | null = null;
 
+// 聚焦只改变本机视图。布阵时跟随点选部队，开战后只允许聚焦可见的行动者。
+const focusTargetId = computed(() => {
+  if (store.activeScreen !== 'battle' || store.isAnimating || store.detailModal ||
+      store.surrenderConfirmOpen || store.activeDrawer !== 'none') return null;
+  if (store.isDeploying) return store.isLocalDeploymentLocked ? null : store.selectedDeployUnitId;
+  return store.battleState.phase === 'active' ? store.activeUnit?.id ?? null : null;
+});
+const focusMode = ref<'held' | 'pinned' | null>(null);
+
+function clearUnitFocus(): void {
+  focusMode.value = null;
+}
+
+function toggleUnitFocus(): void {
+  if (focusTargetId.value) focusMode.value = focusMode.value ? null : 'pinned';
+}
+
+watch(focusTargetId, clearUnitFocus, { flush: 'sync' });
+watch(focusMode, mode => {
+  stage?.setUnitFocus(mode ? focusTargetId.value : null, Boolean(focusTargetId.value));
+}, { flush: 'sync' });
+
 function handleContextMenu(e: MouseEvent): void {
   e.preventDefault();
 }
@@ -33,10 +55,17 @@ function handleContextMenu(e: MouseEvent): void {
 function handleKeyDown(e: KeyboardEvent): void {
   if (store.activeScreen !== 'battle') return;
   if (e.key === 'Escape') {
-    if (store.surrenderConfirmOpen) store.cancelSurrenderConfirm();
+    if (focusMode.value) clearUnitFocus();
+    else if (store.surrenderConfirmOpen) store.cancelSurrenderConfirm();
     else if (store.detailModal) store.backFromUnitDetail();
     else if (store.selectedSpellId || store.declaringSpellCard || store.selectedDeployUnitId) store.clearTargeting();
     else if (store.activeDrawer !== 'none') store.closeDrawer();
+    return;
+  }
+  if (e.code === 'KeyF' && !e.repeat && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey &&
+      focusTargetId.value && !focusMode.value) {
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select'))) return;
+    focusMode.value = 'held';
     return;
   }
   if (
@@ -52,10 +81,17 @@ function handleKeyDown(e: KeyboardEvent): void {
   }
 }
 
+function handleKeyUp(e: KeyboardEvent): void {
+  if (e.code === 'KeyF' && focusMode.value === 'held') clearUnitFocus();
+}
+
 onMounted(async () => {
   soundEngine.installAutoUnlock();
   soundEngine.startBgm();
   window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('blur', clearUnitFocus);
+  document.addEventListener('visibilitychange', clearUnitFocus);
   if (!stageHostRef.value) return;
   stage = new BattleStage(stageHostRef.value, {
     onHoverHex: (hex, clientPos, virtualPos) => store.handleHoverHex(hex, clientPos, virtualPos),
@@ -73,6 +109,9 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeyDown);
+  window.removeEventListener('keyup', handleKeyUp);
+  window.removeEventListener('blur', clearUnitFocus);
+  document.removeEventListener('visibilitychange', clearUnitFocus);
   soundEngine.stopBgm();
   store.attachStage(null);
   stage?.destroy();
@@ -100,7 +139,11 @@ onBeforeUnmount(() => {
       />
 
       <template v-if="store.activeScreen === 'battle'">
-        <TopTurnBar />
+        <TopTurnBar
+          :can-focus="Boolean(focusTargetId)"
+          :unit-focused="Boolean(focusMode)"
+          @toggle-focus="toggleUnitFocus"
+        />
         <SecondaryDrawerHud />
         <TutorialGuideCard />
         <TouchActionBar />

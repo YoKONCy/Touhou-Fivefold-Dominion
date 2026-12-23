@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const marks = {
+  focus: 'M1 1h5v2H3v3H1zM10 1h5v5h-2V3h-3zM1 10h2v3h3v2H1zM13 10h2v5h-5v-2h3zM7 4h2v2h2v1h1v2h-1v1H9v2H7v-2H5V9H4V7h1V6h2z',
   play: 'M4 2h2v1h2v2h2v1h2v1h2v2h-2v1h-2v1H8v2H6v1H4z',
   pause: 'M3 2h4v12H3zM9 2h4v12H9z',
   swap: 'M1 4h9V1h1v1h1v1h1v1h2v2h-2v1h-1v1h-2V6H1zM15 12H6v3H5v-1H4v-1H3v-1H1v-2h2V9h1V8h2v2h9z',

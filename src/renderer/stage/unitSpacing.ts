@@ -142,7 +142,14 @@ export function torsoHit(node: UnitVisualNode, x: number, y: number): number {
   return pixel ? 2 : 1;
 }
 
-/** 只有压住焦点模型的外来兵牌才淡出，保留周围部队的状态信息。 */
+/** 聚焦时连翅膀、武器也可选中，轮廓内的透明空隙仍可指向后方。 */
+export function hitsUnitSilhouette(node: UnitVisualNode, x: number, y: number): boolean {
+  const pose = project(node, node.layoutX, node.layoutScale);
+  const dy = node.bodySprite.y + (node.isFloating ? 5 : 0);
+  return sample(pose, x - node.bodySprite.x, y - dy) > 0;
+}
+
+/** 兵牌跟随所属棋子淡出，压住焦点模型的外来兵牌再额外淡化。 */
 export function revealFocusedUnit(nodes: Map<string, UnitVisualNode>, focused?: UnitVisualNode) {
   const target = focused?.container.visible ? project(focused, focused.layoutX, focused.layoutScale) : null;
   for (const node of nodes.values()) {
@@ -158,6 +165,6 @@ export function revealFocusedUnit(nodes: Map<string, UnitVisualNode>, focused?: 
         }
       }
     }
-    node.badgeBg.alpha = node.badgeText.alpha = node.shieldText.alpha = alpha;
+    node.badgeBg.alpha = node.badgeText.alpha = node.shieldText.alpha = alpha * node.focusLayer.alpha;
   }
 }

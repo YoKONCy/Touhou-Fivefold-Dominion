@@ -92,7 +92,9 @@ export function createUnitVisualNode(
 
   const modelLayer = new PIXI.Container();
   modelLayer.addChild(illusionGhostSprite, bodySprite, glowSprite, flashSprite);
-  container.addChild(shadow, activeHalo, baseRing, modelLayer);
+  const focusLayer = new PIXI.Container();
+  focusLayer.addChild(shadow, activeHalo, baseRing, modelLayer);
+  container.addChild(focusLayer);
   ctx.unitLayer.addChild(container);
   ctx.badgeLayer.addChild(badgeContainer);
 
@@ -116,7 +118,6 @@ export function createUnitVisualNode(
     lightSprite.anchor.set(0.5);
     lightSprite.tint = parseColorNumber(unit.themeColor);
     lightSprite.scale.set(unit.kind === 'hero' ? 1.05 : 0.65 * spriteScale);
-    lightSprite.alpha = unit.kind === 'hero' ? 0.3 : 0.16;
     lightSprite.blendMode = 'add';
     ctx.lightLayer.addChild(lightSprite);
   }
@@ -131,6 +132,7 @@ export function createUnitVisualNode(
     layoutScale: 1,
     visualHeadHeight: baked.visualHeadHeight,
     container,
+    focusLayer,
     modelLayer,
     shadow,
     activeHalo,
@@ -197,18 +199,23 @@ export function applyNodeAnimFrame(node: UnitVisualNode, frameIdx?: number): voi
   }
 }
 
-/** 悬停目标优先于行动者，其余单位按脚下纵深排序。 */
+/** 临时聚焦优先于悬停和当前行动，其余单位按脚下纵深排序。 */
 export function applyNodeLayerPriority(
   node: UnitVisualNode,
   unit: BattleUnit,
   state: BattleState,
   hoveredUnitId: string | null,
+  focusedUnitId: string | null = null,
 ): void {
   const baseZ = Math.round(node.baseY);
   const isActive = state.activeUnitId === unit.id && unit.status === 'alive' && state.phase === 'active';
   const isHovered = hoveredUnitId === unit.id && unit.status !== 'dead';
-  const boost = isHovered ? 12000 : isActive ? 6000 : 0;
-  if (node.rim) node.rim.tint = isHovered ? 0xffe7a5 : 0x201929;
+  const isFocused = focusedUnitId === unit.id;
+  const boost = isFocused ? 18000 : isHovered ? 12000 : isActive ? 6000 : 0;
+  const opacity = focusedUnitId && !isFocused ? 0.35 : 1;
+  node.focusLayer.alpha = opacity;
+  if (node.lightSprite) node.lightSprite.alpha = (node.isHero ? 0.3 : 0.16) * opacity;
+  if (node.rim) node.rim.tint = isFocused || isHovered ? 0xffe7a5 : 0x201929;
   node.container.zIndex = boost + baseZ;
   node.badgeContainer.zIndex = boost + baseZ;
 }

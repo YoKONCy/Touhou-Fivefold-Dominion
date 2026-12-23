@@ -71,7 +71,7 @@ import {
   tickUnitVisualNodes,
   updateUnitVisualNode,
 } from './stage/unitNodeRenderer';
-import { arrangeUnits, revealFocusedUnit, torsoHit } from './stage/unitSpacing';
+import { arrangeUnits, hitsUnitSilhouette, revealFocusedUnit, torsoHit } from './stage/unitSpacing';
 
 export {
   STAGE_PROJECTION,
@@ -149,6 +149,7 @@ export class BattleStage {
   private drawingPointer: number | null = null;
   /** 当前悬停单位 ID（触发临时层级浮起与防遮挡光环） */
   private hoveredUnitId: string | null = null;
+  private focusedUnitId: string | null = null;
 
   /** 画面缩放与居中偏移，用于精准反算鼠标六边形坐标 */
   private viewScale = 1;
@@ -159,6 +160,7 @@ export class BattleStage {
 
   /** 高刷新率鼠标 pointermove 帧合并缓冲（每帧至多响应一次，彻底消除画面抖动抽搐） */
   private pendingPointerClient: { x: number; y: number } | null = null;
+  private pendingTouchScrub = false;
   private pendingPointerRaf: number | null = null;
   /** 容器尺寸变化合并定时器（使用 0ms 宏任务而非 rAF，确保后台节流环境与真实转屏均能立即重算并重绘） */
   private pendingResizeTimer: number | null = null;
@@ -442,6 +444,15 @@ export class BattleStage {
     }
     if (state) {
       const groundUnit = groundValid ? findVisibleUnitAtHex(state, groundHex, includeKnockedOut) : null;
+      const focus = this.focusedUnitId ? this.unitNodes.get(this.focusedUnitId) : null;
+      const mode = this.currentHints?.targetingMode;
+      // 先认聚焦棋子的占地和实体轮廓。地面选点、投掷和不能选自己的法术保留原来的瞄准方式。
+      if (focus?.container.visible && !state.pendingOniThrow &&
+          (mode === 'normal' || mode === 'deploy' ||
+           (mode === 'spell_unit' && this.currentHints?.validSpellUnitIds.has(focus.unitId)))) {
+        if (groundUnit?.id === focus.unitId) return groundHex;
+        if (hitsUnitSilhouette(focus, vx, vy)) return { ...state.units[focus.unitId].pos };
+      }
       const activeUnit = state.activeUnitId ? state.units[state.activeUnitId] : null;
       const activeSide = activeUnit && activeUnit.status === 'alive' ? activeUnit.side : null;
 
@@ -519,6 +530,7 @@ export class BattleStage {
 
   private scheduleHoverFromClient(client: { x: number; y: number }, isTouchScrub: boolean): void {
     this.pendingPointerClient = client;
+    this.pendingTouchScrub = isTouchScrub;
     if (this.pendingPointerRaf !== null) return;
     this.pendingPointerRaf = window.requestAnimationFrame(() => {
       this.pendingPointerRaf = null;
@@ -526,13 +538,13 @@ export class BattleStage {
       const curClient = this.pendingPointerClient;
       const pt = this.clientToVirtual(curClient.x, curClient.y);
       if (!pt) {
-        if (!isTouchScrub) {
+        if (!this.pendingTouchScrub) {
           this.callbacks.onHoverHex(null, null, null);
         }
         return;
       }
       const resolvedHex = this.resolvePointerHex(pt.x, pt.y, false);
-      if (isTouchScrub) {
+      if (this.pendingTouchScrub) {
         this.lastScrubHex = resolvedHex;
       }
       this.callbacks.onHoverHex(resolvedHex, curClient, pt);
@@ -714,6 +726,17 @@ export class BattleStage {
     if (resolved) this.callbacks.onRightClickHex(resolved, { x: e.clientX, y: e.clientY });
   };
 
+  /** 切换时即使鼠标静止也重算命中，避免沿用上一层棋子的预览。 */
+  public setUnitFocus(unitId: string | null, refreshHover = true): void {
+    if (this.focusedUnitId === unitId) return;
+    this.focusedUnitId = unitId;
+    this.refreshAllNodeLayerPriorities();
+    if (refreshHover && this.pendingPointerClient && !this.pendingTouchScrub &&
+        this.activeTouchPointerId === null && this.drawingPointer === null) {
+      this.scheduleHoverFromClient(this.pendingPointerClient, false);
+    }
+  }
+
   /** 切换贴地六边形网格的视觉显隐档位 */
   public setGridMode(mode: GridVisibilityMode): void {
     this.gridMode = mode;
@@ -842,13 +865,15 @@ export class BattleStage {
   private refreshAllNodeLayerPriorities(): void {
     const state = this.currentState;
     if (!state) return;
+    const focused = this.focusedUnitId ? this.unitNodes.get(this.focusedUnitId) : undefined;
+    if (!focused?.container.visible || state.units[focused.unitId]?.status !== 'alive') this.focusedUnitId = null;
     for (const node of this.unitNodes.values()) {
       const u = state.units[node.unitId];
       if (!u) continue;
-      applyNodeLayerPriority(node, u, state, this.hoveredUnitId);
+      applyNodeLayerPriority(node, u, state, this.hoveredUnitId, this.focusedUnitId);
     }
-    const focus = this.hoveredUnitId ? this.unitNodes.get(this.hoveredUnitId) : undefined;
-    revealFocusedUnit(this.unitNodes, focus);
+    const topId = this.focusedUnitId ?? this.hoveredUnitId;
+    revealFocusedUnit(this.unitNodes, topId ? this.unitNodes.get(topId) : undefined);
   }
 
   /** 静/动分离重绘战术高亮层 */
