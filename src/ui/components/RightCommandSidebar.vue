@@ -166,6 +166,7 @@ const displayUnitRelation = computed(() => {
   const u = displayUnit.value;
   if (!u) return '';
   if (store.isDeploying) {
+    if (store.rehearsal && u.side !== store.deploymentSide) return '敌方部队';
     if (u.id === store.selectedDeployUnitId) return '准备调位';
     return u.kind === 'hero' ? '己方主将' : '布阵部队';
   }
@@ -347,7 +348,7 @@ function handleReturnHomeClick(): void {
         <div class="round-actor">
           <strong class="font-display">{{ store.activeUnit?.name ?? '战局' }}</strong>
           <span :title="store.activePeaceRestriction?.reason">
-            {{ store.mode === 'online' ? '联机' : store.mode === 'tutorial' ? '教程' : store.mode === 'vs_ai' ? '人机' : '热座' }} · {{ statusWord }}
+            {{ store.rehearsal ? (store.rehearsal.phase === 'night' ? '夜演' : '昼演') : store.mode === 'online' ? '联机' : store.mode === 'tutorial' ? '教程' : store.mode === 'vs_ai' ? '人机' : '热座' }} · {{ statusWord }}
           </span>
         </div>
         <button v-if="canCollapseSidebar" title="折叠指令栏" class="fold-hud" @click="toggleSidebarCollapsed()">»</button>
@@ -811,8 +812,12 @@ function handleReturnHomeClick(): void {
 
     </div>
     <nav class="toolbelt" aria-label="战局操作">
-      <button title="返回首页" aria-label="返回首页" @click="handleReturnHomeClick"><HudTool name="home" /></button>
-      <button
+      <template v-if="store.rehearsal">
+        <button class="valley-tool home" title="返回河谷 · Esc" @click="store.returnToHome()">回河谷</button>
+        <button class="valley-tool" title="另选战场与时段" @click="store.returnToHome(true)">换景</button>
+      </template>
+      <button v-else title="返回首页" aria-label="返回首页" @click="handleReturnHomeClick"><HudTool name="home" /></button>
+      <button v-if="!store.rehearsal"
         title="联机对弈间" aria-label="联机对弈间"
         :aria-pressed="store.activeDrawer === 'online'" :data-connection="store.onlineView.transportState"
         @click="store.toggleDrawer('online')"
@@ -823,13 +828,14 @@ function handleReturnHomeClick(): void {
       <button :title="store.audioSettings.muted ? '恢复声音' : '静音'" aria-label="静音" :aria-pressed="store.audioSettings.muted" @click="store.toggleAudioMute()">
         <HudTool :name="store.audioSettings.muted ? 'mute' : 'sound'" />
       </button>
-      <button title="规仪 · 规则、网格与音乐" aria-label="规仪" :aria-pressed="store.activeDrawer === 'settings'" @click="store.toggleDrawer('settings')">
+      <button v-if="store.rehearsal" class="valley-tool" title="切换六边形网格" @click="store.cycleGridMode()">格线</button>
+      <button v-else title="规仪 · 规则、网格与音乐" aria-label="规仪" :aria-pressed="store.activeDrawer === 'settings'" @click="store.toggleDrawer('settings')">
         <HudTool name="settings" />
       </button>
-      <button class="surrender" title="投降" aria-label="投降" :disabled="!store.canSurrender || store.isAnimating" @click="store.openSurrenderConfirm()">
+      <button v-if="!store.rehearsal" class="surrender" title="投降" aria-label="投降" :disabled="!store.canSurrender || store.isAnimating" @click="store.openSurrenderConfirm()">
         <HudTool name="surrender" />
       </button>
-      <button v-if="store.mode !== 'online'" :title="store.mode === 'tutorial' ? '重修本课程' : '重新开始战斗'" aria-label="重新开始" @click="store.restartBattle()">
+      <button v-if="store.mode !== 'online'" :disabled="!!store.rehearsal && store.isAnimating" :title="store.mode === 'tutorial' ? '重修本课程' : '重新开始战斗'" aria-label="重新开始" @click="store.restartBattle()">
         <HudTool name="restart" />
       </button>
     </nav>

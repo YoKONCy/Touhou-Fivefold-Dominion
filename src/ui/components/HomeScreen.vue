@@ -78,6 +78,10 @@ function swapSides(): void {
   draftRightLineup.value = ll;
 }
 
+function openValley(): void {
+  window.location.assign(import.meta.env.BASE_URL + 'valley.html?strategy');
+}
+
 function handleStartLocalBattle(): void {
   store.startLocalBattle({
     mode: selectedTab.value === 'hotseat' ? 'hotseat' : 'vs_ai',
@@ -118,12 +122,15 @@ function handleStartLocalBattle(): void {
         </div>
       </header>
 
-      <nav class="camp-modes font-display grid flex-none grid-cols-4" aria-label="游戏模式">
+      <nav class="camp-modes font-display grid flex-none grid-cols-5" aria-label="游戏模式">
         <button v-for="mode in modes" :key="mode.id" :aria-pressed="selectedTab === mode.id" @click="selectedTab = mode.id">
           <CommandSeal :glyph="mode.glyph" />
           {{ mode.label }}
           <small v-if="mode.id === 'online' && onlineHint">{{ onlineHint }}</small>
           <small v-else-if="mode.id === 'tutorial'">{{ completedTutorialCount }}/{{ TUTORIAL_LESSONS.length }}</small>
+        </button>
+        <button type="button" @click="openValley" title="冬前的桥 · 战略地图">
+          <CommandSeal glyph="aim" />河谷出征
         </button>
       </nav>
 

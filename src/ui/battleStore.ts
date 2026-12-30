@@ -15,6 +15,8 @@ import { groundStrokeRules, isGroundStroke } from '@core/spells/quicksand';
 import { isUnitOnHighlandPlatform } from '@core/spells/helpers';
 import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { defineStore } from 'pinia';
+import { createEncounterBattle, encounterFaction } from '@data/encounterBattle';
+import type { Encounter } from '../strategy/rehearsal';
 import { computed, ref, shallowRef } from 'vue';
 import {
   AI_DIFFICULTY_META,
@@ -153,6 +155,8 @@ function persistCompletedTutorialLessons(list: TutorialLessonId[]): void {
 export const useBattleStore = defineStore('battle', () => {
   /** 当前主界面层级：默认进入游戏首页，开战或进入联机布阵/对局后切换至战场舞台 */
   const activeScreen = ref<'home' | 'battle'>('home');
+  const rehearsal = shallowRef<Encounter>();
+  let leaveValleyBattle: ((choose: boolean) => void) | undefined;
   /** 独立四大模式：单人人机 / 双人热座 / 官方联机 / 独立新手教程 */
   const mode = ref<'vs_ai' | 'hotseat' | 'online' | 'tutorial'>('vs_ai');
   const aiDifficulty = ref<AiDifficulty>('master');
@@ -1262,9 +1266,10 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   function toggleDrawer(drawer: SecondaryDrawerType): void {
+    if (rehearsal.value && (drawer === 'online' || drawer === 'settings')) return;
     if (isDeploying.value && (drawer === 'spells' || drawer === 'potions')) {
       soundEngine.play('ui_blocked');
-      showToast('战术布阵阶段暂不可施法或服药，点击「英雄档案」可查看技能与职业');
+      showToast(rehearsal.value ? '布阵结束后才能施法或服药' : '战术布阵阶段暂不可施法或服药，点击「英雄档案」可查看技能与职业');
       return;
     }
     if ((drawer === 'spells' || drawer === 'potions') && activeUnit.value?.encoreNoCast) return;
@@ -1490,7 +1495,7 @@ export const useBattleStore = defineStore('battle', () => {
     soundEngine.play('ui_click');
   }
 
-  function clearTargeting(): void {
+  function resetTargeting(): void {
     quicksandPath.value = [];
     selectedSpellId.value = null;
     pendingSpellFirstUnitId.value = null;
@@ -1501,6 +1506,10 @@ export const useBattleStore = defineStore('battle', () => {
     touchPreviewHex.value = null;
     manualApproachHex.value = null;
     selectedDeployUnitId.value = null;
+  }
+
+  function clearTargeting(): void {
+    resetTargeting();
     refreshStageOverlay();
   }
 
@@ -1589,7 +1598,8 @@ export const useBattleStore = defineStore('battle', () => {
       return { ok: false, state: battleState.value };
     }
 
-    clearTargeting();
+    // 开始演出后统一刷新一次，跳过清空选点和锁定操作之间的重复寻路与描格。
+    resetTargeting();
     hoveredHex.value = null;
     pointerPos.value = null;
     surrenderConfirmOpen.value = false;
@@ -2083,6 +2093,10 @@ export const useBattleStore = defineStore('battle', () => {
   function resetDeployment(): void {
     const side = deploymentSide.value;
     if (!side || (mode.value === 'online' && !onlineDeploymentDraft.value)) return;
+    if (rehearsal.value) {
+      restartBattle();
+      return;
+    }
     if (isLocalDeploymentLocked.value) {
       soundEngine.play('ui_blocked');
       showToast('阵型已锁定，请先取消锁定后再恢复默认站位');
@@ -3032,6 +3046,16 @@ export const useBattleStore = defineStore('battle', () => {
     }
     const side = localDeploySide.value;
     if (!side) return;
+    if (rehearsal.value) {
+      const placements = extractDeploymentPlacementsFromState(battleState.value, side);
+      const fresh = createEncounterBattle(rehearsal.value, placements);
+      selectedDeployUnitId.value = null;
+      localDeploySide.value = null;
+      setLocalBattleBoard(fresh);
+      soundEngine.play('ui_round_bell');
+      void driveAiLoop();
+      return;
+    }
     const setup: LocalArmySetup = {
       placements: { ...localArmySetup.placements, [side]: extractDeploymentPlacementsFromState(battleState.value, side) },
       heroBuilds: { ...localArmySetup.heroBuilds, [side]: extractHeroBuildFromState(battleState.value, side) },
@@ -3064,6 +3088,16 @@ export const useBattleStore = defineStore('battle', () => {
     void driveAiLoop();
   }
 
+  function beginRehearsal(scene: Encounter, leave: (choose: boolean) => void): void {
+    rehearsal.value = scene;
+    leaveValleyBattle = leave;
+    leftFaction.value = encounterFaction[scene.left.faction];
+    rightFaction.value = encounterFaction[scene.right.faction];
+    mode.value = 'vs_ai';
+    activeScreen.value = 'battle';
+    restartBattle();
+  }
+
   function restartBattle(
     newMode?: 'vs_ai' | 'hotseat',
     newBalance?: 'classic_h4' | 'equilibris_tuned',
@@ -3071,6 +3105,13 @@ export const useBattleStore = defineStore('battle', () => {
     newLeftFaction?: PlayableFactionId,
     newRightFaction?: PlayableFactionId,
   ): void {
+    if (rehearsal.value) {
+      stopAiLoop();
+      selectedDeployUnitId.value = null;
+      localDeploySide.value = 'left';
+      setLocalBattleBoard(createEncounterBattle(rehearsal.value));
+      return;
+    }
     // 联机对局中点击“重战”若未显式切换回本地模式，则转入联机面板处理（禁止单方静默脱节重开）
     if (mode.value === 'online' && !newMode) {
       toggleDrawer('online');
@@ -3115,7 +3156,9 @@ export const useBattleStore = defineStore('battle', () => {
   function setLocalBattleBoard(state: BattleState, keepSettingsOpen = false): void {
     battleState.value = state;
     stateVersion.value += 1;
-    inspectedUnitId.value = state.activeUnitId;
+    inspectedUnitId.value = rehearsal.value && localDeploySide.value
+      ? Object.values(state.units).find(u => u.side === localDeploySide.value && u.status === 'alive')?.id ?? state.activeUnitId
+      : state.activeUnitId;
     hoveredHex.value = null;
     pointerPos.value = null;
     hoverVirtualPos.value = null;
@@ -3212,8 +3255,12 @@ export const useBattleStore = defineStore('battle', () => {
   }
 
   /** 返回游戏首页（若正处于联机房间中则安全离开房间；自动暂停后台 AI 推演） */
-  function returnToHome(): void {
+  function returnToHome(chooseScene = false): void {
     stopAiLoop();
+    if (leaveValleyBattle) {
+      leaveValleyBattle(chooseScene);
+      return;
+    }
     if (onlineView.value.room) {
       onlineClient.leaveRoom();
       onlineCommandBuffer.reset(0);
@@ -3243,6 +3290,8 @@ export const useBattleStore = defineStore('battle', () => {
 
   return {
     activeScreen,
+    rehearsal,
+    beginRehearsal,
     mode,
     aiDifficulty,
     balancePreset,

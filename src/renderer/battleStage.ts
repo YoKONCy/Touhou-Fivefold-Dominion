@@ -9,6 +9,8 @@
  */
 
 import * as PIXI from 'pixi.js';
+import { StageTimeline } from './stage/timeline';
+import { FloatingText } from './stage/floatingText';
 import { soundEngine } from '@audio/index';
 import { findVisibleUnitAtHex } from '@core/combatEngine';
 import { formatBattleSpellTitle } from '@core/spells/titles';
@@ -24,6 +26,8 @@ import {
 } from './hexTerrainRenderer';
 import { PixelFxStageBridge, TOUHOU_PALETTES } from './pixelfxBridge';
 import { SpringScene } from './spring/scene';
+import type { Encounter } from '../strategy/rehearsal';
+import type { EncounterScene } from './encounter/scene';
 import { paintProp } from './spring/terrain';
 import { pixelTexture } from './spring/textures';
 import {
@@ -34,7 +38,6 @@ import {
 } from './rangedProjectileFx';
 import { animateAreaRangedAttack, animateCombatExchange } from './stage/combatAnimations';
 import { FieldBorder } from './stage/fieldBorder';
-import { sleep } from './stage/geometry';
 import { animateForcedSlide, animateUnitMove } from './stage/moveAnimations';
 import { ChainHookShot } from './stage/chainHookShot';
 import { animateKnightMount } from './stage/knightMount';
@@ -65,9 +68,14 @@ import {
   type UnitVisualNode,
 } from './stage/types';
 import {
+  applyNodeAnimFrame,
   applyNodeLayerPriority,
+  bindUnitModel,
   createUnitVisualNode,
+  playUnitReaction,
+  releasePoint,
   setNodeAnim,
+  resetUnitMotion,
   tickUnitVisualNodes,
   updateUnitVisualNode,
 } from './stage/unitNodeRenderer';
@@ -103,7 +111,7 @@ export class BattleStage {
   private lightLayer = new PIXI.Container();
   private nightLights = new PIXI.Container();
   private springScene = true;
-  private spring?: SpringScene;
+  private spring?: SpringScene | EncounterScene;
   /** 独立前景兵力角标层：棋子身体参与 2.5D 障碍遮挡，而兵力数字与血条永远清晰不遮挡 */
   private badgeLayer = new PIXI.Container();
   /** 幻象单位专用轻度柔焦虚化滤镜（边缘羽化如水月镜花，同时保持辨识度） */
@@ -135,6 +143,7 @@ export class BattleStage {
   private touchHoldRing = new PIXI.Graphics();
   private ambientMotes: AmbientMote[] = [];
   private floatingLabels: FloatingLabel[] = [];
+  private floatingText!: FloatingText;
   private projectiles: ProjectileTrail[] = [];
   private readonly chains = new Set<ChainHookShot>();
   private readonly emberTrail = new EmberTrailLayer();
@@ -180,11 +189,15 @@ export class BattleStage {
   private shakeTimer = 0;
   private shakeIntensity = 0;
   private hitStopTimer = 0;
+  private pendingHitStop = 0;
+  private timeline = new StageTimeline();
+  private playing?: StageTimeline;
+  private deferredHover = false;
   private globalTime = 0;
   private destroyed = false;
   private resizeObserver: ResizeObserver | null = null;
 
-  constructor(hostEl: HTMLElement, callbacks: BattleStageCallbacks) {
+  constructor(hostEl: HTMLElement, callbacks: BattleStageCallbacks, private readonly encounter?: Encounter) {
     this.hostEl = hostEl;
     this.callbacks = callbacks;
   }
@@ -204,16 +217,18 @@ export class BattleStage {
 
   /** 构建事件演出动画子系统共享上下文 */
   private getAnimationContext(): StageAnimationContext {
+    const timeline = this.timeline;
     return {
+      timeline,
       unitNodes: this.unitNodes,
       unitLayer: this.unitLayer,
       projectileLayer: this.projectileLayer,
       floatingLayer: this.floatingLayer,
       fxBridge: this.fxBridge,
       callbacks: this.callbacks,
-      getCurrentState: () => this.currentState,
+      getCurrentState: () => !this.destroyed && this.timeline === timeline ? this.currentState : null,
       inscribeBoundary: (state, path) => this.ferryBoundary.inscribe(state, path),
-      deployDeflectorWall: (state, path) => deployDeflectorWall(this.orderTechField, state, path, () => this.currentState === state && !this.destroyed),
+      deployDeflectorWall: (state, path) => deployDeflectorWall(this.orderTechField, state, path, timeline),
       empMines: this.empMines,
       riftMirrors: this.riftMirrors,
       getUnitRangedShotSound: (node, closeMissile) => this.getUnitRangedShotSound(node, closeMissile),
@@ -237,6 +252,8 @@ export class BattleStage {
   }
 
   public async init(initialState: BattleState): Promise<void> {
+    const scenery = this.encounter ? await import('./encounter/scene') : undefined;
+    if (this.destroyed) return;
     const app = new PIXI.Application();
     const initW = Math.max(1, this.hostEl.clientWidth || window.innerWidth);
     const initH = Math.max(1, this.hostEl.clientHeight || window.innerHeight);
@@ -271,8 +288,14 @@ export class BattleStage {
     this.magicCircle = new SpellCardMagicCircleLayer(STAGE_PROJECTION.originX, STAGE_PROJECTION.originY);
     this.unitLayer.sortableChildren = true;
     this.badgeLayer.sortableChildren = true;
-    this.fxBridge = new PixelFxStageBridge(VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+    this.fxBridge = new PixelFxStageBridge(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, app.renderer.type === PIXI.RendererType.CANVAS);
+    this.floatingText = new FloatingText();
     this.lightTex = createSoftPointLightTexture(110);
+    if (scenery && this.encounter) {
+      this.spring = new scenery.EncounterScene(this.encounter, this.lightTex);
+      this.environmentLayer.addChild(this.spring.background);
+      this.lightLayer.addChild(this.spring.foreground);
+    }
 
     this.worldRoot.addChild(
       this.environmentLayer,
@@ -316,7 +339,7 @@ export class BattleStage {
     app.canvas.addEventListener('contextmenu', this.handleContextMenu);
     app.canvas.addEventListener('webglcontextrestored', this.handleWebglContextRestored);
 
-    // 启动 60fps 主循环
+    // 按当前显示刷新节奏推进，避免切回页面时一次跨过整段动作。
     app.ticker.add((ticker) => {
       const dt = Math.min(0.05, ticker.deltaMS / 1000);
       this.tick(dt);
@@ -531,10 +554,18 @@ export class BattleStage {
   private scheduleHoverFromClient(client: { x: number; y: number }, isTouchScrub: boolean): void {
     this.pendingPointerClient = client;
     this.pendingTouchScrub = isTouchScrub;
+    if (this.playing && !isTouchScrub) {
+      this.deferredHover = true;
+      return;
+    }
     if (this.pendingPointerRaf !== null) return;
     this.pendingPointerRaf = window.requestAnimationFrame(() => {
       this.pendingPointerRaf = null;
       if (this.destroyed || !this.pendingPointerClient) return;
+      if (this.playing && !this.pendingTouchScrub) {
+        this.deferredHover = true;
+        return;
+      }
       const curClient = this.pendingPointerClient;
       const pt = this.clientToVirtual(curClient.x, curClient.y);
       if (!pt) {
@@ -737,6 +768,17 @@ export class BattleStage {
     }
   }
 
+  /** 布阵观景只暂时关掉战术标记，保留选中的队伍和格线偏好。 */
+  public setSceneryOnly(enabled: boolean): void {
+    if (!this.encounter) return;
+    const layers = [this.gridLayer, this.staticOverlayGraphics, this.hoverOverlayGraphics,
+      this.trajectoryOverlayGraphics, this.badgeLayer];
+    for (const layer of layers) layer.renderable = !enabled;
+    for (const node of this.unitNodes.values()) {
+      node.activeHalo.renderable = node.baseRing.renderable = !enabled;
+    }
+  }
+
   /** 切换贴地六边形网格的视觉显隐档位 */
   public setGridMode(mode: GridVisibilityMode): void {
     this.gridMode = mode;
@@ -747,6 +789,7 @@ export class BattleStage {
 
   /** 只切换本地布景，不改动对局、行动队列或联机状态。 */
   public setSpringScene(enabled: boolean): void {
+    if (this.encounter) return;
     if (this.springScene === enabled) return;
     this.springScene = enabled;
     this.border.fit(this.lastViewportW, this.lastViewportH, this.viewScale, enabled);
@@ -788,10 +831,13 @@ export class BattleStage {
       for (const tile of Object.values(state.tiles)) {
         if (tile.terrain !== 'forest' && tile.terrain !== 'rock') continue;
         const variant = tile.decorSeed % 3;
-        const key = this.springScene ? tile.terrain + variant : tile.terrain;
+        const key = this.springScene ? (tile.feature ?? tile.terrain) + variant : tile.terrain;
         let texture = this.terrainPropTextures.get(key);
         if (!texture) {
-          texture = this.springScene ? pixelTexture(paintProp(tile.terrain, variant)) : createTerrainPropTexture(tile.terrain);
+          texture = this.springScene
+            ? pixelTexture(this.spring && 'paintProp' in this.spring
+              ? this.spring.paintProp(tile.terrain, variant, tile.feature) : paintProp(tile.terrain, variant))
+            : createTerrainPropTexture(tile.terrain);
           this.terrainPropTextures.set(key, texture);
         }
         const prop = new PIXI.Sprite(texture);
@@ -806,8 +852,35 @@ export class BattleStage {
     }
   }
 
-  /** 同步最新逻辑状态至渲染舞台。 */
+  // 只有被外部快照、重开或异常打断时才丢弃残留演出。正常轮转保留自然消散的尾迹。
+  private interruptAction() {
+    this.timeline.close();
+    for (const chain of this.chains) chain.destroy();
+    this.chains.clear();
+    for (const shot of this.projectiles) shot.graphic.destroy();
+    this.projectiles.length = 0;
+    for (const label of this.floatingLabels) this.floatingText.release(label.text);
+    this.floatingLabels.length = 0;
+    this.fxBridge.clear();
+    this.pendingHitStop = this.hitStopTimer = this.shakeTimer = this.shakeIntensity = 0;
+    this.worldRoot.position.set(this.viewOffsetX, this.viewOffsetY);
+    for (const node of this.unitNodes.values()) resetUnitMotion(node);
+  }
+
+  /** 外部快照可能在动作结束、余光尚未消散时抵达。 */
   public syncState(state: BattleState): void {
+    this.applyState(state, false);
+  }
+
+  private applyState(state: BattleState, finishAction: boolean): void {
+    if (this.currentState !== state) {
+      if (this.currentState && !finishAction) {
+        this.interruptAction();
+        this.playing = undefined;
+        this.deferredHover = false;
+      } else this.timeline.close();
+      this.timeline = new StageTimeline();
+    }
     this.currentState = state;
     this.currentTilesMap = new Map(Object.entries(state.tiles));
     this.emberTrail.sync(state);
@@ -861,6 +934,17 @@ export class BattleStage {
     }
   }
 
+  /** 换绘谱时沿用当前动作与进度，只重算精灵和占位轮廓。 */
+  public refreshUnitModels(): void {
+    if (!this.currentState) return;
+    for (const node of this.unitNodes.values()) {
+      bindUnitModel(node, node.blueprintId);
+      applyNodeAnimFrame(node);
+    }
+    arrangeUnits(this.unitNodes, this.currentState);
+    this.refreshAllNodeLayerPriorities();
+  }
+
   /** 批量刷新全部单位的图层置顶顺序 */
   private refreshAllNodeLayerPriorities(): void {
     const state = this.currentState;
@@ -906,6 +990,28 @@ export class BattleStage {
 
   /** 顺序消费引擎产出的演出事件流，同步播放打击感动画、pixelfx 双缓冲辉光与立体声空间音效！ */
   public async playEvents(events: CombatEvent[], finalState: BattleState): Promise<void> {
+    const timeline = this.playing = this.timeline;
+    try {
+      await this.consumeEvents(events, finalState);
+    } catch (error) {
+      if (!this.destroyed && this.playing === timeline) {
+        this.interruptAction();
+        this.timeline = new StageTimeline();
+      }
+      throw error;
+    } finally {
+      if (this.playing === timeline) {
+        this.playing = undefined;
+        if (!this.destroyed && this.deferredHover && this.pendingPointerClient && !this.pendingTouchScrub) {
+          this.scheduleHoverFromClient(this.pendingPointerClient, false);
+        }
+        this.deferredHover = false;
+      }
+    }
+    if (!this.destroyed && this.timeline === timeline) this.applyState(finalState, true);
+  }
+
+  private async consumeEvents(events: CombatEvent[], finalState: BattleState) {
     const animCtx = this.getAnimationContext();
     const state = this.currentState;
     const dismounted = new Set<string>();
@@ -972,7 +1078,7 @@ export class BattleStage {
           if (!node.isHero && ev.kills > 0) {
             this.spawnFloatingText(node.baseX, node.baseY - 20 * node.spriteScale, `-${ev.kills} ☠`, '#a8ff80');
           }
-          await sleep(165);
+          if (!await animCtx.timeline.play(165)) return;
           setNodeAnim(node, 'idle', 6.5, true);
         }
       } else if (ev.type === 'TURN_STARTED') {
@@ -983,6 +1089,7 @@ export class BattleStage {
         }
       } else if (ev.type === 'UNIT_DEFENDING') {
         const node = this.unitNodes.get(ev.unitId);
+        if (node) playUnitReaction(node, 'guard');
         soundEngine.playAtStageX('stance_defend', node?.baseX ?? VIRTUAL_WIDTH * 0.5, VIRTUAL_WIDTH);
       } else if (ev.type === 'UNIT_WAITING') {
         const node = this.unitNodes.get(ev.unitId);
@@ -998,11 +1105,10 @@ export class BattleStage {
               speedScale: 1.45,
               maxDuration: 0.85,
             });
-            node.offsetY = -5;
             this.spawnFloatingText(node.baseX, node.baseY - 34 * node.spriteScale, '士气高涨! 先手+25%', '#ffe466');
-            await sleep(90);
-            node.offsetY = 0;
-            await sleep(45);
+            if (!await animCtx.timeline.play(150, t => {
+              node.modelLayer.y = -5 * Math.sin(Math.PI * t);
+            })) return;
           } else {
             soundEngine.playAtStageX('spell_debuff', node.baseX, VIRTUAL_WIDTH, { volume: 0.8 });
             this.fxBridge.spawnEffect('status_slowed', node.baseX, node.baseY - 16, {
@@ -1012,7 +1118,7 @@ export class BattleStage {
               maxDuration: 0.85,
             });
             this.spawnFloatingText(node.baseX, node.baseY - 32 * node.spriteScale, '士气低落! 后手-20%', '#b89ce6');
-            await sleep(110);
+            if (!await animCtx.timeline.play(110)) return;
           }
         }
       } else if (ev.type === 'MANA_LEECH') {
@@ -1040,7 +1146,7 @@ export class BattleStage {
           });
           this.spawnFloatingText(allyNode.baseX, allyNode.baseY - 30 * allyNode.spriteScale, `+${ev.amount}MP`, '#85e8ff');
         }
-        await sleep(220);
+        if (!await animCtx.timeline.play(220)) return;
       } else if (ev.type === 'UNIT_SKIPPED_TURN') {
         const node = this.unitNodes.get(ev.unitId);
         if (node) {
@@ -1069,15 +1175,17 @@ export class BattleStage {
                 ? '#ff6699'
                 : '#ffe073',
           );
-          await sleep(300);
+          if (!await animCtx.timeline.play(300)) return;
         }
       } else if (ev.type === 'UNIT_MOVED') {
         if (ev.chainPullSourceId) {
           try {
             await animateForcedSlide(animCtx, ev.unitId, ev.path[ev.path.length - 1]);
           } finally {
-            for (const chain of this.chains) {
-              if (chain.wielder.unitId === ev.chainPullSourceId && chain.target.unitId === ev.unitId) chain.release();
+            if (this.timeline === animCtx.timeline) {
+              for (const chain of this.chains) {
+                if (chain.wielder.unitId === ev.chainPullSourceId && chain.target.unitId === ev.unitId) chain.release();
+              }
             }
           }
         } else {
@@ -1113,7 +1221,7 @@ export class BattleStage {
             maxDuration: 0.85,
           });
           this.spawnFloatingText(node.baseX, node.baseY - 38 * node.spriteScale, '🔥 死斗锁定!', '#ff7052');
-          await sleep(160);
+          if (!await animCtx.timeline.play(160)) return;
         }
       } else if (ev.type === 'DUEL_CLEARED') {
         const node = this.unitNodes.get(ev.unitId);
@@ -1121,9 +1229,9 @@ export class BattleStage {
           this.spawnFloatingText(node.baseX, node.baseY - 36 * node.spriteScale, '死斗解除', '#ffe082');
         }
       } else if (ev.type === 'SPELL_CAST') {
-        await animateSpellCast(animCtx, ev, finalState);
+        await this.fxBridge.duringSpell(() => animateSpellCast(animCtx, ev, finalState));
       } else if (ev.type === 'SPELL_CARD_DECLARED') {
-        await animateSpellCardDeclared(animCtx, ev);
+        await this.fxBridge.duringSpell(() => animateSpellCardDeclared(animCtx, ev));
       } else if (ev.type === 'POTION_USED') {
         const node = this.unitNodes.get(ev.unitId);
         if (node) {
@@ -1132,7 +1240,7 @@ export class BattleStage {
             palette: TOUHOU_PALETTES.nature_emerald,
           });
           this.spawnFloatingText(node.baseX, node.baseY - 26, ev.summary, ev.color);
-          await sleep(360);
+          if (!await animCtx.timeline.play(360)) return;
         }
       } else if (ev.type === 'UNIT_REBORN') {
         const node = this.unitNodes.get(ev.unitId);
@@ -1150,7 +1258,7 @@ export class BattleStage {
             `🔥 浴火重生 ×${ev.rebornCount}!`,
             '#ffcf66',
           );
-          await sleep(360);
+          if (!await animCtx.timeline.play(360)) return;
         }
       } else if (ev.type === 'UNIT_KNOCKED_OUT' || ev.type === 'UNIT_DIED') {
         const node = this.unitNodes.get(ev.unitId);
@@ -1171,14 +1279,13 @@ export class BattleStage {
       } else if (ev.type === 'SPELL_CARD_CAPTURED') {
         soundEngine.play('spellcard_capture');
         this.spawnFloatingText(VIRTUAL_WIDTH / 2, 72, `★ 符卡收取: ${formatBattleSpellTitle(ev.spellCardName)}`, '#ffe484');
-        await sleep(500);
+        if (!await animCtx.timeline.play(500)) return;
       } else if (ev.type === 'BATTLE_ENDED') {
         soundEngine.play(ev.winner === 'left' ? 'battle_victory' : 'battle_defeat');
       }
     }
 
     if (dismounted.size && !this.destroyed && this.currentState === state) await showDismounts();
-    if (!this.destroyed && this.currentState === state) this.syncState(finalState);
   }
 
   /** 按攻击者远程弹道原型解析对应的物理建模发射音效 ID */
@@ -1199,9 +1306,10 @@ export class BattleStage {
       this.chains.add(chain);
       return chain.flightSeconds;
     }
+    const origin = releasePoint(fromNode);
     this.spawnProjectile(
-      fromNode.baseX + fromNode.layoutX,
-      fromNode.baseY - 16,
+      origin?.x ?? fromNode.baseX + fromNode.layoutX,
+      origin?.y ?? fromNode.baseY - 16,
       toNode.baseX + toNode.layoutX,
       toNode.baseY - 16,
       proj.primaryColor,
@@ -1249,18 +1357,7 @@ export class BattleStage {
   }
 
   private spawnFloatingText(x: number, y: number, message: string, color: string): void {
-    const text = new PIXI.Text({
-      text: message,
-      style: {
-        fontFamily: '"Microsoft YaHei", Consolas, sans-serif',
-        fontSize: 10,
-        fontWeight: 'bold',
-        fill: color,
-        stroke: { color: '#070912', width: 3 },
-      },
-    });
-    text.anchor.set(0.5);
-    text.resolution = 2;
+    const text = this.floatingText.acquire(message, color);
     text.position.set(x, y);
     this.floatingLayer.addChild(text);
     this.floatingLabels.push({
@@ -1275,16 +1372,19 @@ export class BattleStage {
   private triggerImpactJuice(intensity: number, hitStopSeconds: number): void {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeTimer = Math.max(this.shakeTimer, 0.24);
-    this.hitStopTimer = Math.max(this.hitStopTimer, hitStopSeconds);
+    this.pendingHitStop = Math.max(this.pendingHitStop, hitStopSeconds);
   }
 
   private tick(dt: number): void {
     if (this.hitStopTimer > 0) {
-      this.hitStopTimer -= dt;
-      return;
+      const pause = Math.min(dt, this.hitStopTimer);
+      this.hitStopTimer -= pause;
+      dt -= pause;
+      if (dt <= 0) return;
     }
 
     this.globalTime += dt;
+    this.timeline.tick(dt);
 
     // 1. 震屏偏移更新
     if (this.shakeTimer > 0) {
@@ -1303,11 +1403,11 @@ export class BattleStage {
     this.magicCircle.update(dt);
     this.emberTrail.update(this.globalTime);
     this.empMines.update(this.globalTime);
-    this.ferryBoundary.update();
+    this.ferryBoundary.update(this.globalTime);
     this.riftMirrors.update(this.globalTime);
 
     // 3. 驱动全角色多状态骨骼像素帧动画、脚底光环与幻象虚化
-    tickUnitVisualNodes(this.unitNodes, this.currentState, this.globalTime, dt);
+    tickUnitVisualNodes(this.unitNodes, this.currentState, this.globalTime, dt, this.viewScale < 1);
 
     // 4. 在棋子的动作帧就绪后投射本帧的影子。
     if (this.springScene) {
@@ -1322,9 +1422,8 @@ export class BattleStage {
       m.sprite.alpha = 0.3 + Math.abs(Math.sin(this.globalTime * 1.8 + m.phase)) * 0.65;
     }
 
-    const now = performance.now() / 1000;
     for (const chain of this.chains) {
-      if (chain.update(now)) continue;
+      if (chain.update(dt)) continue;
       chain.destroy();
       this.chains.delete(chain);
     }
@@ -1362,7 +1461,7 @@ export class BattleStage {
       f.vy += 28 * dt;
       f.text.alpha = Math.max(0, 1 - Math.pow(f.life / f.maxLife, 1.8));
       if (f.life >= f.maxLife) {
-        f.text.destroy();
+        this.floatingText.release(f.text);
         this.floatingLabels.splice(i, 1);
       }
     }
@@ -1370,11 +1469,17 @@ export class BattleStage {
     // 7. 渲染触控长按蓄力光环并更新 pixelfx 双缓冲辉光层
     this.renderTouchHoldRing();
     this.fxBridge.update(dt);
+    // 先让受击白闪、接触火花和后仰进入同一画面，再定格。命中前一帧不能把打击反馈一起冻住。
+    if (this.pendingHitStop > 0) {
+      this.hitStopTimer = this.pendingHitStop;
+      this.pendingHitStop = 0;
+    }
   }
 
   public destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.timeline.close();
     for (const chain of this.chains) chain.destroy();
     this.chains.clear();
     this.border.destroy();
@@ -1414,6 +1519,9 @@ export class BattleStage {
       this.spring?.destroy();
       this.gridSprite?.destroy({ texture: true, textureSource: true });
       this.app.destroy(true, { children: true });
+      this.floatingText?.destroy();
+      this.floatingLabels.length = 0;
+      this.unitNodes.clear();
       for (const texture of this.terrainPropTextures.values()) texture.destroy(true);
       this.app = null;
     }

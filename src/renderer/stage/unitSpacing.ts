@@ -1,18 +1,23 @@
 import { Container, Sprite } from 'pixi.js';
 import type { BattleState } from '@core/types';
-import { getBakedVoxelSpriteSet } from '../voxelSprites';
 import type { UnitVisualNode } from './types';
 
 /** 使用稳定的待机轮廓，避免悬浮、呼吸或鼠标移入时邻兵来回挪动。 */
 function project(node: UnitVisualNode, dx: number, size: number) {
-  const baked = getBakedVoxelSpriteSet(node.blueprintId);
+  const { baked } = node;
   const scale = node.spriteScale * (baked.renderScale ?? 1) * size;
   const w = baked.width * scale, h = baked.height * scale;
   const left = node.baseX + dx - baked.anchorX * w;
   const top = node.baseY - (node.isFloating ? 5 : 0) - baked.anchorY * h;
+  // 待机时，长武器和翅膀给出招留出的空白不必逐点参与重叠计算。
+  const bounds = baked.silhouette, flipped = node.facing === 'left';
   return {
-    node, baked, dx, size, left, top, right: left + w, bottom: top + h,
-    inv: 1 / scale, mass: Math.max(1, baked.silhouette.weight * scale * scale),
+    node, baked, dx, size, left, top, flipped, footprint: node.footprint,
+    opaqueLeft: left + (flipped ? baked.width - bounds.right : bounds.left) * scale,
+    opaqueTop: top + bounds.top * scale,
+    right: left + (flipped ? baked.width - bounds.left : bounds.right) * scale,
+    bottom: top + bounds.bottom * scale,
+    inv: 1 / scale, mass: Math.max(1, bounds.weight * scale * scale),
   };
 }
 
@@ -23,46 +28,64 @@ function sample(p: Pose, x: number, y: number) {
   const col = Math.floor((x - p.left) * p.inv);
   const row = Math.floor((y - p.top) * p.inv);
   if (col < 0 || col >= width || row < 0 || row >= height) return 0;
-  return silhouette.pixels[row * width + (p.node.facing === 'left' ? width - 1 - col : col)];
+  return silhouette.pixels[row * width + (p.flipped ? width - 1 - col : col)];
 }
 
 /** 以被遮住比例更高的一方为准，小体型的脸被大翅膀盖住也要让位。 */
-function overlap(a: Pose, b: Pose) {
-  const x0 = Math.ceil(Math.max(a.left, b.left)), x1 = Math.min(a.right, b.right);
-  const y0 = Math.ceil(Math.max(a.top, b.top)), y1 = Math.min(a.bottom, b.bottom);
+function overlap(a: Pose, b: Pose, cutoff = Infinity) {
+  const x0 = Math.ceil(Math.max(a.opaqueLeft, b.opaqueLeft)), x1 = Math.min(a.right, b.right);
+  const y0 = Math.ceil(Math.max(a.opaqueTop, b.opaqueTop)), y1 = Math.min(a.bottom, b.bottom);
   if (x0 >= x1 || y0 >= y1) return 0;
+  const aw = a.baked.width, bw = b.baked.width;
+  const ap = a.baked.silhouette.pixels, bp = b.baked.silhouette.pixels;
+  const limitA = cutoff * a.mass, limitB = cutoff * b.mass;
   let wa = 0, wb = 0;
   for (let y = y0; y < y1; y++) {
+    // 交集已限制在两张轮廓内。行偏移只算一次，超过候选代价后不再扫描余下各行。
+    const ay = Math.floor((y - a.top) * a.inv) * aw;
+    const by = Math.floor((y - b.top) * b.inv) * bw;
     for (let x = x0; x < x1; x++) {
-      const first = sample(a, x, y);
+      const ax = Math.floor((x - a.left) * a.inv);
+      const first = ap[ay + (a.flipped ? aw - 1 - ax : ax)];
       if (!first) continue;
-      const second = sample(b, x, y);
+      const bx = Math.floor((x - b.left) * b.inv);
+      const second = bp[by + (b.flipped ? bw - 1 - bx : bx)];
       if (!second) continue;
       wa += first;
       wb += second;
     }
+    if (wa > limitA || wb > limitB) return Infinity;
   }
   return Math.max(wa / a.mass, wb / b.mass);
 }
 
-const small = { shifts: [0, -3, 3], sizes: [1] };
-const wide = { shifts: [0, -4, 4], sizes: [1, 0.92] };
-const large = { shifts: [0, -3, 3, -6, 6], sizes: [1, 0.93, 0.86] };
+const standardCost = (dx: number, size: number) =>
+  (dx ? 0.008 + dx * dx * 0.0015 : 0) + (1 - size) * 0.65;
+const small = { shifts: [0, -3, 3], sizes: [1], cost: standardCost };
+const wide = { shifts: [0, -4, 4], sizes: [1, 0.92], cost: standardCost };
+const large = { shifts: [0, -3, 3, -6, 6], sizes: [1, 0.93, 0.86], cost: standardCost };
+// 点绘的扇、铃、弓梢都伸到身体两侧，用少量横移保留这些窄轮廓之间的空隙。
+const painted = {
+  shifts: [0, -3, 3, -6, 6, -8, 8],
+  sizes: [1, 0.94, 0.9],
+  cost: (dx: number, size: number) => (dx ? 0.001 + dx * dx * 0.00013 : 0) + (1 - size) * 0.12,
+};
 
 function bestPose(node: UnitVisualNode, others: Pose[]) {
-  const options = node.footprint === '2x2' ? large : node.footprint === '1x1' ? small : wide;
   const neutral = project(node, 0, 1);
+  const options = neutral.baked.authoredOutline ? painted
+    : node.footprint === '2x2' ? large : node.footprint === '1x1' ? small : wide;
   let best = neutral;
   let lowest = Infinity;
   for (const size of options.sizes) {
     for (const dx of options.shifts) {
       // 微小相交保留原位，明显挤压时优先横向错开，最后才收小大体型。
-      let cost = (dx ? 0.008 + dx * dx * 0.0015 : 0) + (1 - size) * 0.65;
+      let cost = options.cost(dx, size);
       if (cost >= lowest) continue;
       const pose = cost ? project(node, dx, size) : neutral;
       for (const other of others) {
         if (other.node === node) continue;
-        cost += overlap(pose, other);
+        cost += overlap(pose, other, lowest - cost);
         if (cost >= lowest) break;
       }
       if (cost < lowest) {
@@ -77,6 +100,7 @@ function bestPose(node: UnitVisualNode, others: Pose[]) {
 /** 复用受击闪白贴图描一圈像素边，避免为每个棋子开滤镜和离屏缓冲。 */
 function ensureRim(node: UnitVisualNode) {
   if (node.rim) return;
+  if (node.appliedFrame) node.flashSprite.texture = node.appliedFrame.flash;
   const rim = new Container<Sprite>();
   for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
     const edge = new Sprite(node.flashSprite.texture);
@@ -90,7 +114,7 @@ function ensureRim(node: UnitVisualNode) {
 }
 
 export function applyUnitSpacing(node: UnitVisualNode, dx: number, size: number) {
-  const baked = getBakedVoxelSpriteSet(node.blueprintId);
+  const { baked } = node;
   const scale = node.spriteScale * (baked.renderScale ?? 1) * size;
   node.layoutX = dx;
   node.layoutScale = size;
@@ -107,26 +131,40 @@ export function applyUnitSpacing(node: UnitVisualNode, dx: number, size: number)
   node.badgeContainer.pivot.x = -dx;
 }
 
-/** 仅在战局同步时排布。两次局部调整，第二次允许后排利用前排让出的空间。 */
+const arrangements = new WeakMap<Map<string, UnitVisualNode>, { input: Pose[]; output: Pose[] }>();
+
+function samePlacement(a: Pose, b: Pose) {
+  return a.node === b.node && a.baked === b.baked && a.left === b.left && a.top === b.top &&
+    a.flipped === b.flipped && a.inv === b.inv && a.footprint === b.footprint;
+}
+
+/** 站位、朝向和绘谱不变时复用上次排布。幻象、隐身和焦点引起的描边变化仍按当前战况处理。 */
 export function arrangeUnits(nodes: Map<string, UnitVisualNode>, state: BattleState) {
-  const poses: Pose[] = [];
+  const input: Pose[] = [];
   for (const node of nodes.values()) {
     if (!node.container.visible || state.units[node.unitId]?.status !== 'alive') continue;
-    poses.push(project(node, 0, 1));
+    input.push(project(node, 0, 1));
   }
-  poses.sort((a, b) => a.node.baseY - b.node.baseY);
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < poses.length; i++) {
-      poses[i] = bestPose(poses[i].node, poses);
+  input.sort((a, b) => a.node.baseY - b.node.baseY);
+  const previous = arrangements.get(nodes);
+  let poses = previous?.output;
+  if (!previous || !poses || input.length !== previous.input.length || !input.every((p, i) => samePlacement(p, previous.input[i]))) {
+    poses = input.slice();
+    // 第二次调整允许后排利用前排让出的空间。
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < poses.length; i++) {
+        poses[i] = bestPose(poses[i].node, poses);
+      }
     }
+    arrangements.set(nodes, { input, output: poses });
   }
   for (const pose of poses) {
     const { node, dx, size } = pose;
-    const crowded = !node.isIllusion && node.modelLayer.alpha === 1 &&
-      poses.some(other => other !== pose && overlap(pose, other) > 0.01);
+    const crowded = !pose.baked.authoredOutline && !node.isIllusion && node.modelLayer.alpha === 1 &&
+      poses.some(other => other !== pose && overlap(pose, other, 0.01) > 0.01);
     if (crowded) ensureRim(node);
     if (node.rim) node.rim.visible = crowded;
-    applyUnitSpacing(node, dx, size);
+    if (node.layoutX !== dx || node.layoutScale !== size || crowded) applyUnitSpacing(node, dx, size);
   }
 }
 

@@ -16,6 +16,25 @@
 import { clamp, hex, mix, rand, smooth, TAU, WHITE, type PixelFxModule } from 'pixelfx';
 import { lifeEnvelope, resolveRamp, STAGE_H, STAGE_W } from './helpers';
 
+// 9 道覆盖全屏宽度的天际斜射圣光（基于画面左上至右上的宽广天顶扇面，自然向下渐隐）
+const shafts = [
+  { xTop: -275, slope: 0.30, hw: 24, amp: 0.72, ph: 0.4 },
+  { xTop: -205, slope: 0.32, hw: 16, amp: 0.60, ph: 1.5 },
+  { xTop: -135, slope: 0.33, hw: 32, amp: 0.96, ph: 2.2 },
+  { xTop: -55,  slope: 0.34, hw: 18, amp: 0.68, ph: 3.1 },
+  { xTop: 15,   slope: 0.35, hw: 36, amp: 1.00, ph: 0.9 },
+  { xTop: 95,   slope: 0.36, hw: 20, amp: 0.75, ph: 4.3 },
+  { xTop: 165,  slope: 0.37, hw: 28, amp: 0.85, ph: 2.8 },
+  { xTop: 235,  slope: 0.38, hw: 17, amp: 0.58, ph: 5.1 },
+  { xTop: 295,  slope: 0.39, hw: 22, amp: 0.52, ph: 1.9 },
+];
+
+// 双层贯穿全屏宽度的波浪极光帷幕（2×2 满填 + 柔和余弦波束，丝滑无竖条断层！）
+const curtains = [
+  { baseY: -96, slope: 0.035, amp: 14, freq: 0.014, spd: 1.8, h: 52, power: 0.72 },
+  { baseY: -54, slope: -0.028, amp: 18, freq: 0.011, spd: -1.35, h: 68, power: 1.0 },
+];
+
 /**
  * 1. 八百万神降 · 天降圣光（替代原版 320×180 带黑底+假地板的 god-rays）
  * 自 640×360 画面最顶端斜倾而下，纯透明金白体积光束 + 向下自然柔和渐隐 + 满屏神圣光尘
@@ -42,18 +61,12 @@ export const fxTouhouGodRays: PixelFxModule = {
     const C = resolveRamp(o.palette, 6);
     const S = Number(o.seed ?? 7);
 
-    // 9 道覆盖全屏宽度的天际斜射圣光（基于画面左上至右上的宽广天顶扇面，自然向下渐隐）
-    const shafts = [
-      { xTop: -275, slope: 0.30, hw: 24, amp: 0.72, ph: 0.4 },
-      { xTop: -205, slope: 0.32, hw: 16, amp: 0.60, ph: 1.5 },
-      { xTop: -135, slope: 0.33, hw: 32, amp: 0.96, ph: 2.2 },
-      { xTop: -55,  slope: 0.34, hw: 18, amp: 0.68, ph: 3.1 },
-      { xTop: 15,   slope: 0.35, hw: 36, amp: 1.00, ph: 0.9 },
-      { xTop: 95,   slope: 0.36, hw: 20, amp: 0.75, ph: 4.3 },
-      { xTop: 165,  slope: 0.37, hw: 28, amp: 0.85, ph: 2.8 },
-      { xTop: 235,  slope: 0.38, hw: 17, amp: 0.58, ph: 5.1 },
-      { xTop: 295,  slope: 0.39, hw: 22, amp: 0.52, ph: 1.9 },
-    ];
+    // 一束光在同一帧的摆动和明暗固定，逐行处理时只需更新截面。
+    const beams = shafts.map(s => ({
+      xTop: s.xTop + Math.sin(t * 1.1 + s.ph) * 8,
+      slope: s.slope, hw: s.hw,
+      power: s.amp * (0.78 + 0.22 * Math.sin(t * 2.6 + s.ph)) * env,
+    }));
 
     // 每 2px 采样一行并对称绘制，兼顾清晰像素束感与极速帧率
     for (let y = -180; y < 145; y += 2) {
@@ -63,11 +76,11 @@ export const fxTouhouGodRays: PixelFxModule = {
       if (vFade <= 0.01) continue;
 
       const drop = y + 180;
-      for (let si = 0; si < shafts.length; si++) {
-        const s = shafts[si];
-        const breath = 0.78 + 0.22 * Math.sin(t * 2.6 + s.ph);
-        const sway = Math.sin(t * 1.1 + s.ph) * 8;
-        const cx = s.xTop + sway + drop * s.slope;
+      for (let si = 0; si < beams.length; si++) {
+        const s = beams[si];
+        const power = s.power * vFade;
+        if (power < 0.04) continue;
+        const cx = s.xTop + drop * s.slope;
         // 光束向下略微扩散，更符合大气丁达尔体积光质感
         const hw = s.hw * (0.78 + 0.55 * vNorm);
         const x0 = Math.max(-320, Math.floor(cx - hw));
@@ -78,12 +91,12 @@ export const fxTouhouGodRays: PixelFxModule = {
           const q = Math.abs(x - cx) / hw;
           if (q >= 1) continue;
           // 屏幕左右边缘 40px 柔和羽化，杜绝左右硬切
-          const edgeX = smooth(-320, -276, x) * (1 - smooth(276, 320, x));
+          const edgeX = x < -276 ? smooth(-320, -276, x) : x > 276 ? 1 - smooth(276, 320, x) : 1;
           if (edgeX <= 0.01) continue;
 
           const profile = Math.pow(1 - q * q, 1.65);
           const strand = 0.78 + 0.22 * Math.sin((x - cx) * 0.55 + t * 2.2 + si);
-          const intensity = profile * s.amp * breath * vFade * edgeX * strand * env;
+          const intensity = profile * power * edgeX * strand;
           if (intensity < 0.04) continue;
 
           const col = intensity > 0.62 ? C[5] : intensity > 0.36 ? C[4] : C[3];
@@ -259,12 +272,6 @@ export const fxTouhouAurora: PixelFxModule = {
     const C = resolveRamp(o.palette, 6);
     const S = Number(o.seed ?? 19);
 
-    // 双层贯穿全屏宽度的波浪极光帷幕（2×2 满填 + 柔和余弦波束，丝滑无竖条断层！）
-    const curtains = [
-      { baseY: -96, slope: 0.035, amp: 14, freq: 0.014, spd: 1.8, h: 52, power: 0.72 },
-      { baseY: -54, slope: -0.028, amp: 18, freq: 0.011, spd: -1.35, h: 68, power: 1.0 },
-    ];
-
     for (let ci = 0; ci < curtains.length; ci++) {
       const c = curtains[ci];
       for (let x = -314; x <= 314; x += 2) {
@@ -283,16 +290,19 @@ export const fxTouhouAurora: PixelFxModule = {
               Math.sin(x * 0.045 - t * 2.6 + ci) * 0.6 + Math.sin(x * 0.095 + t * 1.9 + S) * 0.4,
             );
         const rayH = c.h * (0.7 + 0.45 * ripple);
+        const power = 1.15 * ripple * c.power * edgeX * env;
+        if (power < 0.04) continue;
 
         for (let dy = 0; dy <= rayH; dy += 2) {
           const y = hemY - dy;
-          if (y < -178 || y > 80) continue;
+          if (y < -178) break;
+          if (y > 80) continue;
           const v = dy / rayH;
           // 底部柔和亮裙边，向上平滑淡出成彩霞丝带；顶缘 28px 平滑归零
           const hemEdge = smooth(0, 0.08, v);
-          const prof = hemEdge * Math.pow(1 - v, 1.55) * 1.15;
+          const prof = hemEdge * Math.pow(1 - v, 1.55);
           const topFade = smooth(-178, -146, y);
-          const intensity = prof * ripple * c.power * edgeX * topFade * env;
+          const intensity = prof * power * topFade;
           if (intensity < 0.04) continue;
 
           // 使用高饱和中间彩度阶平滑混色，保留鲜活极光色彩而非灰白
@@ -358,7 +368,7 @@ export const fxTouhouFog: PixelFxModule = {
       const cy = baseY + Math.sin(t * 1.8 + i) * 6;
       const edgeFade = smooth(-320, -240, cx) * (1 - smooth(240, 320, cx));
       const a0 = (0.14 + rand(S, i, 5) * 0.13) * env * edgeFade;
-      if (a0 <= 0.01) continue;
+      if (a0 < 0.012) continue;
 
       const mistCol = i % 3 === 0 ? C[3] : C[2];
       const highlightCol = C[4];
@@ -370,20 +380,26 @@ export const fxTouhouFog: PixelFxModule = {
       const y0 = Math.max(-176, Math.floor(cy - ry));
       const y1 = Math.min(176, Math.ceil(cy + ry));
 
+      // 从原透明度下限反推雾团可见范围，留出波纹的最大振幅，起点仍与原采样网格对齐。
+      const limit = 1 - Math.pow(0.012 / a0, 1 / 2.1);
       for (let y = y0; y <= y1; y += 2) {
         const dy = (y - cy) / ry;
         const dy2 = dy * dy;
-        if (dy2 >= 1) continue;
-        for (let x = x0; x <= x1; x += 2) {
+        if (dy2 >= 1 || dy2 > limit + 0.08) continue;
+        const half = rx * Math.sqrt(limit + 0.08 - dy2);
+        const first = x0 + 2 * Math.max(0, Math.ceil((cx - half - x0) / 2));
+        const last = Math.min(x1, cx + half);
+        const highlight = clamp((0.35 - dy) * 0.42);
+        for (let x = first; x <= last; x += 2) {
           const dx = (x - cx) / rx;
           // 轻微正弦云团外缘扰动，彻底打破规整几何椭圆轮廓
           const ripple = 0.08 * Math.sin(x * 0.11 + y * 0.09 + i * 1.7);
           const d2 = dx * dx + dy2 + ripple;
-          if (d2 >= 1) continue;
+          if (d2 > limit) continue;
           const falloff = Math.pow(clamp(1 - d2), 2.1);
           const a = a0 * falloff;
           if (a < 0.012) continue;
-          const hiMix = clamp((0.35 - dy) * 0.42) * falloff;
+          const hiMix = highlight * falloff;
           const col = mix(mistCol, highlightCol, hiMix);
           p.blend(x, y, col, a);
           p.blend(x + 1, y, col, a);

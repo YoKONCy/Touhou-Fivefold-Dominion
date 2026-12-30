@@ -2,27 +2,30 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import { hexKey, hexToPixel, type HexCoord } from '@core/hex';
 import type { BattleState } from '@core/types';
-import { bareSteedSpec, saddleRiderSpecs } from '../sprites/death/headlessKnight';
+import { bareSteedSpec, mountedKnightSpec, saddleRiderSpecs } from '../sprites/death/headlessKnight';
+import { horseLayer, knightSpec, riderLayers } from '../sprites/dot/knight';
+import { activeModel } from '../sprites/modelEdition';
 import { buildPoseSequence, canvasToNearestTexture, renderRigFrameToCanvas } from '../sprites/voxel/painter';
-import { getBakedVoxelSpriteSet, type SpriteRigSpec } from '../voxelSprites';
-import { sleep } from './geometry';
+import type { SpriteRigSpec } from '../voxelSprites';
 import { STAGE_PROJECTION, VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
-import { setNodeAnim } from './unitNodeRenderer';
+import { bindUnitModel, setNodeAnim } from './unitNodeRenderer';
 
-function bakeMountLayers() {
-  const idle = buildPoseSequence('idle')[0];
-  const bake = (spec: SpriteRigSpec, pose = idle) => canvasToNearestTexture(renderRigFrameToCanvas(spec, pose, false, 'body'));
-  const horse = bareSteedSpec(0);
+function bakeMountLayers(dot: boolean) {
+  const riders = dot ? riderLayers : saddleRiderSpecs;
+  const horseSpec = dot ? horseLayer : bareSteedSpec;
+  const bake = (spec: SpriteRigSpec, pose = (spec.poses?.idle ?? buildPoseSequence('idle'))[0]) =>
+    canvasToNearestTexture(renderRigFrameToCanvas(spec, pose, false, 'body'));
+  const horse = horseSpec(0);
   return {
-    standing: bake(saddleRiderSpecs.standing), stirrup: bake(saddleRiderSpecs.stirrup),
-    vault: bake(saddleRiderSpecs.vault), seated: bake(saddleRiderSpecs.seated),
-    unseated: bake(saddleRiderSpecs.unseated), braced: bake(saddleRiderSpecs.braced),
-    horse: bake(horse), stride: buildPoseSequence('move').map(pose => bake(horse, pose)),
-    buckling: bake(bareSteedSpec(0.5)), fallen: bake(bareSteedSpec(1)),
+    standing: bake(riders.standing), stirrup: bake(riders.stirrup),
+    vault: bake(riders.vault), seated: bake(riders.seated),
+    unseated: bake(riders.unseated), braced: bake(riders.braced),
+    horse: bake(horse), stride: (horse.poses?.move ?? buildPoseSequence('move')).map(pose => bake(horse, pose)),
+    buckling: bake(horseSpec(0.5)), fallen: bake(horseSpec(1)),
   };
 }
 
-let layers: ReturnType<typeof bakeMountLayers> | undefined;
+const layers = new Map<boolean, ReturnType<typeof bakeMountLayers>>();
 function phase(t: number, from: number, to: number) {
   const p = Math.max(0, Math.min(1, (t - from) / (to - from)));
   return p * p * (3 - 2 * p);
@@ -34,20 +37,24 @@ export async function animateKnightMount(
 ) {
   if (node.container.destroyed || !node.container.visible) return;
   const mounting = corpseHex !== undefined;
-  const textures = layers ??= bakeMountLayers();
+  const dot = activeModel('creature_headless_knight', mountedKnightSpec) === knightSpec;
+  const textures = layers.get(dot) ?? bakeMountLayers(dot);
+  layers.set(dot, textures);
   const root = node.container.addChild(new Container());
   const wisps = root.addChild(new Graphics());
   const horse = root.addChild(new Sprite(textures.horse));
   const rider = root.addChild(new Sprite(mounting ? textures.standing : textures.seated));
-  horse.anchor.copyFrom(node.bodySprite.anchor);
-  rider.anchor.copyFrom(node.bodySprite.anchor);
+  // 原画统一向右，转身只镜像人马，不反转棋子为相邻单位让出的横向距离。
+  horse.anchor.set(node.baked.anchorX, node.baked.anchorY);
+  rider.anchor.copyFrom(horse.anchor);
+  root.x = node.layoutX;
   const scale = node.bodySprite.scale.x;
   const dir = node.facing === 'right' ? 1 : -1;
   root.scale.set(scale * dir, scale);
   root.alpha = node.modelLayer.alpha;
   if (node.isIllusion) { root.alpha *= 0.55; root.tint = 0x9cf3ff; }
   const corpse = corpseHex && hexToPixel(corpseHex, STAGE_PROJECTION, state.tiles[hexKey(corpseHex)]?.elevation ?? 1);
-  const fromX = corpse ? (corpse.x - node.baseX) / (scale * dir) : 0;
+  const fromX = corpse ? (corpse.x - node.baseX - root.x) / (scale * dir) : 0;
   const fromY = corpse ? (corpse.y - node.baseY) / scale : 0;
   const wasVisible = node.modelLayer.visible;
   node.modelLayer.visible = false;
@@ -57,15 +64,14 @@ export async function animateKnightMount(
     if (corpse) {
       ctx.fxBridge.spawnEffect('soul_rise', corpse.x, corpse.y, { paletteKey: 'death_nether', maxDuration: 0.5, light: 0.8 });
     }
-    const began = performance.now();
     const duration = mounting ? 820 : 650;
-    while (ctx.getCurrentState() === state && !root.destroyed && !node.container.destroyed) {
-      const t = Math.min(1, (performance.now() - began) / duration);
+    completed = await ctx.timeline.play(duration, t => {
+      if (root.destroyed || node.container.destroyed || ctx.getCurrentState() !== state) return;
       wisps.clear();
       if (mounting) {
         const gather = phase(t, 0, 0.36), arrive = phase(t, 0.16, 0.59);
         const spring = phase(t, 0.36, 0.72), sit = phase(t, 0.71, 0.91);
-        horse.texture = t < 0.55 ? textures.stride[Math.floor(arrive * 7) % 4] : textures.horse;
+        horse.texture = t < 0.55 ? textures.stride[Math.floor(arrive * (textures.stride.length - 1))] : textures.horse;
         horse.alpha = phase(t, 0.14, 0.44);
         horse.x = -23 * (1 - arrive);
         horse.y = -2 * Math.abs(Math.sin(arrive * Math.PI * 2)) + 2 * Math.sin(sit * Math.PI);
@@ -102,16 +108,13 @@ export async function animateKnightMount(
         contact = true;
         soundEngine.playAtStageX('move_step_heavy', node.baseX, VIRTUAL_WIDTH, { volume: mounting ? 0.38 : 0.55 });
       }
-      if (t === 1) { completed = true; break; }
-      await sleep(16);
-    }
+    });
   } finally {
     if (!root.destroyed) root.destroy({ children: true });
-    if (!node.modelLayer.destroyed) {
+    if (!node.modelLayer.destroyed && ctx.getCurrentState() === state) {
       node.modelLayer.visible = wasVisible;
       if (completed) {
-        node.blueprintId = mounting ? 'creature_headless_knight' : 'creature_headless_knight_dismounted';
-        node.visualHeadHeight = getBakedVoxelSpriteSet(node.blueprintId).visualHeadHeight;
+        bindUnitModel(node, mounting ? 'creature_headless_knight' : 'creature_headless_knight_dismounted');
         setNodeAnim(node, 'idle');
       }
     }

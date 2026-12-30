@@ -1,4 +1,4 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import { getStarfallOuterRadius } from '@core/spells/starfall';
 import { getHexRange, hexKey, hexToPixel, type HexCoord } from '@core/hex';
@@ -41,7 +41,15 @@ function makeImpactDebris(groundLayer: Container, debrisLayer: Container, x: num
       .stroke({ color: 0xffc56e, width: 1 });
   }
   const wave = debrisLayer.addChild(new Graphics());
-  const trails = debrisLayer.addChild(new Graphics());
+  // 飞石尾焰和二次溅射共用白色纹理，运动中只改位置、朝向和尺寸。
+  const trails = debrisLayer.addChild(new Container());
+  const spark = (color: number, thickness: number) => {
+    const sprite = trails.addChild(new Sprite(Texture.WHITE));
+    sprite.tint = color;
+    sprite.anchor.set(0, 0.5);
+    sprite.height = thickness;
+    return sprite;
+  };
   const rocks = Array.from({ length: 18 }, (_, i) => {
     const angle = i * 2.4;
     const length = reach * (0.42 + ((i * 17) % 29) / 36);
@@ -50,62 +58,73 @@ function makeImpactDebris(groundLayer: Container, debrisLayer: Container, x: num
     rock.poly([-size, 0, -0.5 * size, -size, size, -0.4 * size, 0.65 * size, 0.72 * size, 0, size], true)
       .fill(0x6b3135).stroke({ color: 0xff9b49, width: 1.4 });
     rock.poly([-size, 0, -0.5 * size, -size, size, -0.4 * size, 0, 0], true).fill(0xffdb85);
-    return { rock, angle, dx: Math.cos(angle) * length, dy: Math.sin(angle) * length * squash,
+    const ashes = Array.from({ length: 4 }, (_, j) => {
+      const a = angle + j * Math.PI / 2;
+      return { sprite: spark(j % 2 ? 0xff9b48 : 0xffe99b, 2), dx: Math.cos(a) * 16, dy: Math.sin(a) * 8 };
+    });
+    return { rock, angle, tail: spark(0xff743d, 3), ashes, dx: Math.cos(angle) * length, dy: Math.sin(angle) * length * squash,
       height: 19 + (i * 23 % 60), delay: (i % 4) * 0.018, flight: 0.47 + (i % 5) * 0.053, spin: (i % 2 ? 1 : -1) * (3 + i % 6) };
   });
   const sparks = Array.from({ length: 32 }, (_, i) => {
     const angle = i * 2.4 + 0.25;
     const length = reach * (0.55 + (i * 7 % 19) / 24);
-    return { dx: Math.cos(angle) * length, dy: Math.sin(angle) * length * squash, height: 8 + i * 7 % 40 };
+    const dx = Math.cos(angle) * length, dy = Math.sin(angle) * length * squash - (8 + i * 7 % 40);
+    const sprite = spark(0xffca67, 1.7);
+    sprite.rotation = Math.atan2(dy, dx);
+    return { sprite, dx, dy, length: Math.hypot(dx, dy) };
   });
 
   return (t: number) => {
     const spread = 1 - (1 - Math.min(1, t * 2.4)) ** 3;
     ground.scale.set(0.12 + 0.88 * spread);
     ground.alpha = Math.min(1, (1 - t) * 2.8);
-    wave.clear();
     const front = Math.min(1, t * 2.5);
-    const waveRadius = 5 + reach * (1 - (1 - front) ** 2);
-    wave.ellipse(0, 0, waveRadius, waveRadius * squash)
-      .stroke({ color: 0xff6b3c, width: 8 * (1 - front) + 1, alpha: 1 - front });
-    wave.ellipse(0, 0, waveRadius * 0.94, waveRadius * 0.94 * squash)
-      .stroke({ color: 0xffe6a3, width: 2.5, alpha: 1 - front });
-    const flash = Math.max(0, 1 - t * 5);
-    if (flash > 0) {
-      const w = reach * (1.35 - flash * 0.4);
-      wave.poly([-w, 0, -7, -4, -2, -w, 6, -6, w, 0, 7, 5, 0, w * 0.3, -5, 5], true)
-        .fill({ color: 0xfff2c9, alpha: flash });
+    wave.visible = front < 1;
+    if (wave.visible) {
+      wave.clear();
+      const waveRadius = 5 + reach * (1 - (1 - front) ** 2);
+      wave.ellipse(0, 0, waveRadius, waveRadius * squash)
+        .stroke({ color: 0xff6b3c, width: 8 * (1 - front) + 1, alpha: 1 - front });
+      wave.ellipse(0, 0, waveRadius * 0.94, waveRadius * 0.94 * squash)
+        .stroke({ color: 0xffe6a3, width: 2.5, alpha: 1 - front });
+      const flash = Math.max(0, 1 - t * 5);
+      if (flash > 0) {
+        const w = reach * (1.35 - flash * 0.4);
+        wave.poly([-w, 0, -7, -4, -2, -w, 6, -6, w, 0, 7, 5, 0, w * 0.3, -5, 5], true)
+          .fill({ color: 0xfff2c9, alpha: flash });
+      }
     }
 
-    trails.clear();
     const jet = Math.min(1, t * 1.9);
-    if (jet < 1) {
-      for (const spark of sparks) {
-        const head = 1 - (1 - jet) ** 2, tail = Math.max(0, head - 0.22 * (1 - jet));
-        trails.moveTo(spark.dx * tail, (spark.dy - spark.height) * tail)
-          .lineTo(spark.dx * head, (spark.dy - spark.height) * head);
-      }
-      trails.stroke({ color: 0xffca67, width: 1.7, alpha: 1 - jet });
+    const head = 1 - (1 - jet) ** 2, tail = Math.max(0, head - 0.22 * (1 - jet));
+    for (const { sprite, dx, dy, length } of sparks) {
+      sprite.visible = jet < 1;
+      if (!sprite.visible) continue;
+      sprite.position.set(dx * tail, dy * tail);
+      sprite.width = length * (head - tail);
+      sprite.alpha = 1 - jet;
     }
     for (const shard of rocks) {
       const p = (t - shard.delay) / shard.flight;
-      shard.rock.visible = p >= 0 && p < 1;
+      shard.tail.visible = shard.rock.visible = p >= 0 && p < 1;
       if (shard.rock.visible) {
         const prev = Math.max(0, p - 0.11);
         const px = shard.dx * p, py = shard.dy * p - 4 * shard.height * p * (1 - p);
-        trails.moveTo(shard.dx * prev, shard.dy * prev - 4 * shard.height * prev * (1 - prev))
-          .lineTo(px, py).stroke({ color: 0xff743d, width: 3, alpha: 0.68 * (1 - p * 0.65) });
+        const x0 = shard.dx * prev, y0 = shard.dy * prev - 4 * shard.height * prev * (1 - prev);
+        shard.tail.position.set(x0, y0);
+        shard.tail.rotation = Math.atan2(py - y0, px - x0);
+        shard.tail.width = Math.hypot(px - x0, py - y0);
+        shard.tail.alpha = 0.68 * (1 - p * 0.65);
         shard.rock.position.set(px, py);
         shard.rock.rotation = shard.angle + p * shard.spin;
-      } else if (p >= 1) {
-        const bounce = (t - shard.delay - shard.flight) / 0.24;
-        if (bounce >= 1) continue;
-        for (let j = 0; j < 4; j++) {
-          const a = shard.angle + j * Math.PI / 2;
-          const sx = shard.dx + Math.cos(a) * 16 * bounce;
-          const sy = shard.dy + Math.sin(a) * 8 * bounce - 38 * bounce * (1 - bounce);
-          trails.rect(sx, sy, 2.6 - bounce, 2).fill({ color: j % 2 ? 0xff9b48 : 0xffe99b, alpha: 1 - bounce });
-        }
+      }
+      const bounce = (t - shard.delay - shard.flight) / 0.24;
+      for (const { sprite, dx, dy } of shard.ashes) {
+        sprite.visible = bounce >= 0 && bounce < 1;
+        if (!sprite.visible) continue;
+        sprite.position.set(shard.dx + dx * bounce, shard.dy + dy * bounce - 38 * bounce * (1 - bounce));
+        sprite.width = 2.6 - bounce;
+        sprite.alpha = 1 - bounce;
       }
     }
   };
@@ -126,15 +145,9 @@ export async function animateStarfall(
 
   // 用同一条时间线控制坠落与撞击，切换战场时一并回收本次演出。
   async function play(duration: number, draw: (progress: number) => void) {
-    const start = performance.now();
-    let now = start;
-    while (!layer.destroyed && ctx.getCurrentState() === state) {
-      const progress = Math.min(1, Math.max(0, (now - start) / duration));
-      draw(progress);
-      if (progress === 1) return true;
-      now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-    }
-    return false;
+    return ctx.timeline.play(duration, t => {
+      if (!layer.destroyed && ctx.getCurrentState() === state) draw(t);
+    });
   }
 
   try {
@@ -173,6 +186,12 @@ export async function animateStarfall(
     const shade = layer.addChildAt(new Graphics().rect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT).fill(0x180e25), 0);
     const star = layer.addChild(drawFallingStar());
     star.rotation = Math.atan2(-dy, -dx);
+    // 在陨星入场时备好碎岩和火星，避免落地瞬间同时创建所有节点和播放爆破。
+    const cracks = layer.addChild(new Container());
+    debrisLayer = ctx.floatingLayer.addChildAt(new Container(), 0);
+    debrisLayer.eventMode = 'none';
+    cracks.visible = debrisLayer.visible = false;
+    const drawImpact = makeImpactDebris(cracks, debrisLayer, x, y, radius);
     soundEngine.playAtStageX('spell_starfall_descent', x + dx, VIRTUAL_WIDTH);
     const arrived = await play(660, (t) => {
       const distanceLeft = 1 - t ** 2.3;
@@ -191,12 +210,10 @@ export async function animateStarfall(
     ctx.fxBridge.spawnEffect(choreo.impactFx, x, y, {
       paletteKey: choreo.impactPalette, light: choreo.light, speedScale: 1.2, maxDuration: 1.1,
     });
-    ctx.triggerImpactJuice(choreo.shake, choreo.hitStop ?? 0);
+    ctx.triggerImpactJuice(choreo.shake, 0);
 
     // 碎岩在爆心光球前方飞过，战斗飘字仍在最上层。
-    debrisLayer = ctx.floatingLayer.addChildAt(new Container(), 0);
-    debrisLayer.eventMode = 'none';
-    const drawImpact = makeImpactDebris(layer, debrisLayer, x, y, radius);
+    cracks.visible = debrisLayer.visible = true;
     return await play(950, (t) => {
       shade.alpha = 0.42 * (1 - t) ** 2;
       rings.forEach((ring, i) => {

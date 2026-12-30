@@ -2,9 +2,9 @@ import { Graphics } from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import type { BattleState, CombatEvent } from '@core/types';
 import { formatBattleSpellTitle } from '@core/spells/titles';
-import { getFootprintCenterPixel, sleep } from './geometry';
+import { getFootprintCenterPixel } from './geometry';
 import { VIRTUAL_WIDTH, type StageAnimationContext } from './types';
-import { applyNodeAnimFrame, setNodeAnim } from './unitNodeRenderer';
+import { setNodeAnim } from './unitNodeRenderer';
 
 const RELEASE_MS = 450;
 const IMPACT_MS = 675;
@@ -69,7 +69,7 @@ export async function animateOniThrow(
   const landing = getFootprintCenterPixel(displacement.to, target.footprint, state.tiles);
   const grabSide = Math.sign(origin.x - carrier.baseX) || (carrier.facing === 'right' ? 1 : -1);
   const slamSide = Math.sign(landing.x - carrier.baseX) || grabSide;
-  const shoulderX = carrier.baseX + grabSide * 5 * carrier.spriteScale;
+  const shoulderX = carrier.baseX + carrier.layoutX + grabSide * 5 * carrier.spriteScale;
   const liftHeight = carrier.visualHeadHeight * carrier.spriteScale * 0.87;
   const halfHeight = target.visualHeadHeight * target.spriteScale * 0.48;
   const ground = ctx.unitLayer.addChild(new Graphics());
@@ -77,18 +77,18 @@ export async function animateOniThrow(
   const air = ctx.projectileLayer.addChild(new Graphics());
   const depth = target.container.zIndex, badgeAlpha = target.badgeContainer.alpha;
   target.container.zIndex = Math.max(depth, carrier.container.zIndex + 1);
-  target.modelLayer.pivot.set(0, -halfHeight);
+  target.modelLayer.pivot.set(target.layoutX, -halfHeight);
   carrier.facing = grabSide > 0 ? 'right' : 'left';
-  setNodeAnim(carrier, 'attack', 0, false);
+  setNodeAnim(carrier, 'throw', 0, false);
   setNodeAnim(target, 'hit', 8, false);
   ctx.spawnFloatingText(carrier.baseX, carrier.baseY - liftHeight - 10, formatBattleSpellTitle(ev.spellName), '#ffe885');
   soundEngine.playAtStageX('oni_throw_lift', carrier.baseX, VIRTUAL_WIDTH);
   let released = false, landed = false;
   try {
-    const began = performance.now();
-    while (ctx.getCurrentState() === state && !air.destroyed && !ground.destroyed &&
-           !target.container.destroyed && !carrier.container.destroyed) {
-      const elapsed = performance.now() - began;
+    await ctx.timeline.play(END_MS, t => {
+      if (ctx.getCurrentState() !== state || air.destroyed || ground.destroyed ||
+          target.container.destroyed || carrier.container.destroyed) return;
+      const elapsed = END_MS * t;
       const grip = smooth(clamp(elapsed / 135));
       const heave = smooth(clamp((elapsed - 135) / 225));
       const flight = clamp((elapsed - RELEASE_MS) / (IMPACT_MS - RELEASE_MS));
@@ -100,8 +100,17 @@ export async function animateOniThrow(
         carrier.facing = slamSide > 0 ? 'right' : 'left';
         soundEngine.playAtStageX('oni_throw_swing', shoulderX, VIRTUAL_WIDTH);
       }
-      carrier.poseFrame = elapsed < 90 ? 0 : elapsed < 220 ? 1 : flight < 0.22 ? 2 : 3;
-      applyNodeAnimFrame(carrier);
+      // 抓取、起身、过顶、松手、砸落和回身共用原有事件时钟，切换旧稿时回退到四帧挥击。
+      const clips = carrier.baked.animations[carrier.facing];
+      if (clips.throw !== clips.attack) {
+        const pose = elapsed < 135 ? elapsed / 135
+          : elapsed < 360 ? 1 + heave * 3
+          : elapsed < RELEASE_MS ? 4 + ((elapsed - 360) / (RELEASE_MS - 360)) ** 2
+          : flight < 0.58 ? 5 + smooth(flight / 0.58) : 6 + recovery;
+        carrier.poseFrame = pose * 0.5;
+      } else {
+        carrier.poseFrame = elapsed < 90 ? 0 : elapsed < 220 ? 1 : flight < 0.22 ? 2 : 3;
+      }
       carrier.modelLayer.rotation = -grabSide * 0.14 * heave * (1 - flight) + slamSide * 0.23 * flight * (1 - recovery);
       carrier.modelLayer.scale.set(1 + 0.07 * grip * (1 - heave), 1 - 0.11 * grip * (1 - heave));
 
@@ -112,6 +121,7 @@ export async function animateOniThrow(
       const lift = liftHeight * heave * (1 - drop) + 11 * Math.sin(Math.PI * flight);
       const rotation = slamSide * mix(mix(0.65 * heave, Math.PI * 1.5, flight), Math.PI * 2, recovery);
       target.modelLayer.rotation = rotation;
+      target.modelLayer.position.x = target.layoutX * (1 - gather * (1 - flight));
       target.modelLayer.position.y = -lift - halfHeight * (0.52 + 0.48 * Math.abs(Math.cos(rotation)));
       target.shadow.scale.set(1 - 0.48 * clamp(lift / liftHeight));
       target.badgeContainer.alpha = badgeAlpha * (1 - 0.8 * gather * (1 - recovery));
@@ -130,13 +140,11 @@ export async function animateOniThrow(
         drawGroundImpact(ground, air, impact.x, impact.y + 2, impactT);
         if (!landed) { landed = true; strikeGround(); }
       }
-      if (elapsed >= END_MS) break;
-      await sleep(16);
-    }
+    });
   } finally {
     if (!ground.destroyed) ground.destroy();
     if (!air.destroyed) air.destroy();
-    if (!target.container.destroyed) {
+    if (!target.container.destroyed && ctx.getCurrentState() === state) {
       target.modelLayer.pivot.set(0, 0);
       target.modelLayer.position.set(0, 0);
       target.modelLayer.rotation = 0;
@@ -145,7 +153,7 @@ export async function animateOniThrow(
       target.container.zIndex = depth;
       setNodeAnim(target, 'idle');
     }
-    if (!carrier.container.destroyed) {
+    if (!carrier.container.destroyed && ctx.getCurrentState() === state) {
       carrier.modelLayer.rotation = 0;
       carrier.modelLayer.scale.set(1);
       setNodeAnim(carrier, 'idle');

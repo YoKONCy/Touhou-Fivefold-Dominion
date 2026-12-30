@@ -14,8 +14,8 @@ export async function animateDragonBreath(ctx: StageAnimationContext, dragon: Un
   };
   // 红莲魔龙张口帧的口部在 (70, 24)，精灵锚点在 (42, 66)。
   const mouth = {
-    x: dragon.baseX + dragon.layoutX + dragon.offsetX + (dragon.facing === 'right' ? 28 : -28) * dragon.bodySprite.scale.x,
-    y: dragon.baseY + dragon.offsetY + dragon.bodySprite.y - 42 * dragon.bodySprite.scale.y,
+    x: dragon.baseX + dragon.layoutX + dragon.offsetX + dragon.modelLayer.x + (dragon.facing === 'right' ? 28 : -28) * dragon.bodySprite.scale.x,
+    y: dragon.baseY + dragon.offsetY + dragon.modelLayer.y + dragon.bodySprite.y - 42 * dragon.bodySprite.scale.y,
   };
   const contact = project(path.contact);
   const end = path.behind ? project(path.behind) : contact;
@@ -24,11 +24,9 @@ export async function animateDragonBreath(ctx: StageAnimationContext, dragon: Un
   soundEngine.playAtStageX('spell_aoe', contact.x, VIRTUAL_WIDTH, { volume: 0.85 });
   const g = ctx.projectileLayer.addChild(new Graphics());
   g.eventMode = 'none';
-  const start = performance.now();
   try {
-    while (!g.destroyed && ctx.getCurrentState() === state) {
-      const t = (performance.now() - start) / 280;
-      if (t >= 1) break;
+    await ctx.timeline.play(280, t => {
+      if (g.destroyed || ctx.getCurrentState() !== state || t >= 1) return;
       g.clear();
       g.alpha = Math.min(1, (1 - t) * 3);
       const head = Math.min(1, 0.18 + t * 3.5);
@@ -51,8 +49,7 @@ export async function animateDragonBreath(ctx: StageAnimationContext, dragon: Un
         }
         g.fill(color);
       }
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    }
+    });
   } finally {
     if (!g.destroyed) g.destroy({ context: true });
   }

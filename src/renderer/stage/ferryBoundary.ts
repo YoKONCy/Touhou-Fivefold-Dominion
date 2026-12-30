@@ -107,6 +107,7 @@ export class FerryBoundaryLayer {
   readonly graphic = new Graphics();
   private lines: RiverLine[] = [];
   private frame = -1;
+  private now = 0;
 
   sync(state: BattleState) {
     this.lines = (state.battleSpellFlags.ferryBoundaries ?? [])
@@ -118,7 +119,7 @@ export class FerryBoundaryLayer {
   }
 
   inscribe(state: BattleState, path: HexCoord[]) {
-    this.lines.push({ points: projectBoundary(state, path), expiresRound: state.round + FERRY_BOUNDARY_ROUNDS, started: performance.now() / 1000 });
+    this.lines.push({ points: projectBoundary(state, path), expiresRound: state.round + FERRY_BOUNDARY_ROUNDS, started: this.now });
     return ((path.length - 1) * CELL_SECONDS + RISE_SECONDS) * 1000;
   }
 
@@ -128,9 +129,9 @@ export class FerryBoundaryLayer {
     this.frame = -1;
   }
 
-  update() {
+  update(now = this.now) {
+    this.now = now;
     if (!this.lines.length) return;
-    const now = performance.now() / 1000;
     const frame = Math.floor(now * 30);
     if (frame === this.frame) return;
     this.frame = frame;

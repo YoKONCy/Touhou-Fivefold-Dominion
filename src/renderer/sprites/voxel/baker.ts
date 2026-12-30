@@ -3,18 +3,14 @@
  */
 
 import { CanvasSource, Rectangle, Texture } from 'pixi.js';
+import { bakeInkAtlas } from './inkAtlas';
 import { FACTION_RIG_SPECS } from '../../factionSprites';
-import { HD_CHAOS_FACTION_RIG_SPECS } from '../../hdChaosFactionSprites';
-import { HD_DEATH_FACTION_RIG_SPECS } from '../../hdDeathFactionSprites';
-import { HD_HERO_REIMU_SPEC, HD_HERO_REMILIA_SPEC } from '../../hdHeroSprites';
-import { HD_LIFE_FACTION_RIG_SPECS } from '../../hdLifeFactionSprites';
-import { HD_MIGHT_FACTION_RIG_SPECS } from '../../hdMightFactionSprites';
-import { HD_NATURE_FACTION_RIG_SPECS } from '../../hdNatureFactionSprites';
-import { HD_ORDER_FACTION_RIG_SPECS } from '../../hdOrderFactionSprites';
+import { HD_RIG_SPECS } from '../originals';
+import { activeModel } from '../modelEdition';
 import { RIG_SPECS } from './coreBlueprints';
 import { getCustomAvatarUrl } from './customAvatars';
+import { optionalStates, poseFallback, rigPoses } from './poses';
 import {
-  buildPoseSequence,
   drawSubtlePixelFrameBackdrop,
   readIdleSilhouette,
   renderRigFrameToCanvas,
@@ -25,27 +21,17 @@ import {
   SPRITE_HEIGHT,
   SPRITE_WIDTH,
   type BakedVoxelSpriteSet,
+  type RigPose,
   type SpriteAnimState,
   type SpriteFrameTextures,
   type SpriteRigSpec,
 } from './types';
 
-const spriteCache = new Map<string, BakedVoxelSpriteSet>();
-const idleCanvasesCache = new Map<string, HTMLCanvasElement[]>();
+// 活跃棋子持有图集。阵容替换后，永久登记的绘谱不再阻止旧图集回收。
+const spriteCache = new WeakMap<SpriteRigSpec, WeakRef<BakedVoxelSpriteSet>>();
+const idleCanvasesCache = new WeakMap<SpriteRigSpec, HTMLCanvasElement[]>();
 const portraitFramesCache = new Map<string, string[]>();
 const avatarDataCache = new Map<string, string>();
-
-/** 新一代 64×72 精雕像素立绘注册表（优先于旧版 48×54，支持分批无缝替换！） */
-const HD_RIG_SPECS: Record<string, SpriteRigSpec> = {
-  hero_reimu: HD_HERO_REIMU_SPEC,
-  hero_remilia: HD_HERO_REMILIA_SPEC,
-  ...HD_LIFE_FACTION_RIG_SPECS,
-  ...HD_DEATH_FACTION_RIG_SPECS,
-  ...HD_ORDER_FACTION_RIG_SPECS,
-  ...HD_CHAOS_FACTION_RIG_SPECS,
-  ...HD_MIGHT_FACTION_RIG_SPECS,
-  ...HD_NATURE_FACTION_RIG_SPECS,
-};
 
 function getRigSpec(blueprintId: string): SpriteRigSpec {
   return (
@@ -58,21 +44,21 @@ function getRigSpec(blueprintId: string): SpriteRigSpec {
 
 /** 供离线像素审稿脚本读取任意单位骨骼规格 */
 export function getVoxelSpriteSpecForAudit(blueprintId: string): SpriteRigSpec | undefined {
-  return HD_RIG_SPECS[blueprintId] ?? RIG_SPECS[blueprintId] ?? FACTION_RIG_SPECS[blueprintId];
+  const spec = HD_RIG_SPECS[blueprintId] ?? RIG_SPECS[blueprintId] ?? FACTION_RIG_SPECS[blueprintId];
+  return spec && activeModel(blueprintId, spec);
 }
 
-function getIdleBodyCanvases(blueprintId: string): HTMLCanvasElement[] {
-  const cached = idleCanvasesCache.get(blueprintId);
+function getIdleBodyCanvases(spec: SpriteRigSpec): HTMLCanvasElement[] {
+  const cached = idleCanvasesCache.get(spec);
   if (cached) return cached;
-  const spec = getRigSpec(blueprintId);
-  const poses = buildPoseSequence('idle');
+  const poses = rigPoses(spec, 'idle');
   const canvases = poses.map((pose) => renderRigFrameToCanvas(spec, pose, false, 'body'));
-  idleCanvasesCache.set(blueprintId, canvases);
+  idleCanvasesCache.set(spec, canvases);
   return canvases;
 }
 
 /**
- * 导出同一份像素立绘的 6 帧动态待机立绘序列
+ * 导出同一份像素立绘的动态待机立绘序列
  * 支持传入目标输出尺寸（如 96 / 112 / 144），严格采用整数倍像素放大且与 CSS 显示框 1:1 对齐，
  * 彻底杜绝浏览器二次近邻降采样造成的大小眼、断线与像素畸变！
  */
@@ -85,7 +71,7 @@ export function getVoxelPortraitFrames(blueprintId: string, outSize = 112): stri
   if (cached) return cached;
 
   const spec = getRigSpec(blueprintId);
-  const frames = getIdleBodyCanvases(blueprintId);
+  const frames = getIdleBodyCanvases(spec);
   const outW = outSize;
   const outH = outSize;
 
@@ -139,7 +125,7 @@ export function getVoxelAvatarDataUrl(blueprintId: string, outSize = 64): string
   if (cached) return cached;
 
   const spec = getRigSpec(blueprintId);
-  const src = getIdleBodyCanvases(blueprintId)[0];
+  const src = getIdleBodyCanvases(spec)[0];
   const canvas = document.createElement('canvas');
   canvas.width = outSize;
   canvas.height = outSize;
@@ -159,32 +145,69 @@ export function getVoxelAvatarDataUrl(blueprintId: string, outSize = 64): string
 }
 
 /**
- * 获取（并缓存）指定角色/兵种的全套正反面 4 状态多帧骨骼像素动画纹理
+ * 获取并缓存指定角色或兵种的完整双向动作图集。
  */
 export function getBakedVoxelSpriteSet(blueprintId: string): BakedVoxelSpriteSet {
-  const cached = spriteCache.get(blueprintId);
+  const spec = activeModel(blueprintId, getRigSpec(blueprintId));
+  const cached = spriteCache.get(spec)?.deref();
   if (cached) return cached;
 
-  const spec = getRigSpec(blueprintId);
-  const idleRightBodies = getIdleBodyCanvases(blueprintId);
   const specW = spec.width ?? SPRITE_WIDTH;
   const specH = spec.height ?? SPRITE_HEIGHT;
-  const states = ['idle', 'move', 'attack', 'hit'] as const;
-  const clips = states.map((state) => ({ state, poses: buildPoseSequence(state) }));
-  // 每列是一帧，每个朝向占本体、辉光、闪白三行。换帧只切换纹理区域。
+  const states: SpriteAnimState[] = ['idle', 'move', 'attack', 'hit'];
+  for (const state of optionalStates) if (spec.poses?.[state]) states.push(state);
+  const clips = states.map((state) => ({ state, poses: rigPoses(spec, state) }));
+  const { animations, silhouette } = spec.inkFrame
+    ? bakeInkAtlas(spec.inkFrame, clips, specW, specH, spec.avatarCrop)
+    : bakeClassicAtlas(spec, clips, specW, specH);
+
+  const specOx = spec.originX ?? ORIGIN_X;
+  const specOy = spec.originY ?? ORIGIN_Y;
+  const renderScale = spec.renderScale ?? 1;
+  const topOpaqueY = silhouette.weight ? silhouette.top : Math.round(specOy * 0.25);
+  const visualHeadHeight = Math.max(20, Math.round((specOy - topOpaqueY) * renderScale));
+
+  const set: BakedVoxelSpriteSet = {
+    authoredOutline: spec.authoredOutline,
+    rightBody: animations.right.idle[0].body,
+    leftBody: animations.left.idle[0].body,
+    rightGlow: animations.right.idle[0].glow,
+    leftGlow: animations.left.idle[0].glow,
+    rightFlash: animations.right.idle[0].flash,
+    leftFlash: animations.left.idle[0].flash,
+    animations,
+    width: specW,
+    height: specH,
+    anchorX: specOx / specW,
+    anchorY: specOy / specH,
+    renderScale,
+    visualHeadHeight,
+    silhouette,
+  };
+
+  if (typeof WeakRef !== 'undefined') spriteCache.set(spec, new WeakRef(set));
+  return set;
+}
+
+function bakeClassicAtlas(spec: SpriteRigSpec, clips: { state: SpriteAnimState; poses: readonly RigPose[] }[], specW: number, specH: number) {
+  const idleRightBodies = getIdleBodyCanvases(spec);
+  const rows = 6;
   const atlas = document.createElement('canvas');
-  atlas.width = specW * clips.reduce((count, clip) => count + clip.poses.length, 0);
-  atlas.height = specH * 6;
+  const frameCount = clips.reduce((count, clip) => count + clip.poses.length, 0);
+  const bands = Math.ceil(frameCount / Math.max(1, Math.floor(2048 / specW)));
+  const columns = Math.ceil(frameCount / bands);
+  atlas.width = specW * columns;
+  atlas.height = specH * rows * bands;
   const ctx = atlas.getContext('2d')!;
   const source = new CanvasSource({ resource: atlas, scaleMode: 'nearest' });
   const scratch = document.createElement('canvas');
   const storeFrame = (canvas: HTMLCanvasElement, column: number, row: number): Texture => {
-    const frame = new Rectangle(column * specW, row * specH, specW, specH);
+    const frame = new Rectangle(column % columns * specW, (Math.floor(column / columns) * rows + row) * specH, specW, specH);
     ctx.drawImage(canvas, frame.x, frame.y);
     return new Texture({ source, frame });
   };
 
-  const bakeSide = (flipX: boolean): Record<SpriteAnimState, SpriteFrameTextures[]> => {
+  const bakeSide = (flipX: boolean) => {
     const result = {} as Record<SpriteAnimState, SpriteFrameTextures[]>;
     const firstRow = flipX ? 3 : 0;
     let nextColumn = 0;
@@ -204,38 +227,12 @@ export function getBakedVoxelSpriteSet(blueprintId: string): BakedVoxelSpriteSet
         };
       });
     }
+    for (const state of optionalStates) result[state] ??= result[poseFallback[state]];
     return result;
   };
 
-  const animations = {
-    right: bakeSide(false),
-    left: bakeSide(true),
+  return {
+    animations: { right: bakeSide(false), left: bakeSide(true) },
+    silhouette: readIdleSilhouette(idleRightBodies[0], spec.avatarCrop),
   };
-
-  const specOx = spec.originX ?? ORIGIN_X;
-  const specOy = spec.originY ?? ORIGIN_Y;
-  const renderScale = spec.renderScale ?? 1;
-  const silhouette = readIdleSilhouette(idleRightBodies[0], spec.avatarCrop);
-  const topOpaqueY = silhouette.weight ? silhouette.top : Math.round(specOy * 0.25);
-  const visualHeadHeight = Math.max(20, Math.round((specOy - topOpaqueY) * renderScale));
-
-  const set: BakedVoxelSpriteSet = {
-    rightBody: animations.right.idle[0].body,
-    leftBody: animations.left.idle[0].body,
-    rightGlow: animations.right.idle[0].glow,
-    leftGlow: animations.left.idle[0].glow,
-    rightFlash: animations.right.idle[0].flash,
-    leftFlash: animations.left.idle[0].flash,
-    animations,
-    width: specW,
-    height: specH,
-    anchorX: specOx / specW,
-    anchorY: specOy / specH,
-    renderScale,
-    visualHeadHeight,
-    silhouette,
-  };
-
-  spriteCache.set(blueprintId, set);
-  return set;
 }

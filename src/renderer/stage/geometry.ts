@@ -49,11 +49,6 @@ export function parseColorNumber(hex: string): number {
   return parseInt(hex.replace('#', ''), 16);
 }
 
-/** 异步延迟工具（驱动演出节拍） */
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /** 计算脚底一体化状态托盘（兵力角标 + 纤细血蓝条）相对于脚底锚点 baseY 的紧凑偏移 */
 export function getBadgeFootOffsetY(node: UnitVisualNode, isKnockedOut = false): number {
   if (isKnockedOut) return 2;

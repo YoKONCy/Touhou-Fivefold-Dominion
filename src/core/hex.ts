@@ -30,10 +30,15 @@ export type TerrainType =
 
 export type MovementDomain = 'ground' | 'water' | 'flying' | 'teleport' | 'global_teleport';
 
+/** 遭遇战地貌细分，移动和弹道仍由地形属性统一结算。 */
+export type LandFeature = 'oreWagon' | 'stoneFence' | 'rockFace' | 'rack' | 'wood' | 'ridge' | 'river'
+  | 'road' | 'rail' | 'bridge' | 'ford' | 'rope' | 'field' | 'street' | 'meadow';
+
 export interface HexTile {
   q: number;
   r: number;
   terrain: TerrainType;
+  feature?: LandFeature;
   /** 地形高程：0=水面低洼，1=平地，2=高地/塔楼，3=高耸岩柱/城墙 */
   elevation: number;
   /** 由「高台平起」抬升的地块，林地和神社石板仍保留原地表。 */

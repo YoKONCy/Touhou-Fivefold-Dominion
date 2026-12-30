@@ -1,7 +1,6 @@
 import { Container } from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import type { CombatSoundId } from '@audio/sfx/types';
-import { sleep } from './geometry';
 import { VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
 
 export type Point = { x: number; y: number };
@@ -38,9 +37,8 @@ export async function runTeleport(ctx: StageAnimationContext, node: UnitVisualNo
   try {
     const draw = sequence.prepare({ root, node, scale, dx: (end.x - start.x) / scale, dy: (end.y - start.y) / scale });
     soundEngine.playAtStageX(sequence.depart, start.x, VIRTUAL_WIDTH);
-    const began = performance.now();
-    while (!root.destroyed && !node.container.destroyed) {
-      const t = progress(performance.now() - began, 0, sequence.duration);
+    await ctx.timeline.play(sequence.duration, t => {
+      if (root.destroyed || node.container.destroyed) return;
       if (!moved && t >= sequence.relocateAt) {
         moved = true;
         const depth = Math.round(end.y + 4) - Math.round(node.baseY);
@@ -61,12 +59,10 @@ export async function runTeleport(ctx: StageAnimationContext, node: UnitVisualNo
       const visibility = draw(t);
       node.container.alpha = unitAlpha * visibility;
       node.badgeContainer.alpha = badgeAlpha * visibility;
-      if (t >= 1) break;
-      await sleep(16);
-    }
+    });
   } finally {
     if (!root.destroyed) root.destroy({ children: true });
-    if (!node.container.destroyed) {
+    if (!node.container.destroyed && ctx.getCurrentState()) {
       node.modelLayer.position.set(0, 0);
       node.modelLayer.scale.set(1, 1);
       node.container.alpha = unitAlpha;

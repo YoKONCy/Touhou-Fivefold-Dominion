@@ -2,9 +2,11 @@ import { getHexNeighbors, getProjectedHexPolygon, hexKey, hexToPixel, type HexPr
 import { Ink, mix, randomStream, wash } from './pixels';
 
 type Tiles = Record<string, HexTile>;
+type Highland = readonly [shadow: number, light: number, rim: number, verge: number, grass: number];
+const springHill: Highland = [0x709047, 0xcfbe65, 0xefce76, 0x596333, 0xdeda7d];
 
 /** 先把相邻地格合到同一块像素蒙版上，只沿外缘画水岸与崖壁，内部保留连续材质。 */
-function landform(p: Ink, cells: HexTile[], proj: HexProjectionConfig, water: boolean) {
+function landform(p: Ink, cells: HexTile[], proj: HexProjectionConfig, water: boolean, hill = springHill) {
   if (!cells.length) return;
   const mask = new Uint8Array(p.width * p.height);
   const area: number[] = [];
@@ -59,8 +61,8 @@ function landform(p: Ink, cells: HexTile[], proj: HexProjectionConfig, water: bo
       p.dot(x, y, c);
     } else {
       const patch = wash(x / 8, y / 4) * 0.7 + rand() * 0.3;
-      const c = mix(0x709047, 0xcfbe65, patch);
-      p.dot(x, y, bottom ? 0x596333 : top || side ? 0xefce76 : !mask[k + 2 * w] ? 0xdeda7d : c);
+      const c = mix(hill[0], hill[1], patch);
+      p.dot(x, y, bottom ? hill[3] : top || side ? hill[2] : !mask[k + 2 * w] ? hill[4] : c);
     }
   }
   for (const k of area) {
@@ -98,13 +100,14 @@ function fieldEdges(p: Ink, tile: HexTile, tiles: Tiles, proj: HexProjectionConf
   }
 }
 
-export function paintTerrain(base: Ink, tiles: Tiles, proj: HexProjectionConfig) {
+export function paintTerrain(base: Ink, tiles: Tiles, proj: HexProjectionConfig,
+  options: { paintedWater?: boolean; highland?: Highland } = {}) {
   const p = new Ink(base.width, base.height);
   p.data.set(base.data);
   const all = Object.values(tiles);
-  for (const tile of all) fieldEdges(p, tile, tiles, proj);
-  landform(p, all.filter(t => t.terrain === 'water'), proj, true);
-  landform(p, all.filter(t => t.terrain === 'highland' || t.raisedPlatform), proj, false);
+  for (const tile of all) if (!options.paintedWater || tile.terrain !== 'water') fieldEdges(p, tile, tiles, proj);
+  if (!options.paintedWater) landform(p, all.filter(t => t.terrain === 'water'), proj, true);
+  landform(p, all.filter(t => t.terrain === 'highland' || t.raisedPlatform), proj, false, options.highland);
   for (const tile of all) {
     if (tile.terrain === 'shrine_tile') {
       const { x, y } = hexToPixel(tile, proj, tile.elevation);

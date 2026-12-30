@@ -27,22 +27,28 @@ function lettering(g: Graphics, label: string, left: number) {
 
 /** 旗侧常显灵力，受伤或拥有护盾时在其上方增绘对应短槽。 */
 export function drawUnitBadge(node: UnitVisualNode, unit: BattleUnit, stats: ComputedUnitStats, active: boolean) {
-  const g = node.badgeBg.clear();
   const down = unit.status === 'knocked_out';
+  node.badgeContainer.alpha = down ? 0.8 : 1;
+  const kind = resolveUnitSummonKind(unit);
+  const shield = getUnitShield(unit);
+  const hero = unit.kind === 'hero';
+  const value = String(hero ? unit.level ?? 1 : unit.count);
+  // 只在兵力、槽值或旗色改变时重画。移动、悬停和普通回合切换不重建相同的数字笔画。
+  const key = down ? '倒地' : [hero, value, active, unit.side, kind, unit.currentHp, stats.maxHp,
+    unit.mana, stats.maxMana, shield.hp, shield.fraction].join('|');
+  if (node.badgeKey === key) return;
+  node.badgeKey = key;
+  const g = node.badgeBg.clear();
   node.badgeText.visible = down;
   node.shieldText.visible = false;
-  node.badgeContainer.alpha = down ? 0.8 : 1;
   if (down) {
     g.rect(-10, -5, 20, 10).fill(0x211b2b).rect(-8, 4, 16, 1).fill(0x998489);
     return;
   }
 
-  const hero = unit.kind === 'hero';
-  const value = String(hero ? unit.level ?? 1 : unit.count);
   const width = value.length * 4 + 3 + (hero ? 6 : 0);
   const x = -Math.floor(width / 2);
   const red = unit.side === 'left';
-  const kind = resolveUnitSummonKind(unit);
   const trim = kind === 'illusion' ? 0x7af5ff : kind === 'summoned' ? 0xffbd5b
     : kind === 'raised' ? 0xe1a2ff : red ? 0xf78879 : 0x86caff;
 
@@ -57,7 +63,6 @@ export function drawUnitBadge(node: UnitVisualNode, unit: BattleUnit, stats: Com
 
   const hp = unit.currentHp / Math.max(1, stats.maxHp);
   const hasMana = stats.maxMana > 0;
-  const shield = getUnitShield(unit);
   if (hp >= 1 && !hasMana && shield.hp <= 0) return;
 
   const bar = x + width;

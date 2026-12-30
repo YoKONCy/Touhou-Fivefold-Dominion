@@ -6,11 +6,11 @@ import { soundEngine } from '@audio/index';
 import { BOULDER_THROW_TITLE, formatBattleSpellTitle } from '@core/spells/titles';
 import { hexKey, hexToPixel } from '@core/hex';
 import type { CombatEvent } from '@core/types';
-import { resolveUnitRangedProjectile } from '../rangedProjectileFx';
+import { rangedFlightSeconds, resolveUnitRangedProjectile } from '../rangedProjectileFx';
 import { animateDragonBreath } from './dragonBreathFx';
-import { sleep } from './geometry';
+import { StrikeMotion } from './actionMotion';
 import { STAGE_PROJECTION, VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
-import { setNodeAnim } from './unitNodeRenderer';
+import { playUnitReaction, releasePoint, setNodeAnim } from './unitNodeRenderer';
 
 /** 播放 COMBAT_EXCHANGE 战斗交锋演出（支持 H4 同时反击、先攻顺序结算、双重追击与全兵种专属打击特效） */
 export async function animateCombatExchange(
@@ -18,24 +18,16 @@ export async function animateCombatExchange(
   ev: Extract<CombatEvent, { type: 'COMBAT_EXCHANGE' }>,
   pullsTarget = false,
 ): Promise<void> {
+  const state = ctx.getCurrentState();
   const atkNode = ctx.unitNodes.get(ev.attackerId);
   const defNode = ctx.unitNodes.get(ev.defenderId);
   if (!atkNode || !defNode) return;
-  const shotImpactMs = (node: UnitVisualNode, seconds: number, hitFraction: number) => {
-    const shot = resolveUnitRangedProjectile(ctx.getCurrentState()?.units[node.unitId]?.defId, node.blueprintId);
-    return Math.round(seconds * 1000 * (shot.kind === 'chain_hook' ? 1 : hitFraction));
-  };
   const holdFirstShot = pullsTarget && (!ev.attackerStrike?.followUpStrike || ev.attackerStrike.followUpStrike.blocked);
   // 若触发远程反击前卫替伤，反击弹道与受击反馈均指向实际替伤前卫单位
   const retTargetNode =
     (ev.retaliationTargetId ? ctx.unitNodes.get(ev.retaliationTargetId) : undefined) ?? atkNode;
 
   const dx = defNode.baseX - atkNode.baseX;
-  const dy = defNode.baseY - atkNode.baseY;
-  const len = Math.max(1, Math.hypot(dx, dy));
-  const nx = dx / len;
-  const ny = dy / len;
-
   // 交锋双方正面对峙朝向
   atkNode.facing = dx >= 0 ? 'right' : 'left';
   defNode.facing = dx >= 0 ? 'left' : 'right';
@@ -66,6 +58,7 @@ export async function animateCombatExchange(
 
     // H4 绝对格挡（Block）：铁盾抵御零伤演出！
     if (strike.blocked) {
+      playUnitReaction(targetNode, 'guard', 32);
       soundEngine.playAtStageX('stance_defend', targetNode.baseX, VIRTUAL_WIDTH, { volume: 1.05 });
       ctx.fxBridge.spawn('graze_shield', targetNode.baseX, targetNode.baseY - 12, { flip: shieldFlip });
       ctx.spawnFloatingText(
@@ -509,6 +502,7 @@ export async function animateCombatExchange(
         const subNode = ctx.unitNodes.get(sub.targetId);
         if (!subNode?.container.visible) continue;
         if (sub.blocked) {
+          playUnitReaction(subNode, 'guard', 32);
           const subShieldFlip =
             fromNode.baseX !== subNode.baseX
               ? fromNode.baseX < subNode.baseX
@@ -519,7 +513,7 @@ export async function animateCombatExchange(
           continue;
         }
         subNode.flashTimer = 0.2;
-        setNodeAnim(subNode, 'hit', 9, false);
+        playUnitReaction(subNode, 'hit');
         if (sub.kind === 'lightning') {
           soundEngine.playAtStageX('spell_lightning', subNode.baseX, VIRTUAL_WIDTH, { volume: 0.95 });
           ctx.fxBridge.spawnEffect('lightning_strike', subNode.baseX, subNode.baseY - 16, {
@@ -618,20 +612,19 @@ export async function animateCombatExchange(
     const follow = ev.attackerStrike?.followUpStrike;
     if (!follow) return;
     const followRanged = Boolean(ev.attackerStrike?.isRanged);
-    setNodeAnim(atkNode, 'attack', 12, false);
-    await sleep(90);
+    const motion = new StrikeMotion(atkNode, defNode.baseX, defNode.baseY, followRanged ? 'attack' : 'followup', true);
+    if (!await motion.drawBack(ctx)) return;
     if (followRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode, ev.attackerStrike?.closeMissile), atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.0 });
       const dur = ctx.spawnUnitRangedShot(atkNode, defNode, pullsTarget && !follow.blocked, ev.attackerStrike?.closeMissile);
-      await sleep(shotImpactMs(atkNode, dur, 0.88));
+      if (!await motion.fire(ctx, dur)) return;
     } else {
       soundEngine.playAtStageX('attack_melee_slash', atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.05 });
-      atkNode.offsetX = nx * 11;
-      atkNode.offsetY = ny * 11;
-      await sleep(95);
+      if (!await ctx.timeline.play(motion.swingMs, t => motion.swing(t))) return;
     }
-    ctx.triggerImpactJuice(3.5, 0.06);
+    ctx.triggerImpactJuice(follow.blocked ? 1.4 : 3.5, follow.blocked ? 0.025 : 0.055);
     if (follow.blocked) {
+      playUnitReaction(defNode, 'guard', 32);
       const followShieldFlip =
         atkNode.baseX !== defNode.baseX
           ? atkNode.baseX < defNode.baseX
@@ -674,9 +667,8 @@ export async function animateCombatExchange(
         );
       }
     }
-    await sleep(160);
-    atkNode.offsetX = 0;
-    atkNode.offsetY = 0;
+    const [done] = await Promise.all([motion.settle(ctx, false, 188), motion.struck(ctx, defNode, 188)]);
+    if (!done) return;
     setNodeAnim(atkNode, 'idle', 6.5, true);
     setNodeAnim(defNode, 'idle', 6.5, true);
   };
@@ -684,43 +676,45 @@ export async function animateCombatExchange(
   const isRanged = Boolean(ev.attackerStrike?.isRanged || ev.defenderStrike?.isRanged);
 
   if (ev.mode === 'simultaneous') {
-    // 【H4 同时反击视觉高光】：双方同步蓄力抬手 → 双向挥击/对射！
-    const atkPounce = atkNode.blueprintId === 'creature_komainu' && !isRanged;
-    const defPounce = defNode.blueprintId === 'creature_komainu' && !isRanged;
-    setNodeAnim(atkNode, 'attack', 10, false);
-    setNodeAnim(defNode, 'attack', 10, false);
-    // 狛犬抬腿蓄力瞬间微微人立后仰起势！
-    if (atkPounce) {
-      atkNode.offsetX = -nx * 3;
-      atkNode.offsetY = -4;
-    }
-    if (defPounce) {
-      defNode.offsetX = nx * 3;
-      defNode.offsetY = -4;
-    }
-    await sleep(110);
-
+    const attack = new StrikeMotion(atkNode, defNode.baseX, defNode.baseY, isRanged ? 'attack' : 'melee');
+    const counter = new StrikeMotion(defNode, retTargetNode.baseX, retTargetNode.baseY, isRanged ? 'attack' : 'melee');
     if (isRanged) {
-      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(atkNode, ev.attackerStrike?.closeMissile), atkNode.baseX, VIRTUAL_WIDTH);
-      soundEngine.playAtStageX(ctx.getUnitRangedShotSound(defNode, ev.defenderStrike?.closeMissile), defNode.baseX, VIRTUAL_WIDTH, { delay: 0.04 });
-      const d1 = ctx.spawnUnitRangedShot(atkNode, defNode, holdFirstShot, ev.attackerStrike?.closeMissile);
-      const d2 = ctx.spawnUnitRangedShot(defNode, retTargetNode, false, ev.defenderStrike?.closeMissile);
-      await sleep(Math.max(shotImpactMs(atkNode, d1, 0.92), shotImpactMs(defNode, d2, 0.92)));
+      // 倒推各自松手的时刻。快弹多蓄一瞬，避免先到的箭凭空消失后还要等另一支箭命中。
+      const shots = [
+        { motion: attack, to: defNode, hold: holdFirstShot, missile: ev.attackerStrike?.closeMissile },
+        { motion: counter, to: retTargetNode, hold: false, missile: ev.defenderStrike?.closeMissile },
+      ].map(shot => {
+        const from = shot.motion.node;
+        const profile = resolveUnitRangedProjectile(state?.units[from.unitId]?.defId, from.blueprintId, shot.missile);
+        const flight = rangedFlightSeconds(profile, Math.hypot(shot.to.baseX - from.baseX, shot.to.baseY - from.baseY));
+        return { ...shot, from, flightMs: flight * 1000 };
+      });
+      const impact = Math.max(...shots.map(s => s.motion.drawMs + s.flightMs));
+      const completed = await Promise.all(shots.map(async ({ motion, from, to, hold, missile, flightMs }) => {
+        if (!await motion.drawBack(ctx, impact - flightMs)) return false;
+        if (ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return false;
+        soundEngine.playAtStageX(ctx.getUnitRangedShotSound(from, missile), from.baseX, VIRTUAL_WIDTH);
+        return motion.fire(ctx, ctx.spawnUnitRangedShot(from, to, hold, missile));
+      }));
+      if (!completed.every(Boolean) || ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
     } else {
+      if (!await ctx.timeline.play(Math.max(attack.drawMs, counter.drawMs), t => {
+        attack.draw(t);
+        counter.draw(t);
+      })) return;
       const atkHeavy = atkNode.footprint === '2x2';
       soundEngine.playAtStageX(
         atkHeavy ? 'attack_melee_heavy' : 'attack_melee_slash',
         (atkNode.baseX + defNode.baseX) / 2,
         VIRTUAL_WIDTH,
       );
-      atkNode.offsetX = nx * (atkPounce ? 14 : 9);
-      atkNode.offsetY = ny * (atkPounce ? 14 : 9) - (atkPounce ? 4 : 0);
-      defNode.offsetX = -nx * (defPounce ? 14 : 9);
-      defNode.offsetY = -ny * (defPounce ? 14 : 9) - (defPounce ? 4 : 0);
-      await sleep(110);
+      if (!await ctx.timeline.play(Math.max(attack.swingMs, counter.swingMs), t => {
+        attack.swing(t, true);
+        counter.swing(t, true);
+      })) return;
     }
 
-    ctx.triggerImpactJuice(4.5, 0.08);
+    ctx.triggerImpactJuice(4.5, isRanged ? 0.046 : 0.065);
     soundEngine.playAtStageX('hit_simultaneous', (atkNode.baseX + defNode.baseX) / 2, VIRTUAL_WIDTH);
     const attackFx = ev.attackerStrike && triggerHitFeedback(defNode, ev.attackerStrike, atkNode);
     const counterFx = ev.defenderStrike && triggerHitFeedback(retTargetNode, ev.defenderStrike, defNode);
@@ -730,18 +724,20 @@ export async function animateCombatExchange(
       '同时反击!',
       '#f6d88b',
     );
-    await Promise.all([sleep(190), attackFx, counterFx]);
-    atkNode.offsetX = 0;
-    atkNode.offsetY = 0;
-    defNode.offsetX = 0;
-    defNode.offsetY = 0;
+    const [done] = await Promise.all([
+      attack.settle(ctx, retTargetNode === atkNode && !!ev.defenderStrike, 215),
+      counter.settle(ctx, !!ev.attackerStrike, 215),
+      retTargetNode === atkNode ? undefined : counter.struck(ctx, retTargetNode, 215),
+      attackFx, counterFx,
+    ]);
+    if (!done || ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
     setNodeAnim(atkNode, 'idle', 6.5, true);
     setNodeAnim(defNode, 'idle', 6.5, true);
     if (retTargetNode !== atkNode) {
       setNodeAnim(retTargetNode, 'idle', 6.5, true);
     }
     await playDoubleStrikeFollowUp();
-    await sleep(160);
+    await ctx.timeline.play(64);
     return;
   }
 
@@ -761,35 +757,18 @@ export async function animateCombatExchange(
 
   for (const step of ordered) {
     step.from.facing = step.to.baseX >= step.from.baseX ? 'right' : 'left';
-    const isKomainu = step.from.blueprintId === 'creature_komainu' && !step.strike.isRanged;
-    const sdx = step.to.baseX - step.from.baseX;
-    const sdy = step.to.baseY - step.from.baseY;
-    const slen = Math.max(1, Math.hypot(sdx, sdy));
-    setNodeAnim(step.from, 'attack', isKomainu ? 9.5 : 10, false);
-    if (isKomainu) {
-      // 镇守狛犬抬腿人立蓄力：微收后仰腾起，蓄满翡翠神威！
-      step.from.offsetX = -(sdx / slen) * 4;
-      step.from.offsetY = -5;
-    }
-    await sleep(isKomainu ? 130 : 115);
+    const motion = new StrikeMotion(step.from, step.to.baseX, step.to.baseY, step.strike.isRanged ? 'attack' : 'melee');
+    if (!await motion.drawBack(ctx)) return;
 
     if (step.strike.isRanged) {
       soundEngine.playAtStageX(ctx.getUnitRangedShotSound(step.from, step.strike.closeMissile), step.from.baseX, VIRTUAL_WIDTH);
       const shotDur = ctx.spawnUnitRangedShot(step.from, step.to, holdFirstShot && step.from === atkNode, step.strike.closeMissile);
-      await sleep(shotImpactMs(step.from, shotDur, 0.9));
+      if (!await motion.fire(ctx, shotDur)) return;
     } else {
       const heavy = step.from.footprint === '2x2';
       soundEngine.playAtStageX(heavy ? 'attack_melee_heavy' : 'attack_melee_slash', step.from.baseX, VIRTUAL_WIDTH);
-      const isLongPoke = slen > 52;
-      if (isKomainu) {
-        // 镇守狛犬飞扑弧线：腾空跃扑前压，隔格攻击时纵跃扑袭并劈出裂空翡翠神爪！
-        const lungeDist = isLongPoke ? 24 : 14;
-        step.from.offsetX = (sdx / slen) * (lungeDist * 0.6);
-        step.from.offsetY = (sdy / slen) * (lungeDist * 0.6) - 8;
-        await sleep(60);
-        step.from.offsetX = (sdx / slen) * lungeDist;
-        step.from.offsetY = (sdy / slen) * lungeDist;
-        if (isLongPoke) {
+      if (motion.long) {
+        if (motion.pounce) {
           ctx.fxBridge.spawnEffect('claw_swipe', (step.from.baseX + step.to.baseX) / 2, (step.from.baseY + step.to.baseY) / 2 - 14, {
             paletteKey: 'shrine_gold',
             flip: step.from.baseX > step.to.baseX,
@@ -803,14 +782,9 @@ export async function animateCombatExchange(
             '神爪飞扑!',
             '#9effdf',
           );
-        }
-        await sleep(85);
-      } else {
-        const lungeDist = isLongPoke ? 16 : 10;
-        step.from.offsetX = (sdx / slen) * lungeDist;
-        step.from.offsetY = (sdy / slen) * lungeDist;
-        if (isLongPoke) {
-          ctx.spawnProjectile(step.from.baseX, step.from.baseY - 14, step.to.baseX, step.to.baseY - 14, 0x7ff2c9);
+        } else {
+          ctx.spawnProjectile(step.from.baseX, step.from.baseY - 14, step.to.baseX, step.to.baseY - 14, 0x7ff2c9,
+            { duration: motion.swingMs / 1000 });
           ctx.spawnFloatingText(
             (step.from.baseX + step.to.baseX) / 2,
             Math.min(step.from.baseY, step.to.baseY) - 34,
@@ -818,18 +792,25 @@ export async function animateCombatExchange(
             '#9effdf',
           );
         }
-        await sleep(isLongPoke ? 135 : 95);
       }
+      if (!await ctx.timeline.play(motion.swingMs, t => motion.swing(t))) return;
     }
 
-    ctx.triggerImpactJuice(3.2, 0.06);
+    const nextHit = step.from === atkNode && step === ordered[ordered.length - 1] && !!ev.attackerStrike?.followUpStrike;
+    const chain = nextHit && !step.strike.isRanged;
+    const glance = step.strike.blocked || step.strike.grazed;
+    const weight = step.from.footprint === '2x2' || step.strike.luckyCrit;
+    if (glance) ctx.triggerImpactJuice(1.3, 0.023);
+    else if (weight) ctx.triggerImpactJuice(4.6, 0.068);
+    else ctx.triggerImpactJuice(3.2, nextHit ? 0.03 : step.strike.isRanged ? 0.036 : 0.046);
     const breath = triggerHitFeedback(step.to, step.strike, step.from);
-    await Promise.all([sleep(180), breath]);
-    step.from.offsetX = 0;
-    step.from.offsetY = 0;
-    setNodeAnim(step.from, 'idle', 6.5, true);
-    setNodeAnim(step.to, 'idle', 6.5, true);
-    await sleep(130);
+    const recovery = nextHit ? 118 : step.from.footprint === '2x2' ? 227 : 202;
+    const [done] = await Promise.all([motion.settle(ctx, false, recovery, chain), motion.struck(ctx, step.to, recovery), breath]);
+    if (!done || ctx.projectileLayer.destroyed || ctx.getCurrentState() !== state) return;
+    if (!nextHit) setNodeAnim(step.from, 'idle');
+    if (nextHit && step.to.animState === 'hit') step.to.autoIdleAt = 2 / step.to.animFps;
+    else setNodeAnim(step.to, 'idle');
+    if (!nextHit && !await ctx.timeline.play(55)) return;
   }
   await playDoubleStrikeFollowUp();
 }
@@ -849,17 +830,18 @@ export async function animateAreaRangedAttack(
   ctx.spawnFloatingText(atkNode.baseX, atkNode.baseY - 39, cannon ? '破魔炮击' : formatBattleSpellTitle(BOULDER_THROW_TITLE), '#ffe885');
   atkNode.facing = targetPt.x >= atkNode.baseX ? 'right' : 'left';
 
-  setNodeAnim(atkNode, 'attack', 9.5, false);
-  await sleep(130);
+  const motion = new StrikeMotion(atkNode, targetPt.x, targetPt.y, 'attack');
+  if (!await motion.drawBack(ctx)) return;
+  const origin = releasePoint(atkNode);
 
   soundEngine.playAtStageX('attack_melee_heavy', atkNode.baseX, VIRTUAL_WIDTH, { volume: 1.05 });
-  ctx.spawnProjectile(atkNode.baseX, atkNode.baseY - 22, targetPt.x, targetPt.y - 8, cannon ? 0xffda99 : 0xd96b2b, {
+  ctx.spawnProjectile(origin?.x ?? atkNode.baseX, origin?.y ?? atkNode.baseY - 22, targetPt.x, targetPt.y - 8, cannon ? 0xffda99 : 0xd96b2b, {
     kind: 'explosive_shell',
     accentColor: 0xffe082,
     arcHeight: 34,
     duration: 0.3,
   });
-  await sleep(290);
+  if (!await motion.fire(ctx, 0.3)) return;
 
   if (cannon) ctx.fxBridge.spawnEffect('ofuda_seal_ring', targetPt.x, targetPt.y - 5, { paletteKey: 'shrine_gold', light: 1.5 });
   // 巨岩落地：强力震屏 + 2 环震爆烟尘特效
@@ -903,7 +885,7 @@ export async function animateAreaRangedAttack(
     }
   }
 
-  await sleep(260);
+  if (!await motion.settle(ctx, false, 240)) return;
   setNodeAnim(atkNode, 'idle', 6.5, true);
   for (const h of ev.hits) {
     const victimNode = ctx.unitNodes.get(h.targetId);

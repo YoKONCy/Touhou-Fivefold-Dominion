@@ -1,7 +1,8 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import { getFootprintHexes, getProjectedHexPolygon, hexKey, hexToPixel, type HexCoord } from '@core/hex';
 import type { BattleState } from '@core/types';
+import { releasePoint } from './unitNodeRenderer';
 import type { SpellVfxChoreography } from '../spellVfxCatalog';
 import { STAGE_PROJECTION, VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
 
@@ -17,15 +18,9 @@ async function playScene(ctx: StageAnimationContext, state: BattleState, duratio
   root.eventMode = 'none';
   try {
     const draw = prepare(root);
-    const start = performance.now();
-    let now = start;
-    while (!root.destroyed && !ctx.projectileLayer.destroyed && ctx.getCurrentState() === state) {
-      const ms = Math.min(duration, Math.max(0, now - start));
-      draw(ms);
-      if (ms === duration) return true;
-      now = await new Promise<number>(resolve => requestAnimationFrame(resolve));
-    }
-    return false;
+    return await ctx.timeline.play(duration, t => {
+      if (!root.destroyed && ctx.getCurrentState() === state) draw(t * duration);
+    });
   } finally {
     if (!root.destroyed) root.destroy({ children: true, context: true });
   }
@@ -65,30 +60,56 @@ const sparkBands = [
   { width: 0.45, color: 0xffffef, alpha: 1 },
 ];
 
-/** 由炮口逐渐展开，彩色边缘随射流推进，白炽中心保持连贯。 */
-function drawBeam(g: Graphics, length: number, width: number, ms: number, fade: number) {
-  for (const band of sparkBands) {
-    const outline: number[] = [];
-    for (const side of [-1, 1]) {
-      for (let i = 0; i <= 18; i++) {
-        const x = length * (side < 0 ? i : 18 - i) / 18;
-        const flare = 0.23 + 0.77 * Math.min(1, x / 31);
-        const fringe = 1 + 0.08 * Math.sin(x * 0.065 - ms * 0.022 + side * 2 + band.width * 3);
-        outline.push(x, side * width * band.width * flare * fringe);
+/** 五条光带各自复用轮廓坐标，光丝和星芒只改变位姿。 */
+function makeBeam(parent: Container) {
+  const beam = parent.addChild(new Container());
+  beam.visible = false;
+  const bands = beam.addChild(new Graphics());
+  const steps = 18;
+  const layers = sparkBands.map(band => ({ ...band, points: new Array<number>(4 * (steps + 1)) }));
+  const strands = Array.from({ length: 13 }, (_, i) => {
+    const line = beam.addChild(new Sprite(Texture.WHITE));
+    line.tint = 0xfffae5;
+    line.alpha = 0.85;
+    line.anchor.set(0, 0.5);
+    line.height = 1;
+    const star = i % 4 === 0 ? beam.addChild(new Graphics().star(0, 0, 5, 3.6, 1.6).fill(0xfff2ad)) : undefined;
+    return { line, star, offset: (i % 2 ? 1 : -1) * (0.64 + i % 4 * 0.12) };
+  });
+  const tip = beam.addChild(new Graphics());
+
+  return (length: number, width: number, ms: number, fade: number, front: number) => {
+    beam.visible = length > 0 && fade > 0;
+    if (!beam.visible) return;
+    beam.alpha = fade;
+    bands.clear();
+    for (const band of layers) {
+      for (let i = 0; i <= steps; i++) {
+        const x = length * i / steps;
+        const r = width * band.width * (0.23 + 0.77 * Math.min(1, x / 31));
+        const wave = x * 0.065 - ms * 0.022 + band.width * 3;
+        const first = i * 2, last = band.points.length - first - 2;
+        band.points[first] = band.points[last] = x;
+        band.points[first + 1] = -r * (1 + 0.08 * Math.sin(wave - 2));
+        band.points[last + 1] = r * (1 + 0.08 * Math.sin(wave + 2));
+      }
+      bands.poly(band.points).fill({ color: band.color, alpha: band.alpha });
+    }
+    for (let i = 0; i < strands.length; i++) {
+      const { line, star, offset } = strands[i];
+      const p = (i / strands.length + ms / 670) % 1;
+      const x = p * length, y = offset * width * Math.min(1, x / 31);
+      const tail = Math.max(0, x - Math.min(20, length * 0.15));
+      line.position.set(tail, y);
+      line.width = x - tail;
+      if (star) {
+        star.position.set(x, y);
+        star.rotation = p * TAU;
       }
     }
-    g.poly(outline).fill({ color: band.color, alpha: band.alpha * fade });
-  }
-  for (let i = 0; i < 13; i++) {
-    const p = (i / 13 + ms / 670) % 1;
-    const x = p * length;
-    const y = (i % 2 ? 1 : -1) * width * Math.min(1, x / 31) * (0.64 + i % 4 * 0.12);
-    const tail = Math.max(0, x - Math.min(20, length * 0.15));
-    g.moveTo(tail, y).lineTo(x, y).stroke({ color: 0xfffae5, width: 1, alpha: 0.85 * fade });
-    if (i % 4 === 0) {
-      g.star(x, y, 5, 3.6, 1.6, p * TAU).fill({ color: 0xfff2ad, alpha: fade });
-    }
-  }
+    tip.clear().ellipse(length, 0, Math.max(1, width * 0.34), Math.max(1, width))
+      .stroke({ color: 0xfff6ca, width: 1.6, alpha: 1 - front * 0.65 });
+  };
 }
 
 export function animateMasterSpark(ctx: StageAnimationContext, state: BattleState, caster: UnitVisualNode,
@@ -101,7 +122,7 @@ export function animateMasterSpark(ctx: StageAnimationContext, state: BattleStat
     y: tips.reduce((v, p) => v + p.y, 0) / tips.length,
   } : { x: caster.baseX + (caster.facing === 'right' ? 10 : -10), y: caster.baseY };
   // 模型悬在棋格上方。让炮口跟随执炉的手，射流远端仍对准双列落点。
-  const muzzle = { x: caster.baseX + (caster.facing === 'right' ? 6 : -6) * caster.spriteScale,
+  const muzzle = releasePoint(caster) ?? { x: caster.baseX + caster.layoutX + (caster.facing === 'right' ? 6 : -6) * caster.spriteScale,
     y: caster.baseY - height + caster.bodySprite.y };
   const lift = caster.baseY - 4 - muzzle.y;
   const angle = Math.atan2(end.y - lift - muzzle.y, end.x - muzzle.x);
@@ -122,11 +143,17 @@ export function animateMasterSpark(ctx: StageAnimationContext, state: BattleStat
     root.position.set(muzzle.x, muzzle.y);
     root.rotation = angle;
     const furnace = root.addChild(makeFurnace());
-    const beam = root.addChild(new Graphics());
+    const drawBeam = makeBeam(root);
     const light = root.addChild(new Graphics());
     let nextHit = 0, fired = false;
     soundEngine.playAtStageX('spellcard_master_spark', muzzle.x, VIRTUAL_WIDTH);
     return ms => {
+      // 悬浮时炉盘贴着持炉手，射流远端保持在原来的双列中心。
+      const hand = releasePoint(caster);
+      if (hand) {
+        root.position.set(hand.x, hand.y);
+        root.rotation = Math.atan2(end.y - lift - hand.y, end.x - hand.x);
+      }
       const charge = phase(ms, 0, 210), fade = 1 - phase(ms, 780, 1040);
       const front = phase(ms, 210, 415);
       const length = reach * (1 - (1 - front) ** 2);
@@ -134,7 +161,6 @@ export function animateMasterSpark(ctx: StageAnimationContext, state: BattleStat
       furnace.scale.set(0.5 + charge * 0.65);
       furnace.rotation = charge * 1.5 + ms * 0.001;
       furnace.alpha = Math.min(1, ms / 55, fade);
-      beam.clear();
       light.clear();
       if (ms < 210) {
         for (let i = 0; i < 14; i++) {
@@ -143,12 +169,8 @@ export function animateMasterSpark(ctx: StageAnimationContext, state: BattleStat
           glint(light, Math.cos(a) * radius, Math.sin(a) * radius, 2.5, 1.5, i % 2 ? 0xffdc81 : 0xa8edff, charge);
         }
       } else {
-        if (!fired) { fired = true; ctx.triggerImpactJuice(6.4, 0.045); }
-        if (length > 0 && fade > 0) {
-          drawBeam(beam, length, width, ms, fade);
-          beam.ellipse(length, 0, Math.max(1, width * 0.34), Math.max(1, width))
-            .stroke({ color: 0xfff6ca, width: 1.6, alpha: fade * (1 - front * 0.65) });
-        }
+        if (!fired) { fired = true; ctx.triggerImpactJuice(6.4, 0); }
+        drawBeam(length, width, ms, fade, front);
         while (nextHit < hits.length && hits[nextHit].distance <= length) onHit(hits[nextHit++].id);
       }
       glint(light, 0, 0, 3 + charge * 9, 3 + charge * 5, 0xfff2b2, charge * fade);

@@ -8,9 +8,11 @@ import type { AttackPreview, BattleState, BattleUnit, ProjectileTrajectoryPrevie
 import { SHRINE_FIELD_PROJECTION } from '@data/definitions';
 import type { PixelFxStageBridge } from '../pixelfxBridge';
 import type { RangedProjectileKind, resolveRangedShotSound } from '../rangedProjectileFx';
-import type { SpriteAnimState } from '../voxelSprites';
+import type { BakedVoxelSpriteSet, SpriteAnimState, SpriteFrameTextures } from '../voxelSprites';
 import type { RiftMirrorLayer } from './riftMirror';
 import type { EmpMineLayer } from './empMineFx';
+import type { AuraFrame } from '../sprites/aura/brush';
+import type { UnitAuras } from './unitAuras';
 
 export const VIRTUAL_WIDTH = 880;
 export const VIRTUAL_HEIGHT = 495;
@@ -88,6 +90,7 @@ export const FOOTPRINT_VISUAL_SCALE: Record<FootprintSize, number> = {
 
 export interface UnitVisualNode {
   unitId: string;
+  baked: BakedVoxelSpriteSet;
   blueprintId: string;
   facing: 'left' | 'right';
   footprint: FootprintSize;
@@ -110,9 +113,14 @@ export interface UnitVisualNode {
   illusionGhostSprite: PIXI.Sprite;
   bodySprite: PIXI.Sprite;
   glowSprite: PIXI.Sprite;
+  aura?: AuraFrame;
+  auraLayer?: UnitAuras;
+  wake?: import('./travelWake').TravelWake;
   flashSprite: PIXI.Sprite;
   badgeContainer: PIXI.Container;
   badgeBg: PIXI.Graphics;
+  badgeKey?: string;
+  ringKey?: string;
   badgeText: PIXI.Text;
   shieldText: PIXI.Text;
   baseX: number;
@@ -125,8 +133,16 @@ export interface UnitVisualNode {
   animTime: number;
   animFps: number;
   animLoop: boolean;
+  /** 不占用战斗事件队列的短动作，到时自动回到待机。 */
+  autoIdleAt?: number;
   /** 与步程或投技节奏同步时，由演出指定姿态帧。 */
   poseFrame?: number;
+  travelWeight?: number;
+  castGesture?: 'raise' | 'thrust' | 'seal';
+  appliedFrame?: SpriteFrameTextures;
+  /** 钩头离手期间保留牵链姿势，收链后放开。 */
+  activeHooks?: number;
+  release?: { x: number; y: number };
   isFloating: boolean;
   isHero: boolean;
   /** 当前节点是否为幻象分身（驱动柔焦虚化、半透明脉冲与残影相位漂移） */
@@ -144,7 +160,7 @@ export interface AmbientMote {
 }
 
 export interface FloatingLabel {
-  text: PIXI.Text;
+  text: PIXI.Text | PIXI.BitmapText;
   vx: number;
   vy: number;
   life: number;
@@ -208,6 +224,7 @@ export interface UnitNodeRenderContext {
 
 /** 战斗事件演出动画子系统共享上下文 */
 export interface StageAnimationContext {
+  timeline: import('./timeline').StageTimeline;
   empMines: Pick<EmpMineLayer, 'show' | 'remove'>;
   unitNodes: Map<string, UnitVisualNode>;
   unitLayer: PIXI.Container;

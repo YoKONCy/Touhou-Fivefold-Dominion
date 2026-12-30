@@ -73,12 +73,10 @@ export class EmpMineLayer {
 export async function animateEmpDischarge(ctx: StageAnimationContext, state: BattleState, center: Point, targets: Point[]) {
   const g = ctx.projectileLayer.addChild(new Graphics());
   g.eventMode = 'none';
-  const started = performance.now();
   const radius = 2 * Math.sqrt(3) * STAGE_PROJECTION.radius;
   try {
-    while (!g.destroyed && ctx.getCurrentState() === state) {
-      const t = (performance.now() - started) / 430;
-      if (t >= 1) break;
+    await ctx.timeline.play(430, t => {
+      if (g.destroyed || ctx.getCurrentState() !== state || t >= 1) return;
       g.clear();
       for (const delay of [0, 0.19]) {
         const wave = (t - delay) / (1 - delay);
@@ -96,8 +94,7 @@ export async function animateEmpDischarge(ctx: StageAnimationContext, state: Bat
           .lineTo(center.x + dx * 0.62 + bend * 5, center.y + dy * 0.62 + 3)
           .lineTo(end.x, end.y).stroke({ color: flicker % 2 ? CYAN : WHITE, width: 1.6, alpha: 1 - t });
       }
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    }
+    });
   } finally {
     if (!g.destroyed) g.destroy({ context: true });
   }

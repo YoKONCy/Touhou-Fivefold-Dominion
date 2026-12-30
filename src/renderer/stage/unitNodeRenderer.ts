@@ -3,7 +3,9 @@
  */
 
 import * as PIXI from 'pixi.js';
+import { poseIndex, posePeriod } from '../sprites/voxel/poses';
 import { drawUnitBadge } from './unitBadge';
+import { UnitAuras } from './unitAuras';
 import { applyUnitSpacing } from './unitSpacing';
 import { computeUnitStats } from '@core/modifiers';
 import { isConcealed, unitVisibleTo } from '@core/spells/stealth';
@@ -26,8 +28,11 @@ import {
   type UnitVisualNode,
 } from './types';
 
-function battleBlueprint(unit: BattleUnit) {
-  return resolveUnitDisplayBlueprintId(unit);
+/** 切换绘谱或变身时一起更换贴图、纵深锚点和选取轮廓。 */
+export function bindUnitModel(node: UnitVisualNode, blueprintId: string) {
+  node.blueprintId = blueprintId;
+  node.baked = getBakedVoxelSpriteSet(blueprintId);
+  applyUnitSpacing(node, node.layoutX, node.layoutScale);
 }
 
 /** 创建单位的体素精灵、脚底光环、一体化兵力血蓝条与氛围点光源节点 */
@@ -36,7 +41,8 @@ export function createUnitVisualNode(
   ctx: UnitNodeRenderContext,
 ): UnitVisualNode {
   const container = new PIXI.Container();
-  const baked = getBakedVoxelSpriteSet(battleBlueprint(unit));
+  const blueprintId = resolveUnitDisplayBlueprintId(unit);
+  const baked = getBakedVoxelSpriteSet(blueprintId);
   const spriteScale = FOOTPRINT_VISUAL_SCALE[unit.footprint] ?? 1;
 
   const shadow = new PIXI.Graphics();
@@ -44,7 +50,19 @@ export function createUnitVisualNode(
   const shadowRy = 5 * spriteScale;
   shadow.ellipse(0, 2, shadowRx, shadowRy).fill({ color: 0x04060d, alpha: 0.62 });
 
+  // 光环的几何只构建一次。逐帧更新明暗和微小缩放，避免反复剖分椭圆与菱形。
+  const rx = (unit.kind === 'hero' ? 16.5 : 13.5) * spriteScale;
+  const ry = (unit.kind === 'hero' ? 8.8 : 7.2) * spriteScale;
   const activeHalo = new PIXI.Graphics();
+  activeHalo.ellipse(0, 1, rx, ry).fill({ color: 0xfee78c, alpha: 0.15 })
+    .stroke({ width: 2.4, color: 0x291a25, alpha: 0.78 });
+  activeHalo.ellipse(0, 1, rx, ry).stroke({ width: 1, color: 0xffecac, alpha: 0.94 });
+  for (const side of [-1, 1]) {
+    const x = side * (rx + 1.5);
+    activeHalo.poly([x - 3, 1, x, -1.5, x + 3, 1, x, 3.5], true)
+      .fill(0xffdb81).stroke({ width: 1, color: 0x33202b });
+  }
+  activeHalo.visible = false;
   const baseRing = new PIXI.Graphics();
   const visualSpriteScale = spriteScale * (baked.renderScale ?? 1);
   const illusionGhostSprite = new PIXI.Sprite(unit.facing === 'right' ? baked.rightBody : baked.leftBody);
@@ -124,7 +142,8 @@ export function createUnitVisualNode(
 
   return {
     unitId: unit.id,
-    blueprintId: battleBlueprint(unit),
+    blueprintId,
+    baked,
     facing: unit.facing,
     footprint: unit.footprint,
     spriteScale,
@@ -162,41 +181,111 @@ export function createUnitVisualNode(
   };
 }
 
-/** 切换单位肢体动作状态并立即刷新第 0 帧（支持 idle / move / attack / hit） */
+const animRates: Record<SpriteAnimState, number> = {
+  idle: 6.5, move: 11, attack: 10, hit: 9, cast: 9, guard: 13, melee: 10, followup: 12, throw: 4,
+};
+
+/** 中途重开或联机快照替换时，清除未走完的位移、收招、显隐和临时特效。 */
+export function resetUnitMotion(node: UnitVisualNode) {
+  node.wake?.hide();
+  node.travelWeight = undefined;
+  node.offsetX = node.offsetY = node.flashTimer = 0;
+  node.shadow.y = node.activeHalo.y = node.baseRing.y = 0;
+  node.modelLayer.rotation = 0;
+  node.modelLayer.pivot.set(0);
+  node.modelLayer.position.set(0);
+  node.modelLayer.scale.set(1);
+  node.shadow.scale.set(1);
+  node.shadow.alpha = node.isIllusion ? 0.24 : 1;
+  node.container.scale.set(1);
+  node.container.alpha = node.badgeContainer.alpha = 1;
+  node.modelLayer.visible = true;
+  if (node.animState !== 'idle') setNodeAnim(node, 'idle');
+}
+
+/** 切换单位肢体动作状态并立即刷新第 0 帧。 */
 export function setNodeAnim(
   node: UnitVisualNode,
   state: SpriteAnimState,
   fps?: number,
   loop = true,
 ): void {
+  if (state === 'idle' && node.animState === state && loop && node.animLoop &&
+      node.animFps === (fps ?? animRates.idle) && node.poseFrame === undefined && node.autoIdleAt === undefined) {
+    applyNodeAnimFrame(node);
+    return;
+  }
+  if (node.castGesture) {
+    node.castGesture = undefined;
+    node.modelLayer.position.set(0);
+    node.modelLayer.rotation = 0;
+  }
   node.animState = state;
   node.animTime = 0;
+  node.autoIdleAt = undefined;
   node.poseFrame = undefined;
+  node.travelWeight = undefined;
   node.animLoop = loop;
-  node.animFps = fps ?? (state === 'move' ? 11 : state === 'attack' ? 10 : state === 'hit' ? 9 : 6.5);
+  node.animFps = fps ?? animRates[state];
   applyNodeAnimFrame(node, 0);
+}
+
+// 防御、格挡和溅射不会等待单独的收招事件。被后续招式打断时，旧的复位时刻一并作废。
+export function playUnitReaction(node: UnitVisualNode, state: 'guard' | 'hit', fps = animRates[state]) {
+  const clips = node.baked.animations[node.facing];
+  if (state === 'guard' && clips.guard === clips.idle) return;
+  setNodeAnim(node, state, fps, false);
+  node.autoIdleAt = posePeriod(state, clips[state].length) / fps;
 }
 
 /** 将指定索引的精雕像素动作帧应用至主体/辉光/受击闪白三层精灵 */
 export function applyNodeAnimFrame(node: UnitVisualNode, frameIdx?: number): void {
-  const baked = getBakedVoxelSpriteSet(node.blueprintId);
-  const frames = baked.animations[node.facing][node.animState];
+  const holding = node.activeHooks && node.baked.authoredOutline && (node.animState === 'attack' || node.animState === 'idle');
+  const frames = node.baked.animations[node.facing][holding ? 'attack' : node.animState];
   if (!frames || frames.length === 0) return;
-  const rawIdx = Math.floor(node.animTime * node.animFps);
-  const desired = frameIdx ?? node.poseFrame ?? (node.animLoop ? rawIdx % frames.length : rawIdx);
-  const idx = Math.max(0, Math.min(frames.length - 1, desired));
-  const f = frames[idx];
+  const phase = node.poseFrame ?? node.animTime * node.animFps;
+  const idx = frameIdx === undefined ? poseIndex(node.animState, frames.length, phase, node.animLoop)
+    : Math.max(0, Math.min(frames.length - 1, Math.floor(frameIdx)));
+  // 钩头收回前保留出手和牵链姿势，防止武器在手里出现第二次。
+  const grip = Math.floor(frames.length / 2);
+  const pull = node.animState === 'idle' ? grip : Math.max(Math.floor(grip / 2), Math.min(grip, idx));
+  let f = frames[holding ? Math.min(pull, frames.length - 1) : idx];
+  if (node.travelWeight !== undefined && f.approach) {
+    const weight = node.travelWeight;
+    if (weight < 0.15) f = node.baked.animations[node.facing].idle[0];
+    else if (weight < 0.85) f = f.approach[weight < 0.5 ? 0 : 1];
+  }
+  if (node.appliedFrame === f) return;
+  node.appliedFrame = f;
+  node.release = f.release;
+  node.aura = f.aura;
+  if (!f.aura) node.auraLayer?.hide();
   if (node.bodySprite.texture !== f.body) node.bodySprite.texture = f.body;
   if (node.isIllusion && node.illusionGhostSprite.texture !== f.body) {
     node.illusionGhostSprite.texture = f.body;
   }
-  if (node.glowSprite.texture !== f.glow) node.glowSprite.texture = f.glow;
-  if (node.flashSprite.texture !== f.flash) {
+  node.glowSprite.visible = f.hasGlow !== false;
+  if (node.glowSprite.visible && node.glowSprite.texture !== f.glow) node.glowSprite.texture = f.glow;
+  if ((node.rim || node.flashTimer > 0) && node.flashSprite.texture !== f.flash) {
     node.flashSprite.texture = f.flash;
     if (node.rim) {
       for (const edge of node.rim.children) edge.texture = f.flash;
     }
   }
+}
+
+/** 远射、锁链与法术按对应动作的握点出手。旧稿没有标注时沿用原来的发射位置。 */
+export function releasePoint(node: UnitVisualNode) {
+  if (!node.release) return;
+  const { x, y } = node.release;
+  const localX = node.layoutX + node.bodySprite.x + x * node.bodySprite.scale.x;
+  const localY = node.bodySprite.y + y * node.bodySprite.scale.y;
+  node.modelLayer.updateLocalTransform();
+  const m = node.modelLayer.localTransform;
+  return {
+    x: node.baseX + node.offsetX + m.a * localX + m.c * localY + m.tx,
+    y: node.baseY + node.offsetY + m.b * localX + m.d * localY + m.ty,
+  };
 }
 
 /** 临时聚焦优先于悬停和当前行动，其余单位按脚下纵深排序。 */
@@ -231,10 +320,11 @@ export function updateUnitVisualNode(
   node.baseX = center.x;
   node.baseY = center.y + 4;
   node.facing = unit.facing;
-  node.blueprintId = battleBlueprint(unit);
   node.footprint = unit.footprint;
   node.spriteScale = FOOTPRINT_VISUAL_SCALE[unit.footprint] ?? 1;
   node.isFloating = Boolean(unit.abilities.flying);
+  const blueprintId = resolveUnitDisplayBlueprintId(unit);
+  if (blueprintId !== node.blueprintId) bindUnitModel(node, blueprintId);
 
   if (unit.status === 'dead' || !unitVisibleTo(state, unit, battlefieldViewer(state))) {
     node.container.visible = false;
@@ -251,8 +341,9 @@ export function updateUnitVisualNode(
 
   // 同步当前动作帧纹理（倒地时定格受击首帧）
   if (unit.status === 'knocked_out') {
-    node.animState = 'hit';
-    applyNodeAnimFrame(node, 0);
+    setNodeAnim(node, 'hit', 0, false);
+    node.auraLayer?.hide();
+    node.autoIdleAt = 0;
   } else {
     applyNodeAnimFrame(node);
   }
@@ -313,8 +404,11 @@ export function updateUnitVisualNode(
           ? 0xb95eff
           : null;
   const ringColor = summonRingColor ?? (unit.side === 'left' ? 0xf16b77 : 0x6ab6fb);
-  node.baseRing.clear();
-  if (unit.status === 'alive' && !isActive) {
+  node.baseRing.visible = unit.status === 'alive' && !isActive;
+  const ringKey = [ringColor, unit.kind, node.spriteScale, summonKind].join('|');
+  if (node.baseRing.visible && node.ringKey !== ringKey) {
+    node.ringKey = ringKey;
+    node.baseRing.clear();
     const rx = (unit.kind === 'hero' ? 13 : 10) * node.spriteScale;
     const ry = (unit.kind === 'hero' ? 7 : 5.5) * node.spriteScale;
     node.baseRing
@@ -343,20 +437,35 @@ export function updateUnitVisualNode(
   }
 }
 
+// 发射后的重心和手势共用剩余的绘谱进度。被受击、位移等动作打断时同步解除。
+function settleMagic(node: UnitVisualNode) {
+  const t = Math.min(1, Math.max(0, (node.animTime * node.animFps - 1.5) / 2.5));
+  const settle = 1 - t * t * (3 - 2 * t);
+  const dir = node.facing === 'right' ? 1 : -1;
+  const thrust = node.castGesture === 'thrust';
+  const step = thrust ? (2.2 - 3.4 * Math.sin(Math.PI * t)) * settle : 0;
+  const lift = thrust ? 0 : (node.castGesture === 'raise' ? 3.6 : 1.2) * settle;
+  node.modelLayer.position.set(dir * step, -lift);
+  node.modelLayer.rotation = dir * (0.018 * step - 0.01 * lift);
+}
+
 /** 逐帧驱动全角色骨骼像素动画、脚底选中光环与幻象漂移虚化 */
 export function tickUnitVisualNodes(
   unitNodes: Map<string, UnitVisualNode>,
   currentState: BattleState | null,
   globalTime: number,
   dt: number,
+  compact = false,
 ): void {
   for (const node of unitNodes.values()) {
     if (!node.container.visible) continue;
     const unit = currentState?.units[node.unitId];
 
     if (unit && unit.status === 'alive') {
-      node.animTime += dt;
-      applyNodeAnimFrame(node);
+      if (node.poseFrame === undefined) node.animTime += dt;
+      if (node.autoIdleAt !== undefined && node.animTime >= node.autoIdleAt) setNodeAnim(node, 'idle');
+      else applyNodeAnimFrame(node);
+      if (node.castGesture && node.poseFrame === undefined) settleMagic(node);
     }
 
     // 陆地单位双脚稳稳扎根大地（动作全由内部骨骼帧驱动），仅飞行单位保留优雅离地悬浮感！
@@ -375,20 +484,9 @@ export function tickUnitVisualNodes(
     // 悬停时已有地格轮廓，只有行动者需要金环。
     node.activeHalo.visible = isActiveNode;
     if (isActiveNode) {
-      node.activeHalo.clear();
       const pulse = 0.5 + 0.5 * Math.sin(globalTime * 4.6);
-      const rx = (node.isHero ? 16.5 : 13.5) * node.spriteScale;
-      const ry = (node.isHero ? 8.8 : 7.2) * node.spriteScale;
-
-      // 暗边托住浅金色的环，左右两枚菱形随光晕明暗起伏。
-      node.activeHalo.ellipse(0, 1, rx, ry).fill({ color: 0xfee78c, alpha: 0.08 + pulse * 0.1 })
-        .stroke({ width: 2.4, color: 0x291a25, alpha: 0.72 });
-      node.activeHalo.ellipse(0, 1, rx, ry).stroke({ width: 1, color: 0xffecac, alpha: 0.86 });
-      for (const side of [-1, 1]) {
-        const x = side * (rx + 1 + pulse);
-        node.activeHalo.poly([x - 3, 1, x, -1.5, x + 3, 1, x, 3.5], true)
-          .fill(0xffdb81).stroke({ width: 1, color: 0x33202b });
-      }
+      node.activeHalo.alpha = 0.74 + pulse * 0.26;
+      node.activeHalo.scale.set(0.98 + pulse * 0.04);
     }
 
     // 幻象模型动态虚化演出：半透明呼吸闪烁 + 柔焦重影层相位漂移，一眼区分真身与镜像！
@@ -411,13 +509,24 @@ export function tickUnitVisualNodes(
       node.glowSprite.alpha = 0.58 + Math.sin(globalTime * 4 + node.bobPhase) * 0.22;
     }
 
+    if (node.aura && unit?.status === 'alive') {
+      node.auraLayer ??= new UnitAuras(node);
+      node.auraLayer.update(node, globalTime, compact && !isActiveNode);
+    } else node.auraLayer?.hide();
+
     if (node.flashTimer > 0) {
+      const flash = node.appliedFrame?.flash;
+      if (flash && node.flashSprite.texture !== flash) node.flashSprite.texture = flash;
       node.flashTimer -= dt;
-      node.flashSprite.alpha = Math.min(1, node.flashTimer * 5);
+      node.flashSprite.alpha = Math.max(0, Math.min(1, node.flashTimer * 5));
     } else {
       node.flashSprite.alpha = 0;
     }
 
+    if (node.lightSprite?.visible) {
+      node.lightSprite.position.set(node.baseX + node.layoutX + node.offsetX + node.modelLayer.x,
+        node.baseY + node.offsetY + node.modelLayer.y + hoverY - 12 * node.spriteScale);
+    }
     const footOffsetY = getBadgeFootOffsetY(node, unit?.status === 'knocked_out');
     node.container.position.set(node.baseX + node.offsetX, node.baseY + node.offsetY);
     node.badgeContainer.position.set(node.baseX + node.offsetX, node.baseY + node.offsetY + footOffsetY);

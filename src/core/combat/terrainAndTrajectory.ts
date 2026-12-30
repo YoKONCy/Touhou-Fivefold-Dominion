@@ -12,6 +12,7 @@ import {
   minHexSetDistance,
   type HexCoord,
   type HexTile,
+  type LandFeature,
   type LineOfSightResult,
 } from '../hex';
 import { computeUnitStats } from '../modifiers';
@@ -46,6 +47,12 @@ export function legalCannonAimHexes(state: BattleState, cannon: BattleUnit, enem
   return cannonAimHexes(state, cannon, enemy).filter(cell => checkAreaRangedCapability(state, cannon, cell, catalog).canRanged);
 }
 
+const featureNames: Record<LandFeature, string> = {
+  oreWagon: '矿车', stoneFence: '院墙', rockFace: '岩壁', rack: '稻架', wood: '林丛',
+  ridge: '高地', river: '深水', road: '道路', rail: '矿轨', bridge: '木桥', rope: '索桥',
+  ford: '浅滩', field: '稻田', street: '街巷', meadow: '草地',
+};
+
 /** 获取地形格的战术中文名称与规则说明（供阻挡诊断与右侧地形情报卡统一复用） */
 export function getTerrainTacticalInfo(tile: HexTile): {
   name: string;
@@ -64,15 +71,16 @@ export function getTerrainTacticalInfo(tile: HexTile): {
           ? '低洼 (Lv.0)'
           : '平地 (Lv.1)';
 
+  const name = tile.feature && !tile.raisedPlatform ? featureNames[tile.feature] : undefined;
   switch (tile.terrain) {
     case 'rock':
       return {
-        name: '高耸玄石碑',
-        shortLabel: '玄石碑',
+        name: name ?? '高耸玄石碑',
+        shortLabel: name ?? '玄石碑',
         elevationLabel: elevLabel,
         moveDesc: '陆空皆不可落足',
         losDesc: '彻底阻挡远程与法术视线',
-        summary: '高耸实体石碑，完全遮断远程射击与定向施法弹道，需绕行或越过其视线阴影。',
+        summary: name ? name + '挡住射击与施法视线。' : '高耸实体石碑，完全遮断远程射击与定向施法弹道，需绕行或越过其视线阴影。',
       };
     case 'wall':
       return {
@@ -85,17 +93,17 @@ export function getTerrainTacticalInfo(tile: HexTile): {
       };
     case 'forest':
       return {
-        name: '灵竹林',
-        shortLabel: '灵竹林',
+        name: name ?? '灵竹林',
+        shortLabel: name ?? '灵竹林',
         elevationLabel: elevLabel,
         moveDesc: `移动消耗 ${tile.moveCost}（飞行无视）`,
         losDesc: '远程衰减降一档 · 不阻挡施法',
-        summary: '茂密竹林掩体，陆行消耗额外移动力；穿透其间的远程射击伤害降一档，施法完全不受阻。',
+        summary: name ? name + '能掩护部队，穿过时额外消耗移动力。' : '茂密竹林掩体，陆行消耗额外移动力；穿透其间的远程射击伤害降一档，施法完全不受阻。',
       };
     case 'highland':
       return {
-        name: '灵脉高台',
-        shortLabel: '高台',
+        name: name ?? '灵脉高台',
+        shortLabel: name ?? '高台',
         elevationLabel: elevLabel,
         moveDesc: `移动消耗 ${tile.moveCost}`,
         losDesc: '承受低处远程伤害 -25% · 施法距离 +50%',
@@ -103,12 +111,12 @@ export function getTerrainTacticalInfo(tile: HexTile): {
       };
     case 'water':
       return {
-        name: '灵泉水域',
-        shortLabel: '水域',
+        name: name ?? '灵泉水域',
+        shortLabel: name ?? '水域',
         elevationLabel: elevLabel,
         moveDesc: '陆地不可通行（飞行可越过）',
         losDesc: '视野完全畅通',
-        summary: '清冽灵泉，阻隔陆行部队，但飞行单位可悬停飞越，且绝不阻挡远程与施法视线。',
+        summary: name ? '地面部队无法涉过深水，飞行单位可通过。' : '清冽灵泉，阻隔陆行部队，但飞行单位可悬停飞越，且绝不阻挡远程与施法视线。',
       };
     case 'tower':
       return {
@@ -139,12 +147,12 @@ export function getTerrainTacticalInfo(tile: HexTile): {
       };
     default:
       return {
-        name: '月夜荒原',
-        shortLabel: '平地',
+        name: name ?? '月夜荒原',
+        shortLabel: name ?? '平地',
         elevationLabel: elevLabel,
         moveDesc: `移动消耗 ${tile.moveCost}`,
         losDesc: '视野畅通',
-        summary: '开阔平地，无移动惩罚，远程与法术弹道均可自由穿透。',
+        summary: tile.feature === 'ford' ? '地面部队可涉水通过，每格消耗 2 点移动力。' : '开阔平地，无移动惩罚，远程与法术弹道均可自由穿透。',
       };
   }
 }

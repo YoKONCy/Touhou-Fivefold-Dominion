@@ -42,6 +42,11 @@ export interface RangedProjectileProfile {
   impactLight: number;
 }
 
+/** 钩链需要随距离逐节放出，其他投射物使用自身的飞行时长。 */
+export function rangedFlightSeconds(profile: RangedProjectileProfile, distance: number) {
+  return profile.kind === 'chain_hook' ? Math.min(0.44, profile.duration + distance / 1900) : profile.duration;
+}
+
 /** 按兵种标识或模型标识选取弹道。 */
 const UNIT_RANGED_PROFILES: Record<string, RangedProjectileProfile> = {
   recon_sentry: { kind: 'slug', primaryColor: 0x99cfda, accentColor: 0xffe0a0, arcHeight: 0, duration: 0.12, impactFx: 'thrust', impactPalette: 'order_lunar', impactLight: 1.2 },

@@ -1,0 +1,99 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #171822; overflow: hidden; user-select: none; color: #ffdf98; }
+main { position: fixed; inset: 0; touch-action: none; cursor: grab; overflow: hidden; }
+main:active { cursor: grabbing; }
+#scene, canvas { position: absolute; top: 0; left: 0; pointer-events: none; transform-origin: 0 0; }
+canvas { image-rendering: pixelated; }
+.heartland, .outlands {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1280px;
+  height: 800px;
+  pointer-events: none;
+}
+.heartland {
+  mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent),
+              linear-gradient(to bottom, transparent, #000 44px, #000 calc(100% - 44px), transparent);
+  mask-composite: intersect;
+}
+header, nav {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(#433037ec, #1b1724f2);
+  border: 1px solid #dfaf61;
+  box-shadow: 0 0 0 2px #261727, inset 0 0 0 2px #2a1d2a, inset 0 0 0 3px #976044, 0 5px 12px #170a1d55;
+}
+header {
+  left: max(18px, env(safe-area-inset-left));
+  top: max(18px, env(safe-area-inset-top));
+  padding: 7px 14px 7px 48px;
+  pointer-events: none;
+}
+header::after {
+  content: ''; position: absolute; width: 6px; height: 6px; right: -5px;
+  background: #a73427; border: 1px solid #ffce76; transform: rotate(45deg);
+}
+header svg { position: absolute; width: 32px; left: 9px; top: -2px; }
+h1 {
+  margin: 0; color: #ffe7b4; letter-spacing: 0.16em;
+  font: bold 19px/1.35 "Songti SC", "STSong", "SimSun", serif;
+  text-shadow: 1px 2px #200f1e;
+}
+#march-roster {
+  max-width: min(56vw, 19em); padding: 1px 0; pointer-events: auto;
+  color: #ffe7b4; background: transparent; border: 0; cursor: pointer;
+  font: bold 17px/1.4 "Songti SC", "STSong", "SimSun", serif;
+  letter-spacing: .05em; text-shadow: 1px 2px #200f1e;
+}
+#march-roster option, #march-roster optgroup { color: #ffe7b4; background: #281c2c; }
+#march-roster:focus-visible { outline: 1px solid #f3be5e; }
+nav {
+  bottom: max(18px, env(safe-area-inset-bottom));
+  right: max(18px, env(safe-area-inset-right)); padding: 4px;
+}
+button {
+  display: grid; place-items: center; width: 40px; height: 36px; padding: 8px;
+  background: none; border: none; color: inherit; cursor: pointer; touch-action: manipulation;
+}
+button + button { border-left: 1px solid #eeb46642; }
+button:hover, button:focus-visible { color: #fff1c6; background: #b84b32a8; }
+button:active { transform: translateY(1px); }
+#march[aria-pressed="true"] { background: #922833; color: #ffe7a5; }
+button[hidden], #pause[aria-pressed="true"] #hold, #pause[aria-pressed="false"] #go { display: none; }
+button svg { width: 19px; height: 19px; filter: drop-shadow(1px 2px #1d0b18); }
+#time[aria-pressed="false"] #sun, #time[aria-pressed="true"] #moon,
+.clean header, .clean nav { display: none; }
+@media (max-height: 520px), (max-width: 550px) {
+  header { transform: scale(.8); transform-origin: top left; }
+  nav { bottom: max(11px, env(safe-area-inset-bottom)); }
+  button { width: min(40px, (100vw - 48px) / 8); padding-inline: 0; }
+}
+/* 罗盘独立于指令条，触屏上也能单指绕转或俯仰。 */
+#compass {
+  position: fixed; z-index: 2; top: max(18px,env(safe-area-inset-top)); right: max(18px,env(safe-area-inset-right));
+  width: 62px; height: 62px; padding: 0; border: 0; cursor: grab; touch-action: none;
+  filter: drop-shadow(0 3px 3px #1a102281);
+}
+.campaign #compass { top: calc(var(--north) + 51px); right: var(--east); }
+#compass svg { width: 100%; height: 100%; pointer-events: none; filter: none; }
+#compass:hover, #compass:active, #compass:focus-visible { background: none; filter: drop-shadow(0 2px 4px #1b0e26) brightness(1.16); }
+#compass:active { transform: none; cursor: grabbing; }
+#bearing {
+  pointer-events: none; position: absolute; white-space: nowrap; top: calc(100% + 5px); right: 0;
+  font: 600 13px/1.6 Cambria, "Songti SC", serif; font-variant-numeric: tabular-nums;
+  color: #ffeab7; text-shadow: 1px 1px #221326; padding: 0 7px;
+  background: #261d31e8; border: 1px solid #b9814e; box-shadow: 0 0 0 1px #1f1326;
+}
+#compass:not(:hover, :focus-visible, [data-turning]) #bearing, .clean #compass { display: none; }
+@media (hover: none) {
+  #compass:not([data-turning]) #bearing { display: none; }
+}
+@media (max-width: 760px), (max-height: 550px) {
+  #compass { width: 49px; height: 49px; }
+  .campaign #compass { top: calc(var(--north) + 44px); }
+}
+@media (max-width: 599px) {
+  .campaign #compass { top: calc(var(--north) + 87px); }
+}

@@ -1,0 +1,385 @@
+/* 河谷沙盘的控件沿画面四边布置，卷轴与军旗之间保留地图操作区。 */
+body.campaign {
+  --rim: clamp(13px, 1.3vw, 25px);
+  --west: max(var(--rim), env(safe-area-inset-left));
+  --east: max(var(--rim), env(safe-area-inset-right));
+  --north: max(var(--rim), env(safe-area-inset-top));
+  --south: max(var(--rim), env(safe-area-inset-bottom));
+  --serif: "Songti SC", "STSong", "SimSun", serif;
+  --digits: Cambria, Georgia, serif;
+  --cream: #fff0ce;
+  --gold: #ffcf7d;
+  --jade: #a9f6ce;
+  --bronze: linear-gradient(#ffdf8c, #d49755 25%, #794239 65%, #e5a655 93%, #673533);
+  --ink: repeating-linear-gradient(45deg, #ffcc8707 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, #ffcc8706 0 1px, transparent 1px 5px),
+    linear-gradient(165deg, #423045 0%, #221c31 44%, #16172a 93%);
+  --cinnabar: linear-gradient(170deg, #d0543a, #9b2d31 45%, #6a1e30 89%);
+  --step: polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,
+    calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,
+    100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),
+    3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px));
+  --shadow: drop-shadow(0 2px 0 #1d101b) drop-shadow(0 4px 5px #180e1fa3);
+  --portrait: clamp(47px, 3.6vw, 58px);
+  --gutter: 6px;
+}
+.campaign header, .campaign.clean #strategy, .campaign.clean nav, #strategy [hidden] { display: none; }
+#strategy {
+  position: fixed; inset: 0; pointer-events: none;
+  background: linear-gradient(#170f214c, transparent 86px, transparent calc(100% - 130px), #160f216b);
+  font: bold 14px/1.3 var(--serif); color: var(--cream);
+  text-shadow: 0 2px 1px #180d1b; font-variant-numeric: tabular-nums;
+}
+.campaign :where(#strategy) button {
+  display: flex; align-items: center; justify-content: center; position: relative; isolation: isolate;
+  background: none; border: 0; color: inherit; padding: 0; width: auto; height: auto;
+  pointer-events: auto; text-shadow: inherit; font: inherit; touch-action: manipulation;
+}
+.campaign button:disabled { cursor: default; }
+.campaign button:focus-visible { outline: 2px solid #fff6ab; outline-offset: 3px; }
+.campaign :where(#strategy) button:hover:not(:disabled) { filter: brightness(1.15); }
+.campaign :where(#strategy) button:active:not(:disabled) { translate: 0 1px; transform: none; }
+#strategy svg { display: block; filter: none; }
+
+/* 左上卷首与日历 */
+.almanac {
+  position: absolute; top: var(--north); left: var(--west);
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 42px 0 3px; color: #ffedc3; font-size: 13px; letter-spacing: 1px;
+}
+.almanac::before {
+  content: ""; position: absolute; z-index: -1; inset: 3px 0 2px -60px;
+  background: linear-gradient(90deg, #161423e6 24%, #1d182ace 61%, #24162683 81%, transparent);
+  clip-path: polygon(0 0,88% 0,80% 5%,98% 5%,93% 12%,100% 13%,91% 43%,100% 60%,93% 63%,97% 89%,78% 90%,90% 96%,0 100%);
+}
+#strategy .almanac svg { filter: var(--shadow); }
+.almanac svg { width: 44px; margin-top: -6px; }
+.almanac h1 {
+  font: 900 20px/1.3 var(--serif); letter-spacing: .13em; color: #fff4d6;
+  padding-bottom: 4px; margin-bottom: 1px;
+  background: linear-gradient(to right, #ffe2a3, #d79652 55%, transparent) left bottom / 100% 1px no-repeat;
+}
+.almanac span { color: #ffab68; margin-right: 5px; }
+#phase { color: #ffdb7e; font-weight: bold; }
+#strategy[data-phase=night] #phase { color: #badeff; }
+#today { font: bold 16px var(--digits); color: #ffe9aa; }
+
+/* 铜轴两端超出织锦，资源按数字宽度收紧。 */
+.supplies, .campaign nav {
+  position: fixed; top: var(--north); display: flex; align-items: center;
+  background: var(--ink); color: var(--cream); border: 1px solid #e2a862;
+  box-shadow: 0 0 0 2px #231522, inset 0 0 0 2px #181122, inset 0 0 0 3px #ad79506b, 0 5px 10px #180f247d;
+}
+.supplies {
+  left: 50%; transform: translateX(-50%); padding: 0 9px; height: 39px;
+  pointer-events: auto;
+}
+.supplies > svg { position: absolute; width: 16px; left: -8px; }
+.supplies > svg:last-child { left: auto; right: -8px; transform: scaleX(-1); }
+.supplies span {
+  position: relative; display: flex; align-items: center; gap: 5px;
+  padding: 0 clamp(10px, .94vw, 19px); font: bold 16px/1 var(--digits);
+}
+.supplies span + span::before, .campaign nav button:not(#hexes, #return)::before {
+  content: ""; position: absolute; left: 0; width: 1px; height: 20px;
+  background: linear-gradient(transparent,#ae784e,transparent);
+}
+.supplies span + span::after {
+  content: ""; position: absolute; left: -1px; width: 3px; height: 3px;
+  transform: rotate(45deg); background: #f4b757;
+}
+.supplies small { color: #ddb789; font: bold 12px var(--serif); }
+#strategy .supplies span svg { width: 22px; filter: drop-shadow(1px 2px #120e1b); }
+.campaign nav {
+  z-index: 1; bottom: auto; right: var(--east); padding: 3px; height: 39px;
+}
+.campaign nav button {
+  position: relative; width: 32px; height: 31px; border: 0; padding: 0;
+  color: #ffe4aa;
+}
+.campaign nav button:hover, .campaign nav button:focus-visible { background: #8a4431; }
+.campaign nav button svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.campaign nav :is(#hexes, #gallery)[aria-pressed=true] { background: #254949; color: var(--jade); box-shadow: inset 0 -2px #83dbbb; }
+.campaign nav #return { order: 1; background: var(--cinnabar); color: #ffe7b6; clip-path: var(--step); }
+.campaign nav #return:hover { filter: brightness(1.3); }
+.campaign nav #time { color: #bfdcfe; }
+.campaign nav #time[aria-pressed=true] { color: #ffda70; }
+.campaign nav #torch[aria-pressed=false] { color: #bcac9c; }
+.campaign nav #torch[aria-pressed=false] .wick { fill: #79636a; }
+.campaign nav #torch[aria-pressed=true] {
+  color: #ffbd57; background: radial-gradient(#9c4a2e, #4c252a);
+  box-shadow: inset 0 -2px #ffb544;
+}
+.campaign nav #torch[aria-pressed=true] svg { filter: drop-shadow(0 0 3px #ffad4d9e); }
+.campaign nav #hide { margin-right: 4px; }
+#strategy.tour > :not(#resume-game) { display: none; }
+#strategy.tour { display: flex; align-items: flex-end; justify-content: center; background: none; }
+#resume-game {
+  margin-bottom: var(--south); padding: 9px 21px; color: var(--gold); letter-spacing: .12em;
+  background: var(--ink); border: 1px solid #ad7950; clip-path: var(--step); filter: var(--shadow);
+}
+#resume-game span { color: var(--jade); }
+
+/* 军团名牌。左侧摆放战斗精灵，右侧点数以最慢一队为准。 */
+#locate {
+  position: absolute; left: var(--west); bottom: var(--south);
+  width: clamp(254px, 19vw, 296px); height: 88px; justify-content: flex-start;
+  gap: 11px; padding: 5px 18px 5px 5px; text-align: left;
+  filter: var(--shadow);
+}
+#locate::before, #locate::after, .orders::before, .orders::after, .silk::before, .silk::after {
+  position: absolute; content: ""; inset: 0; z-index: -2; background: var(--bronze); clip-path: var(--step);
+}
+#locate::after, .orders::after, .silk::after {
+  inset: 2px; z-index: -1; background: var(--ink);
+  box-shadow: inset 0 0 0 2px #1a121f, inset 0 0 0 3px #b376464f;
+}
+#locate:hover:not(:disabled), #advance-day:hover:not(:disabled) { filter: var(--shadow) brightness(1.13); }
+.effigy {
+  position: relative; flex: none; width: 78px; height: 100%; display: grid; place-items: end center;
+  background: radial-gradient(circle at 50% 49%, #ffdb8a 0 31%, #ec8853 32% 36%, transparent 37%),
+    linear-gradient(#5e3245, #c95d40 60%, #693044 61%, #402033);
+  box-shadow: inset 0 0 0 1px #ecab6eb8, inset 0 -5px #2819318a; clip-path: var(--step);
+}
+.effigy::before {
+  content: ""; position: absolute; inset: 40% 0 0; opacity: .8;
+  background: linear-gradient(#734552,#311c34);
+  clip-path: polygon(0 7%,9% 7%,9% 14%,19% 14%,19% 24%,32% 24%,32% 32%,56% 32%,56% 26%,72% 26%,72% 16%,80% 16%,80% 8%,100% 8%,100% 100%,0 100%);
+}
+.effigy::after {
+  content: ""; position: absolute; bottom: 5%; width: 72%; height: 15%; border-radius: 50%;
+  background: #170d1d85; box-shadow: 0 1px #faaf7366;
+}
+#strategy canvas { position: static; height: auto; width: 100%; }
+#strategy .effigy canvas { position: relative; width: 88%; max-height: 100%; object-fit: contain; z-index: 1; filter: drop-shadow(1px 2px #160c2188); }
+.effigy, .likeness { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.muster { display: grid; flex: 1; gap: 2px; white-space: nowrap; }
+.lead, .points { display: flex; align-items: baseline; gap: 5px; }
+.lead { font-size: 18px; letter-spacing: 2px; }
+#strength { margin-left: auto; font: bold 16px var(--digits); letter-spacing: 0; color: var(--gold); }
+#formation { font-size: 12px; color: #e2c6a9; }
+.points { color: #b7ddc8; font-size: 12px; }
+#reserve { margin-left: auto; font: bold 16px var(--digits); color: var(--jade); }
+#capacity { font: bold 12px var(--digits); color: #d2c6bc; }
+.gauge {
+  --fill: var(--after, var(--ap));
+  display: block; height: 6px; background: linear-gradient(90deg, #68dfae 0 var(--fill),#ffb751 var(--fill) var(--ap),#413349 var(--ap));
+  box-shadow: 0 0 0 1px #100d19, 0 1px 0 1px #b3895a77;
+}
+.gauge::after {
+  content: ""; display: block; height: 100%;
+  background: repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#251e378c calc(10% - 1px) 10%),
+    linear-gradient(#ffffff70 0 25%,transparent 25% 75%,#19143247 75%);
+}
+.detail {
+  position: absolute; bottom: calc(100% + 13px); left: 50%; transform: translateX(-50%);
+  padding: 6px 12px; width: max-content; pointer-events: none; display: none; white-space: pre;
+  font: 12px/1.65 "Microsoft YaHei", sans-serif; text-align: center;
+  background: var(--ink); border: 1px solid #e4b475; box-shadow: 0 0 0 2px #1f1324;
+}
+#locate .detail { left: 0; transform: none; }
+@media (hover: hover) {
+  #strategy button:hover .detail { display: block; }
+}
+#strategy button:focus-visible .detail { display: block; }
+
+/* 队旗按键与地图脚标使用相同的编号。抬起的旗头和朱色绶带代表当前军团。 */
+.field-command {
+  position: absolute; left: 50%; bottom: var(--south); transform: translateX(-50%);
+  display: grid; justify-items: center; width: max-content;
+}
+#roster {
+  position: relative; display: flex; align-items: end; gap: var(--gutter);
+  filter: var(--shadow); isolation: isolate;
+}
+#roster::before {
+  content: ""; position: absolute; inset: 50% -17px 12%; z-index: -1;
+  background: linear-gradient(#eeb970 0 2px, #321925 2px 4px, #91343a 4px 40%, #681f31 40% calc(100% - 3px), #d5924c calc(100% - 3px));
+  clip-path: polygon(0 0,100% 0,calc(100% - 9px) 50%,100% 100%,0 100%,9px 50%);
+}
+#roster button {
+  width: var(--portrait); height: calc(var(--portrait) + 9px); padding: 3px 3px 9px;
+  background: var(--bronze); transition: translate .14s ease-out;
+}
+#roster button::before {
+  position: absolute; content: ""; z-index: -1; inset: 1px; background: #211828; border: 1px solid #764a39;
+}
+#roster .likeness {
+  width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden;
+  background: #573544; clip-path: var(--step); filter: saturate(.83) brightness(.88);
+}
+.likeness img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#roster b {
+  position: absolute; left: -2px; top: -3px; display: grid; place-items: center;
+  width: 16px; height: 17px; background: #372332; color: #ffddb0;
+  border: 1px solid #c28a51; font: bold 12px/1 var(--digits);
+}
+#roster .gauge { position: absolute; bottom: 3px; left: 4px; right: 4px; height: 4px; }
+#roster .gauge::after { background-size: 200% 100%, auto; }
+#roster button.queued .likeness::after {
+  content: ""; position: absolute; top: 3px; right: 3px;
+  background: #ffdf81; width: 12px; height: 13px;
+  clip-path: polygon(0 0,100% 0,78% 30%,100% 54%,17% 54%,17% 100%,0 100%);
+}
+#roster button[aria-pressed=true] {
+  z-index: 1; translate: 0 -8px; background: linear-gradient(#fff4ad, #ffb343 70%, #eb7338);
+  box-shadow: 0 0 0 1px #55212a, 0 0 0 2px #ffcf66, 0 4px 0 2px #671e2d;
+}
+#roster button[aria-pressed=true]::before { background: #962635; border-color: #78182b; }
+#roster button[aria-pressed=true] b { background: #aa2835; color: #fff4d8; border-color: #ffe18c; }
+#roster button[aria-pressed=true]::after {
+  content: ""; position: absolute; bottom: -15px; width: 24px; height: 14px;
+  background: linear-gradient(135deg, #692136 28%,#cc4135 29% 64%, #782736 65%);
+  border-top: 2px solid #ffa84c; clip-path: polygon(0 0,100% 0,100% 100%,50% 65%,0 100%);
+}
+#roster button[aria-pressed=true] .likeness, #roster button:hover .likeness { filter: none; }
+#roster button:hover:not(:disabled) { translate: 0 -5px; z-index: 2; }
+#roster button[aria-pressed=true]:hover:not(:disabled) { translate: 0 -9px; }
+#roster button:is(.queued, .lit) .likeness { position: relative; }
+#roster button.lit .likeness::before {
+  content: ""; position: absolute; bottom: 3px; right: 4px; width: 6px; height: 8px;
+  background: #ffefa1; border-inline: 2px solid #e68432;
+  box-shadow: 0 2px #491722, 0 -2px #491722, 0 0 6px 2px #ff9a3a;
+}
+
+/* 只让确认和停止按钮拦截点击，移动到路线文案上时仍能选取地格。 */
+.orders {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 21px);
+  display: flex; align-items: center; gap: 8px;
+  width: max-content; max-width: min(490px, 96vw); isolation: isolate;
+  padding: 8px 13px; filter: var(--shadow); --intent: var(--jade);
+}
+.orders[data-mode="idle"] { padding: 5px 24px; color: #f4e0c0; font-size: 12px; letter-spacing: 2px; }
+.orders[data-mode="idle"]::before { background: linear-gradient(90deg, transparent, #a36b3d 35%, #a36b3d 65%, transparent); }
+.orders[data-mode="idle"]::after { inset: 1px 0; background: linear-gradient(90deg, transparent,#1e1828e8 16% 84%,transparent); box-shadow: none; }
+.orders[data-mode="blocked"] { --intent: #ff947a; }
+.orders[data-mode="troop"] { --intent: var(--gold); }
+.seal {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--intent);
+  background: #191626; box-shadow: 0 0 0 1px #a77552; transform: rotate(45deg) scale(.86); margin: 0 4px;
+}
+#strategy .seal svg { width: 18px; display: none; transform: rotate(-45deg); }
+#strategy .orders[data-mode="march"] .seal svg:nth-child(1),
+#strategy .orders[data-mode="troop"] .seal svg:nth-child(2),
+#strategy .orders[data-mode="blocked"] .seal svg:nth-child(3) { display: block; }
+.orders[data-mode="idle"] .seal, #estimate:empty { display: none; }
+#destination, #estimate { display: block; }
+#estimate { margin-top: 2px; color: #e7d4bd; font: 12px/1.4 "Microsoft YaHei", sans-serif; }
+.orders[data-mode="blocked"] #estimate { color: var(--intent); }
+.orders button {
+  flex: none; height: 33px; min-width: 49px; padding: 0 9px; clip-path: var(--step);
+  color: #f5d7b2; background: linear-gradient(#633843, #422739); box-shadow: inset 0 0 0 1px #ac715b;
+}
+#go-army { color: #eeffe2; background: linear-gradient(#337969,#154242); box-shadow: inset 0 0 0 1px #a3d690; }
+
+/* 朱绶从日轮下穿出，右侧太阳轮廓独立于按钮文字。 */
+#advance-day {
+  position: absolute; right: var(--east); bottom: var(--south);
+  filter: var(--shadow); height: 80px;
+}
+#advance-day svg { width: 80px; height: 80px; margin-left: -18px; }
+.silk {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px;
+  padding: 0 27px 0 18px; height: 45px; font-size: 16px; letter-spacing: 2px;
+}
+.silk::after {
+  background: repeating-linear-gradient(135deg,transparent 0 4px,#ffda7c0a 4px 5px),var(--cinnabar);
+  box-shadow: inset 0 0 0 2px #671e2c, inset 0 0 0 3px #ffb45855;
+}
+.silk kbd { font: bold 12px var(--digits); color: #f8ca89; border: 1px solid #cf905d; padding: 1px 3px; background: #481827; }
+#advance-day:disabled { filter: var(--shadow) saturate(.35) brightness(.8); }
+.night-sky, #strategy[data-phase=night] .day-sun { display: none; }
+#strategy[data-phase=night] .night-sky { display: inline; }
+#strategy[data-phase=night] .dial-land { filter: hue-rotate(195deg) saturate(.72) brightness(.65); }
+
+@media (max-width: 1210px) {
+  .supplies small { display: none; }
+}
+@media (max-width: 1024px), (max-height: 550px) {
+  body.campaign { --rim: 10px; --portrait: 42px; --gutter: 5px; }
+  .almanac { gap: 8px; font-size: 12px; }
+  .almanac h1 { font-size: 17px; }
+  .almanac svg { width: 34px; }
+  #today { font-size: 15px; }
+  .campaign nav, .supplies { height: 35px; }
+  .campaign nav button { width: 29px; height: 28px; }
+  .supplies { padding: 0 5px; left: 46%; }
+  .supplies span { padding: 0 7px; gap: 4px; font-size: 14px; }
+  .supplies > svg { width: 15px; }
+  #strategy .supplies span svg { width: 20px; }
+  #locate { width: 220px; height: 72px; gap: 8px; padding-right: 12px; }
+  .effigy { width: 62px; }
+  .muster { gap: 1px; }
+  .lead { font-size: 16px; letter-spacing: 1px; }
+  #reserve, #strength { font-size: 15px; }
+  .muster .gauge { height: 5px; margin-top: 2px; }
+  #advance-day, #advance-day svg { height: 66px; }
+  #advance-day svg { width: 66px; margin-left: -14px; }
+  .silk { padding: 0 20px 0 14px; font-size: 15px; height: 40px; }
+  .silk kbd { display: none; }
+  .orders:not([data-mode="idle"]) { padding: 7px 11px; }
+}
+@media (max-width: 760px) {
+  body.campaign { --portrait: 40px; --gutter: 5px; }
+  .almanac { padding-right: 18px; gap: 6px; }
+  .almanac h1 { font-size: 15px; }
+  .almanac svg { width: 32px; }
+  .supplies { top: calc(var(--north) + 51px); left: calc(var(--west) + 6px); transform: none; height: 28px; }
+  .supplies span { padding: 0 6px; }
+  .supplies > svg { width: 12px; left: -6px; }
+  .supplies > svg:last-child { right: -6px; }
+  #strategy .supplies span svg { width: 18px; }
+  #locate { width: 144px; height: 70px; padding: 5px 11px; }
+  .effigy { display: none; }
+  .lead { font-size: 15px; }
+  #advance-day, #advance-day svg { height: 59px; }
+  #advance-day svg { width: 59px; }
+  .silk { padding: 0 18px 0 11px; height: 36px; font-size: 14px; letter-spacing: 1px; }
+  .orders { gap: 5px; bottom: calc(100% + 22px); }
+  .orders button { min-width: 46px; padding: 0 7px; }
+  .seal { display: none; }
+}
+@media (max-width: 599px) {
+  body.campaign { --rim: 9px; --portrait: clamp(40px, 11vw, 46px); --gutter: 6px; }
+  .campaign nav button { width: clamp(23px, 6.9vw, 32px); }
+  .almanac { gap: 4px; padding-left: 0; }
+  .almanac svg { width: 27px; margin-top: 0; }
+  .almanac h1 { font-size: 14px; padding-bottom: 2px; }
+  .almanac span { display: none; }
+  #today { font-size: 13px; }
+  .almanac { letter-spacing: 0; }
+  .supplies { top: calc(var(--north) + 49px); left: 50%; transform: translateX(-50%); }
+  .field-command { bottom: calc(var(--south) + 79px); }
+  #locate { width: min(52vw, 208px); height: 66px; }
+  #roster .detail { display: none; }
+  .orders { max-width: calc(100vw - 12px); }
+  .orders:not([data-mode="idle"]) { padding: 7px 10px; }
+  #advance-day { height: 66px; }
+  #roster::before { inset-inline: -10px; }
+}
+@media (max-width: 364px) {
+  .almanac svg { display: none; }
+  .supplies span { padding: 0 5px; gap: 2px; }
+  #locate { width: calc(100vw - 158px); }
+  .orders { font-size: 13px; }
+}
+@media (max-height: 440px) {
+  body.campaign { --rim: 8px; --portrait: 38px; }
+  .orders { bottom: calc(100% + 17px); }
+  .orders[data-mode="idle"] { padding-block: 4px; }
+  #locate { height: 62px; }
+  .effigy { width: 52px; }
+  .muster { gap: 0; }
+  .lead, #strength, #reserve { font-size: 14px; }
+  #formation, .points { font-size: 11px; }
+  .muster .gauge { height: 4px; margin: 0; }
+  #advance-day, #advance-day svg { height: 55px; }
+  #advance-day svg { width: 55px; }
+}
+@media (pointer: coarse) {
+  .orders button { min-width: 46px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #roster button { transition: none; }
+}

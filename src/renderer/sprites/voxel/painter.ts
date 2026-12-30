@@ -9,47 +9,10 @@ import {
   SPRITE_WIDTH,
   type PixelPainter,
   type RigPose,
-  type SpriteAnimState,
   type SpriteRigSpec,
 } from './types';
 
-/** 构建 4 大动作状态的精确骨骼动画关键帧序列 */
-export function buildPoseSequence(state: SpriteAnimState): RigPose[] {
-  if (state === 'idle') {
-    // 6 帧循环：轻柔胸腔呼吸 + 飘带羽翼次级律动 + 第 4 帧自然眨眼！
-    return [
-      { state, frame: 0, phase: 0 / 6, breathY: 0, leanX: 0, stride: 0, stepLift: 0, flutter: 0, armAction: 0, blink: false, expr: 'normal', slashAlpha: 0 },
-      { state, frame: 1, phase: 1 / 6, breathY: -0.6, leanX: 0, stride: 0, stepLift: 0, flutter: 0.7, armAction: 0.08, blink: false, expr: 'normal', slashAlpha: 0 },
-      { state, frame: 2, phase: 2 / 6, breathY: -1.1, leanX: 0.4, stride: 0, stepLift: 0, flutter: 1.0, armAction: 0.14, blink: false, expr: 'normal', slashAlpha: 0 },
-      { state, frame: 3, phase: 3 / 6, breathY: -0.8, leanX: 0.2, stride: 0, stepLift: 0, flutter: 0.3, armAction: 0.08, blink: false, expr: 'normal', slashAlpha: 0 },
-      { state, frame: 4, phase: 4 / 6, breathY: -0.2, leanX: 0, stride: 0, stepLift: 0, flutter: -0.6, armAction: -0.05, blink: true, expr: 'normal', slashAlpha: 0 },
-      { state, frame: 5, phase: 5 / 6, breathY: 0.2, leanX: -0.2, stride: 0, stepLift: 0, flutter: -0.9, armAction: -0.08, blink: false, expr: 'normal', slashAlpha: 0 },
-    ];
-  }
-  if (state === 'move') {
-    // 4 帧完整迈步/振翅冲刺循环：左脚前跨 → 过渡腾空 → 右脚前跨 → 过渡腾空
-    return [
-      { state, frame: 0, phase: 0.0, breathY: -0.5, leanX: 2.2, stride: 1.0, stepLift: 0, flutter: 1.0, armAction: 0.35, blink: false, expr: 'focus', slashAlpha: 0 },
-      { state, frame: 1, phase: 0.25, breathY: -1.6, leanX: 2.6, stride: 0.2, stepLift: 1.8, flutter: 0.2, armAction: 0.1, blink: false, expr: 'focus', slashAlpha: 0 },
-      { state, frame: 2, phase: 0.5, breathY: -0.5, leanX: 2.2, stride: -1.0, stepLift: 0, flutter: -1.0, armAction: -0.35, blink: false, expr: 'focus', slashAlpha: 0 },
-      { state, frame: 3, phase: 0.75, breathY: -1.6, leanX: 2.6, stride: -0.2, stepLift: 1.8, flutter: -0.2, armAction: -0.1, blink: false, expr: 'focus', slashAlpha: 0 },
-    ];
-  }
-  if (state === 'attack') {
-    // 4 帧打击感经典四段：蓄力抬手后拉 → 猛然前倾挥击+像素剑气 → 满力释放定格 → 优雅收招
-    return [
-      { state, frame: 0, phase: 0.0, breathY: -1.2, leanX: -2.4, stride: -0.7, stepLift: 0.5, flutter: -1.0, armAction: -1.0, blink: false, expr: 'focus', slashAlpha: 0 },
-      { state, frame: 1, phase: 0.35, breathY: 0.6, leanX: 4.0, stride: 1.1, stepLift: 0, flutter: 1.2, armAction: 1.0, blink: false, expr: 'focus', slashAlpha: 1.0 },
-      { state, frame: 2, phase: 0.7, breathY: 0.3, leanX: 3.0, stride: 0.9, stepLift: 0, flutter: 0.8, armAction: 0.85, blink: false, expr: 'focus', slashAlpha: 0.6 },
-      { state, frame: 3, phase: 1.0, breathY: -0.3, leanX: 0.8, stride: 0.3, stepLift: 0, flutter: 0.2, armAction: 0.25, blink: false, expr: 'normal', slashAlpha: 0 },
-    ];
-  }
-  // hit：2 帧受击后仰皱眉
-  return [
-    { state, frame: 0, phase: 0.0, breathY: 1.0, leanX: -3.2, stride: -0.5, stepLift: 0, flutter: -1.1, armAction: -0.65, blink: true, expr: 'hurt', slashAlpha: 0 },
-    { state, frame: 1, phase: 0.6, breathY: 0.5, leanX: -1.6, stride: -0.2, stepLift: 0, flutter: -0.4, armAction: -0.3, blink: true, expr: 'hurt', slashAlpha: 0 },
-  ];
-}
+export { buildPoseSequence } from './poses';
 
 /** 绘制通用精致像素少女五官（精准 3/4 右向东方萌系大瞳：水润双高光 + 内收柔腮 + 微笑/眨眼/受击 > <） */
 export function drawChibiFaceEyes(
@@ -126,7 +89,7 @@ export function renderRigFrameToCanvas(
 
   // 若启用新一代 64×72 零糊边分层绘谱，走纯整数光栅化 + 自动部件内描边管线！
   if (spec.hdDraw) {
-    const rgba = renderHdRigFrameToRgba(spec.hdDraw, pose, flipX, mode, width, height);
+    const rgba = renderHdRigFrameToRgba(spec.hdDraw, pose, flipX, mode, width, height, spec.authoredOutline);
     const imgData = ctx.createImageData(width, height);
     imgData.data.set(rgba);
     ctx.putImageData(imgData, 0, 0);
@@ -308,20 +271,27 @@ export function drawSubtlePixelFrameBackdrop(
 /** 烘焙时只读取一次首帧，头顶定位、遮挡计算和指针选取共用这份轮廓。 */
 export function readIdleSilhouette(canvas: HTMLCanvasElement, crop: SpriteRigSpec['avatarCrop']) {
   const { width, height } = canvas;
-  const pixels = new Uint8Array(width * height);
   const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+  return idleSilhouette(width, height, crop, i => data[i * 4 + 3] > 20);
+}
+
+export function idleSilhouette(width: number, height: number, crop: SpriteRigSpec['avatarCrop'], opaque: (i: number) => boolean) {
+  const pixels = new Uint8Array(width * height);
   const cx = crop.x + crop.size / 2;
   const cy = crop.y + crop.size / 2;
   const radius = crop.size * 0.39;
-  let top = height;
+  let left = width, top = height, right = 0, bottom = 0;
   let weight = 0;
   for (let i = 0; i < pixels.length; i++) {
-    if (data[i * 4 + 3] <= 20) continue;
+    if (!opaque(i)) continue;
     const x = i % width;
     const y = Math.floor(i / width);
     if (!weight) top = y;
+    left = Math.min(x, left);
+    right = Math.max(x + 1, right);
+    bottom = y + 1;
     pixels[i] = (x - cx) ** 2 + (y - cy) ** 2 < radius * radius ? 4 : 1;
     weight += pixels[i];
   }
-  return { pixels, weight, top };
+  return { pixels, weight, left, top, right, bottom };
 }

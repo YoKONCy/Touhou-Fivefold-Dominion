@@ -2,9 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { soundEngine } from '@audio/index';
 import { formatBattleSpellTitle } from '@core/spells/titles';
-import { PLAYABLE_FACTION_META } from '@data/battlePresets';
+import { PLAYABLE_FACTION_META, type PlayableFactionId } from '@data/battlePresets';
 import { BattleStage } from '@renderer/battleStage';
 import { useBattleStore } from '@ui/battleStore';
+import type { RehearsalPort } from '@ui/rehearsalPort';
 import AttackPreviewTooltip from '@ui/components/AttackPreviewTooltip.vue';
 import HomeScreen from '@ui/components/HomeScreen.vue';
 import OrientationGuard from '@ui/components/OrientationGuard.vue';
@@ -21,10 +22,14 @@ import TutorialGuideCard from '@ui/components/TutorialGuideCard.vue';
 import UnitDetailModal from '@ui/components/UnitDetailModal.vue';
 import { useViewportInput } from '@ui/composables/useViewportInput';
 
+const { port } = defineProps<{ port?: RehearsalPort }>();
 const store = useBattleStore();
+if (port) store.beginRehearsal(structuredClone(port.scene), port.leave);
 const { isTouchMode, isCompactLandscape, sidebarWidthPx } = useViewportInput();
 const stageHostRef = ref<HTMLElement | null>(null);
+const sceneryOnly = ref(false);
 let stage: BattleStage | null = null;
+let closeComparison: (() => void) | undefined;
 
 // 聚焦只改变本机视图。布阵时跟随点选部队，开战后只允许聚焦可见的行动者。
 const focusTargetId = computed(() => {
@@ -37,6 +42,13 @@ const focusMode = ref<'held' | 'pinned' | null>(null);
 
 function clearUnitFocus(): void {
   focusMode.value = null;
+}
+
+function toggleScenery(): void {
+  if (!port || !store.isDeploying || store.detailModal || store.activeDrawer !== 'none') return;
+  clearUnitFocus();
+  sceneryOnly.value = !sceneryOnly.value;
+  stage?.setSceneryOnly(sceneryOnly.value);
 }
 
 function toggleUnitFocus(): void {
@@ -54,12 +66,21 @@ function handleContextMenu(e: MouseEvent): void {
 
 function handleKeyDown(e: KeyboardEvent): void {
   if (store.activeScreen !== 'battle') return;
+  if (port && store.isDeploying && (e.code === 'KeyH' || (sceneryOnly.value && e.key === 'Escape')) &&
+      !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    if (!e.repeat) toggleScenery();
+    return;
+  }
+  if (sceneryOnly.value) return;
   if (e.key === 'Escape') {
+    if (port) e.preventDefault();
     if (focusMode.value) clearUnitFocus();
     else if (store.surrenderConfirmOpen) store.cancelSurrenderConfirm();
     else if (store.detailModal) store.backFromUnitDetail();
     else if (store.selectedSpellId || store.declaringSpellCard || store.selectedDeployUnitId) store.clearTargeting();
     else if (store.activeDrawer !== 'none') store.closeDrawer();
+    else if (port) store.returnToHome();
     return;
   }
   if (e.code === 'KeyF' && !e.repeat && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey &&
@@ -93,6 +114,25 @@ onMounted(async () => {
   window.addEventListener('blur', clearUnitFocus);
   document.addEventListener('visibilitychange', clearUnitFocus);
   if (!stageHostRef.value) return;
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('art')) {
+    const { mountComparison } = await import('@renderer/sprites/life/study/compare');
+    if (!stageHostRef.value) return;
+    closeComparison = mountComparison('battle', () => stage?.refreshUnitModels());
+    const params = new URLSearchParams(location.search);
+    const faction = (side: 'left' | 'right'): PlayableFactionId => {
+      const requested = params.get(side);
+      return Object.values(PLAYABLE_FACTION_META).find(meta => meta.id === requested)?.id ?? 'life';
+    };
+    const [left, right] = params.get('match')?.toUpperCase() ?? '';
+    store.startLocalBattle({
+      mode: 'hotseat', leftFaction: faction('left'), rightFaction: faction('right'),
+      lineupVariants: {
+        left: left === 'A' || left === 'B' || left === 'C' ? left : 'A',
+        right: right === 'A' || right === 'B' || right === 'C' ? right : 'B',
+      },
+      manualDeployment: false,
+    });
+  }
   stage = new BattleStage(stageHostRef.value, {
     onHoverHex: (hex, clientPos, virtualPos) => store.handleHoverHex(hex, clientPos, virtualPos),
     onClickHex: (hex) => store.handleClickHex(hex),
@@ -102,12 +142,15 @@ onMounted(async () => {
     onTouchScrubEnd: (hex, clientPos, virtualPos) => store.handleTouchScrubEnd(hex, clientPos, virtualPos),
     onLongPressHex: (hex, clientPos) => store.handleLongPressHex(hex, clientPos),
     onSpellCardBanner: (info) => store.showSpellCardBanner(info),
-  });
+  }, store.rehearsal);
   await stage.init(store.battleState);
+  if (!stage) return;
   store.attachStage(stage);
+  port?.ready();
 });
 
 onBeforeUnmount(() => {
+  closeComparison?.();
   window.removeEventListener('keydown', handleKeyDown);
   window.removeEventListener('keyup', handleKeyUp);
   window.removeEventListener('blur', clearUnitFocus);
@@ -138,11 +181,14 @@ onBeforeUnmount(() => {
         "
       />
 
-      <template v-if="store.activeScreen === 'battle'">
+      <button v-if="sceneryOnly" type="button" class="absolute inset-0 z-50 h-full w-full cursor-pointer border-0 bg-transparent p-0"
+        aria-label="返回布阵" aria-keyshortcuts="H Escape" @click="toggleScenery" />
+      <template v-else-if="store.activeScreen === 'battle'">
         <TopTurnBar
           :can-focus="Boolean(focusTargetId)"
           :unit-focused="Boolean(focusMode)"
           @toggle-focus="toggleUnitFocus"
+          @toggle-scenery="toggleScenery"
         />
         <SecondaryDrawerHud />
         <TutorialGuideCard />
@@ -153,7 +199,7 @@ onBeforeUnmount(() => {
       <!-- 底部漆木提示笺（首页与战斗态共用，触控确认栏展开时自动上移避让） -->
       <transition name="fade">
         <div
-          v-if="store.toastMessage"
+          v-if="store.toastMessage && !sceneryOnly"
           class="urushi-slip font-display pointer-events-none fixed left-1/2 z-50 max-w-[92%] -translate-x-1/2 truncate border-[#cfa75b] px-4 py-1.5 text-xs tracking-wider text-[#f5df9e]"
           :class="store.activeScreen === 'battle' && store.touchActionSummary ? 'bottom-16' : 'bottom-4'"
         >
@@ -163,10 +209,10 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 右侧幽夜木刻挂轴指令与战术情报栏（仅战斗态展示，首页时释放全幅暗夜战场作底景） -->
-    <RightCommandSidebar v-if="store.activeScreen === 'battle'" />
+    <RightCommandSidebar v-if="store.activeScreen === 'battle' && !sceneryOnly" />
 
     <!-- 居中双轨单位详情大窗、和风线装魔导折本、动态像素指针 -->
-    <template v-if="store.activeScreen === 'battle'">
+    <template v-if="store.activeScreen === 'battle' && !sceneryOnly">
       <UnitDetailModal />
       <SpellbookModal />
       <AttackPreviewTooltip />
@@ -261,7 +307,7 @@ onBeforeUnmount(() => {
           </span>
 
           <div class="font-num mt-2.5 text-[10px] tracking-[0.34em] text-[#b89756]">
-            {{ store.isTutorialMode ? 'TUTORIAL LESSON' : 'BATTLE CONCLUDED' }}
+            {{ store.rehearsal ? store.rehearsal.title + ' · 演练结束' : store.isTutorialMode ? 'TUTORIAL LESSON' : 'BATTLE CONCLUDED' }}
           </div>
           <h1 class="font-display mt-1 text-2xl font-black text-[#f5edd8]">
             {{
@@ -344,6 +390,12 @@ onBeforeUnmount(() => {
             >
               返回首页
             </button>
+          </div>
+          <div v-else-if="store.rehearsal" class="mt-5 flex flex-wrap justify-center gap-2.5">
+            <p class="w-full text-xs text-[#d9c8a8]">本次演练不计战损，不消耗行动力。</p>
+            <button class="jade-seal-btn font-display px-4 py-2 text-sm" @click="store.restartBattle()">原地再战</button>
+            <button class="brass-action-btn font-display px-4 py-2 text-sm" @click="store.returnToHome(true)">另选战场</button>
+            <button class="brass-action-btn font-display px-4 py-2 text-sm" @click="store.returnToHome()">返回河谷</button>
           </div>
           <div v-else-if="store.mode === 'online'" class="mt-5 flex flex-wrap justify-center gap-2.5">
             <button

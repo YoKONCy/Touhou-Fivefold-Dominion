@@ -58,22 +58,25 @@ export function drawHexSetBoundary(
   strokeAlpha: number,
   strokeWidth: number,
 ): void {
+  let hasEdges = false;
   for (const c of coords) {
     const tile = state.tiles[hexKey(c)];
     if (!tile) continue;
-    const poly = getProjectedHexPolygon(c, STAGE_PROJECTION, tile.elevation);
+    let poly: ReturnType<typeof getProjectedHexPolygon> | undefined;
     const neighbors = getHexNeighbors(c);
     for (const [direction, nb] of neighbors.entries()) {
       if (keySet.has(hexKey(nb))) continue;
+      poly ??= getProjectedHexPolygon(c, STAGE_PROJECTION, tile.elevation);
       // 正东邻格对应顶点 0、1；邻格由东向东北枚举，顶点则由右上向右下枚举。
       const edge = (6 - direction) % 6;
       const from = poly[edge];
       const to = poly[(edge + 1) % 6];
-      g.moveTo(from.x, from.y)
-        .lineTo(to.x, to.y)
-        .stroke({ width: strokeWidth, color: strokeColor, alpha: strokeAlpha });
+      g.moveTo(from.x, from.y).lineTo(to.x, to.y);
+      hasEdges = true;
     }
   }
+  // 同色边由各自独立的子路径组成，整圈共用一次描边。
+  if (hasEdges) g.stroke({ width: strokeWidth, color: strokeColor, alpha: strokeAlpha });
 }
 
 /** 绘制虚线段工具（用于飞行路径与截断残线） */

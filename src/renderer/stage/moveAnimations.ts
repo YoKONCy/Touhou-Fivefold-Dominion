@@ -5,16 +5,13 @@
 import * as PIXI from 'pixi.js';
 import { soundEngine } from '@audio/index';
 import type { HexCoord } from '@core/hex';
-import { TOUHOU_PALETTES } from '../pixelfxBridge';
+import { flightCycle, flightLift, flightPitch, flightPlan, flightProgress } from '../sprites/flight';
+import { travelProgress } from '../sprites/motionCurves';
+import { TravelWake } from './travelWake';
 import { creatureTeleportStyles } from './creatureTeleports';
-import { getFootprintCenterPixel, sleep } from './geometry';
+import { getFootprintCenterPixel } from './geometry';
 import { VIRTUAL_WIDTH, type StageAnimationContext, type UnitVisualNode } from './types';
-import { applyNodeAnimFrame, setNodeAnim } from './unitNodeRenderer';
-
-function showTravelFrame(node: UnitVisualNode, phase: number): void {
-  node.poseFrame = Math.floor(phase) % 4;
-  applyNodeAnimFrame(node);
-}
+import { setNodeAnim } from './unitNodeRenderer';
 
 /**
  * 魔王（深渊隙间恶魔）专属三段式「撕裂空间瞬移」电影级舞台演出：
@@ -144,24 +141,22 @@ export async function animateAbyssSpaceTearTeleport(
     });
 
     // 裂痕劈开与张口
-    for (let s = 1; s <= 5; s++) {
-      const t = s / 5;
+    if (!await ctx.timeline.play(80, t => {
+      const s = t * 5;
       drawRiftPortal(startCenter.x, startRiftY, t, Math.min(1, t * 1.4), s * 0.6);
       node.offsetY = -t * 4;
       node.container.position.set(node.baseX, node.baseY + node.offsetY);
-      await sleep(16);
-    }
+    })) return;
     // 魔王身形沿水平压缩吸入深渊裂口
-    for (let s = 1; s <= 6; s++) {
-      const t = s / 6;
+    if (!await ctx.timeline.play(108, t => {
+      const s = t * 6;
       drawRiftPortal(startCenter.x, startRiftY, 1 - t * 0.72, 1 - t * 0.5, 3 + s * 0.5);
       node.container.scale.set(Math.max(0.08, 1 - t * 0.92), 1 + t * 0.18);
       node.container.alpha = Math.max(0, 1 - t * 1.1);
       node.badgeContainer.alpha = Math.max(0, 0.96 * (1 - t * 1.2));
       node.offsetY = -4 - t * 6;
       node.container.position.set(node.baseX, node.baseY + node.offsetY);
-      await sleep(18);
-    }
+    })) return;
 
     // ===== 第二幕：起终点之间短暂闪现空间折跃锯齿裂痕 =====
     tearBack.clear();
@@ -184,7 +179,7 @@ export async function animateAbyssSpaceTearTeleport(
     tearFront.moveTo(bridgePts[0][0], bridgePts[0][1]);
     for (let i = 1; i < bridgePts.length; i++) tearFront.lineTo(bridgePts[i][0], bridgePts[i][1]);
     tearFront.stroke({ width: 1.2, color: 0xffffff, alpha: 0.95 });
-    await sleep(55);
+    if (!await ctx.timeline.play(55)) return;
 
     // ===== 第三幕：终点凭空撕裂空间 → 魔王展开身形降临 → 裂口优雅收合 =====
     node.baseX = endCenter.x;
@@ -202,40 +197,39 @@ export async function animateAbyssSpaceTearTeleport(
     });
 
     // 终点裂隙骤然劈开
-    for (let s = 1; s <= 4; s++) {
-      const t = s / 4;
+    if (!await ctx.timeline.play(64, t => {
+      const s = t * 4;
       drawRiftPortal(endCenter.x, endRiftY, t, Math.min(1, t * 1.5), 8 + s * 0.6);
-      await sleep(16);
-    }
+    })) return;
     // 魔王自深渊空间裂隙展开踏出
-    for (let s = 1; s <= 6; s++) {
-      const t = s / 6;
+    if (!await ctx.timeline.play(108, t => {
+      const s = t * 6;
       drawRiftPortal(endCenter.x, endRiftY, 1 - t * 0.25, 1, 11 + s * 0.5);
       node.container.scale.set(0.1 + t * 0.9, 1.15 - t * 0.15);
       node.container.alpha = Math.min(1, t * 1.15);
       node.badgeContainer.alpha = Math.min(0.96, t);
       node.offsetY = -(1 - t) * 7;
       node.container.position.set(node.baseX, node.baseY + node.offsetY);
-      await sleep(18);
-    }
+    })) return;
     // 背后深渊空间裂缝迅速拉拢闭合消散
-    for (let s = 1; s <= 4; s++) {
-      const t = s / 4;
+    if (!await ctx.timeline.play(60, t => {
+      const s = t * 4;
       drawRiftPortal(endCenter.x, endRiftY, Math.max(0, 0.75 * (1 - t)), 1 - t * 0.85, 16 + s * 0.4);
-      await sleep(15);
-    }
+    })) return;
   } finally {
-    node.container.scale.set(1, 1);
-    node.container.alpha = 1;
-    node.badgeContainer.alpha = 0.96;
-    node.offsetY = 0;
-    node.container.position.set(node.baseX, node.baseY);
-    tearBack.destroy();
-    tearFront.destroy();
+    if (!node.container.destroyed && ctx.getCurrentState()) {
+      node.container.scale.set(1);
+      node.container.alpha = 1;
+      node.badgeContainer.alpha = 0.96;
+      node.offsetY = 0;
+      node.container.position.set(node.baseX, node.baseY);
+    }
+    if (!tearBack.destroyed) tearBack.destroy();
+    if (!tearFront.destroyed) tearFront.destroy();
   }
 }
 
-/** 钩拉或击退时，单位以受击姿态滑至实际落点。 */
+/** 钩拉或击退保持受击姿态，飞行者也不能主动振翅。 */
 export async function animateForcedSlide(ctx: StageAnimationContext, unitId: string, destination: HexCoord): Promise<void> {
   const node = ctx.unitNodes.get(unitId);
   const state = ctx.getCurrentState();
@@ -244,21 +238,146 @@ export async function animateForcedSlide(ctx: StageAnimationContext, unitId: str
   const end = getFootprintCenterPixel(destination, node.footprint, state.tiles);
   const dx = end.x - fromX, dy = end.y + 4 - fromY;
   setNodeAnim(node, 'hit', 9, false);
-  const steps = Math.max(10, Math.min(19, Math.ceil(Math.hypot(dx, dy) / 8)));
-  for (let i = 1; i <= steps && !node.container.destroyed; i++) {
-    const t = i / steps;
-    const slide = t * t * (3 - 2 * t);
+  const duration = Math.max(160, Math.min(304, Math.hypot(dx, dy) * 2));
+  if (!await ctx.timeline.play(duration, t => {
+    const slide = 1 - (1 - t) ** 2.5;
     node.baseX = fromX + dx * slide;
     node.baseY = fromY + dy * slide;
     node.offsetY = -Math.sin(Math.PI * slide) * 6;
-    node.container.position.set(node.baseX, node.baseY + node.offsetY);
+    node.shadow.y = -node.offsetY;
     node.container.zIndex = Math.round(node.baseY);
-    await sleep(16);
-  }
+    node.poseFrame = 1.9 * t;
+  })) return;
   if (!node.container.destroyed) {
-    node.offsetY = 0;
-    setNodeAnim(node, 'idle', 6.5, true);
+    node.offsetY = node.shadow.y = 0;
+    setNodeAnim(node, 'idle');
   }
+}
+
+type Point = { x: number; y: number };
+
+// 只在相邻两段的公共端点收圆，首尾仍精确落在格心。逐格经过的游戏事件另外按路程派发。
+function followRoad(node: UnitVisualNode, points: Point[], distance: number) {
+  const i = Math.min(points.length - 2, Math.floor(distance)), u = distance - i;
+  const a = points[i], b = points[i + 1];
+  let dx = b.x - a.x, dy = b.y - a.y;
+  let x = a.x + dx * u, y = a.y + dy * u;
+  const radius = 0.22;
+  const j = u < radius ? i : i + 1;
+  const toTurn = Math.abs(distance - j);
+  if (j > 0 && j < points.length - 1 && toTurn < radius) {
+    const before = points[j - 1], pivot = points[j], after = points[j + 1];
+    const w = (radius - toTurn) ** 2 / (4 * radius);
+    x += (before.x + after.x - 2 * pivot.x) * w;
+    y += (before.y + after.y - 2 * pivot.y) * w;
+    const blend = (distance - j + radius) / (2 * radius);
+    dx = (pivot.x - before.x) * (1 - blend) + (after.x - pivot.x) * blend;
+    dy = (pivot.y - before.y) * (1 - blend) + (after.y - pivot.y) * blend;
+  }
+  if (Math.abs(dx) > 2) node.facing = dx > 0 ? 'right' : 'left';
+  node.baseX = x;
+  node.baseY = y + 4;
+  return dx / Math.max(1, Math.hypot(dx, dy));
+}
+
+async function walkRoad(ctx: StageAnimationContext, node: UnitVisualNode, points: Point[], cross: (distance: number) => void) {
+  const count = points.length - 1;
+  const heavy = node.footprint === '2x2' || node.blueprintId === 'creature_headless_knight';
+  const duration = count === 1 ? (heavy ? 245 : 205) : (heavy ? 151 : 127) * count + 62;
+  const ramp = Math.min(0.28, 72 / duration);
+  const approach = Math.min(0.15, (heavy ? 56 : 42) / duration);
+  const stride = count === 1 ? 2 : count;
+  const wake = node.wake ??= new TravelWake(node);
+  // 行动者或聚焦目标已经置顶，只在普通地面棋子越过前后排时才需要重新排序。
+  const sortedByGround = node.container.zIndex === Math.round(node.baseY);
+  let lastFoot = -1;
+  await ctx.timeline.play(duration, t => {
+    const progress = travelProgress(t, ramp);
+    const distance = progress * count;
+    const heading = followRoad(node, points, distance);
+    if (sortedByGround) node.container.zIndex = Math.round(node.baseY);
+    cross(distance);
+    // 起步压身和最后一次并脚不计入步频。两端的过渡都采样对应支撑脚，奇数步也不换脚。
+    const step = stride * Math.max(0, Math.min(1, (t - approach) / (1 - 2 * approach)));
+    const contact = Math.floor(step);
+    const phase = step - contact;
+    const strength = Math.min(1, t / ramp, (1 - t) / ramp);
+    if (t >= approach && lastFoot < contact && contact < stride) {
+      lastFoot = contact;
+      soundEngine.playAtStageX(heavy ? 'move_step_heavy' : 'move_step_light', node.baseX, VIRTUAL_WIDTH,
+        { volume: count === 1 && contact === 0 ? 0.58 : 0.88 });
+    }
+    node.poseFrame = step * 2;
+    node.travelWeight = Math.min(1, t / approach, (1 - t) / approach);
+    node.modelLayer.rotation = heading * strength * (0.035 + Math.sin(phase * Math.PI * 2) * 0.018);
+    node.modelLayer.y = strength * (heavy ? 1.1 : 0.46) * Math.sin(phase * Math.PI * 2);
+    wake.foot(phase, node.facing === 'right' ? 1 : -1, (heavy ? 1 : 0.54) * strength);
+  });
+}
+
+// 起落点的余光留在原地。贴身红光、鬼火和尾迹跟着模型走，隐身及幻象也沿用本体透明度。
+function flightShift(ctx: StageAnimationContext, node: UnitVisualNode, point: Point, landing: boolean,
+  kind: 'bat' | 'wisp') {
+  if (node.isIllusion || node.modelLayer.alpha < 1) return;
+  const x = point.x + node.layoutX;
+  if (kind === 'bat') {
+    ctx.fxBridge.spawnEffect('vampiric_claw_burst', x, point.y - 12, {
+      paletteKey: landing ? 'scarlet_moon' : 'crimson_blood', light: 1.55,
+      speedScale: 2.1, maxDuration: landing ? 0.36 : 0.29,
+    });
+  } else {
+    ctx.fxBridge.spawnEffect(landing ? 'soul_rise' : 'wisp', x, point.y - (landing ? 10 : 12), {
+      paletteKey: landing ? 'abyss_frost' : 'death_nether', light: 1.5,
+      speedScale: 1.85, maxDuration: landing ? 0.43 : 0.32,
+    });
+  }
+}
+
+async function flyAcross(ctx: StageAnimationContext, node: UnitVisualNode, start: Point, end: Point,
+  count: number, cross: (distance: number) => void) {
+  const dx = end.x - start.x, dy = end.y - start.y;
+  const plan = flightPlan(node.blueprintId, Math.hypot(dx, dy));
+  const wake = node.wake ??= new TravelWake(node);
+  const dir = node.facing === 'left' ? -1 : 1;
+  const base = node.isIllusion ? 0.24 : 1;
+  // 变身以胸口为中心收拢。模型缩到最小、光点最亮时再换轮廓，落地时反向展开。
+  const { morph, form } = plan;
+  const chest = node.visualHeadHeight * node.spriteScale * 0.51 + 5;
+  let landing = false;
+  setNodeAnim(node, morph ? 'idle' : 'move');
+  node.container.zIndex = Math.max(node.container.zIndex, Math.round(Math.max(start.y, end.y)) + 264);
+  soundEngine.playAtStageX('move_fly_whoosh', start.x, VIRTUAL_WIDTH);
+  if (form) flightShift(ctx, node, start, false, form);
+  await ctx.timeline.play(plan.duration, t => {
+    const progress = flightProgress(plan, t);
+    const lift = flightLift(plan, t);
+    node.baseX = start.x + dx * progress;
+    node.baseY = start.y + dy * progress + 4;
+    cross(progress * count);
+    const edge = Math.min(t, 1 - t);
+    if (form) {
+      if (!landing && t >= 1 - 2 * morph) {
+        landing = true;
+        flightShift(ctx, node, end, true, form);
+      }
+      const state = edge < morph ? 'idle' : 'move';
+      if (node.animState !== state) setNodeAnim(node, state);
+      // 最窄处借闪光换形，展开后维持完整轮廓。短途第一拍也从扬翼开始。
+      const fold = 0.43 * Math.sin(Math.min(2, edge / morph) * Math.PI / 2) ** 2;
+      node.modelLayer.scale.set(1 - fold);
+      node.modelLayer.position.set(node.layoutX * fold, -chest * fold);
+    }
+    if (node.animState === 'move') {
+      node.poseFrame = flightCycle(plan, t) * 4;
+      if (plan.approach) node.travelWeight = Math.min(1, edge / plan.approach);
+    }
+    node.offsetY = -lift;
+    node.shadow.y = node.activeHalo.y = node.baseRing.y = lift;
+    const shadow = form ? 1 - (form === 'wisp' ? 0.66 : 0.35) * Math.min(1, edge / morph) : 1;
+    node.shadow.alpha = base * shadow * (1 - Math.max(0, lift) * 0.017);
+    node.modelLayer.rotation = dir * flightPitch(plan, t);
+    wake.fly(plan, t, dx, dy, progress, lift, chest);
+  });
 }
 
 /** 驱动单位沿路径执行瞬移、飞行或陆地步进演出 */
@@ -281,7 +400,8 @@ export async function animateUnitMove(
     return;
   }
   const teleportStyle = creatureTeleportStyles.get(node.blueprintId);
-  if (teleportStyle && forcedMovement === 'push') {
+  if (forcedMovement === 'push') {
+    if (leaveHex) path.slice(0, -1).forEach(leaveHex);
     return animateForcedSlide(ctx, unitId, path[path.length - 1]);
   }
 
@@ -292,31 +412,20 @@ export async function animateUnitMove(
     node.facing = endCenter.x >= startCenter.x ? 'right' : 'left';
   }
 
-  const bp = node.blueprintId;
-  const isVampireBatFlight = !node.isHero && bp === 'creature_crimson_vampire';
-  const isWraithOrbFlight = !node.isHero && bp === 'creature_wraith_spirit';
-  const isWingFlapFlight =
-    !node.isHero &&
-    (bp === 'creature_koakuma_imp' ||
-      bp === 'creature_hell_raven' ||
-      bp === 'creature_bone_dragon' ||
-      bp === 'creature_hakurei_seraph');
-
-  const moveFps = isVampireBatFlight
-    ? 15
-    : isWraithOrbFlight
-      ? 14
-      : bp === 'creature_bone_dragon'
-        ? 12.5
-        : isWingFlapFlight
-          ? 14
-          : 11;
-  setNodeAnim(node, 'move', moveFps, true);
-
+  const count = path.length - 1;
+  const priority = node.container.zIndex - Math.round(node.baseY);
+  const badgePriority = node.badgeContainer.zIndex - Math.round(node.baseY);
+  let departed = 0;
+  const cross = (distance: number) => {
+    if (!leaveHex) return;
+    const passed = Math.min(count, Math.round(distance));
+    while (departed < passed) leaveHex(path[departed++]);
+  };
   try {
     // 有限距离瞬移（Teleport）与魔王深渊全图瞬移（Global Teleport）：魔王触发专属三段式「撕裂空间瞬移」！
-    if (state.units[unitId]?.abilities.teleport || state.units[unitId]?.abilities.globalTeleport) {
-      if (leaveHex) path.slice(0, -1).forEach(leaveHex);
+    if (forcedMovement === 'teleport' || state.units[unitId]?.abilities.teleport || state.units[unitId]?.abilities.globalTeleport) {
+      setNodeAnim(node, 'move');
+      cross(count);
       const isAbyssTp = Boolean(state.units[unitId]?.abilities.globalTeleport);
       if (isAbyssTp) {
         await animateAbyssSpaceTearTeleport(ctx, node, startCenter, endCenter);
@@ -333,14 +442,12 @@ export async function animateUnitMove(
         speedScale: 1.65,
         maxDuration: 0.75,
       });
-      for (let s = 1; s <= 5; s++) {
-        const t = s / 5;
-        showTravelFrame(node, (s - 1) * 2 / 5);
+      if (!await ctx.timeline.play(90, t => {
+        node.poseFrame = t * 2;
         node.container.alpha = Math.max(0, 1 - t);
         node.offsetY = -t * 5;
         node.container.position.set(node.baseX, node.baseY + node.offsetY);
-        await sleep(18);
-      }
+      })) return;
 
       node.baseX = endCenter.x;
       node.baseY = endCenter.y + 4;
@@ -355,191 +462,37 @@ export async function animateUnitMove(
         speedScale: 1.65,
         maxDuration: 0.8,
       });
-      for (let s = 1; s <= 5; s++) {
-        const t = s / 5;
-        showTravelFrame(node, 2 + (s - 1) * 2 / 5);
+      if (!await ctx.timeline.play(90, t => {
+        node.poseFrame = 2 + t * 2;
         node.container.alpha = Math.min(1, t);
         node.offsetY = -(1 - t) * 5;
         node.container.position.set(node.baseX, node.baseY + node.offsetY);
-        await sleep(18);
-      }
+      })) return;
       node.container.alpha = 1;
       node.offsetY = 0;
       node.container.position.set(node.baseX, node.baseY);
       return;
     }
 
-    // HoMM4 飞行单位演出：英雄保持默认曲线不变；死亡阵营飞行兵种启用专属化蝠 / 化灵 / 扑翼演出！
     if (node.isFloating) {
-      const dist = Math.hypot(endCenter.x - startCenter.x, endCenter.y - startCenter.y);
-      const flightSteps = Math.max(14, Math.min(28, Math.round(dist / 8)));
-      const flightCycles = Math.max(1, Math.round(flightSteps * 0.016 * moveFps / 4));
-      const peakHeight = isWraithOrbFlight
-        ? Math.min(24, 12 + dist * 0.05)
-        : Math.min(34, 16 + dist * 0.08);
-
-      soundEngine.playAtStageX('move_fly_whoosh', startCenter.x, VIRTUAL_WIDTH);
-
-      if (isVampireBatFlight) {
-        // 血族眷属起飞化蝠：猩红血雾与蝙蝠雾散爆发掩护人形→猩红大血蝠变身！
-        ctx.fxBridge.spawnEffect('vampiric_claw_burst', startCenter.x, startCenter.y - 12, {
-          paletteKey: 'crimson_blood',
-          light: 1.55,
-          speedScale: 1.75,
-          maxDuration: 0.55,
-        });
-        await sleep(40);
-      } else if (isWraithOrbFlight) {
-        // 怨灵起飞化灵团：幽蓝灵雾聚敛化作流光灵团！
-        ctx.fxBridge.spawnEffect('wisp', startCenter.x, startCenter.y - 12, {
-          paletteKey: 'death_nether',
-          light: 1.5,
-          speedScale: 1.65,
-          maxDuration: 0.55,
-        });
-      } else if (isWingFlapFlight) {
-        // 小恶魔 / 地狱鸦 / 骨龙 / 神使振翅起飞：专属色羽风气流微爆！
-        const flapPalette =
-          bp === 'creature_hell_raven'
-            ? TOUHOU_PALETTES.hell_inferno
-            : bp === 'creature_bone_dragon'
-              ? TOUHOU_PALETTES.black_void
-              : bp === 'creature_hakurei_seraph'
-                ? TOUHOU_PALETTES.shrine_gold
-                : TOUHOU_PALETTES.gap_violet;
-        ctx.fxBridge.spawn('mana_burst', startCenter.x, startCenter.y - 6, {
-          palette: flapPalette,
-          maxDuration: 0.48,
-        });
-      } else {
-        // 英雄（含蕾米莉亚）与其他飞行单位保持原版默认飞行起飞特效不变
-        ctx.fxBridge.spawn('mana_burst', startCenter.x, startCenter.y - 6, {
-          palette: TOUHOU_PALETTES.graze_cyan,
-          maxDuration: 0.45,
-        });
-      }
-
-      let departed = 0;
-      for (let s = 1; s <= flightSteps; s++) {
-        const t = s / flightSteps;
-        showTravelFrame(node, (s - 1) * flightCycles * 4 / flightSteps);
-        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        if (leaveHex) {
-          const crossed = Math.round(ease * (path.length - 1));
-          while (departed < crossed) leaveHex(path[departed++]);
-        }
-        const baseAlt = Math.sin(t * Math.PI) * peakHeight;
-        // 扑腾翅膀加振翅拍击脉冲起伏；灵团加柔和双波浪漂浮起伏；英雄保持平滑弧线
-        const extraWave = isWingFlapFlight
-          ? Math.sin(t * Math.PI * 5) * 2.4
-          : isWraithOrbFlight
-            ? Math.sin(t * Math.PI * 3.5) * 3.2
-            : isVampireBatFlight
-              ? Math.sin(t * Math.PI * 4.5) * 2.6
-              : 0;
-        const altitude = Math.max(0, baseAlt + extraWave * Math.sin(t * Math.PI));
-
-        node.baseX = startCenter.x + (endCenter.x - startCenter.x) * ease;
-        node.baseY = startCenter.y + (endCenter.y - startCenter.y) * ease + 4;
-        node.offsetY = -altitude;
-        node.shadow.position.set(0, altitude);
-        const shadowBase = node.isIllusion ? 0.24 : isWraithOrbFlight ? 0.34 : 0.65;
-        node.shadow.alpha = Math.max(0.1, shadowBase - (altitude / 45) * 0.35);
-        node.container.position.set(node.baseX, node.baseY + node.offsetY);
-        node.container.zIndex = Math.round(node.baseY + 260);
-
-        // 飞行途中播撒轻盈的专属轨迹残影微粒（血蝠血雾 / 怨灵灵尘 / 地狱鸦火星）
-        if (s % 6 === 3 && s < flightSteps - 2) {
-          if (isVampireBatFlight) {
-            ctx.fxBridge.spawnEffect('hit_spark', node.baseX, node.baseY - altitude - 10, {
-              paletteKey: 'crimson_blood',
-              light: 1.2,
-              speedScale: 1.7,
-              maxDuration: 0.38,
-            });
-          } else if (isWraithOrbFlight) {
-            ctx.fxBridge.spawnEffect('wisp', node.baseX, node.baseY - altitude - 10, {
-              paletteKey: 'abyss_frost',
-              light: 1.2,
-              speedScale: 1.8,
-              maxDuration: 0.42,
-            });
-          } else if (bp === 'creature_hell_raven') {
-            ctx.fxBridge.spawnEffect('hit_spark', node.baseX, node.baseY - altitude - 10, {
-              paletteKey: 'hell_inferno',
-              light: 1.15,
-              speedScale: 1.8,
-              maxDuration: 0.36,
-            });
-          } else if (bp === 'creature_hakurei_seraph') {
-            ctx.fxBridge.spawnEffect('feather_burst', node.baseX, node.baseY - altitude - 10, {
-              paletteKey: 'shrine_gold',
-              light: 1.25,
-              speedScale: 1.65,
-              maxDuration: 0.42,
-            });
-          }
-        }
-
-        await sleep(16);
-      }
-
-      // 落地还形转场：血蝠血雾爆散恢复血族少女 / 灵团幽蓝舒展恢复怨灵少女！
-      if (isVampireBatFlight) {
-        ctx.fxBridge.spawnEffect('vampiric_claw_burst', endCenter.x, endCenter.y - 12, {
-          paletteKey: 'scarlet_moon',
-          light: 1.5,
-          speedScale: 1.7,
-          maxDuration: 0.55,
-        });
-      } else if (isWraithOrbFlight) {
-        ctx.fxBridge.spawnEffect('soul_rise', endCenter.x, endCenter.y - 10, {
-          paletteKey: 'abyss_frost',
-          light: 1.4,
-          speedScale: 1.65,
-          maxDuration: 0.55,
-        });
-      }
-
-      node.offsetY = 0;
-      node.shadow.position.set(0, 0);
-      node.shadow.alpha = node.isIllusion ? 0.24 : 1;
-      node.container.zIndex = Math.round(node.baseY);
-      return;
-    }
-
-    // 陆地单位：配合 4 帧交替迈步动画平滑前进，按体型播放轻步或巨像沉步音效
-    const isHeavyFoot = node.footprint === '2x2';
-    for (let i = 1; i < path.length; i++) {
-      const fromPos = getFootprintCenterPixel(path[i - 1], node.footprint, state.tiles);
-      const toPos = getFootprintCenterPixel(path[i], node.footprint, state.tiles);
-      if (Math.abs(toPos.x - fromPos.x) > 1) {
-        node.facing = toPos.x >= fromPos.x ? 'right' : 'left';
-      }
-      soundEngine.playAtStageX(
-        isHeavyFoot ? 'move_step_heavy' : 'move_step_light',
-        toPos.x,
-        VIRTUAL_WIDTH,
-      );
-
-      // 短移也走完左右脚交替的一轮；长路线每格迈一步，转弯时沿用上一格的支撑脚。
-      const framesPerHex = path.length === 2 ? 4 : 2;
-      const steps = 8;
-      for (let s = 1; s <= steps; s++) {
-        const t = s / steps;
-        const gait = ((i - 1) + (s - 1) / steps) * framesPerHex;
-        showTravelFrame(node, gait);
-        if (s === steps / 2) leaveHex?.(path[i - 1]);
-        node.baseX = fromPos.x + (toPos.x - fromPos.x) * t;
-        node.baseY = fromPos.y + (toPos.y - fromPos.y) * t + 4;
-        node.offsetY = 0;
-        node.container.position.set(node.baseX, node.baseY + node.offsetY);
-        node.container.zIndex = Math.round(node.baseY);
-        await sleep(path.length === 2 ? 24 : 16);
-      }
-      node.offsetY = 0;
+      await flyAcross(ctx, node, startCenter, endCenter, count, cross);
+    } else {
+      setNodeAnim(node, 'move');
+      const points = path.map(hex => getFootprintCenterPixel(hex, node.footprint, state.tiles));
+      await walkRoad(ctx, node, points, cross);
     }
   } finally {
-    if (!node.container.destroyed) setNodeAnim(node, 'idle', 6.5, true);
+    if (!node.container.destroyed && ctx.getCurrentState() === state) {
+      node.wake?.hide();
+      node.modelLayer.rotation = 0;
+      node.modelLayer.position.set(0);
+      node.modelLayer.scale.set(1);
+      node.offsetY = node.shadow.y = node.activeHalo.y = node.baseRing.y = 0;
+      node.shadow.alpha = node.isIllusion ? 0.24 : 1;
+      node.container.zIndex = Math.round(node.baseY) + priority;
+      node.badgeContainer.zIndex = Math.round(node.baseY) + badgePriority;
+      node.container.position.set(node.baseX, node.baseY);
+      setNodeAnim(node, 'idle');
+    }
   }
 }

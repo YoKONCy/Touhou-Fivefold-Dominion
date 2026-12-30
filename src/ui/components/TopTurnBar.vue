@@ -17,7 +17,7 @@ import { useViewportInput } from '@ui/composables/useViewportInput';
 import { SUMMON_KIND_HP_THEME } from '@ui/semanticFormat';
 
 defineProps<{ canFocus: boolean; unitFocused: boolean }>();
-const emit = defineEmits<{ 'toggle-focus': [] }>();
+const emit = defineEmits<{ 'toggle-focus': []; 'toggle-scenery': [] }>();
 const store = useBattleStore();
 const { isCompactLandscape, isTinyHeight, isTouchMode, sidebarWidthPx } = useViewportInput();
 
@@ -94,7 +94,7 @@ watch([() => store.activeUnit?.id, () => store.battleState.round, () => store.de
         <div class="deploy-side">
           <span class="side-pennant">{{ store.deploymentSide === 'right' ? '蓝' : '红' }}</span>
           <div>
-            <b class="font-display">{{ store.isLocalDeploymentLocked ? '阵型已锁定' : selectedDeployUnitName ?? '战术布阵' }}</b>
+            <b class="font-display">{{ store.isLocalDeploymentLocked ? '阵型已锁定' : selectedDeployUnitName ?? store.rehearsal?.title ?? '战术布阵' }}</b>
             <small v-if="!isCompactLandscape">
               {{ store.isLocalDeploymentLocked ? '等待对手锁阵' : selectedDeployUnitName ? '选空格落位或与友军互换' : isTouchMode ? '轻触调位 · 长按查档案' : '点选调位 · 右键查档案' }}
             </small>
@@ -109,10 +109,13 @@ watch([() => store.activeUnit?.id, () => store.battleState.round, () => store.de
           </div>
         </div>
         <div class="deploy-actions">
-          <button v-if="!store.isTutorialMode" title="更换阵营与兵营路线"
+          <button v-if="store.rehearsal" title="退出本次演练，另选地点与时段" @click="store.returnToHome(true)">换景</button>
+          <button v-if="store.rehearsal" title="隐藏界面与标记 (H) · 点击画面返回布阵" aria-keyshortcuts="H"
+            @click="emit('toggle-scenery')">观景</button>
+          <button v-else-if="!store.isTutorialMode" title="更换阵营与兵营路线"
             @click="store.toggleDrawer(store.isOnlineDeploying ? 'online' : 'settings')">换阵</button>
-          <button :disabled="store.isLocalDeploymentLocked" title="查看英雄档案" @click="store.openDeploymentHeroDetail()">英雄</button>
-          <button :disabled="store.isLocalDeploymentLocked" title="恢复默认阵型，保留已选职业" @click="store.resetDeployment()">复位</button>
+          <button v-if="!store.rehearsal" :disabled="store.isLocalDeploymentLocked" title="查看英雄档案" @click="store.openDeploymentHeroDetail()">英雄</button>
+          <button :disabled="store.isLocalDeploymentLocked" title="恢复默认阵型" @click="store.resetDeployment()">复位</button>
           <button v-if="!store.isLocalDeploymentLocked" class="camp-primary" @click="store.confirmDeployment()">
             {{ store.isOnlineDeploying ? '锁定布阵' : store.mode === 'hotseat' && store.deploymentSide === 'left' ? '交给蓝方' : '开始战斗' }}
           </button>

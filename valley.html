@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#171822" />
+    <title>冬前的桥 · 东方五律战记</title>
+  </head>
+  <body>
+    <main id="valley" aria-label="冬前的桥，双指或滚轮缩放，拖动平移，双击回到初始视野">
+      <div id="scene">
+        <canvas id="landscape" aria-label="晚秋河谷全景"></canvas>
+      </div>
+    </main>
+    <header>
+      <svg viewBox="0 0 28 36" aria-hidden="true" shape-rendering="crispEdges">
+        <path fill="#281621" d="M0 0h28v36l-14-5-14 5z"/>
+        <path fill="#9d3027" d="M1 0h26v34l-13-5-13 5z"/>
+        <path fill="#f39549" d="M14 4l3 9 5-5-1 8 5-1-6 6 2 3-8-2-8 2 2-3-6-6 6 1-2-8 5 5z"/>
+        <path fill="#ffe29b" d="M14 4l2 10-2 6-6-9 5 5zM13 20h2v7h-2z"/>
+      </svg>
+      <h1>冬前的桥</h1>
+      <select id="march-roster" aria-label="按阵营选择演武单位" title="按阵营选择单位 · 1 – 6 切换阵营 · U / Shift+U 切换单位" hidden></select>
+    </header>
+    <button id="compass" hidden title="点击复北并恢复自动俯角 · 拖动罗盘或鼠标中键环视 · Q / E 旋转 · R / F 俯仰" aria-label="罗盘，点击复北，拖动旋转与俯仰" aria-keyshortcuts="Q E R F">
+      <svg viewBox="0 0 72 72" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="dial-brass" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop stop-color="#ffe6a2"/><stop offset=".45" stop-color="#ad6941"/>
+            <stop offset=".75" stop-color="#875033"/><stop offset="1" stop-color="#f6bd6c"/>
+          </linearGradient>
+        </defs>
+        <path d="M24 3h24l21 21v24L48 69H24L3 48V24Z" fill="#2c1d2d" stroke="#170f22" stroke-width="3"/>
+        <path d="M24 3h24l21 21v24L48 69H24L3 48V24Z" stroke="url(#dial-brass)" stroke-width="2"/>
+        <circle cx="36" cy="36" r="30" fill="#211c30" stroke="#8d5941"/>
+        <circle cx="36" cy="36" r="26.75" stroke="#d89954" stroke-width="2.5" stroke-dasharray="1.1 5.903"/>
+        <path d="M36 8v6m0 44v6M8 36h6m44 0h6" stroke="#ffe29b" stroke-width="2"/>
+        <path d="m36 14 4 16 11-9-9 11 16 4-16 4 9 11-11-9-4 16-4-16-11 9 9-11-16-4 16-4-9-11 11 9Z" fill="#6a4b46" stroke="#966a4a"/>
+        <g id="needle">
+          <path d="M36 10 43 36 36 59 29 36Z" fill="#ffe8ab" stroke="#1e1324" stroke-width="2"/>
+          <path d="M36 10 43 36H29Z" fill="#ff6645"/><path d="M36 10v26h7Z" fill="#a92435"/>
+          <path d="M36 59V36h7Z" fill="#af7a53"/>
+          <path d="M36 5 39 9 36 12 33 9Z" fill="#ffcc68" stroke="#311222"/>
+        </g>
+        <path d="m36 30 6 6-6 6-6-6Z" fill="#302039" stroke="#ffdc87" stroke-width="1.5"/>
+        <path d="m36 33 3 3-3 3-3-3Z" fill="#ffeab2"/>
+      </svg>
+      <span id="bearing" aria-hidden="true"></span>
+    </button>
+    <nav aria-label="地图控制">
+      <button id="hexes" title="切换六边格 (G)" aria-label="六边格" aria-pressed="false" hidden>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="M10 1 18 5v10l-8 4-8-4V5zM2 5l8 5 8-5M10 10v9"/>
+        </svg>
+      </button>
+      <button id="rehearse" title="遭遇演练 (X)" aria-label="遭遇演练" aria-keyshortcuts="X" hidden>
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill="#dfb164" d="M16 2h3v3l-9 9-3-3zM4 10h2v1h1v1h1v1h1v1h1v2H8v-1H6l-3 3H1v-2l4-4H4z"/>
+          <path fill="#ffefc6" d="M1 2h3l10 10-3 3L1 5z"/>
+          <path fill="#dd8955" d="M15 10h2v2h-1v1h-1v1l4 3v2h-3l-3-4h-1v1h-2v-2z"/>
+        </svg>
+        <span>演练</span>
+      </button>
+      <button id="gallery" title="全图观赏 (V)" aria-label="全图观赏" aria-pressed="false" hidden>
+        <svg viewBox="0 0 20 20" fill="currentColor">
+          <path d="M1 16h18v2H1zM0 14l6-9 4 6 3-4 7 7h-3l-4-4-3 4-4-6-4 6zM12 2h4v1h1v3h-1v1h-4V6h-1V3h1z"/>
+        </svg>
+      </button>
+      <button id="depart" title="河谷出征" aria-label="河谷出征">
+        <svg viewBox="0 0 20 20" fill="currentColor"><path d="m2 1 8 3 8-3v15l-8 3-8-3zm2 3v10l5 2V6zM16 4l-5 2v10l5-2z"/></svg>
+      </button>
+      <button id="return" title="返回首页" aria-label="返回首页" hidden>
+        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M1 9 10 1l9 8h-3v9h-5v-6H9v6H4V9z"/></svg>
+      </button>
+      <button id="march" title="切换行军示意 (M)" aria-label="行军示意" aria-pressed="false">
+        <svg viewBox="0 0 20 20" fill="currentColor">
+          <path d="M3 1h2v18H3zM6 3h11l-3 4 3 4H6zM1 17h6v2H1z"/>
+        </svg>
+      </button>
+      <button id="pause" title="暂停或继续行军 (空格)" aria-label="暂停行军" aria-pressed="false" hidden>
+        <svg viewBox="0 0 20 20" fill="currentColor">
+          <path id="hold" d="M4 3h4v14H4zm8 0h4v14h-4z"/>
+          <path id="go" d="M5 2v16l12-8z"/>
+        </svg>
+      </button>
+      <button id="unit" title="切换行军单位 (U)" aria-label="切换行军单位" hidden>
+        <svg viewBox="0 0 20 20" fill="currentColor">
+          <path d="M1 5h12V2l6 5-6 5V9H1zM19 15H7v3l-6-5 6-5v3h12z"/>
+        </svg>
+      </button>
+      <button id="torch" title="夜行灯火 (T)" aria-label="夜行灯火" aria-pressed="false" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path fill="currentColor" d="M9 0h2v2h4v2H5V2h4zM4 5h12v2h1v5h-1v2H4v-2H3V7h1zm1 10h10v1h-4v3H9v-3H5z"/>
+          <path fill="#5a2a32" d="M5 7h10v5H5z"/>
+          <path class="wick" fill="#ffebaf" d="M9 6h2v2h1v2h1v2h-2v1H9v-1H7V9h2z"/>
+        </svg>
+      </button>
+      <button id="time" title="切换日夜 (T)" aria-label="切换日夜" aria-pressed="false">
+        <svg viewBox="0 0 20 20" fill="currentColor">
+          <path id="moon" d="M11 1H7v2H4v2H2v3H1v5h2v3h3v2h7v-1h3v-2h2v-4h-2v2h-5v-1H9v-2H7V5h2V3h2zM15 2h1v2h2v1h-2v2h-1V5h-2V4h2z"/>
+          <path id="sun" d="M9 0h2v4H9zm0 16h2v4H9zM0 9h4v2H0zm16 0h4v2h-4zM3 3h2v2H3zm12 0h2v2h-2zM3 15h2v2H3zm12 0h2v2h-2zM7 5h6v2h2v6h-2v2H7v-2H5V7h2z"/>
+        </svg>
+      </button>
+      <button id="out" title="缩小 (−)" aria-label="缩小"><svg viewBox="0 0 20 20"><path fill="currentColor" d="M3 9h14v2H3z"/></svg></button>
+      <button id="home" title="回到桥心 (Home)" aria-label="回到桥心">
+        <svg viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5M10 6l4 4-4 4-4-4z"/></svg>
+      </button>
+      <button id="in" title="放大 (+)" aria-label="放大"><svg viewBox="0 0 20 20"><path fill="currentColor" d="M3 9h6V3h2v6h6v2h-6v6H9v-6H3z"/></svg></button>
+      <button id="hide" title="隐藏或显示控件 (H)" aria-label="隐藏或显示控件">
+        <svg viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M1 10l5-5h8l5 5-5 5H6zM8 10l2-2 2 2-2 2z"/></svg>
+      </button>
+    </nav>
+    <script type="module" src="/src/renderer/valley/view.ts"></script>
+  </body>
+</html>

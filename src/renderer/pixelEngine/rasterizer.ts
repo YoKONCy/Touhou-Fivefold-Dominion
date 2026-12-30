@@ -72,7 +72,7 @@ export interface HdPixelPainter {
 
 const hexCache = new Map<string, [number, number, number, number]>();
 
-function parseHexRgba(color: string): [number, number, number, number] {
+export function parseHexRgba(color: string): [number, number, number, number] {
   const cached = hexCache.get(color);
   if (cached) return cached;
   const clean = color.startsWith('#') ? color.slice(1) : color;
@@ -139,6 +139,7 @@ export function renderHdRigFrameToRgba(
   mode: 'body' | 'glow' | 'flash',
   width = HD_SPRITE_WIDTH,
   height = HD_SPRITE_HEIGHT,
+  authoredOutline = false,
 ): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(width * height * 4);
   const partMap = new Uint8Array(width * height);
@@ -308,7 +309,7 @@ export function renderHdRigFrameToRgba(
 
   drawFn(painter, pose);
 
-  if (mode === 'body') {
+  if (mode === 'body' && !authoredOutline) {
     const srcRgba = new Uint8ClampedArray(rgba);
 
     // 1. 精致克制的部件交界内分离线（Sel-out）与刘海暖橘阴影

@@ -1,13 +1,23 @@
 import { createPinia } from 'pinia';
 import { createApp } from 'vue';
 import App from './App.vue';
+import type { RehearsalFrame } from './ui/rehearsalPort';
 import './style.css';
 // 单独声明两套 HUD 的样式依赖，让开发服务器直接跟踪和更新各自的文件。
 import './ui/battle.css';
 import './ui/preparation.css';
 
 // 启动《东方五律战记》(Touhou: Fivefold Dominion) Vue 3 + Pinia 应用
-const app = createApp(App);
+const port = new URLSearchParams(location.search).has('rehearsal')
+  ? (window.frameElement as RehearsalFrame | null)?.rehearsal : undefined;
+const app = createApp(App, { port });
+if (port) {
+  app.config.errorHandler = err => {
+    console.error('河谷演练中断', err);
+    port.fail();
+  };
+  port.dispose = () => app.unmount();
+}
 app.use(createPinia());
 app.mount('#app');
 

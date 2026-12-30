@@ -2,6 +2,7 @@ import { Graphics } from 'pixi.js';
 import type { HexCoord } from '@core/hex';
 import type { BattleState } from '@core/types';
 import { projectBoundary } from './ferryBoundary';
+import type { StageTimeline } from './timeline';
 
 type Point = { x: number; y: number };
 const WALL_HEIGHT = 36;
@@ -38,24 +39,19 @@ export function drawDeflectorWall(g: Graphics, points: Point[], elapsed = Infini
   }
 }
 
-export async function deployDeflectorWall(field: Graphics, state: BattleState, path: HexCoord[], isCurrent: () => boolean) {
+export async function deployDeflectorWall(field: Graphics, state: BattleState, path: HexCoord[], timeline: StageTimeline) {
   const parent = field.parent;
   if (!parent) return;
   const points = projectBoundary(state, path);
   const duration = (points.length - 1) * NODE_DELAY_MS + RISE_MS;
   const rising = parent.addChildAt(new Graphics(), parent.getChildIndex(field) + 1);
   rising.eventMode = 'none';
-  const started = performance.now();
   try {
-    while (!rising.destroyed && !field.destroyed && isCurrent()) {
-      const elapsed = performance.now() - started;
-      if (elapsed >= duration) {
-        drawDeflectorWall(field, points);
-        break;
-      }
-      drawDeflectorWall(rising.clear(), points, elapsed);
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    }
+    await timeline.play(duration, t => {
+      if (rising.destroyed || field.destroyed) return;
+      if (t === 1) drawDeflectorWall(field, points);
+      else drawDeflectorWall(rising.clear(), points, t * duration);
+    });
   } finally {
     if (!rising.destroyed) rising.destroy({ context: true });
   }

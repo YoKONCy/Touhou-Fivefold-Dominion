@@ -1,5 +1,6 @@
 import * as PIXI from 'pixi.js';
-import { buildRangedProjectileGraphic, type RangedProjectileProfile } from '../rangedProjectileFx';
+import { buildRangedProjectileGraphic, rangedFlightSeconds, type RangedProjectileProfile } from '../rangedProjectileFx';
+import { releasePoint } from './unitNodeRenderer';
 import type { UnitVisualNode } from './types';
 
 const LINK_PITCH = 5;
@@ -22,33 +23,36 @@ export class ChainHookShot {
   private readonly links: PIXI.Graphics[] = [];
   private readonly linkShapes = [forgeLink(false), forgeLink(true)];
   private readonly hook: PIXI.Graphics;
-  private readonly start = performance.now() / 1000;
+  private elapsed = 0;
   private releaseAt: number;
   private readonly direction: number;
 
   constructor(readonly wielder: UnitVisualNode, readonly target: UnitVisualNode, profile: RangedProjectileProfile, hold: boolean) {
     const distance = Math.hypot(target.baseX - wielder.baseX, target.baseY - wielder.baseY);
     this.direction = target.baseX >= wielder.baseX ? 1 : -1;
-    this.flightSeconds = Math.min(0.44, profile.duration + distance / 1900);
-    this.releaseAt = hold ? Infinity : this.start + this.flightSeconds + 0.075;
+    this.flightSeconds = rangedFlightSeconds(profile, distance);
+    this.releaseAt = hold ? Infinity : this.flightSeconds + 0.075;
     this.hook = buildRangedProjectileGraphic('chain_hook', profile.primaryColor, profile.accentColor);
     this.container.addChild(this.hook);
-    this.update(this.start);
+    wielder.activeHooks = (wielder.activeHooks ?? 0) + 1;
+    this.update(0);
   }
 
   release(): void {
-    this.releaseAt = Math.min(this.releaseAt, performance.now() / 1000);
+    this.releaseAt = Math.min(this.releaseAt, this.elapsed);
   }
 
-  update(now: number): boolean {
+  update(dt: number): boolean {
+    const now = this.elapsed += dt;
     const returned = Math.max(0, (now - this.releaseAt) / REEL_SECONDS);
     if (returned >= 1) return false;
-    const flight = Math.min(1, Math.max(0, (now - this.start) / this.flightSeconds));
+    const flight = Math.min(1, now / this.flightSeconds);
     const extension = (1 - (1 - flight) ** 1.5) * (1 - returned * returned);
-    const handX = this.wielder.baseX + this.wielder.layoutX + this.wielder.offsetX + this.direction * 5 * this.wielder.spriteScale;
-    const handY = this.wielder.baseY + this.wielder.offsetY - this.wielder.visualHeadHeight * this.wielder.spriteScale * 0.48;
-    const chestX = this.target.baseX + this.target.layoutX + this.target.offsetX;
-    const chestY = this.target.baseY + this.target.offsetY - this.target.visualHeadHeight * this.target.spriteScale * 0.48;
+    const grip = releasePoint(this.wielder);
+    const handX = grip?.x ?? this.wielder.baseX + this.wielder.layoutX + this.wielder.offsetX + this.direction * 5 * this.wielder.spriteScale;
+    const handY = grip?.y ?? this.wielder.baseY + this.wielder.offsetY - this.wielder.visualHeadHeight * this.wielder.spriteScale * 0.48;
+    const chestX = this.target.baseX + this.target.layoutX + this.target.offsetX + this.target.modelLayer.x;
+    const chestY = this.target.baseY + this.target.offsetY + this.target.modelLayer.y - this.target.visualHeadHeight * this.target.spriteScale * 0.48;
     const dx = (chestX - handX) * extension;
     const dy = (chestY - handY) * extension - Math.sin(Math.PI * flight) * 6;
     const length = Math.hypot(dx, dy);
@@ -77,6 +81,7 @@ export class ChainHookShot {
   }
 
   destroy(): void {
+    this.wielder.activeHooks = Math.max(0, (this.wielder.activeHooks ?? 1) - 1);
     this.container.destroy({ children: true });
     for (const shape of this.linkShapes) shape.destroy();
   }
